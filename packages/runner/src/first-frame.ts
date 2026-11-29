@@ -76,6 +76,12 @@ export interface PageContext {
   /** Who is signed in; `null` in the first frame. */
   readonly user: AccountUser | null
   readonly messages: RunnerMessages
+  /**
+   * Key of the app's own sign-in screen (`project.json` `signInSurfaceId`), when
+   * it ships one. Drawn for a visitor who is not signed in, that page gets no
+   * account control: it is the way in, and its form's submit is its one "Sign in".
+   */
+  readonly signInSurfaceId?: string
 }
 
 /**
@@ -91,7 +97,9 @@ export function pageBlocksOf(
   blocks = assembleNav(blocks, ctx.navigation, ctx.entry, ctx.toHref)
   blocks = assembleFooter(blocks, ctx.navigation, pageKey, ctx.entry, ctx.toHref)
   // The declared slot is drawn only when the app has a door; an app without
-  // one gets the greeting fallback, never a dead "Sign in".
+  // one gets the greeting fallback, never a dead "Sign in". The app's own
+  // sign-in screen, with nobody signed in, gets none (session-protocol §6).
+  if (ctx.signInSurfaceId !== undefined && pageKey === ctx.signInSurfaceId && !ctx.user) return blocks
   return applyAccountControl(blocks, {
     declaration: ctx.navigation?.account,
     door: ctx.door,
