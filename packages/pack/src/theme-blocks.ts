@@ -11,7 +11,7 @@
  *
  * @module @pwfabric/pack/theme-blocks
  */
-import { blockTokenDescriptors, blockTokenValueProblem, hasDarkPalette, statedAppearancePolicy, type BlockTokenDescriptor } from '@pwfabric/contracts'
+import { APPEARANCE_MODE_POLICIES, blockTokenDescriptors, blockTokenValueProblem, hasDarkPalette, type AppearanceModePolicy, type BlockTokenDescriptor } from '@pwfabric/contracts'
 import { blockTypeNames, namedBlocksOf, nearestName, type BlockSource } from './block-props.js'
 import type { PackFolder, PackIssue } from './types.js'
 
@@ -58,6 +58,13 @@ function ownThemeDocs(app: PackFolder): { path: string; doc: Record<string, unkn
     if (isRecord(doc)) out.push({ path, doc })
   }
   return out
+}
+
+/** The policy a config states in `mode.policy`, or undefined when it states none (or one that is not known). */
+function statedAppearancePolicy(config: Record<string, unknown> | undefined): AppearanceModePolicy | undefined {
+  const mode = config?.['mode']
+  const policy = isRecord(mode) ? mode['policy'] : undefined
+  return APPEARANCE_MODE_POLICIES.includes(policy as AppearanceModePolicy) ? (policy as AppearanceModePolicy) : undefined
 }
 
 /** The app's appearance configuration (`config` of a reference, else the document). */

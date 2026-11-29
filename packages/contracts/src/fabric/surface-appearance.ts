@@ -80,16 +80,12 @@ export interface ResolvedAppearanceMode {
  * an object set nothing, so they are not one.
  */
 export function hasDarkPalette(darkTheme: unknown): boolean {
-  if (!darkTheme || typeof darkTheme !== 'object' || Array.isArray(darkTheme)) return false
-  for (const value of Object.values(darkTheme as Record<string, unknown>)) {
-    if (value === undefined || value === null) continue
-    if (typeof value === 'object' && !Array.isArray(value)) {
-      if (hasDarkPalette(value)) return true
-      continue
-    }
-    return true
-  }
-  return false
+  return (
+    !!darkTheme &&
+    typeof darkTheme === 'object' &&
+    !Array.isArray(darkTheme) &&
+    Object.values(darkTheme).some((v) => v != null && (typeof v !== 'object' || Array.isArray(v) || hasDarkPalette(v)))
+  )
 }
 
 /**
@@ -118,15 +114,6 @@ export function resolveAppearanceMode(config: unknown, hostDarkTheme?: unknown):
     ? (m['contrast'] as AppearanceContrast)
     : 'normal'
   return { policy, contrast }
-}
-
-/** The policy a config states in `mode.policy`, or undefined when it states none (or one that is not known). */
-export function statedAppearancePolicy(config: unknown): AppearanceModePolicy | undefined {
-  const cfg =
-    config && typeof config === 'object' && !Array.isArray(config) ? (config as Record<string, unknown>) : undefined
-  const mode = cfg?.['mode']
-  const policy = mode && typeof mode === 'object' && !Array.isArray(mode) ? (mode as Record<string, unknown>)['policy'] : undefined
-  return APPEARANCE_MODE_POLICIES.includes(policy as AppearanceModePolicy) ? (policy as AppearanceModePolicy) : undefined
 }
 
 // ============================================================
