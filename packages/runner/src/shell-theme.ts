@@ -181,6 +181,8 @@ const SHELL_CSS = `
 #pwapp-sign-in-gate .pwapp-gate-title{margin:0;font-family:var(--pw-font-family-heading,var(--pw-font-family,system-ui,sans-serif));font-weight:var(--pw-font-weight-heading,600);font-size:1.25em;line-height:1.3}
 #pwapp-sign-in-gate .pwapp-gate-body{margin:0 0 10px;color:var(--pw-color-text-muted,#444444)}
 #pwapp-sign-in-gate form{display:flex;flex-direction:column;gap:10px}
+#pwapp-sign-in-gate .pwapp-gate-field{display:flex;flex-direction:column;gap:4px;text-align:start}
+#pwapp-sign-in-gate .pwapp-gate-field label{font-size:var(--pw-font-size-sm,13px);font-weight:500;color:var(--pw-color-text,#111111)}
 #pwapp-sign-in-gate input{padding:10px 12px;border:1px solid var(--pw-color-border,rgba(0,0,0,0.2));border-radius:var(--pw-border-radius,8px);background:var(--pw-color-background,#ffffff);color:var(--pw-color-text,#111111);font:inherit}
 #pwapp-sign-in-gate button{font:inherit;cursor:pointer}
 #pwapp-sign-in-gate button:disabled{cursor:not-allowed;opacity:.6}
