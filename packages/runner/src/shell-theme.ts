@@ -103,15 +103,32 @@ const DARK_SHEET_ID = 'pwapp-shell-dark-css'
 /** `appearanceConfig.mode.policy`, read without importing it by name. */
 export type ShellModePolicy = 'light' | 'dark' | 'system'
 
+/** Whether a `darkTheme` sets at least one token (contracts' `hasDarkPalette`, repeated: see below). */
+function hasDarkPalette(value: unknown): boolean {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  for (const v of Object.values(value as Record<string, unknown>)) {
+    if (v === undefined || v === null) continue
+    if (typeof v === 'object' && !Array.isArray(v)) {
+      if (hasDarkPalette(v)) return true
+      continue
+    }
+    return true
+  }
+  return false
+}
+
 /**
- * The app's mode policy off its appearance ref: `system` unless the config says
- * `light` or `dark`. Read here rather than imported (see the module note: the
- * runner never imports runtime values by name).
+ * The app's mode policy off its appearance ref: the one the config states, else
+ * `system` when it carries a dark palette (a non-empty `darkTheme`) and `light`
+ * when it does not — the rule contracts' `resolveAppearanceMode` applies for the
+ * surface, so the chrome is dark exactly when the page is. Read here rather than
+ * imported (see the module note: the runner never imports runtime values by name).
  */
 export function shellModePolicy(ref: { config?: Record<string, unknown> } | undefined): ShellModePolicy {
   const mode = ref?.config?.['mode']
   const policy = mode && typeof mode === 'object' ? (mode as Record<string, unknown>)['policy'] : undefined
-  return policy === 'light' || policy === 'dark' ? policy : 'system'
+  if (policy === 'light' || policy === 'dark' || policy === 'system') return policy
+  return hasDarkPalette(ref?.config?.['darkTheme']) ? 'system' : 'light'
 }
 const SHELL_SELECTORS = '#pwapp-sign-in-gate,#pwapp-session-pill,#pwapp-login-error'
 

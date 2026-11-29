@@ -24,14 +24,14 @@ import type { SurfaceTheme } from './surface-theme.js'
 /**
  * Which colour modes an app wears.
  *
- * WHY: without a policy the runtime derives a dark variant for EVERY config
- * and applies it under `prefers-color-scheme: dark`, so an app meant to be
- * light switches to dark on a dark device. This is how an app says "this app
- * is light".
+ * An app that states none is `system` when it carries a dark palette (a
+ * non-empty `darkTheme`) and `light` when it does not, so an app that never
+ * asked for dark is not drawn dark on a dark device. Stating `system` or
+ * `dark` without a dark palette derives the dark variant from the light one.
  *
  *   light   the app is light only — no dark variant is emitted
  *   dark    the app is dark only — the dark variant is the only palette
- *   system  follow the visitor's device (the default)
+ *   system  follow the visitor's device
  */
 export type AppearanceModePolicy = 'light' | 'dark' | 'system'
 
@@ -64,30 +64,69 @@ export interface AppearanceBrand {
   readonly favicon?: string
 }
 
-/** A mode with every field filled: `{ policy: 'system', contrast: 'normal' }` when unset. */
+/**
+ * A mode with every field filled. An unstated policy is `system` when the
+ * configuration carries a dark palette and `light` when it does not
+ * (see `resolveAppearanceMode`); an unstated contrast is `normal`.
+ */
 export interface ResolvedAppearanceMode {
   readonly policy: AppearanceModePolicy
   readonly contrast: AppearanceContrast
 }
 
 /**
+ * Whether a `darkTheme` is a dark palette: an object that sets at least one
+ * token somewhere inside it. `{}`, `{ colors: {} }` and anything that is not
+ * an object set nothing, so they are not one.
+ */
+export function hasDarkPalette(darkTheme: unknown): boolean {
+  if (!darkTheme || typeof darkTheme !== 'object' || Array.isArray(darkTheme)) return false
+  for (const value of Object.values(darkTheme as Record<string, unknown>)) {
+    if (value === undefined || value === null) continue
+    if (typeof value === 'object' && !Array.isArray(value)) {
+      if (hasDarkPalette(value)) return true
+      continue
+    }
+    return true
+  }
+  return false
+}
+
+/**
  * The mode a config asks for, with defaults filled and unknown values ignored.
  * Accepts anything, so a stored document with a stray value reads as the
  * default instead of throwing.
+ *
+ * The default policy: a config that states none follows the device
+ * (`system`) when it carries a dark palette — its own non-empty `darkTheme`,
+ * or `hostDarkTheme`, the dark tokens a host lays under it (a renderer's
+ * project dark theme) — and is light only otherwise. A dark variant derived
+ * from the light tokens is drawn only for a policy the app states: an app
+ * that never asked for dark is never drawn dark.
  */
-export function resolveAppearanceMode(config: unknown): ResolvedAppearanceMode {
-  const mode =
-    config && typeof config === 'object' && !Array.isArray(config)
-      ? (config as { mode?: unknown }).mode
-      : undefined
+export function resolveAppearanceMode(config: unknown, hostDarkTheme?: unknown): ResolvedAppearanceMode {
+  const cfg =
+    config && typeof config === 'object' && !Array.isArray(config) ? (config as Record<string, unknown>) : undefined
+  const mode = cfg?.['mode']
   const m = mode && typeof mode === 'object' && !Array.isArray(mode) ? (mode as Record<string, unknown>) : {}
   const policy = APPEARANCE_MODE_POLICIES.includes(m['policy'] as AppearanceModePolicy)
     ? (m['policy'] as AppearanceModePolicy)
-    : 'system'
+    : hasDarkPalette(cfg?.['darkTheme']) || hasDarkPalette(hostDarkTheme)
+      ? 'system'
+      : 'light'
   const contrast = APPEARANCE_CONTRASTS.includes(m['contrast'] as AppearanceContrast)
     ? (m['contrast'] as AppearanceContrast)
     : 'normal'
   return { policy, contrast }
+}
+
+/** The policy a config states in `mode.policy`, or undefined when it states none (or one that is not known). */
+export function statedAppearancePolicy(config: unknown): AppearanceModePolicy | undefined {
+  const cfg =
+    config && typeof config === 'object' && !Array.isArray(config) ? (config as Record<string, unknown>) : undefined
+  const mode = cfg?.['mode']
+  const policy = mode && typeof mode === 'object' && !Array.isArray(mode) ? (mode as Record<string, unknown>)['policy'] : undefined
+  return APPEARANCE_MODE_POLICIES.includes(policy as AppearanceModePolicy) ? (policy as AppearanceModePolicy) : undefined
 }
 
 // ============================================================
@@ -106,7 +145,9 @@ export interface AppearanceConfig {
    * Dark theme variant tokens (partial SurfaceTheme). An editor BAKES this at write
    * time (`deriveDarkTheme` over the effective light theme) so the author can
    * see and edit the dark palette instead of it being invisible render-time
-   * magic. When absent, the runtime derives one on the fly.
+   * magic. When absent (or empty), the runtime derives one on the fly only for
+   * a stated `mode.policy` of `system` or `dark`; with no stated policy the
+   * config is light only (`resolveAppearanceMode`).
    *
    * The runtime emits scoped dark CSS that applies these tokens BOTH under the
    * OS preference (`@media (prefers-color-scheme:dark)`, unless force-light) AND

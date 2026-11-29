@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest'
 import type { AtomRef } from '@pwfabric/contracts'
 import {
+  checkDarkPalette,
   checkThemeBlocks,
   blockTokensCatalog,
   packFromRecord,
   THEME_BLOCK_TOKEN_NO_DARK,
+  THEME_DARK_DERIVED,
   THEME_BLOCK_TOKEN_TYPE,
   THEME_BLOCK_TOKEN_UNKNOWN,
   THEME_BLOCK_UNKNOWN,
@@ -56,7 +58,7 @@ describe('theme blocks against the manifests', () => {
   })
 
   it('a colour set for light only warns, unless the app is light-only', () => {
-    const light = { theme: { blocks: { sidebar: { currentInk: '#218379' } } } }
+    const light = { theme: { blocks: { sidebar: { currentInk: '#218379' } } }, mode: { policy: 'system' } }
     const app = appWith(light)
     expect(codes(checkThemeBlocks(app, sources(app)))).toEqual([THEME_BLOCK_TOKEN_NO_DARK])
     const followsScheme = appWith({ theme: { blocks: { sidebar: { currentInk: 'var(--pw-color-text-muted)' } } } })
@@ -65,9 +67,58 @@ describe('theme blocks against the manifests', () => {
     expect(checkThemeBlocks(onlyLight, sources(onlyLight))).toEqual([])
   })
 
+  it('an app with no stated policy and no dark palette is light only: no NO_DARK', () => {
+    const app = appWith({ theme: { blocks: { sidebar: { currentInk: '#218379' } } } })
+    expect(checkThemeBlocks(app, sources(app))).toEqual([])
+  })
+
+  it('an app that wears a theme with a dark palette may be drawn dark (positive control)', () => {
+    const app = appWith(
+      { use: 'theme-x', theme: { blocks: { sidebar: { currentInk: '#218379' } } } },
+      { 'atoms/appearance/theme-x/manifest.json': JSON.stringify({ id: 'theme-x', theme: {}, darkTheme: { colors: { background: '#0b0b0b' } } }) }
+    )
+    const own = [{ folder: app, atoms: [{ kind: 'ui-appearance', id: 'theme-x', relPath: 'atoms/appearance/theme-x/manifest.json' } as AtomRef] }, ...sources(app).slice(1)]
+    expect(codes(checkThemeBlocks(app, own))).toEqual([THEME_BLOCK_TOKEN_NO_DARK])
+  })
+
   it("judges the app's own theme atoms too", () => {
     const app = appWith({ use: 'theme-x' }, { 'atoms/appearance/theme-x/manifest.json': JSON.stringify({ id: 'theme-x', theme: { blocks: { sidebar: { nope: '1px' } } } }) })
     const issues = checkThemeBlocks(app, sources(app))
     expect(issues.map((i) => [i.code, i.path])).toEqual([[THEME_BLOCK_TOKEN_UNKNOWN, 'atoms/appearance/theme-x/manifest.json']])
+  })
+})
+
+describe('THEME_DARK_DERIVED: a stated dark-capable policy with no dark palette', () => {
+  const themeX = (dark: boolean) => ({
+    'atoms/appearance/theme-x/manifest.json': JSON.stringify({ id: 'theme-x', theme: {}, ...(dark ? { darkTheme: { colors: { background: '#0b0b0b' } } } : {}) }),
+  })
+  const withTheme = (app: ReturnType<typeof appWith>) => [
+    { folder: app, atoms: [{ kind: 'ui-appearance', id: 'theme-x', relPath: 'atoms/appearance/theme-x/manifest.json' } as AtomRef] },
+  ]
+  it('warns for system and dark with nothing to draw dark from', () => {
+    for (const policy of ['system', 'dark']) {
+      const app = appWith({ theme: { colors: { primary: '#0f766e' } }, mode: { policy } })
+      const issues = checkDarkPalette(app, sources(app))
+      expect(issues.map((i) => [i.code, i.severity, i.path])).toEqual([[THEME_DARK_DERIVED, 'warning', 'app/definitions/appearance.json']])
+      expect(issues[0]!.message).toContain(`"${policy}"`)
+    }
+  })
+  it('is quiet for light, for no stated policy, and for an app with a dark palette', () => {
+    for (const doc of [{ mode: { policy: 'light' } }, { theme: {} }, { mode: { policy: 'system' }, darkTheme: { colors: { background: '#000' } } }]) {
+      const app = appWith(doc)
+      expect(checkDarkPalette(app, sources(app))).toEqual([])
+    }
+  })
+  it("counts the dark palette of the theme the app wears, and of that theme's base", () => {
+    const wears = appWith({ use: 'theme-x', mode: { policy: 'system' } }, themeX(true))
+    expect(checkDarkPalette(wears, withTheme(wears))).toEqual([])
+    const plain = appWith({ use: 'theme-x', mode: { policy: 'system' } }, themeX(false))
+    expect(checkDarkPalette(plain, withTheme(plain)).map((i) => i.code)).toEqual([THEME_DARK_DERIVED])
+    const child = appWith(
+      { use: 'theme-child', mode: { policy: 'system' } },
+      { ...themeX(true), 'atoms/appearance/theme-child/manifest.json': JSON.stringify({ id: 'theme-child', extends: 'x' }) }
+    )
+    const both = [{ folder: child, atoms: [{ kind: 'ui-appearance', id: 'theme-child', relPath: 'atoms/appearance/theme-child/manifest.json' } as AtomRef, ...withTheme(child)[0]!.atoms] }]
+    expect(checkDarkPalette(child, both)).toEqual([])
   })
 })

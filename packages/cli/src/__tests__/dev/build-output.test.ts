@@ -232,6 +232,7 @@ describe('the colour-scheme script (appearance §4.1)', () => {
 
   it('applies a stored choice before the theme stylesheet, allowed by its hash', async () => {
     const root = await app()
+    await editJson(root, 'app/definitions/appearance.json', (d) => ({ ...d, mode: { policy: 'system' } }))
     const r = await assemblePwapp(root, { cacheDir: null })
     expect(r.ok, codes(r).join()).toBe(true)
     const html = text(r.files.get('index.html'))
@@ -248,5 +249,20 @@ describe('the colour-scheme script (appearance §4.1)', () => {
     const r = await assemblePwapp(root, { cacheDir: null })
     expect(r.ok, codes(r).join()).toBe(true)
     expect(scriptOf(text(r.files.get('index.html')))).toBeUndefined()
+  })
+
+  it('is left out for an app that states no policy and carries no dark palette: it is light only', async () => {
+    const root = await app()
+    const r = await assemblePwapp(root, { cacheDir: null })
+    expect(r.ok, codes(r).join()).toBe(true)
+    expect(scriptOf(text(r.files.get('index.html')))).toBeUndefined()
+    expect(text(r.files.get([...r.files.keys()].find((k) => /^assets\/theme\.[0-9a-f]+\.css$/.test(k)) as string))).not.toContain('prefers-color-scheme')
+  })
+
+  it('is written for one that carries a dark palette and states no policy (positive control)', async () => {
+    const root = await app()
+    await editJson(root, 'app/definitions/appearance.json', (d) => ({ ...d, darkTheme: { colors: { background: '#0b0b0f' } } }))
+    const r = await assemblePwapp(root, { cacheDir: null })
+    expect(scriptOf(text(r.files.get('index.html')))).toContain('pwapp_color_scheme')
   })
 })
