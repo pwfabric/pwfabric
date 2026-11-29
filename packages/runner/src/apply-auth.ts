@@ -114,15 +114,20 @@ export function buildAccountProp(input: {
   }
 }
 
-/** Inject `account` into every block of `placement`, at any depth. Non-mutating. */
+/**
+ * Inject `account` into every block of `placement` — one type, or each type of a
+ * list (a shell that draws a bottom bar on a phone and a navbar on a wide
+ * screen) — at any depth. Non-mutating.
+ */
 export function applyAccountToSurface(
   blocks: SurfaceBlockNode[],
   account: AccountProp,
-  placement: AccountPlacement
+  placement: AccountPlacement | readonly AccountPlacement[]
 ): SurfaceBlockNode[] {
+  const types: readonly string[] = typeof placement === 'string' ? [placement] : placement
   const walk = (block: SurfaceBlockNode): SurfaceBlockNode => {
     const patched: SurfaceBlockNode =
-      block.type === placement ? { ...block, props: { ...(block.props ?? {}), account } } : block
+      block.type !== undefined && types.includes(block.type) ? { ...block, props: { ...(block.props ?? {}), account } } : block
     if (!Array.isArray(patched.children)) return patched
     return { ...patched, children: patched.children.map(walk) }
   }

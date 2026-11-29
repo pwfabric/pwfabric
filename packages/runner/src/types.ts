@@ -146,15 +146,17 @@ export interface PwappAccountLink {
  * THE ACCOUNT BELONGS TO THE APP'S SHELL.
  *
  * Declared in `navigation.json`, next to the links it sits beside. The runner
- * injects an `account` prop (see `AccountProp`) into every block of type
- * `placement` on the rendered page; the block draws sign-in, the signed-in
- * visitor and sign-out in the app's own appearance, and dispatches
+ * injects an `account` prop (see `AccountProp`) into every block of the type
+ * `placement` names (each type, when it is a list) on the rendered page; the
+ * block draws sign-in, the signed-in visitor and sign-out in the app's own
+ * appearance, and dispatches
  * `{ type: 'auth:signIn' }` / `{ type: 'auth:signOut' }` back.
  *
  * Absent, the runner falls back to the floating session pill.
  */
 export interface PwappAccountDeclaration {
-  readonly placement: AccountPlacement
+  /** The block type that carries the control, or a list of them: each listed type gets it. */
+  readonly placement: AccountPlacement | readonly AccountPlacement[]
   /** App route of the profile page, e.g. `/profile/`. */
   readonly profileHref?: string
   readonly links?: readonly PwappAccountLink[]

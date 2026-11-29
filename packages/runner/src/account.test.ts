@@ -179,6 +179,45 @@ describe('applyAccountToSurface — by placement', () => {
     const out = applyAccountToSurface([{ type: 'navbar' }], account, 'navbar')
     expect(out[0]?.props).toEqual({ account })
   })
+
+  const accounts = (nodes: SurfaceBlockNode[]): Record<string, unknown> => {
+    const found: Record<string, unknown> = {}
+    const walk = (list: SurfaceBlockNode[]): void =>
+      list.forEach((n) => {
+        found[n.id as string] = n.props?.account
+        if (n.children) walk(n.children)
+      })
+    walk(nodes)
+    return found
+  }
+
+  it('a list of placements reaches every listed type, and only those', () => {
+    expect(accounts(applyAccountToSurface(tree(), account, ['bottom-bar', 'navbar']))).toEqual({
+      n: account,
+      shell: undefined,
+      rail: undefined,
+      bb: account,
+    })
+  })
+
+  it('a single value is unchanged, and an empty list places nothing (positive control)', () => {
+    expect(accounts(applyAccountToSurface(tree(), account, 'bottom-bar'))).toEqual({ n: undefined, shell: undefined, rail: undefined, bb: account })
+    expect(accounts(applyAccountToSurface(tree(), account, []))).toEqual({ n: undefined, shell: undefined, rail: undefined, bb: undefined })
+  })
+
+  it('applyAccountControl injects into each type the declaration lists', () => {
+    const out = applyAccountControl(tree(), {
+      declaration: { placement: ['bottom-bar', 'navbar'] },
+      door: true,
+      user: null,
+      entry: 'home',
+      toHref: hashHref,
+    })
+    const found = accounts(out)
+    expect(found['n']).toMatchObject({ state: 'signed-out' })
+    expect(found['bb']).toMatchObject({ state: 'signed-out' })
+    expect(found['rail']).toBeUndefined()
+  })
 })
 
 describe('the runner rewrites none of the app’s text', () => {
