@@ -1,5 +1,11 @@
 # @pwfabric/pack
 
+## 3.9.0
+
+- Added: `THEME_LITERAL_COLOR`, a warning from `checkThemeReach`, once per receipt with the count and the first value: a colour written as a fixed value (a hex, a colour function, a named colour, with no `var()`) under `color`, `backgroundColor`, `background`, any `border*` colour member or shorthand, `outlineColor`, `fill` or `stroke`, in a block’s `style` or a same-named prop. `transparent`, `currentColor` and the CSS-wide keywords pass. `isLiteralColor` is exported.
+- Added: `checkDarkPalette` and the warning `THEME_DARK_DERIVED`: the app states `system` or `dark` and carries no dark palette (its `darkTheme`, or the worn theme’s and its bases’).
+- Changed: `THEME_BLOCK_TOKEN_NO_DARK` judges the effective mode policy: an app that states none and carries no dark palette is light only and gets no such warning.
+
 ## 3.8.0
 
 - No changes; released with the other packages at 3.8.0.

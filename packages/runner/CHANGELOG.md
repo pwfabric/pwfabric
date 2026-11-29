@@ -1,5 +1,12 @@
 # @pwfabric/runner
 
+## 3.9.0
+
+- Changed (upgrade note): `shellModePolicy` reads an unstated policy as the renderer does — `system` when the appearance carries a non-empty `darkTheme`, else `light` — so the sign-in gate and the session pill are dark exactly when the page is. It returns a stated `system` too.
+- Fixed: the sign-in gate’s password form labels each field visibly (`<label for>` with the app’s `gate.email`, `gate.password`, `gate.name` word, in a start-aligned `.pwapp-gate-field` row); the placeholder is gone. A field the app left unworded is still named by its message id.
+- Fixed: the app’s own sign-in screen (`signInSurfaceId`) gets no account control while nobody is signed in, so it shows one “Sign in”, its form’s. `PageContext` takes an optional `signInSurfaceId`.
+- Added: `navigation.json` `account.placement` takes a list of block types (`["bottom-bar", "navbar"]`); the control is injected into every listed type. A single value reads as before. The type widens: `PwappAccountDeclaration.placement` is `AccountPlacement | readonly AccountPlacement[]`, and `applyAccountToSurface` takes the same — code that reads the field must accept a list.
+
 ## 3.8.0
 
 - No changes; released with the other packages at 3.8.0.

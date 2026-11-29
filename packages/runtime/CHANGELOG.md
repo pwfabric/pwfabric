@@ -1,5 +1,9 @@
 # @pwfabric/runtime
 
+## 3.9.0
+
+- Changed (upgrade note): a surface whose appearance states no `mode.policy` and carries no dark palette (its own `darkTheme` or the project’s `projectDarkTheme`) gets no dark rule: it is light only. A stated `system` or `dark` still derives the dark variant. An app that relied on the implicit dark variant states `"mode": { "policy": "system" }`.
+
 ## 3.8.0
 
 - Added: a declared engine’s `read.items` may be `$`, the answer itself, for an API that answers with a bare list; a leading `$.` is the same as none (`$.data` reads `data`).

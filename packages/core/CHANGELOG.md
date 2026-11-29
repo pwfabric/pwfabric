@@ -1,5 +1,9 @@
 # @pwfabric/core
 
+## 3.9.0
+
+- No changes; released with the other packages at 3.9.0.
+
 ## 3.8.0
 
 - No changes; released with the other packages at 3.8.0.

@@ -1,5 +1,11 @@
 # @pwfabric/cli
 
+## 3.9.0
+
+- Changed (upgrade note): an app that states no `mode.policy` and carries no dark palette (no `darkTheme` in its appearance or in the theme it wears) is built light only: `theme.css` has no dark rule and the documents carry no colour-scheme script. It was drawn with a derived dark variant on a dark device. An app that relied on it states `"mode": { "policy": "system" }`.
+- Added: `pwf validate` and the build warn `THEME_DARK_DERIVED` when the app states `system` or `dark` and carries no dark palette, so every dark colour is derived; and `THEME_LITERAL_COLOR` (from the pack library) once per page that writes a colour as a fixed value in a block’s style or props.
+- Fixed: the first frame of the app’s own sign-in screen has no account control, as the runner draws it.
+
 ## 3.8.0
 
 - Changed (upgrade note): an appearance that names a theme nothing carries is an error, `THEME_NOT_FOUND`, in `pwf build` and now in `pwf validate` too — the app’s `appearance.json` and each served page’s `appearance`. It was a warning, and the build drew another theme in its place. `default` and the runner’s presets (`theme-base`, `theme-zinc`, `theme-paper`, `theme-ember`) are always known; any other name must be a theme of the app or of a pack it pins. The message names the themes there are. A project that names a theme a pack upgrade removed (foundation 2’s `slate`, `midnight`, `linen`) names one of them, or writes its own theme atom that `extends` one. A pinned pack that cannot be read leaves theme names unjudged: its pin is the finding.
