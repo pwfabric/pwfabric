@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkThemeReach, isLiteralLook, packFromRecord, THEME_APP_UNREACHED, THEME_LITERAL_LOOK } from '../index.js'
+import { checkThemeReach, isLiteralColor, isLiteralLook, packFromRecord, THEME_APP_UNREACHED, THEME_LITERAL_COLOR, THEME_LITERAL_LOOK } from '../index.js'
 
 const page = (appearance?: unknown, blocks: unknown[] = []) => JSON.stringify({ ...(appearance ? { appearance } : {}), blocks })
 const codes = (files: Record<string, string>) => checkThemeReach(packFromRecord(files)).map((i) => i.code)
@@ -54,5 +54,63 @@ describe('the theme checks do not cry wolf (review)', () => {
   it('a value that reads a theme var anywhere, or a zero in any unit, is not fixed', () => {
     for (const ok of ['calc(var(--pw-border-radius) - 2px)', '0rem', '0 0', '0 0 0 1px var(--pw-color-border)']) expect(isLiteralLook('boxShadow', ok), ok).toBe(false)
     expect(isLiteralLook('borderRadius', '0.5rem')).toBe(true)
+  })
+})
+
+describe('THEME_LITERAL_COLOR: a fixed colour in a page', () => {
+  it('warns once per page with the count and the first value, style and same-named props alike', () => {
+    const issues = checkThemeReach(
+      packFromRecord({
+        'app/surfaces/home.receipt.json': page(undefined, [
+          {
+            id: 'hero',
+            type: 'section',
+            style: { backgroundColor: '#0f172a', color: 'white' },
+            children: [{ id: 'cta', type: 'button', props: { color: 'rgb(255 0 0)' }, style: { border: '1px solid #e5e7eb' } }],
+          },
+        ]),
+        'app/surfaces/about.receipt.json': page(undefined, [{ id: 'icon', type: 'icon', props: { fill: 'oklch(70% 0.1 200)' } }]),
+      }),
+    )
+    expect(issues.map((i) => [i.code, i.severity, i.path])).toEqual([
+      [THEME_LITERAL_COLOR, 'warning', 'app/surfaces/about.receipt.json'],
+      [THEME_LITERAL_COLOR, 'warning', 'app/surfaces/home.receipt.json'],
+    ])
+    const home = issues[1]!.message
+    expect(home).toMatch(/^4 colour value\(s\)/)
+    expect(home).toContain('backgroundColor "#0f172a" on "hero"')
+    expect(home).toContain('var(--pw-color-')
+  })
+
+  it('judges each key: hex, colour functions and named colours are fixed', () => {
+    for (const [key, value] of [
+      ['color', '#fff'],
+      ['background', 'linear-gradient(90deg, #111, #222)'],
+      ['borderColor', 'hsl(210 40% 50%)'],
+      ['borderTop', '2px dashed rebeccapurple'],
+      ['borderInlineStartColor', 'Red'],
+      ['outlineColor', 'rgba(0,0,0,.5)'],
+      ['stroke', 'navy'],
+    ] as const) expect(isLiteralColor(key, value), `${key}: ${value}`).toBe(true)
+  })
+
+  it('passes theme references, transparent, currentColor, CSS-wide keywords and what is no colour (positive control)', () => {
+    for (const [key, value] of [
+      ['color', 'var(--pw-color-text)'],
+      ['border', '1px solid var(--pw-color-border)'],
+      ['backgroundColor', 'transparent'],
+      ['fill', 'currentColor'],
+      ['color', 'inherit'],
+      ['stroke', 'none'],
+      ['border', '1px solid'],
+      ['background', 'url(media/hero.jpg) center / cover no-repeat'],
+      ['borderRadius', '#fff'],
+    ] as const) expect(isLiteralColor(key, value), `${key}: ${value}`).toBe(false)
+    expect(isLiteralColor('color', 12)).toBe(false)
+    expect(codes({ 'app/surfaces/a.receipt.json': page(undefined, [{ id: 'x', type: 'text', style: { color: 'var(--pw-color-primary)' }, props: { title: 'red' } }]) })).toEqual([])
+  })
+
+  it('judges each breakpoint of a responsive value', () => {
+    expect(codes({ 'app/surfaces/a.receipt.json': page(undefined, [{ id: 'x', type: 'card', style: { backgroundColor: { xs: 'var(--pw-color-card)', md: '#fafafa' } } }]) })).toEqual([THEME_LITERAL_COLOR])
   })
 })

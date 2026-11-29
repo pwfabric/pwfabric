@@ -112,7 +112,7 @@ export {
   checkDarkPalette,
   checkThemeBlocks,
 } from './theme-blocks.js'
-export { THEME_APP_UNREACHED, THEME_LITERAL_LOOK, checkThemeReach, isLiteralLook } from './theme-reach.js'
+export { THEME_APP_UNREACHED, THEME_LITERAL_COLOR, THEME_LITERAL_LOOK, checkThemeReach, isLiteralColor, isLiteralLook } from './theme-reach.js'
 export {
   BLOCK_ID_DUPLICATE,
   checkAmbiguousBlockTypes,
