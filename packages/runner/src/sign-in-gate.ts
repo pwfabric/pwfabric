@@ -214,6 +214,11 @@ export function mountSignInGate(
       // it — none of which a div gets for free.
       const form = document.createElement('form')
 
+      // Each field is a row: a visible <label for> with the app's word over its
+      // input. A placeholder is not a label — it disappears as the visitor types
+      // and reads as a filled value — so there is none. A field the app left
+      // unworded is named by its message id, for assistive technology only.
+      const rows = new Map<HTMLInputElement, HTMLElement>()
       const field = (
         type: string,
         name: string,
@@ -223,10 +228,17 @@ export function mountSignInGate(
         const input = document.createElement('input')
         input.type = type
         input.name = name
+        input.id = `${ids}-${name}`
         input.required = true
-        input.placeholder = label
-        labelWith(input, label, `gate.${name === 'displayName' ? 'name' : name}`, 'aria-label')
         input.autocomplete = autocomplete
+        const caption = document.createElement('label')
+        caption.htmlFor = input.id
+        caption.textContent = label
+        if (!label) input.setAttribute('aria-label', `gate.${name === 'displayName' ? 'name' : name}`)
+        const row = document.createElement('div')
+        row.className = 'pwapp-gate-field'
+        row.append(caption, input)
+        rows.set(input, row)
         return input
       }
       const registering = mode === 'register' && Boolean(registerUrl)
@@ -276,8 +288,8 @@ export function mountSignInGate(
         })
       })
 
-      if (displayName) form.append(displayName)
-      form.append(email, password, submit)
+      if (displayName) form.append(rows.get(displayName) as HTMLElement)
+      form.append(rows.get(email) as HTMLElement, rows.get(password) as HTMLElement, submit)
       panel.append(...intro, form, error)
 
       if (registerUrl) {

@@ -5,6 +5,7 @@ import {
   firstFrameDoorOf,
   firstFrameLocale,
   firstFrameOptions,
+  pageBlocksOf,
   pageSurfaceOf,
 } from './first-frame.js'
 import { addressStateKeys, queryStateSeed } from './helpers.js'
@@ -106,5 +107,27 @@ describe('the first frame (pwapp-format §2.5)', () => {
     expect(options({ ...receipt, appearance: own.config } as unknown as SurfaceReceipt)['appearance']).toEqual(own)
     // A name the build could not resolve and the runner does not know: the app's.
     expect(options({ ...receipt, appearance: { use: 'theme-unknown' } } as unknown as SurfaceReceipt)['appearance']).toBe(app)
+  })
+})
+
+describe('the account control on the app’s own sign-in screen', () => {
+  const withAccount = (user: Parameters<typeof ctx>[0], signInSurfaceId?: string) => ({
+    ...ctx(user),
+    navigation: { navbar: { links: [] }, account: { placement: 'navbar' as const } },
+    door: true,
+    ...(signInSurfaceId ? { signInSurfaceId } : {}),
+  })
+  const accountOf = (blocks: SurfaceReceipt['blocks']): unknown =>
+    (blocks[0] as { props?: Record<string, unknown> }).props?.['account']
+
+  it('is not injected there while no visitor is signed in: the form is the one way in', () => {
+    const page = pageBlocksOf(receipt.blocks, 'signin', withAccount(null, 'signin'))
+    expect(accountOf(page)).toBeUndefined()
+  })
+
+  it('is injected on every other page, and on the sign-in screen once someone is signed in (positive control)', () => {
+    expect(accountOf(pageBlocksOf(receipt.blocks, 'home', withAccount(null, 'signin')))).toMatchObject({ state: 'signed-out' })
+    expect(accountOf(pageBlocksOf(receipt.blocks, 'signin', withAccount({ name: 'Ada' }, 'signin')))).toMatchObject({ state: 'signed-in' })
+    expect(accountOf(pageBlocksOf(receipt.blocks, 'signin', withAccount(null)))).toMatchObject({ state: 'signed-out' })
   })
 })

@@ -119,12 +119,19 @@ describe('the mode policy reaches the chrome', () => {
   const vars = { '--pw-color-background': '#0b0b0b' }
   const sheet = (): string => document.getElementById('pwapp-shell-dark-css')?.textContent ?? ''
 
-  it('reads the policy off the appearance ref, system by default', () => {
-    expect(shellModePolicy(undefined)).toBe('system')
-    expect(shellModePolicy({ config: {} })).toBe('system')
+  it('reads the policy off the appearance ref: unstated, light without a dark palette', () => {
+    expect(shellModePolicy(undefined)).toBe('light')
+    expect(shellModePolicy({ config: {} })).toBe('light')
+    expect(shellModePolicy({ config: { theme: { colors: { primary: '#0f766e' } }, darkTheme: { colors: {} } } })).toBe('light')
     expect(shellModePolicy({ config: { mode: { policy: 'light' } } })).toBe('light')
     expect(shellModePolicy({ config: { mode: { policy: 'dark' } } })).toBe('dark')
-    expect(shellModePolicy({ config: { mode: { policy: 'sepia' } } })).toBe('system')
+    expect(shellModePolicy({ config: { mode: { policy: 'system' } } })).toBe('system')
+    expect(shellModePolicy({ config: { mode: { policy: 'sepia' } } })).toBe('light')
+  })
+
+  it('unstated, follows the device when the app carries a dark palette', () => {
+    expect(shellModePolicy({ config: { darkTheme: { colors: { background: '#0b0b0b' } } } })).toBe('system')
+    expect(shellModePolicy({ config: { mode: { policy: 'light' }, darkTheme: { colors: { background: '#0b0b0b' } } } })).toBe('light')
   })
 
   it('system keeps the device rule (positive control), light drops the sheet, dark applies it always', () => {

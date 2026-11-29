@@ -1136,9 +1136,11 @@ export function SurfaceRenderer({
     // otherwise a project-themed page is on-brand in light and platform-default
     // in dark.
     const darkVars = resolveAppearanceDarkVars(surface.appearance, projectTheme, projectDarkTheme)
-    // `appearance.config.mode.policy` decides whether the dark rule
-    // exists at all (light), always applies (dark) or follows the device.
-    return buildDarkThemeCss(darkVars, scopeId, resolveAppearanceMode(surface.appearance?.config).policy)
+    // The mode policy decides whether the dark rule exists at all (light),
+    // always applies (dark) or follows the device. Unstated, it follows the
+    // device only when there is a dark palette (the surface's or the project's
+    // darkTheme), else the surface is light only.
+    return buildDarkThemeCss(darkVars, scopeId, resolveAppearanceMode(surface.appearance?.config, projectDarkTheme).policy)
   }, [surface.appearance, projectTheme, projectDarkTheme, scopeId])
 
   // Surface keyframe registry (appearance.config.keyframes) — arbitrary named

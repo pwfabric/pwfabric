@@ -103,15 +103,32 @@ const DARK_SHEET_ID = 'pwapp-shell-dark-css'
 /** `appearanceConfig.mode.policy`, read without importing it by name. */
 export type ShellModePolicy = 'light' | 'dark' | 'system'
 
+/** Whether a `darkTheme` sets at least one token (contracts' `hasDarkPalette`, repeated: see below). */
+function hasDarkPalette(value: unknown): boolean {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return false
+  for (const v of Object.values(value as Record<string, unknown>)) {
+    if (v === undefined || v === null) continue
+    if (typeof v === 'object' && !Array.isArray(v)) {
+      if (hasDarkPalette(v)) return true
+      continue
+    }
+    return true
+  }
+  return false
+}
+
 /**
- * The app's mode policy off its appearance ref: `system` unless the config says
- * `light` or `dark`. Read here rather than imported (see the module note: the
- * runner never imports runtime values by name).
+ * The app's mode policy off its appearance ref: the one the config states, else
+ * `system` when it carries a dark palette (a non-empty `darkTheme`) and `light`
+ * when it does not — the rule contracts' `resolveAppearanceMode` applies for the
+ * surface, so the chrome is dark exactly when the page is. Read here rather than
+ * imported (see the module note: the runner never imports runtime values by name).
  */
 export function shellModePolicy(ref: { config?: Record<string, unknown> } | undefined): ShellModePolicy {
   const mode = ref?.config?.['mode']
   const policy = mode && typeof mode === 'object' ? (mode as Record<string, unknown>)['policy'] : undefined
-  return policy === 'light' || policy === 'dark' ? policy : 'system'
+  if (policy === 'light' || policy === 'dark' || policy === 'system') return policy
+  return hasDarkPalette(ref?.config?.['darkTheme']) ? 'system' : 'light'
 }
 const SHELL_SELECTORS = '#pwapp-sign-in-gate,#pwapp-session-pill,#pwapp-login-error'
 
@@ -164,6 +181,8 @@ const SHELL_CSS = `
 #pwapp-sign-in-gate .pwapp-gate-title{margin:0;font-family:var(--pw-font-family-heading,var(--pw-font-family,system-ui,sans-serif));font-weight:var(--pw-font-weight-heading,600);font-size:1.25em;line-height:1.3}
 #pwapp-sign-in-gate .pwapp-gate-body{margin:0 0 10px;color:var(--pw-color-text-muted,#444444)}
 #pwapp-sign-in-gate form{display:flex;flex-direction:column;gap:10px}
+#pwapp-sign-in-gate .pwapp-gate-field{display:flex;flex-direction:column;gap:4px;text-align:start}
+#pwapp-sign-in-gate .pwapp-gate-field label{font-size:var(--pw-font-size-sm,13px);font-weight:500;color:var(--pw-color-text,#111111)}
 #pwapp-sign-in-gate input{padding:10px 12px;border:1px solid var(--pw-color-border,rgba(0,0,0,0.2));border-radius:var(--pw-border-radius,8px);background:var(--pw-color-background,#ffffff);color:var(--pw-color-text,#111111);font:inherit}
 #pwapp-sign-in-gate button{font:inherit;cursor:pointer}
 #pwapp-sign-in-gate button:disabled{cursor:not-allowed;opacity:.6}

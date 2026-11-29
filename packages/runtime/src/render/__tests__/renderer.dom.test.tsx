@@ -211,6 +211,40 @@ describe('SurfaceRenderer — real DOM mount', () => {
     expect(css).toContain('--pw-color-accent:#a3e635 !important')
     expect(css).not.toContain('--pw-color-background:#ffffff !important')
   })
+
+  const styleText = (container: HTMLElement): string =>
+    Array.from(container.querySelectorAll('style'))
+      .map((el) => el.textContent ?? '')
+      .join('\n')
+
+  it('draws no dark rule for a config with no stated policy and no dark palette', () => {
+    const surface: RenderableSurface = {
+      blocks: [textBlock],
+      appearance: { config: { theme: { colors: { primary: '#0f766e', background: '#ffffff' } } } },
+    }
+    const { container } = render(<SurfaceRenderer surface={surface} components={components} projectTheme={{ colors: { primary: '#0f766e' } }} />)
+    const css = styleText(container)
+    expect(css).not.toContain('prefers-color-scheme:dark')
+    expect(css).not.toContain('[data-pw-theme="dark"]')
+  })
+
+  it('still derives a dark rule when the policy is stated system (positive control)', () => {
+    const surface: RenderableSurface = {
+      blocks: [textBlock],
+      appearance: { config: { theme: { colors: { primary: '#0f766e', background: '#ffffff' } }, mode: { policy: 'system' } } },
+    }
+    const { container } = render(<SurfaceRenderer surface={surface} components={components} />)
+    expect(styleText(container)).toContain('prefers-color-scheme:dark')
+  })
+
+  it("follows the device when the config's own darkTheme is a palette", () => {
+    const surface: RenderableSurface = {
+      blocks: [textBlock],
+      appearance: { config: { theme: {}, darkTheme: { colors: { background: '#0b0b0f' } } } },
+    }
+    const { container } = render(<SurfaceRenderer surface={surface} components={components} />)
+    expect(styleText(container)).toContain('prefers-color-scheme:dark')
+  })
 })
 
 // ============================================================

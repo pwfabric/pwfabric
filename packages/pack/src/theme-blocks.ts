@@ -11,7 +11,7 @@
  *
  * @module @pwfabric/pack/theme-blocks
  */
-import { blockTokenDescriptors, blockTokenValueProblem, type BlockTokenDescriptor } from '@pwfabric/contracts'
+import { APPEARANCE_MODE_POLICIES, blockTokenDescriptors, blockTokenValueProblem, hasDarkPalette, type AppearanceModePolicy, type BlockTokenDescriptor } from '@pwfabric/contracts'
 import { blockTypeNames, namedBlocksOf, nearestName, type BlockSource } from './block-props.js'
 import type { PackFolder, PackIssue } from './types.js'
 
@@ -19,6 +19,7 @@ export const THEME_BLOCK_UNKNOWN = 'THEME_BLOCK_UNKNOWN'
 export const THEME_BLOCK_TOKEN_UNKNOWN = 'THEME_BLOCK_TOKEN_UNKNOWN'
 export const THEME_BLOCK_TOKEN_TYPE = 'THEME_BLOCK_TOKEN_TYPE'
 export const THEME_BLOCK_TOKEN_NO_DARK = 'THEME_BLOCK_TOKEN_NO_DARK'
+export const THEME_DARK_DERIVED = 'THEME_DARK_DERIVED'
 
 const APPEARANCE = 'app/definitions/appearance.json'
 
@@ -59,12 +60,91 @@ function ownThemeDocs(app: PackFolder): { path: string; doc: Record<string, unkn
   return out
 }
 
-/** Whether the app may be drawn dark: its mode policy, when it names one, is not `light`. */
-function mayBeDark(app: PackFolder): boolean {
+/** The policy a config states in `mode.policy`, or undefined when it states none (or one that is not known). */
+function statedAppearancePolicy(config: Record<string, unknown> | undefined): AppearanceModePolicy | undefined {
+  const mode = config?.['mode']
+  const policy = isRecord(mode) ? mode['policy'] : undefined
+  return APPEARANCE_MODE_POLICIES.includes(policy as AppearanceModePolicy) ? (policy as AppearanceModePolicy) : undefined
+}
+
+/** The app's appearance configuration (`config` of a reference, else the document). */
+function appConfig(app: PackFolder): Record<string, unknown> | undefined {
   const appearance = jsonAt(app, APPEARANCE)
   const config = isRecord(appearance) && isRecord(appearance['config']) ? appearance['config'] : appearance
-  const mode = isRecord(config) ? config['mode'] : undefined
-  return !(isRecord(mode) && mode['policy'] === 'light')
+  return isRecord(config) ? config : undefined
+}
+
+/**
+ * The theme a name points at among the sources' `ui-appearance` atoms, matched
+ * as the build matches `use`: as given, as `theme-<name>`, then bare; the app's
+ * own atoms first.
+ */
+function themeManifest(name: string, sources: readonly BlockSource[]): Record<string, unknown> | undefined {
+  const bare = name.trim().replace(/^(appearance|theme)-/, '')
+  const themes: { id: string; doc: Record<string, unknown> }[] = []
+  for (const source of sources) {
+    for (const ref of source.atoms) {
+      if (ref.kind !== 'ui-appearance') continue
+      const doc = jsonAt(source.folder, ref.relPath)
+      if (isRecord(doc)) themes.push({ id: ref.id, doc })
+    }
+  }
+  for (const wanted of [name.trim(), `theme-${bare}`, bare]) {
+    const hit = themes.find((t) => t.id === wanted || t.doc['id'] === wanted)
+    if (hit) return hit.doc
+  }
+  return undefined
+}
+
+/**
+ * Whether the app's appearance, resolved, carries a dark palette: its own
+ * non-empty `darkTheme`, or one of the theme it wears (`use`) and that theme's
+ * bases (`extends`). A name nothing carries carries none (THEME_NOT_FOUND is
+ * its own finding).
+ */
+function carriesDarkPalette(app: PackFolder, sources: readonly BlockSource[]): boolean {
+  const config = appConfig(app)
+  if (!config) return false
+  if (hasDarkPalette(config['darkTheme'])) return true
+  const seen = new Set<Record<string, unknown>>()
+  let name: unknown = config['use']
+  while (typeof name === 'string' && name.trim() && name !== 'default') {
+    const theme = themeManifest(name, sources)
+    if (!theme || seen.has(theme)) return false
+    seen.add(theme)
+    if (hasDarkPalette(theme['darkTheme'])) return true
+    name = theme['extends']
+  }
+  return false
+}
+
+/**
+ * Whether the app may be drawn dark (appearance §4): the policy it states is not
+ * `light`; with none stated, it carries a dark palette.
+ */
+function mayBeDark(app: PackFolder, sources: readonly BlockSource[]): boolean {
+  const stated = statedAppearancePolicy(appConfig(app))
+  return stated ? stated !== 'light' : carriesDarkPalette(app, sources)
+}
+
+/**
+ * THEME_DARK_DERIVED (appearance §4): the app states `system` or `dark` and
+ * carries no dark palette, so every dark colour is derived from the light
+ * tokens — a dark page nobody chose the colours of. A warning: the derived
+ * palette keeps the contrast lines.
+ */
+export function checkDarkPalette(app: PackFolder, sources: readonly BlockSource[]): PackIssue[] {
+  const stated = statedAppearancePolicy(appConfig(app))
+  if (stated !== 'system' && stated !== 'dark') return []
+  if (carriesDarkPalette(app, sources)) return []
+  return [
+    {
+      severity: 'warning',
+      code: THEME_DARK_DERIVED,
+      path: APPEARANCE,
+      message: `mode.policy is "${stated}" but the app carries no dark palette (no "darkTheme" in its appearance or in the theme it wears), so every dark colour is derived from the light theme. Write a "darkTheme", wear a theme that has one, or set mode.policy to "light"`,
+    },
+  ]
 }
 
 /**
@@ -74,7 +154,7 @@ function mayBeDark(app: PackFolder): boolean {
 export function checkThemeBlocks(app: PackFolder, sources: readonly BlockSource[]): PackIssue[] {
   const catalog = blockTokensCatalog(sources)
   const issues: PackIssue[] = []
-  const dark = mayBeDark(app)
+  const dark = mayBeDark(app, sources)
   // A colour set in some theme's light blocks and in none of the dark ones.
   const lightColours = new Map<string, string>()
   const darkSet = new Set<string>()

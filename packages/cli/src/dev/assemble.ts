@@ -12,7 +12,7 @@
  * be pinned). Nothing is fetched; every input is on disk.
  */
 import { join } from 'node:path'
-import { checkThemeBlocks, checkThemeReach } from '@pwfabric/pack'
+import { checkDarkPalette, checkThemeBlocks, checkThemeReach } from '@pwfabric/pack'
 import { ambiguousBlockTypeMessage, BLOCK_TYPE_AMBIGUOUS, blockPropDescriptors, blockTypeFirstUses, blockTypeNames, checkBlockIds, resolveBlockType, checkReceiptBlockProps, hashPack, publicReservedReason, publicScriptReason, unknownBlockTypeIssue } from '@pwfabric/pack'
 import {
   addressTable,
@@ -781,7 +781,9 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   for (const issue of checkThemeReach(app.folder)) {
     diagnostics.push({ severity: 'warning', code: issue.code, message: issue.message, ...(issue.path ? { path: issue.path } : {}) })
   }
-  for (const issue of checkThemeBlocks(app.folder, all.map((src) => ({ folder: src.folder, atoms: src.validation.atoms, ...(src.label ? { label: src.label } : {}) })))) {
+  const themeSources = all.map((src) => ({ folder: src.folder, atoms: src.validation.atoms, ...(src.label ? { label: src.label } : {}) }))
+  // ...and a stated system / dark policy with no dark palette to wear (appearance §4).
+  for (const issue of [...checkThemeBlocks(app.folder, themeSources), ...checkDarkPalette(app.folder, themeSources)]) {
     diagnostics.push({ severity: 'warning', code: issue.code, message: issue.message, ...(issue.path ? { path: issue.path } : {}) })
   }
   for (const page of [...pages, ...localed.pages, ...(layoutPage ? [layoutPage] : [])]) {

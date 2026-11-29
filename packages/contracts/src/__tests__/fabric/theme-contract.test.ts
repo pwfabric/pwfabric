@@ -12,6 +12,7 @@ import {
   THEME_STATUS_TOKENS,
   brandInk,
   deriveDarkTheme,
+  hasDarkPalette,
   hexToRgb,
   mergeSurfaceThemes,
   relativeLuminance,
@@ -50,13 +51,40 @@ const PALETTES: ReadonlyArray<SurfaceTheme['colors']> = [
 ]
 
 describe('mode policy, contrast level, brand assets', () => {
-  it('defaults to system / normal, and ignores unknown values', () => {
-    expect(resolveAppearanceMode(undefined)).toEqual({ policy: 'system', contrast: 'normal' })
-    expect(resolveAppearanceMode({ theme: {} })).toEqual({ policy: 'system', contrast: 'normal' })
-    expect(resolveAppearanceMode({ mode: { policy: 'sepia', contrast: 7 } })).toEqual({
-      policy: 'system',
+  it('defaults to light / normal with no dark palette, and ignores unknown values', () => {
+    expect(resolveAppearanceMode(undefined)).toEqual({ policy: 'light', contrast: 'normal' })
+    expect(resolveAppearanceMode({ theme: {} })).toEqual({ policy: 'light', contrast: 'normal' })
+    expect(resolveAppearanceMode({ theme: { colors: { primary: '#0f766e' } }, darkTheme: {} })).toEqual({
+      policy: 'light',
       contrast: 'normal',
     })
+    expect(resolveAppearanceMode({ darkTheme: { colors: {} } }).policy).toBe('light')
+    expect(resolveAppearanceMode({ mode: { policy: 'sepia', contrast: 7 } })).toEqual({
+      policy: 'light',
+      contrast: 'normal',
+    })
+  })
+
+  it('defaults to system when the configuration carries a dark palette', () => {
+    expect(resolveAppearanceMode({ darkTheme: { colors: { background: '#0b0b0b' } } }).policy).toBe('system')
+    expect(resolveAppearanceMode({ mode: {}, darkTheme: { blocks: { sidebar: { ink: '#fff' } } } }).policy).toBe('system')
+    // The host's own dark tokens count (the renderer's projectDarkTheme).
+    expect(resolveAppearanceMode({ theme: {} }, { colors: { background: '#0b0b0b' } }).policy).toBe('system')
+    expect(resolveAppearanceMode(undefined, { colors: {} }).policy).toBe('light')
+  })
+
+  it('a stated policy wins over the palette rule', () => {
+    expect(resolveAppearanceMode({ mode: { policy: 'system' } }).policy).toBe('system')
+    expect(resolveAppearanceMode({ mode: { policy: 'dark' } }).policy).toBe('dark')
+    expect(resolveAppearanceMode({ mode: { policy: 'light' }, darkTheme: { colors: { background: '#000' } } }).policy).toBe('light')
+  })
+
+  it('hasDarkPalette: a non-empty token set only', () => {
+    expect(hasDarkPalette(undefined)).toBe(false)
+    expect(hasDarkPalette({})).toBe(false)
+    expect(hasDarkPalette({ colors: {}, blocks: { sidebar: {} } })).toBe(false)
+    expect(hasDarkPalette([])).toBe(false)
+    expect(hasDarkPalette({ colors: { background: '#000' } })).toBe(true)
   })
 
   it('reads a stated policy and contrast', () => {

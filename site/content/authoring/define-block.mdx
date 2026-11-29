@@ -295,6 +295,22 @@ Source: `packages/authoring/src/types.ts`
 (`CustomBlockComponentProps`, `CustomBlockContext`),
 `packages/authoring/src/registry.ts` (`createBlockComponentWrapper`).
 
+### Where the block sits
+
+The renderer draws each placed block inside a wrapper (`data-block-wrapper`),
+and the layout keys of the block's `style` (margins, `maxWidth`, the flex and
+grid item keys, `position`, `zIndex`, `alignSelf`) go to that wrapper, which
+is the item of the parent's grid or flex row (the
+[specification](https://github.com/pwfabric/spec), receipt §2). Everything
+else in `style` goes to the component's root. Two consequences:
+
+- To make a block fill its cell (cards of equal height in a row), give it
+  `"style": { "height": "100%" }`, and let the component's root take the
+  height: a root that sets its own height ignores it.
+- `alignSelf` moves the cell within its parent, not the block within the
+  cell: `alignSelf: "stretch"` on a card that does not fill its cell changes
+  nothing; `height: "100%"` does.
+
 ## Validating a definition
 
 `validateBlockDefinition()` is the single place the field policy lives. It is

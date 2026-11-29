@@ -1,5 +1,10 @@
 # @pwfabric/contracts
 
+## 3.9.0
+
+- Changed (upgrade note): an appearance that states no `mode.policy` follows the device (`system`) only when it carries a dark palette — a non-empty `darkTheme` — and is light only otherwise. It was always `system`, and a dark variant derived from the light tokens drew an app that never asked for dark dark on a dark device. A stated `system` or `dark` still derives. `resolveAppearanceMode(config, hostDarkTheme?)` applies the rule (the optional second argument counts dark tokens a host lays under the config). An app that relied on the implicit dark variant states `"mode": { "policy": "system" }`.
+- Added: `hasDarkPalette(darkTheme)`: whether a token set sets any token.
+
 ## 3.8.0
 
 - No changes; released with the other packages at 3.8.0.

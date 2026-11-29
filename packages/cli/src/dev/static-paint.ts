@@ -221,6 +221,8 @@ export async function paintPages(input: StaticPaintInput): Promise<StaticPaintRe
     door,
     user: FIRST_FRAME_USER,
     messages: runnerMessages(project['messages'] as Parameters<typeof runnerMessages>[0], typeof project['locale'] === 'string' ? project['locale'] : undefined),
+    // The app's own sign-in screen gets no account control in the first frame either (session-protocol §6).
+    ...(typeof project['signInSurfaceId'] === 'string' ? { signInSurfaceId: project['signInSurfaceId'] } : {}),
   }
   // The address a page reads: none.
   const address = { query: () => '', writeQuery: () => undefined, notFound: () => undefined }

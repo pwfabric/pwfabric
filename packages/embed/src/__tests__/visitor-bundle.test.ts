@@ -160,6 +160,8 @@ describe('embed.js, the visitor bundle', () => {
     // 2.1.0: 995,807 bytes, 256 KB gzipped; 2.2.0: 734 KB, 217 KB gzipped
     // (193 KB of it zod). 3.0 carries no zod (160 KB), nor the build-, install-
     // and tooling-only modules above (137 KB). Raise this only on purpose.
-    expect(gzipSync(code, { level: 9 }).length).toBeLessThan(145_000)
+    // 3.9.0: 145,028 bytes — the renderer applies the default mode policy
+    // (hasDarkPalette), so an app with no dark palette is light only.
+    expect(gzipSync(code, { level: 9 }).length).toBeLessThan(146_000)
   })
 })

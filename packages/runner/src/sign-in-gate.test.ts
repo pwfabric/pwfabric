@@ -477,7 +477,7 @@ describe('the gate speaks the app’s language', () => {
     expect(named('[data-gate-toggle]')).toEqual(['', 'gate.toRegister'])
     expect(gate.querySelector('input[name=email]')?.getAttribute('aria-label')).toBe('gate.email')
     expect(gate.querySelector('input[name=password]')?.getAttribute('aria-label')).toBe('gate.password')
-    expect(gate.querySelector('input[name=email]')?.getAttribute('placeholder')).toBe('')
+    expect(gate.querySelector('input[name=email]')?.hasAttribute('placeholder')).toBe(false)
     expect(gate.textContent?.replace(/\s/g, '')).toBe('')
   })
 
@@ -485,8 +485,32 @@ describe('the gate speaks the app’s language', () => {
     mountSignInGate(container, UNTITLED, null, { auth: DOOR, messages: TR })
     const gate = container.querySelector('#pwapp-sign-in-gate') as HTMLElement
     expect(gate.querySelector('.pwapp-gate-title')?.textContent).toBe('Oturum açın')
-    expect(gate.querySelector('input[name=email]')?.getAttribute('aria-label')).toBe('E-posta')
+    expect((gate.querySelector('input[name=email]') as HTMLInputElement).labels?.[0]?.textContent).toBe('E-posta')
     expect(gate.querySelector('[data-gate-submit]')?.textContent).toBe('Oturum aç')
+  })
+
+  it('labels every field visibly with the app’s word, no placeholder (login and register)', () => {
+    const words = runnerMessages({ 'gate.email': 'Email', 'gate.password': 'Password', 'gate.name': 'Your name', 'gate.toRegister': 'Create an account' })
+    mountSignInGate(container, UNTITLED, null, { auth: DOOR, messages: words })
+    const labelOf = (name: string): string | undefined => {
+      const input = container.querySelector(`#pwapp-sign-in-gate input[name=${name}]`) as HTMLInputElement
+      expect(input.hasAttribute('placeholder')).toBe(false)
+      expect(input.hasAttribute('aria-label')).toBe(false)
+      expect(input.id).not.toBe('')
+      const label = input.labels?.[0]
+      expect(label?.closest('.pwapp-gate-field')).toBe(input.parentElement)
+      return label?.textContent ?? undefined
+    }
+    expect([labelOf('email'), labelOf('password')]).toEqual(['Email', 'Password'])
+    ;(container.querySelector('[data-gate-toggle]') as HTMLButtonElement).click()
+    expect([labelOf('displayName'), labelOf('email'), labelOf('password')]).toEqual(['Your name', 'Email', 'Password'])
+  })
+
+  it('the field rows are start-aligned in the gate stylesheet', () => {
+    mountSignInGate(container, UNTITLED, null, { auth: DOOR })
+    const css = document.getElementById('pwapp-shell-css')?.textContent ?? ''
+    expect(css).toMatch(/\.pwapp-gate-field\{[^}]*text-align:start/)
+    expect(css).toMatch(/\.pwapp-gate-field label\{/)
   })
 
   it('says the app’s gate.noProvider when no provider was shipped, and nothing of its own', () => {
