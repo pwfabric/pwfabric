@@ -47,7 +47,10 @@ export function useSessionStateSync(
     seen.current = now
     if (before === null) return
     const changed: Record<string, unknown> = {}
-    for (const k of watched) if (now[k] !== before[k]) changed[k] = state[k]
+    // A value the action already wrote at once (the renderer's eager write)
+    // is not written again.
+    const stored = session.read()
+    for (const k of watched) if (now[k] !== before[k] && jsonOf(stored[k]) !== now[k]) changed[k] = state[k]
     if (Object.keys(changed).length > 0) session.write(changed)
     // `values` is captured through `signature`, the keys through their join.
   }, [signature, session, interactionMode, watched?.join('\n')])
@@ -59,4 +62,27 @@ const jsonOf = (value: unknown): string => {
   } catch {
     return 'unserialisable'
   }
+}
+
+/**
+ * The value `state.<key>` holds after one state action, from `current`:
+ * `setState` writes its value, `addToState` appends to the list (a key that
+ * holds no list is an empty one), `removeFromState` drops the element at its
+ * index — a whole number or its numeral; one outside the list changes
+ * nothing, and so gives `current` back unchanged.
+ */
+export function stateValueAfter(
+  action: { readonly type: string; readonly value?: unknown; readonly index?: unknown },
+  current: unknown
+): unknown {
+  if (action.type === 'setState') return action.value
+  const list = Array.isArray(current) ? (current as unknown[]) : undefined
+  if (action.type === 'addToState') return [...(list ?? []), action.value]
+  if (action.type === 'removeFromState') {
+    const i = action.index
+    const at = typeof i === 'number' && Number.isInteger(i) ? i : typeof i === 'string' && /^\d+$/.test(i) ? Number(i) : -1
+    if (!list || at < 0 || at >= list.length) return current
+    return [...list.slice(0, at), ...list.slice(at + 1)]
+  }
+  return current
 }

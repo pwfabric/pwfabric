@@ -131,7 +131,8 @@ describe('urlState', () => {
 describe('sessionState', () => {
   it('writes a declared key to the session when it changes — a list too — and nothing else', async () => {
     const writes: Record<string, unknown>[] = []
-    const session = { read: () => ({}), write: (c: Readonly<Record<string, unknown>>) => void writes.push({ ...c }) }
+    let stored: Record<string, unknown> = {}
+    const session = { read: () => stored, write: (c: Readonly<Record<string, unknown>>) => void (writes.push({ ...c }), (stored = { ...stored, ...c })) }
     render(
       <DataBoundSurfaceRenderer
         surface={page({ initialState: { cart: [], draft: '' }, sessionState: ['cart'] }, [
@@ -146,6 +147,27 @@ describe('sessionState', () => {
     fireEvent.click(screen.getByTestId('draft'))
     fireEvent.click(screen.getByTestId('add'))
     await waitFor(() => expect(writes).toEqual([{ cart: [{ variant: 'kobalt', qty: 2 }] }]))
+  })
+
+  it('writes a session key at once, on the action — before any render — so leaving the page right after keeps it', () => {
+    let stored: Record<string, unknown> = { cart: [{ sku: 'old' }] }
+    const session = { read: () => stored, write: (c: Readonly<Record<string, unknown>>) => void (stored = { ...stored, ...c }) }
+    render(
+      <DataBoundSurfaceRenderer
+        surface={page({ initialState: { cart: [{ sku: 'old' }] }, sessionState: ['cart'] }, [
+          { id: 'a', type: 'act', layout: L, props: { testId: 'add', action: { type: 'addToState', key: 'cart', value: { sku: 'new' } } } },
+          { id: 'e', type: 'act', layout: L, props: { testId: 'empty', action: { type: 'setState', key: 'cart', value: [] } } },
+        ])}
+        components={components}
+        session={session}
+      />
+    )
+    fireEvent.click(screen.getByTestId('add'))
+    fireEvent.click(screen.getByTestId('add'))
+    expect(stored).toEqual({ cart: [{ sku: 'old' }, { sku: 'new' }, { sku: 'new' }] })
+    fireEvent.click(screen.getByTestId('empty'))
+    cleanup()
+    expect(stored).toEqual({ cart: [] })
   })
 
   it('an inert canvas never writes', async () => {

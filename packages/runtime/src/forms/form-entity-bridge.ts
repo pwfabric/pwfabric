@@ -39,8 +39,6 @@ export interface FormEntityBridgeConfig {
    * If omitted, form values are passed as-is.
    */
   mapping?: (values: Record<string, unknown>) => Record<string, unknown>
-  /** Called on successful entity creation. */
-  onSuccess?: (result: EntityMutationResult & { success: true }) => void
   /** Called when entity creation fails. */
   onError?: (error: EntityOperationError) => void
   /**
@@ -52,6 +50,13 @@ export interface FormEntityBridgeConfig {
    * write returned (data-protocol §4.4) — see `resolveRedirect` below.
    */
   successRedirect?: string
+  /**
+   * Page actions run in order after a successful write, before
+   * `successRedirect` (data-protocol §4.4): empty the basket, then leave.
+   * Run as written — a link that needs the written record belongs in
+   * `successRedirect`. A `write` or an `auth:*` action among them is not run.
+   */
+  onSuccess?: readonly { readonly type: string; readonly [k: string]: unknown }[]
   /**
    * Surface-state keys the bridge drives across the create lifecycle, so the
    * UI reflects the REAL API result (not an optimistic onSubmitAction):
@@ -163,7 +168,6 @@ export function attachFormEntityBridge(
     if (sk?.loading) setState(descriptor.surfaceId, descriptor.blockId, sk.loading, false)
 
     if (result.success) {
-      config.onSuccess?.(result)
       // Success is bound to the API result (not optimistic).
       if (sk?.success) setState(descriptor.surfaceId, descriptor.blockId, sk.success, true)
       // Reactive read half: re-fetch data sources so an entity-backed list
@@ -178,6 +182,16 @@ export function attachFormEntityBridge(
         payload: { action: { type: 'refreshAll' }, sourceId: config.sourceId },
         timestamp: Date.now(),
       })
+      for (const action of config.onSuccess ?? []) {
+        if (action.type === 'write' || action.type.startsWith('auth:')) continue
+        bus.emit({
+          type: 'capability:form-status',
+          surfaceId: descriptor.surfaceId,
+          ...(descriptor.blockId ? { blockId: descriptor.blockId } : {}),
+          payload: { action },
+          timestamp: Date.now(),
+        })
+      }
       if (config.successRedirect) {
         const written = { ...((result.data ?? {}) as Record<string, unknown>), id: result.id }
         const target = resolveRedirect ? resolveRedirect(config.successRedirect, written) : config.successRedirect

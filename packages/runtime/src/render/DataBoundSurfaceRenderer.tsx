@@ -62,7 +62,7 @@ import { failureCodeOf, sourceFailureReason, type SourceFailureCode, type Source
 import { applyEntityQuery } from '../entity/apply-query.js'
 import { documentAddress, type SurfaceAddress } from './address.js'
 import { useNotFoundReport, useUrlStateSync, withRecordFrameHeld } from './address-sync.js'
-import { useSessionStateSync, type SurfaceSessionState } from './session-state.js'
+import { stateValueAfter, useSessionStateSync, type SurfaceSessionState } from './session-state.js'
 import { useAppMessages } from './app-messages.js'
 import { messageHelpers, messageOf, readsMessages } from './messages.js'
 
@@ -818,14 +818,12 @@ function useSurfaceData(
   // tick both land. A key that holds no list is an empty one; an index that
   // is not a whole number inside the list changes nothing.
   const addToStateList = React.useCallback((key: string, value: unknown) => {
-    setSurfaceState((prev) => ({ ...prev, [key]: [...(Array.isArray(prev[key]) ? (prev[key] as unknown[]) : []), value] }))
+    setSurfaceState((prev) => ({ ...prev, [key]: stateValueAfter({ type: 'addToState', value }, prev[key]) }))
   }, [])
   const removeFromStateList = React.useCallback((key: string, index: unknown) => {
-    const at = typeof index === 'number' && Number.isInteger(index) ? index : typeof index === 'string' && /^\d+$/.test(index) ? Number(index) : -1
     setSurfaceState((prev) => {
-      const list = Array.isArray(prev[key]) ? (prev[key] as unknown[]) : undefined
-      if (!list || at < 0 || at >= list.length) return prev
-      return { ...prev, [key]: [...list.slice(0, at), ...list.slice(at + 1)] }
+      const next = stateValueAfter({ type: 'removeFromState', index }, prev[key])
+      return next === prev[key] ? prev : { ...prev, [key]: next }
     })
   }, [])
 
@@ -1736,7 +1734,27 @@ function DataBoundInner({
   const urlState = React.useMemo(() => extractPersistenceSeeds({ capabilities }).urlState, [capabilities])
   useUrlStateSync(urlState, surfaceState, ownAddress, interactionMode)
   const sessionKeys = React.useMemo(() => extractPersistenceSeeds({ capabilities }).sessionState, [capabilities])
-  useSessionStateSync(sessionKeys, surfaceState, (rendererProps as { session?: SurfaceSessionState }).session, interactionMode)
+  const session = (rendererProps as { session?: SurfaceSessionState }).session
+  useSessionStateSync(sessionKeys, surfaceState, session, interactionMode)
+  // A state action on a session key is ALSO written to the session at once,
+  // not only after the next render: an action list that empties the basket
+  // and then leaves the page (`navigate`, a form's redirect) unmounts the
+  // page before that render, and the old basket would come back. The base is
+  // the session's own value, so two adds in one tick both land.
+  const surfaceStateRef = React.useRef(surfaceState)
+  surfaceStateRef.current = surfaceState
+  const persistNow = React.useCallback(
+    (action: SurfaceAction) => {
+      if (!session || interactionMode === 'inert' || !sessionKeys) return
+      if (action.type !== 'setState' && action.type !== 'addToState' && action.type !== 'removeFromState') return
+      if (!sessionKeys.includes(action.key)) return
+      const stored = session.read()
+      const current = action.key in stored ? stored[action.key] : surfaceStateRef.current[action.key]
+      const next = stateValueAfter(action, current)
+      if (next !== current) session.write({ [action.key]: next })
+    },
+    [session, interactionMode, sessionKeys]
+  )
   // NOT-FOUND IS REPORTED TO THE HOST'S ADDRESS, not the document fallback.
   //
   // When the host omits `address` (e.g. the runner's hydrating render, which
@@ -1769,6 +1787,7 @@ function DataBoundInner({
   // submit fired the action — an `auth:*` action hands them to the host.
   const dispatchAction = React.useCallback(
     (action: SurfaceAction, values?: Readonly<Record<string, unknown>>) => {
+      persistNow(action)
       switch (action.type) {
         case 'setState':
           setStateValue(action.key, action.value)
@@ -1812,7 +1831,7 @@ function DataBoundInner({
           break
       }
     },
-    [setStateValue, addToStateList, removeFromStateList, refreshSource, fetchAllSources, onNavigateAction, runWrite, auth]
+    [persistNow, setStateValue, addToStateList, removeFromStateList, refreshSource, fetchAllSources, onNavigateAction, runWrite, auth]
   )
   dispatchRef.current = dispatchAction
 
