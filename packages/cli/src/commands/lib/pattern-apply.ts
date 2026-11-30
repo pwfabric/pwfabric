@@ -24,6 +24,11 @@ export function slotDescription(declaration: unknown): string {
   return ''
 }
 
+/** A typed slot declared `optional: true` (pattern-format §3). */
+export function isOptionalSlot(declaration: unknown): boolean {
+  return isObject(declaration) && declaration['optional'] === true
+}
+
 /** The declared slots of a pattern, without `{{ID}}` and the main slots (which are filled with blocks, not values). */
 export function declaredSlots(pattern: JsonObject): Map<string, unknown> {
   const out = new Map<string, unknown>()
@@ -75,6 +80,11 @@ export interface AppliedPattern {
  */
 export function applyPattern(pattern: JsonObject, id: string, values: ReadonlyMap<string, unknown>): AppliedPattern {
   const slots = declaredSlots(pattern)
+  // pattern-format §3: an optional slot may be given the empty string, and is still substituted (§4 step 3).
+  // One the filler leaves out gets that empty string; only the required ones are missing.
+  const given = new Map(values)
+  for (const [name, declaration] of slots) if (!given.has(name) && isOptionalSlot(declaration)) given.set(name, '')
+  values = given
   const missing = [...slots.keys()].filter((name) => !values.has(name))
   if (missing.length > 0) {
     throw new CommandFailure('PATTERN_SLOT_MISSING', `the pattern needs a value for every slot (pattern-format §4 step 2)`, {

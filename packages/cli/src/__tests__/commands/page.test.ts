@@ -55,6 +55,30 @@ describe('applyPattern', () => {
     expect(applied.capabilities).toEqual([{ capability: 'platform/persistence', config: { dataSources: [{ id: 'records', kind: 'entity', entityType: 'Ticket', fallback: [] }] } }])
   })
 
+  it('fills an optional slot left out with the empty string and still asks for the required ones', () => {
+    const pattern = {
+      ...RECORD_LIST,
+      placeholders: { ...RECORD_LIST.placeholders, '{{EMPTY_TEXT}}': { description: 'shown with no rows', optional: true } },
+      snippet: { ...RECORD_LIST.snippet, props: { emptyText: '{{EMPTY_TEXT}}' } },
+    }
+    const values = new Map<string, unknown>([
+      ['TITLE', 'Open tickets'],
+      ['ENTITY', 'Ticket'],
+      ['TITLE_FIELD', 'subject'],
+      ['ROWS', []],
+    ])
+    const applied = applyPattern(pattern, 'tickets', values)
+    expect((applied.blocks[0] as { props: { emptyText: string } }).props.emptyText).toBe('')
+    let lines: readonly string[] = []
+    try {
+      applyPattern(pattern, 'tickets', new Map([['TITLE', 'x']]))
+    } catch (e) {
+      lines = (e as { lines?: readonly string[] }).lines ?? []
+    }
+    const named = lines.slice(1).map((l) => l.trim().split(':')[0])
+    expect(named).toEqual(['ENTITY', 'TITLE_FIELD', 'ROWS'])
+  })
+
   it('reads slot values', () => {
     expect(parseSlotValue('ROWS=[]')).toEqual(['ROWS', []])
     expect(parseSlotValue('N=12')).toEqual(['N', 12])
