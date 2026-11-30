@@ -162,6 +162,8 @@ describe('embed.js, the visitor bundle', () => {
     // and tooling-only modules above (137 KB). Raise this only on purpose.
     // 3.9.0: 145,028 bytes — the renderer applies the default mode policy
     // (hasDarkPalette), so an app with no dark palette is light only.
-    expect(gzipSync(code, { level: 9 }).length).toBeLessThan(146_000)
+    // 3.11.0: 146,307 bytes — a write's onSuccess resolved after the write
+    // (form bindings and the write action) and the Turkish search fold.
+    expect(gzipSync(code, { level: 9 }).length).toBeLessThan(147_000)
   })
 })
