@@ -408,6 +408,66 @@ describe('#18 the write action', () => {
     await waitFor(() => expect(assign).toHaveBeenCalledWith('/thanks'))
   })
 
+  // 3.11: the action was resolved whole at the click, onSuccess included,
+  // before there was a result — `{{result.id}}` came out empty.
+  it('onSuccess reads result — the new record — and keeps what the click captured', async () => {
+    const onSuccess = [
+      { type: 'setState', key: 'session', value: '' },
+      { type: 'setState', key: 'lastId', value: '{{result.id}}' },
+      { type: 'setState', key: 'was', value: '{{state.session}}' },
+      { type: 'setState', key: 'note', value: 'like {{result.id}} for {{state.session}}' },
+    ]
+    render(
+      <DataBoundSurfaceRenderer
+        surface={page([
+          button('like', { type: 'write', sourceId: 'likes', op: 'create', values: { session: '{{state.session}}' }, onSuccess }),
+          text('s', 'last=[{{state.lastId}}] was=[{{state.was}}] note=[{{state.note}}]'),
+        ])}
+        components={components}
+        interactionMode="live"
+      />
+    )
+    await waitFor(() => expect(screen.getByTestId('n').textContent).toContain('likes=1'))
+    await click('like')
+    // `{{state.session}}` was read at the click (s9), not after the first
+    // onSuccess action emptied it; `{{result.id}}` is the new record's id.
+    await waitFor(() => expect(screen.getByTestId('s').textContent).toBe('last=[l2] was=[s9] note=[like l2 for s9]'))
+  })
+
+  it('onSuccess of a behavior write reads result too', async () => {
+    render(
+      <DataBoundSurfaceRenderer
+        surface={
+          {
+            id: 'likes',
+            blocks: [button('like'), text('s', 'last=[{{state.lastId}}]')],
+            capabilities: [
+              {
+                capability: 'platform/persistence',
+                config: {
+                  dataSources: [{ id: 'likes', kind: 'rest', endpoint: 'http://h/records/Like', returns: 'data' }],
+                  behaviors: [
+                    {
+                      id: 'b',
+                      event: 'block:click',
+                      targetBlockId: 'like',
+                      actions: [{ type: 'write', sourceId: 'likes', op: 'create', values: { session: 'x' }, onSuccess: [{ type: 'setState', key: 'lastId', value: '{{result.id}}' }] }],
+                    },
+                  ],
+                },
+              },
+            ],
+          } as never
+        }
+        components={components}
+        interactionMode="live"
+      />
+    )
+    await waitFor(() => expect(screen.queryByTestId('like')).not.toBeNull())
+    await click('like')
+    await waitFor(() => expect(screen.getByTestId('s').textContent).toBe('last=[l2]'))
+  })
+
   it('onSuccess does not run after a refused write — the basket stays', async () => {
     refuse = 403
     render(
