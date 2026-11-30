@@ -52,11 +52,10 @@ import { bodyFontOf, familiesWithoutFiles, fontAssetsOf, fontsOf, unreadableMetr
 import { declaredRecordFields, withRecordFields } from '../host/record-fields.js'
 import { withSessionSources } from '../host/session-sources.js'
 import { authDeclarationOf, entityDeclarationsOf } from '../host/definitions.js'
-import { deriveCsp, headersFile } from './csp.js'
+import { deriveCsp, engineCachePaths, headersFile } from './csp.js'
 import { documentHead, isRecordPage, pageDocuments, wordedText, publicOriginOf, robotsTxt, SERVED_FOLDERS, sitemapXml, sitemapXmlLocales, type PageDocument } from './documents.js'
 import { CHROME_TRAIT, chromeOf, llmsFullTxt, llmsFullTxtLocales, llmsTxt, llmsTxtLocales, type LlmsPage } from './llms.js'
 import { planHeadersOf, planRedirectsOf, planScriptOrigins, planScriptsOf, redirectsFile } from './plan-site.js'
-import { parseHeadersFile } from '../commands/lib/static-server.js'
 import { firstPaintData, onPageFragmentLinks, paintPages, shareFrameStyles, staticPageFile, staticPageFragment, staticRootHtml, type PaintedPage } from './static-paint.js'
 import { assemblePage, RENDERER_MESSAGE_IDS, RUNNER_MESSAGE_IDS, canonicalOf, colorSchemeScript, hashHref, isTitleTemplate, pathHref, pluralProblems } from '@pwfabric/runner'
 import {
@@ -78,7 +77,7 @@ import {
   type RouterMode,
   type ShellAssets,
 } from './shell.js'
-import { engineRangeDiagnostics, isRecord, jsonOf, loadSources, PWF_DIR, type PackMemo, type SourcePack } from './sources.js'
+import { engineRangeDiagnostics, isRecord, jsonOf, loadSources, PWF_DIR, type LoadedSources, type PackMemo, type SourcePack } from './sources.js'
 import { engineVersion } from '../commands/lib/identity.js'
 import {
   appearanceConfigOf,
@@ -579,6 +578,53 @@ function atomLabel(atom: CompiledAtom): string {
 const EMPTY_STATS: AssembleStats = { pages: 0, blocks: 0, engines: 0, atoms: 0, compiled: 0, fromCache: 0, failed: 0 }
 
 /** Assembles the pwapp for the app folder at `root`. */
+/**
+ * FONT_FILES_MISSING of a pack's theme the app wears. The pack validator
+ * judges the app's own files (its appearance.json and its own theme atoms),
+ * not a pack's, so this lives here — and `pwf validate` calls it too, through
+ * `validateProject`: the studio's builder gates on validate, and the fonts of
+ * a worn pack theme fell back to the system stack unseen until build.
+ */
+export function wornThemeFontDiagnostics(appearanceDoc: unknown, themes: readonly ThemeAtom[], config: ReturnType<typeof appearanceConfigOf>, appLabel: string): AssembleDiagnostic[] {
+  const diagnostics: AssembleDiagnostic[] = []
+  const worn = namedThemeOf(appearanceDoc, themes)
+  if (worn && worn.from !== appLabel) {
+    const own = appearanceConfigOf(isRecord(appearanceDoc) ? appearanceDoc : undefined)
+    for (const m of familiesWithoutFiles(config)) {
+      const set = own?.[m.set]
+      if (isRecord(set) && isRecord(set['typography']) && set['typography'][m.token] !== undefined) continue
+      diagnostics.push({
+        severity: 'warning',
+        code: 'FONT_FILES_MISSING',
+        message: `the theme ${worn.manifestId ?? worn.id} (from ${worn.from}) that app/definitions/appearance.json uses names the family "${m.family}" (${m.token}) but the app ships no files for it, so it is drawn in its fallback: add its woff2 files under media/fonts/ and list them in the theme's fonts in appearance.json (pwf font add "${m.family}" --from …)`,
+        path: 'app/definitions/appearance.json',
+      })
+    }
+  }
+  return diagnostics
+}
+
+/** The same check, from loaded sources alone: what `validateProject` runs. */
+export function wornThemeFontIssues(sources: LoadedSources): AssembleDiagnostic[] {
+  const { app } = sources
+  if (!app) return []
+  const all: SourcePack[] = [app, ...sources.packs]
+  const ownThemes: ThemeAtom[] = []
+  for (const source of all) {
+    for (const ref of source.validation.atoms) {
+      if (ref.kind !== 'ui-appearance') continue
+      const theme = themeAtomOf(ref.id, jsonOf(source.folder, ref.relPath), source.label || source.id)
+      if (theme) ownThemes.push(theme)
+    }
+  }
+  const scratch: AssembleDiagnostic[] = []
+  const themes = resolveThemeBases(ownThemes, scratch)
+  const appearanceDoc = jsonOf(app.folder, 'app/definitions/appearance.json')
+  if (appearanceDoc instanceof Error) return []
+  const config = appearanceConfigOf(withFallbackStacks(resolveAppearance(appearanceDoc, themes, scratch)))
+  return wornThemeFontDiagnostics(appearanceDoc, themes, config, app.label || app.id)
+}
+
 export async function assemblePwapp(root: string, options: AssembleOptions = {}): Promise<AssembleResult> {
   const started = performance.now()
   const diagnostics: AssembleDiagnostic[] = []
@@ -722,22 +768,7 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   const themes = resolveThemeBases(ownThemes, diagnostics)
   const appearance = withFallbackStacks(resolveAppearance(appearanceDoc, themes, diagnostics))
   const config = appearanceConfigOf(appearance)
-  // FONT_FILES_MISSING of a pack's theme the app wears: validation judges the
-  // app's own files (its appearance.json and its own theme atoms), not a pack's.
-  const worn = namedThemeOf(appearanceDoc, themes)
-  if (worn && worn.from !== (app.label || app.id)) {
-    const own = appearanceConfigOf(isRecord(appearanceDoc) ? appearanceDoc : undefined)
-    for (const m of familiesWithoutFiles(config)) {
-      const set = own?.[m.set]
-      if (isRecord(set) && isRecord(set['typography']) && set['typography'][m.token] !== undefined) continue
-      diagnostics.push({
-        severity: 'warning',
-        code: 'FONT_FILES_MISSING',
-        message: `the theme ${worn.manifestId ?? worn.id} (from ${worn.from}) that app/definitions/appearance.json uses names the family "${m.family}" (${m.token}) but the app ships no files for it, so it is drawn in its fallback: add its woff2 files under media/fonts/ and list them in the theme's fonts in appearance.json (pwf font add "${m.family}" --from …)`,
-        path: 'app/definitions/appearance.json',
-      })
-    }
-  }
+  diagnostics.push(...wornThemeFontDiagnostics(appearanceDoc, themes, config, app.label || app.id))
   // Each page's own appearance (its receipt's `appearance`), resolved the same
   // way: a page that names a theme wears it (theme.ts resolvePageAppearance).
   const appTheme = { config, theme: namedThemeOf(appearanceDoc, themes) }
@@ -1400,13 +1431,15 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   for (const doc of documents) files.set(doc.file, shell(doc, csp.meta))
   // The plan's headers come after the engine's, and may not set one the
   // engine sets on a path they share (pwapp-format §2.6).
-  const engineHeaders = headersFile(csp.header, csp.mediaHeader, documents.map((d) => d.file))
-  const planHeaders = planHeadersOf(
-    plan,
-    diagnostics,
-    parseHeadersFile(engineHeaders).map((r) => ({ path: r.pattern, headers: r.headers.map(([name]) => name.replace(/^!\s*/, '')) }))
-  )
-  files.set('_headers', enc.encode(headersFile(csp.header, csp.mediaHeader, documents.map((d) => d.file), planHeaders)))
+  // The engine's Cache-Control is checked per path it owns, though the file
+  // writes one default rule: the documents stay the engine's.
+  const engineRules = [
+    { path: '/*', headers: ['Content-Security-Policy'] },
+    { path: '/pwpack/media/*', headers: ['Content-Security-Policy'] },
+    ...engineCachePaths(documents.map((d) => d.file)).map((path) => ({ path, headers: ['Cache-Control'] })),
+  ]
+  const planHeaders = planHeadersOf(plan, diagnostics, engineRules)
+  files.set('_headers', enc.encode(headersFile(csp.header, csp.mediaHeader, planHeaders)))
   // THE SITEMAP: every page's own address on the app's public origin — not a
   // record page (it names no page without its record), and nothing of an app
   // that requires sign-in, which a crawler cannot read.
