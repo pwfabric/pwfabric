@@ -105,6 +105,16 @@ describe('pwf page add', () => {
     expect(await main(['page', 'add', 'assets/x'], capture(root).io)).toBe(1)
   })
 
+  it('keeps a page the plan already lists, in its own words, and does not list it twice', async () => {
+    const root = await app()
+    const plan = await json(root, 'app/plan.json')
+    plan['surfaces'] = [...(plan['surfaces'] as unknown[]), { key: 'about', name: 'Hakkımızda', purpose: 'Kliniği anlatır', isEntry: false, status: 'planned' }]
+    await writeFile(join(root, 'app', 'plan.json'), JSON.stringify(plan))
+    expect(await main(['page', 'add', 'about', '--title', 'About'], capture(root).io)).toBe(0)
+    const about = ((await json(root, 'app/plan.json'))['surfaces'] as Record<string, unknown>[]).filter((s) => s['key'] === 'about')
+    expect(about).toEqual([{ key: 'about', name: 'Hakkımızda', purpose: 'Kliniği anlatır', isEntry: false, status: 'applied' }])
+  })
+
   it('leaves the plan alone when it lists no pages', async () => {
     const root = await app()
     const plan = await json(root, 'app/plan.json')

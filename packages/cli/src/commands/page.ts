@@ -13,7 +13,7 @@ import { guard, stringFlag, stringFlags, UsageError } from './lib/flags.js'
 import { CommandFailure } from './lib/failure.js'
 import { cacheDir, resolveFrom } from './lib/project.js'
 import { pinsOf, writeIdentityFile, type PackPin } from './lib/identity.js'
-import { inFolder, PLAN_FILE, readAppIdentity, readJsonObject, receiptRel, surfaceOrderOf, writeJsonFile, type JsonObject } from './lib/app-files.js'
+import { inFolder, isObject, PLAN_FILE, readAppIdentity, readJsonObject, receiptRel, surfaceOrderOf, writeJsonFile, type JsonObject } from './lib/app-files.js'
 import { applyPattern, parseSlotValue } from './lib/pattern-apply.js'
 
 /** A page key (pwpack-format §2.5): segments of lower-case words joined by `-` or `.`, joined by `/`. */
@@ -154,10 +154,16 @@ export async function addPage(root: string, options: PageAddOptions): Promise<Pa
   let planUpdated = false
   if (Array.isArray(plan['surfaces'])) {
     const name = options.title ?? key
-    plan['surfaces'] = [
-      ...plan['surfaces'],
-      { key, name, isEntry: false, purpose: `The ${name} page`, keyContent: [], linksTo: [], usesCapabilities: [], usesMedia: [], usesCustomBlocks: [], status: 'applied' },
-    ]
+    const planned = plan['surfaces'].findIndex((s) => isObject(s) && s['key'] === key)
+    // A page the plan already lists (written before the page) keeps its own entry, its
+    // name and purpose in the person's words; it is marked applied, never listed twice.
+    plan['surfaces'] =
+      planned >= 0
+        ? plan['surfaces'].map((s, i) => (i === planned && isObject(s) ? { ...s, status: 'applied' } : s))
+        : [
+            ...plan['surfaces'],
+            { key, name, isEntry: false, purpose: `The ${name} page`, keyContent: [], linksTo: [], usesCapabilities: [], usesMedia: [], usesCustomBlocks: [], status: 'applied' },
+          ]
     await writeJsonFile(root, PLAN_FILE, plan)
     planUpdated = true
   }
