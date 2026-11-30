@@ -16,8 +16,8 @@ import { dataSourceSchema, surfaceBehaviorSchema } from './surface-schema.schema
  * registers these at render time (atom-aware loader).
  *   - `initialState` — StateStore baseline values read by the
  *     surface-scoped state manager.
- *   - `cacheTtl` / `maxRetries` / `timeout` / `persistenceEnabled` /
- *     `storageKey` — pre-existing DataService runtime parameters.
+ *   - `urlState` / `sessionState` — the state keys that live in the page's
+ *     address, and in the visitor's session across the app's pages.
  */
 export const persistenceCapabilityConfigSchema = z
   .object({
@@ -28,15 +28,13 @@ export const persistenceCapabilityConfigSchema = z
     // load and written back (replacing the history entry) when they change,
     // so a reload or a shared link keeps them (data-protocol, envelope §4).
     urlState: z.array(z.string().min(1)).optional(),
+    // State keys that live in the visitor's session: every page of the app
+    // that declares one reads and writes one value (a basket carried from the
+    // product page to checkout). Seeded by the host, written back on change.
+    sessionState: z.array(z.string().min(1)).optional(),
     // Declared event→action behaviors (see surfaceBehaviorSchema). Merged
     // with host-provided (world DB) behaviors by DataBoundSurfaceRenderer.
     behaviors: z.array(surfaceBehaviorSchema).optional(),
 
-    // Pre-existing DataService runtime parameters
-    defaultCacheTtl: z.number().int().nonnegative().optional(),
-    maxRetries: z.number().int().nonnegative().optional(),
-    timeout: z.number().int().positive().optional(),
-    persistenceEnabled: z.boolean().optional(),
-    storageKey: z.string().optional(),
   })
   .passthrough()

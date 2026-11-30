@@ -332,6 +332,43 @@ describe('#18 the write action', () => {
     expect(requests.filter((r) => r.method === 'GET').length).toBe(before)
   })
 
+  it('onSuccess runs after a successful write — a basket written as one order, then emptied', async () => {
+    const onSuccess = [
+      { type: 'setState', key: 'session', value: '' },
+      { type: 'write', sourceId: 'likes', op: 'create', values: { session: 'nested' } },
+      { type: 'navigate', url: '/thanks' },
+    ]
+    render(
+      <DataBoundSurfaceRenderer
+        surface={page([button('like', { type: 'write', sourceId: 'likes', op: 'create', values: { session: '{{state.session}}' }, statusKeys: keys, onSuccess }), text('s', 'session=[{{state.session}}]')])}
+        components={components}
+        interactionMode="live"
+      />
+    )
+    await waitFor(() => expect(screen.getByTestId('n').textContent).toContain('likes=1'))
+    await click('like')
+    await waitFor(() => expect(screen.getByTestId('s').textContent).toBe('session=[]'))
+    expect(screen.getByTestId('n').textContent).toContain('likes=2')
+    // A write inside onSuccess is not run: one POST, the order's own.
+    expect(requests.filter((r) => r.method === 'POST')).toEqual([{ method: 'POST', url: 'http://h/records/Like', body: { session: 's9' } }])
+    await waitFor(() => expect(assign).toHaveBeenCalledWith('/thanks'))
+  })
+
+  it('onSuccess does not run after a refused write — the basket stays', async () => {
+    refuse = 403
+    render(
+      <DataBoundSurfaceRenderer
+        surface={page([button('like', { type: 'write', sourceId: 'likes', op: 'create', values: { session: 's9' }, statusKeys: keys, onSuccess: [{ type: 'setState', key: 'session', value: '' }] }), text('s', 'session=[{{state.session}}]')])}
+        components={components}
+        interactionMode="live"
+      />
+    )
+    await waitFor(() => expect(screen.getByTestId('n').textContent).toContain('likes=1'))
+    await click('like')
+    await waitFor(() => expect(screen.getByTestId('n').textContent).toContain('err=true'))
+    expect(screen.getByTestId('s').textContent).toBe('session=[s9]')
+  })
+
   it('an update without an id does not write', async () => {
     render(
       <DataBoundSurfaceRenderer

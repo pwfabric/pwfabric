@@ -36,7 +36,7 @@
 import { accountUserFrom, applyAccountControl, type AccountUser } from './apply-auth.js'
 import { projectAppearanceRef } from './appearance-ref.js'
 import { authStateOf } from './auth-state.js'
-import { assembleFooter, assembleNav, linkHrefFor, rewriteHrefs, seedStateFromQuery, type ToHref } from './helpers.js'
+import { assembleFooter, assembleNav, linkHrefFor, rewriteHrefs, seedStateFromQuery, seedStateFromSession, type ToHref } from './helpers.js'
 import type { RunnerMessages } from './messages.js'
 import type { PwappNavigation, PwappProject, SurfaceReceipt } from './types.js'
 
@@ -82,6 +82,12 @@ export interface PageContext {
    * account control: it is the way in, and its form's submit is its one "Sign in".
    */
   readonly signInSurfaceId?: string
+  /**
+   * The visitor's session values for the page's `sessionState` keys (the live
+   * runner reads them from the tab). Absent in the first frame, which is the
+   * same for every visitor.
+   */
+  readonly session?: Readonly<Record<string, unknown>>
 }
 
 /**
@@ -132,7 +138,8 @@ export function pageSurfaceOf(
   params: URLSearchParams,
   ctx: PageContext
 ): PageSurface {
-  const seeded = seedStateFromQuery(receipt, params)
+  // The session first, then the address over it: a shared link wins.
+  const seeded = seedStateFromQuery(ctx.session ? seedStateFromSession(receipt, ctx.session) : receipt, params)
   return {
     blocks: pageBlocksOf(receipt.blocks, pageKey, ctx),
     appearance: receipt.appearance,

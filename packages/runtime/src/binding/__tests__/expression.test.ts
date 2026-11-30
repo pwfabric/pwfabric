@@ -716,6 +716,17 @@ describe('aggregate helpers — sumBy / groupCount', () => {
     expect(DEFAULT_BINDING_HELPERS.groupCount?.(items, 'severity')).toEqual({ high: 2, low: 1, unknown: 1 })
     expect(DEFAULT_BINDING_HELPERS.groupCount?.(undefined, 'severity')).toEqual({})
   })
+  it('pluck takes one field of every element, in order; [] for a non-list', () => {
+    expect(DEFAULT_BINDING_HELPERS.pluck?.(items, 'sku')).toEqual(['E3', 'E5', 'F3', 'G1'])
+    expect(DEFAULT_BINDING_HELPERS.pluck?.([{ a: 1 }, null, 3], 'a')).toEqual([1, undefined, undefined])
+    expect(DEFAULT_BINDING_HELPERS.pluck?.(undefined, 'a')).toEqual([])
+  })
+  it('a basket writes as one order: join(pluck(...)) and sumBy', () => {
+    const cart = [{ label: 'Kupa × 2', total: 900 }, { label: 'Vazo × 1', total: '1200' }]
+    const ctx = { data: {}, state: { cart }, helpers: DEFAULT_BINDING_HELPERS } as never
+    expect(evaluateExpression("join(pluck(state.cart, 'label'), '; ')", ctx)).toEqual({ success: true, value: 'Kupa × 2; Vazo × 1' })
+    expect(evaluateExpression("sumBy(state.cart, 'total')", ctx)).toEqual({ success: true, value: 2100 })
+  })
 })
 
 /**

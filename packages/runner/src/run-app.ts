@@ -25,6 +25,7 @@ import type {
   SurfaceConnectionsValue,
 } from '@pwfabric/runtime'
 import type { RunAppOptions, SurfaceReceipt } from './types.js'
+import { browserSessionState } from './session-state.js'
 import { loadRenderer, warmBlockModules } from './renderer.js'
 import { applyCanonical, applyDescription, canonicalOf } from './description.js'
 import { composeTitle, doorHeaders, fetchJson, queryStateSeed, receiptFilesOf, rewriteHrefs, seedStateFromQuery, withVersion } from './helpers.js'
@@ -108,6 +109,8 @@ export async function runApp(opts: RunAppOptions = {}): Promise<void> {
   // `boot-session.ts`. It runs before the router exists, so `?auth_error=` is
   // gone before anything reads the query string.
   const appId = project.id ?? project.title ?? 'app'
+  // The visitor's session for the pages' `sessionState` keys: this tab, this app.
+  const session = browserSessionState(`pwapp_state:${appId}`)
   // The app's words (envelope §2): every word the runner draws is read
   // here, and one the app does not set is drawn as nothing.
   // THE APP'S LANGUAGES (envelope §2.3): with `locales`, the words are one
@@ -561,7 +564,7 @@ export async function runApp(opts: RunAppOptions = {}): Promise<void> {
    * host's password door reaches the navbar too.
    */
   function pageContext(user = accountUserFrom({ appSession, bridgeSession: bridge?.session })): Parameters<typeof pageBlocksOf>[2] {
-    return { entry, toHref: router.toHref, navigation, door, user, messages: say, ...(ownSignIn ? { signInSurfaceId: ownSignIn } : {}) }
+    return { entry, toHref: router.toHref, navigation, door, user, messages: say, ...(ownSignIn ? { signInSurfaceId: ownSignIn } : {}), session: session.read() }
   }
 
   /**
@@ -954,6 +957,8 @@ export async function runApp(opts: RunAppOptions = {}): Promise<void> {
       // in the route's query, and a record source that finds nothing reports
       // here (runtime render/address.ts).
       address,
+      // The pages' `sessionState` keys are kept in this tab (runtime render/session-state.ts).
+      session,
       ...(entityFacade ? { entityFacade } : {}),
       // WHO IS SIGNED IN (`{{__auth.*}}`, `{{me.*}}`) and where every
       // `auth:*` action a block fires goes — the shell's account control, a

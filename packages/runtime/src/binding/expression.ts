@@ -981,6 +981,17 @@ export const DEFAULT_BINDING_HELPERS: Record<string, (...args: unknown[]) => unk
     return out
   },
 
+  /**
+   * The `field` of every element, in order — `join(pluck(state.cart, 'label'), '; ')`
+   * writes a basket's lines as one text. An element without the field gives
+   * `undefined` (which `join` writes as nothing); `[]` for a non-list.
+   */
+  pluck: (items: unknown, field: unknown) => {
+    if (!Array.isArray(items)) return []
+    const f = String(field)
+    return items.map((it) => (it !== null && typeof it === 'object' ? (it as Record<string, unknown>)[f] : undefined))
+  },
+
   // Array helpers
   // A list or a string has a length; anything else — a source that has not
   // answered (`undefined`), `null`, a number — has none, and `String(v).length`

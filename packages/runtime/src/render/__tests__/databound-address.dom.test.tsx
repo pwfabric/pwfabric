@@ -68,8 +68,11 @@ const Setter = ({ props, context }: { props: Record<string, unknown>; context: {
     set
   </button>
 )
+const Act = ({ props, context }: { props: Record<string, unknown>; context: { onEvent?: (e: unknown) => void } }) => (
+  <button data-testid={String(props.testId)} onClick={() => context.onEvent?.({ type: 'click', canonicalType: 'block:click', surfaceId: 's', blockId: String(props.testId), timestamp: Date.now(), payload: { action: props.action } })}>act</button>
+)
 const Text = ({ props }: { props: Record<string, unknown> }) => <div data-testid="text">{String(props.content ?? '')}</div>
-const components: Partial<BlockComponentRegistry> = { setter: Setter as never, text: Text as never }
+const components: Partial<BlockComponentRegistry> = { setter: Setter as never, act: Act as never, text: Text as never }
 
 function page(config: Record<string, unknown>, blocks: unknown[]): never {
   return { blocks, capabilities: [{ capability: 'platform/persistence', config }] } as never
@@ -122,6 +125,65 @@ describe('urlState', () => {
     fireEvent.click(screen.getByTestId('b'))
     await new Promise((r) => setTimeout(r, 20))
     expect(address.writes).toEqual([])
+  })
+})
+
+describe('sessionState', () => {
+  it('writes a declared key to the session when it changes — a list too — and nothing else', async () => {
+    const writes: Record<string, unknown>[] = []
+    const session = { read: () => ({}), write: (c: Readonly<Record<string, unknown>>) => void writes.push({ ...c }) }
+    render(
+      <DataBoundSurfaceRenderer
+        surface={page({ initialState: { cart: [], draft: '' }, sessionState: ['cart'] }, [
+          { id: 'a', type: 'setter', layout: L, props: { testId: 'add', stateKey: 'cart', value: [{ variant: 'kobalt', qty: 2 }] } },
+          { id: 'c', type: 'setter', layout: L, props: { testId: 'draft', stateKey: 'draft', value: 'x' } },
+        ])}
+        components={components}
+        session={session}
+      />
+    )
+    expect(writes).toEqual([])
+    fireEvent.click(screen.getByTestId('draft'))
+    fireEvent.click(screen.getByTestId('add'))
+    await waitFor(() => expect(writes).toEqual([{ cart: [{ variant: 'kobalt', qty: 2 }] }]))
+  })
+
+  it('an inert canvas never writes', async () => {
+    const writes: unknown[] = []
+    render(
+      <DataBoundSurfaceRenderer
+        surface={page({ initialState: { cart: [] }, sessionState: ['cart'] }, [{ id: 'a', type: 'setter', layout: L, props: { testId: 'add', stateKey: 'cart', value: [1] } }])}
+        components={components}
+        session={{ read: () => ({}), write: (c) => void writes.push(c) }}
+        interactionMode="inert"
+      />
+    )
+    fireEvent.click(screen.getByTestId('add'))
+    await new Promise((r) => setTimeout(r, 50))
+    expect(writes).toEqual([])
+  })
+})
+
+describe('addToState / removeFromState', () => {
+  it('appends to a list in state, removes a line by index, starts a list on an empty key', async () => {
+    render(
+      <DataBoundSurfaceRenderer
+        surface={page({ initialState: {} }, [
+          { id: 'a', type: 'act', layout: L, props: { testId: 'add-a', action: { type: 'addToState', key: 'cart', value: { sku: 'a', qty: 1 } } } },
+          { id: 'b', type: 'act', layout: L, props: { testId: 'add-b', action: { type: 'addToState', key: 'cart', value: { sku: 'b', qty: 2 } } } },
+          { id: 'r', type: 'act', layout: L, props: { testId: 'rm-0', action: { type: 'removeFromState', key: 'cart', index: '0' } } },
+          { id: 'x', type: 'act', layout: L, props: { testId: 'rm-9', action: { type: 'removeFromState', key: 'cart', index: 9 } } },
+          { id: 't', type: 'text', layout: L, props: { content: '{{state.cart.length}}:{{state.cart.0.sku}}' } },
+        ])}
+        components={components}
+      />
+    )
+    fireEvent.click(screen.getByTestId('add-a'))
+    fireEvent.click(screen.getByTestId('add-b'))
+    await waitFor(() => expect(screen.getByTestId('text').textContent).toBe('2:a'))
+    fireEvent.click(screen.getByTestId('rm-9'))
+    fireEvent.click(screen.getByTestId('rm-0'))
+    await waitFor(() => expect(screen.getByTestId('text').textContent).toBe('1:b'))
   })
 })
 

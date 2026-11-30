@@ -98,17 +98,17 @@ describe('Platform Capabilities', () => {
     // Capability-specific executor assertions
     describe('platform/persistence executor (formerly platform/state + platform/data)', () => {
       it('should create a DataService instance', async () => {
-        const config = { defaultCacheTtl: 120, maxRetries: 5, timeout: 8000 }
+        const config = {}
         const result = await persistenceCapability.execute(config, {} as never)
         expect(result).toBeInstanceOf(DataService)
       })
 
-      it('should create DataService with provided config values', async () => {
+      it('the persistence config does not tune the data service (no dead knobs)', async () => {
+        const plain = (await persistenceCapability.execute({}, {} as never)) as DataService
         const config = { defaultCacheTtl: 60, maxRetries: 2, timeout: 3000 }
         const service = (await persistenceCapability.execute(config, {} as never)) as DataService
-        expect(service.config.defaultCacheTtl).toBe(60)
-        expect(service.config.maxRetries).toBe(2)
-        expect(service.config.timeout).toBe(3000)
+        expect(service.config).toEqual(plain.config)
+        expect(persistenceCapability.configSchema).toBeUndefined()
       })
 
       it('should handle empty config gracefully', async () => {

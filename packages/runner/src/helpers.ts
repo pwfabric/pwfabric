@@ -600,6 +600,32 @@ export function urlStateKeys(receipt: SurfaceReceipt): string[] {
   return Array.isArray(keys) ? keys.filter((k): k is string => typeof k === 'string' && k !== '') : []
 }
 
+/** The state keys the page declares as living in the visitor's session (persistence `sessionState`). */
+export function sessionStateKeys(receipt: SurfaceReceipt): string[] {
+  const keys = persistenceConfigOf(receipt)?.sessionState
+  return Array.isArray(keys) ? keys.filter((k): k is string => typeof k === 'string' && k !== '') : []
+}
+
+/**
+ * The receipt with the session's values for its declared `sessionState` keys
+ * merged into its persistence `initialState`, the same seed path as the
+ * address. Only declared keys: another page's session key is not this
+ * page's state. Non-mutating; the receipt itself when nothing is stored.
+ */
+export function seedStateFromSession<T extends SurfaceReceipt>(receipt: T, stored: Readonly<Record<string, unknown>>): T {
+  const seed: Record<string, unknown> = {}
+  for (const key of sessionStateKeys(receipt)) if (stored[key] !== undefined && stored[key] !== null) seed[key] = stored[key]
+  if (Object.keys(seed).length === 0) return receipt
+  const caps = [...(receipt.capabilities ?? [])]
+  const at = caps.findIndex((c) => isCapabilityNamed(c, 'persistence'))
+  if (at < 0) return receipt
+  const cap = caps[at]!
+  const cfg = cap.config ?? {}
+  const base = (cfg.initialState as Record<string, unknown> | undefined) ?? {}
+  caps[at] = { ...cap, config: { ...cfg, initialState: { ...base, ...seed } } }
+  return { ...receipt, capabilities: caps }
+}
+
 /**
  * The receipt with the address's seed merged into its `platform/persistence`
  * `initialState` — the one seed path the renderer has (plan decision 2). The

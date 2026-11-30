@@ -51,55 +51,6 @@ const passthroughContract = defineContract()
 // CONFIG SCHEMAS
 // ============================================================
 
-/**
- * persistenceConfigSchema merges former dataConfigSchema and stateConfigSchema.
- * data fields: defaultCacheTtl, maxRetries, timeout
- * state fields: persistenceEnabled, storageKey
- */
-const persistenceConfigSchema = defineConfigSchema()
-  .field('defaultCacheTtl', (f) =>
-    f
-      .number()
-      .default(300)
-      .label('Default Cache TTL')
-      .description('Default cache time-to-live in seconds')
-      .min(0)
-      .max(86400)
-  )
-  .field('maxRetries', (f) =>
-    f
-      .number()
-      .default(3)
-      .label('Max Retries')
-      .description('Maximum number of retry attempts for failed requests')
-      .min(0)
-      .max(10)
-  )
-  .field('timeout', (f) =>
-    f
-      .number()
-      .default(5000)
-      .label('Request Timeout')
-      .description('Request timeout in milliseconds')
-      .min(1000)
-      .max(30000)
-  )
-  .field('persistenceEnabled', (f) =>
-    f
-      .boolean()
-      .default(true)
-      .label('Enable Persistence')
-      .description('Persist state to local storage')
-  )
-  .field('storageKey', (f) =>
-    f
-      .string()
-      .default('pwfabric-state')
-      .label('Storage Key')
-      .description('Local storage key prefix for persisted state')
-  )
-  .build()
-
 const navigationConfigSchema = defineConfigSchema()
   .field('basePath', (f) =>
     f.string().default('/').label('Base Path').description('Base path prefix for all routes')
@@ -170,7 +121,7 @@ const interactionConfigSchema = defineConfigSchema()
  *
  * Merges former data + state capabilities.
  * Provides data fetching, mutation, persistence operations, and
- * client-side state management with optional local storage persistence.
+ * client-side state management.
  */
 export const persistenceCapability = defineCapability()
   .id('platform/persistence')
@@ -180,14 +131,11 @@ export const persistenceCapability = defineCapability()
   .state('stable')
   .tags(['data', 'state', 'persistence', 'api'])
   .contract(passthroughContract)
-  .configSchema(persistenceConfigSchema)
   .execute(async (config) => {
-    const cfg = config as Record<string, unknown> | undefined
-    return createDataService({
-      ...(cfg?.defaultCacheTtl != null ? { defaultCacheTtl: cfg.defaultCacheTtl as number } : {}),
-      ...(cfg?.maxRetries != null ? { maxRetries: cfg.maxRetries as number } : {}),
-      ...(cfg?.timeout != null ? { timeout: cfg.timeout as number } : {}),
-    })
+    // A page's persistence config is read by the renderer (its sources, state,
+    // behaviors, urlState, sessionState); nothing here tunes the data service.
+    void config
+    return createDataService({})
   })
   .build()
 
