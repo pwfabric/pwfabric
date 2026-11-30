@@ -105,13 +105,45 @@ const listOf = (v: unknown): unknown[] => (Array.isArray(v) ? v : [])
 
 const sourceId = (s: unknown): string | undefined => (isRecord(s) && typeof s['id'] === 'string' ? s['id'] : undefined)
 
+/** Whether `node` holds the page slot, at any depth. */
+function holdsSlot(node: unknown): boolean {
+  if (!isRecord(node)) return false
+  if (node['type'] === PAGE_SLOT_TYPE) return true
+  return Array.isArray(node['children']) && node['children'].some(holdsSlot)
+}
+
+/**
+ * The index of the layout's FRAME ROOT: its one top-level block, when the
+ * page slot lies inside it (a bar, the page and a footer under one root);
+ * -1 for any other layout.
+ */
+function frameAt(nodes: readonly LayoutBlockNode[]): number {
+  return nodes.length === 1 && nodes[0]?.type !== PAGE_SLOT_TYPE && holdsSlot(nodes[0]) ? 0 : -1
+}
+
+/**
+ * THE FRAME DECIDES ITS OWN WIDTHS. A block that states no `widthScope` is
+ * drawn inside the theme's container width (`container`); a frame root drawn
+ * that way boxed the whole app — its bar's background stopped at 1200px on a
+ * 1440px screen. Its children (the main column, the footer) set their own
+ * `maxWidth`, so the root is drawn at the viewport width unless it states a
+ * `widthScope` itself.
+ */
+function asFrameRoot(node: LayoutBlockNode): LayoutBlockNode {
+  const layout = isRecord(node['layout']) ? node['layout'] : undefined
+  if (layout !== undefined && layout['widthScope'] !== undefined) return node
+  return { ...node, layout: { ...(layout ?? {}), widthScope: { xs: 'viewport' } } }
+}
+
 /**
  * Page `page` assembled into `layout` (receipt §4): the page's top-level
  * blocks in place of the slot; the layout's capabilities joined to the
  * page's — persistence `dataSources` and `behaviors` concatenated (the
  * layout's first), `initialState` merged with the page's value winning,
- * any other capability added unless the page binds it; and the layout blocks
- * that mark the current page given `currentHref`.
+ * any other capability added unless the page binds it; the layout blocks
+ * that mark the current page given `currentHref`; and a frame root — the
+ * layout's one top-level block, holding the slot — drawn at the viewport
+ * width unless it states a `widthScope` (asFrameRoot).
  *
  * A page that says `layout: false`, and every page of an app without a
  * layout, comes back as it is (the same object). A block id or a source id
@@ -151,7 +183,7 @@ export function assembleIntoLayout<R extends LayoutReceiptLike>(
     }
     return out
   }
-  const blocks = place(layout.blocks)
+  const blocks = place(layout.blocks).map((node, i) => (i === frameAt(layout.blocks) ? asFrameRoot(node) : node))
 
   const pageCaps = [...(page.capabilities ?? [])]
   const layoutCaps = [...(layout.capabilities ?? [])]

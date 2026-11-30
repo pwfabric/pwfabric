@@ -13,6 +13,7 @@ import { beforeAll, describe, expect, it } from 'vitest'
 import { render } from '@testing-library/react'
 import * as React from 'react'
 import { SurfaceRenderer } from '../renderer.js'
+import { assembleIntoLayout, PAGE_SLOT_TYPE } from '@pwfabric/contracts/app-layout'
 // The render index, imported with the file: loading it cold took past a test's 5 s under load.
 import * as renderIndex from '../index.js'
 
@@ -111,5 +112,43 @@ describe('widthScope placement escape', () => {
   it('does not export isShellBlock', () => {
     const mod = renderIndex
     expect('isShellBlock' in mod).toBe(false)
+  })
+})
+
+// 3.11 (measured on staging): a frame copied by hand without the foundation's
+// `widthScope` on its root was drawn inside the measure, so at 1440px the
+// whole app, navbar included, was boxed at the theme's 1200px.
+describe('an app layout frame is never boxed by the container width', () => {
+  it('a frame root that states no widthScope — and its navbar — sit outside the measure', () => {
+    const layout = {
+      blocks: [
+        {
+          id: 'frame',
+          type: 'section',
+          props: {},
+          children: [
+            { id: 'bar', type: 'section', props: {} },
+            { id: 'main', type: 'section', props: {}, style: { maxWidth: 'var(--pw-layout-container-max-width)' }, children: [{ type: PAGE_SLOT_TYPE }] },
+          ],
+        },
+      ],
+    }
+    const page = {
+      id: 'home',
+      appearance: { config: { theme: { layout: { containerMaxWidth: '1200px' } } } },
+      blocks: [{ id: 'hello', type: 'section', props: {} }],
+    }
+    const { receipt } = assembleIntoLayout(layout as never, page as never, { currentHref: '/' })
+    const { container } = render(<SurfaceRenderer surface={receipt as never} />)
+    const root = container.querySelector('[data-pw-surface]') as HTMLElement
+    const frame = root.querySelector('[data-block-id="frame"]') as HTMLElement
+    const bar = root.querySelector('[data-block-id="bar"]') as HTMLElement
+    expect(frame).not.toBeNull()
+    expect(bar).not.toBeNull()
+    expect(root.querySelector('[data-pw-measure]')).toBeNull()
+    expect(frame.closest('[data-pw-measure]')).toBeNull()
+    expect(frame.getAttribute('data-pw-width-scope')).toBe('viewport')
+    // The page's own blocks are still drawn, inside the frame.
+    expect(frame.querySelector('[data-block-id="hello"]')).not.toBeNull()
   })
 })
