@@ -916,9 +916,16 @@ export async function runApp(opts: RunAppOptions = {}): Promise<void> {
     // drawn anew rather than hydrated.
     const taken = staticRootFor(key)
     const staticRoot = frameWhole ? taken : null
+    // Which page this is, with its address seed (see `pageKey` below).
+    const pageKey = `${key}?${JSON.stringify(queryStateSeed(receipt, params))}`
     // From one page in the layout to another: the same mount, so the layout's
-    // blocks stay mounted and only the slot's content changes.
-    const kept = !staticRoot && inLayout.has(receipt) ? await keptLayoutMount() : null
+    // blocks stay mounted and only the slot's content changes. Not from one
+    // record of a page to another (`/product?id=a` → `?id=b`): the page's
+    // blocks have the same ids, so a kept mount would keep each one's own
+    // state too — a stepper still showing the last product's quantity, a field
+    // still holding what was typed. Drawn anew, every block starts from the seeds.
+    const anotherRecord = typeof current?.options['pageKey'] === 'string' && current.options['pageKey'] !== pageKey && (current.options['pageKey'] as string).startsWith(`${key}?`)
+    const kept = !staticRoot && !anotherRecord && inLayout.has(receipt) ? await keptLayoutMount() : null
     if (seq !== routeSeq) return
     if (!staticRoot && !kept) {
       dropStaticLayout()
@@ -931,7 +938,12 @@ export async function runApp(opts: RunAppOptions = {}): Promise<void> {
       mode: 'fat',
       blocks: blockManifest,
       // Which page this is: another page in a kept mount starts its own state afresh.
-      pageKey: key,
+      // The address seed is part of it: `/product?id=b` after `/product?id=a` is
+      // another record, so the state the visitor left on the first (a chosen size,
+      // a quantity) does not carry to the second. A query key the page does not
+      // read never reaches here (the route handler stops it), and a query the page
+      // writes itself (`writeQuery`) is not a move.
+      pageKey,
       // The appearance, the loading strategy (paint first, fill in after),
       // the link writer, the app's locale and words: the options the first
       // frame is drawn with, the same in the build (first-frame.ts).

@@ -27,8 +27,8 @@ const files: Record<string, unknown> = {
     id: 'basket-app',
     title: 'Basket',
     entrySurfaceId: 'home',
-    surfaceOrder: ['home', 'cart'],
-    surfaceReceiptFiles: { home: 'surfaces/home.receipt.json', cart: 'surfaces/cart.receipt.json' },
+    surfaceOrder: ['home', 'cart', 'product'],
+    surfaceReceiptFiles: { home: 'surfaces/home.receipt.json', cart: 'surfaces/cart.receipt.json', product: 'surfaces/product.receipt.json' },
     layoutReceiptFile: 'layout.receipt.json',
   },
   'pwpack/layout.receipt.json': {
@@ -44,15 +44,23 @@ const files: Record<string, unknown> = {
     blocks: [{ id: 'c', type: 'text', props: { text: 'Cart' } }],
     capabilities: [{ capability: 'platform/persistence', config: { initialState: { cart: [] }, sessionState: ['cart'] } }],
   },
+  'pwpack/surfaces/product.receipt.json': {
+    id: 'product',
+    blocks: [{ id: 'p', type: 'text', props: { text: '{{state.id}}' } }],
+    capabilities: [{ capability: 'platform/persistence', config: { initialState: { id: '', qty: 1 } } }],
+  },
   'blocks/manifest.json': [],
 }
 
 let renders: { target: unknown; options: Options }[]
 let updates: Options[]
+/** Every draw in order, a fresh render's options or a kept mount's update. */
+let draws: Options[]
 
 beforeEach(() => {
   renders = []
   updates = []
+  draws = []
   document.body.innerHTML = '<div id="root"></div>'
   window.location.hash = ''
   sessionStorage.clear()
@@ -71,7 +79,8 @@ beforeEach(() => {
   win.PWFabric = {
     render: (target, _source, options) => {
       renders.push({ target, options })
-      return { update: (o: Options) => updates.push(o), unmount: () => undefined }
+      draws.push(options)
+      return { update: (o: Options) => (updates.push(o), draws.push(o)), unmount: () => undefined }
     },
     loadBlocks: async () => undefined,
   }
@@ -84,7 +93,7 @@ afterEach(() => {
 })
 
 /** The options of the last draw, whether a fresh render or a kept mount's update. */
-const lastOptions = (): Options | undefined => updates.at(-1) ?? renders.at(-1)?.options
+const lastOptions = (): Options | undefined => draws.at(-1)
 
 const isSessionStore = (v: unknown): v is { read: () => Record<string, unknown>; write: (c: Record<string, unknown>) => void } =>
   typeof v === 'object' && v !== null && typeof (v as { read?: unknown }).read === 'function' && typeof (v as { write?: unknown }).write === 'function'
@@ -116,5 +125,37 @@ describe('runApp hands the renderer what a page needs', () => {
     expect(isSessionStore(next['session'])).toBe(true)
     expect((next['session'] as { read: () => Record<string, unknown> }).read()).toEqual({ cart: [{ id: 'tea' }] })
     expect(typeof (next['address'] as { query?: unknown })?.query).toBe('function')
+  })
+
+  it('another record on the same page is a new page: its state starts from the seeds (pageKey changes with the address seed)', async () => {
+    window.location.hash = '#/product?id=a'
+    await runApp({ source: './pwpack', blocks: './blocks/', renderer: './assets/embed.js', mount: '#root' })
+    await vi.waitFor(() => expect(renders.length).toBeGreaterThan(0))
+    const first = lastOptions()?.['pageKey']
+    expect(typeof first).toBe('string')
+
+    // A query key the page does not read is not another page: nothing is drawn again.
+    await new Promise((r) => setTimeout(r, 50))
+    let drawn = renders.length + updates.length
+    window.location.hash = '#/product?id=a&utm_source=x'
+    await new Promise((r) => setTimeout(r, 50))
+    expect(renders.length + updates.length).toBe(drawn)
+
+    // Another record: drawn again under another page key, so the renderer drops
+    // the state the visitor left on the first one (a chosen size, a quantity).
+    const updatesBefore = updates.length
+    window.location.hash = '#/product?id=b'
+    await vi.waitFor(() => expect(renders.length + updates.length).toBeGreaterThan(drawn))
+    // Drawn anew, not as a kept mount's update: the blocks keep no state of their own either.
+    expect(updates.length).toBe(updatesBefore)
+    const second = lastOptions()?.['pageKey']
+    expect(typeof second).toBe('string')
+    expect(second).not.toBe(first)
+
+    // And back to the first record: its own key again.
+    drawn = renders.length + updates.length
+    window.location.hash = '#/product?id=a'
+    await vi.waitFor(() => expect(renders.length + updates.length).toBeGreaterThan(drawn))
+    expect(lastOptions()?.['pageKey']).toBe(first)
   })
 })
