@@ -1,5 +1,12 @@
 # @pwfabric/contracts
 
+## 3.10.0
+
+- Added: persistence `sessionState: string[]` — the state keys kept in the visitor's session across the app's pages (data-protocol §1, envelope §4).
+- Added: the actions `addToState` (append to the list at `state.<key>`) and `removeFromState` (drop the element at `index`), in `surfaceActionSchema`.
+- Added: a `write` action takes `onSuccess`, page actions run after a successful write only (no `write` or `auth:*` among them).
+- Removed: the persistence config members `defaultCacheTtl`, `maxRetries`, `timeout`, `persistenceEnabled` and `storageKey`. No host read them; the schema still carries unknown members, so a receipt that writes them stays valid and nothing changes for it.
+
 ## 3.9.0
 
 - Changed (upgrade note): an appearance that states no `mode.policy` follows the device (`system`) only when it carries a dark palette — a non-empty `darkTheme` — and is light only otherwise. It was always `system`, and a dark variant derived from the light tokens drew an app that never asked for dark dark on a dark device. A stated `system` or `dark` still derives. `resolveAppearanceMode(config, hostDarkTheme?)` applies the rule (the optional second argument counts dark tokens a host lays under the config). An app that relied on the implicit dark variant states `"mode": { "policy": "system" }`.

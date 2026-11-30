@@ -1,5 +1,14 @@
 # @pwfabric/runtime
 
+## 3.10.0
+
+- Added: `sessionState`. The renderer takes a `session` prop (`SurfaceSessionState`: `read`, `write`) and writes each declared key to it when it changes — at once, on the action, so an action list that empties a basket and then leaves the page keeps the empty basket.
+- Added: `addToState` and `removeFromState`; a `write` action's `onSuccess`; a form binding's `onSuccess`, run after a successful write and before `successRedirect`.
+- Added: the expression helper `pluck(list, field)`. With `join` and `sumBy` a basket writes as one record.
+- Changed (upgrade note): `FormEntityBridgeConfig.onSuccess` is the binding's list of page actions. The callback of that name, which no host set, is gone.
+- Removed: `platform/persistence` declares no config schema and its `execute` passes nothing to the data service: the five fields it read were set by no host.
+- Fixed: an empty block wrapper takes no room; a block whose style asks to grow (`flex`, `flexGrow`) or to stretch (`alignSelf: stretch`) fills its wrapper (`data-pw-fill`).
+
 ## 3.9.0
 
 - Changed (upgrade note): a surface whose appearance states no `mode.policy` and carries no dark palette (its own `darkTheme` or the project’s `projectDarkTheme`) gets no dark rule: it is light only. A stated `system` or `dark` still derives the dark variant. An app that relied on the implicit dark variant states `"mode": { "policy": "system" }`.

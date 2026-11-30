@@ -1,5 +1,13 @@
 # @pwfabric/cli
 
+## 3.10.0
+
+- Changed: `_headers` writes one rule per kind, not one per page: every document `no-cache` under `/*`, the hashed assets, blocks and engines `immutable` (`! Cache-Control` first), pack media its own policy. A 38-page site went from about 92 rules to about 9.
+- Added: `pwf validate` names the fonts a worn pack theme has no files for (as the build did).
+- Added: `pwf page add --pattern` moves a pattern's `sessionState` into the page's persistence with its other wiring, and fills optional slots it was not given with the empty string.
+- Fixed: `pwf page add` keeps a page the plan already lists instead of listing it twice, and writes a page `pwpack.json` names but has no file for.
+- Fixed: `pwf shoot --path` opens a hash-routed build at its hash route, and gives two addresses of one page two pictures.
+
 ## 3.9.0
 
 - Changed (upgrade note): an app that states no `mode.policy` and carries no dark palette (no `darkTheme` in its appearance or in the theme it wears) is built light only: `theme.css` has no dark rule and the documents carry no colour-scheme script. It was drawn with a derived dark variant on a dark device. An app that relied on it states `"mode": { "policy": "system" }`.

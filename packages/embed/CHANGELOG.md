@@ -1,5 +1,9 @@
 # @pwfabric/embed
 
+## 3.10.0
+
+- Added: `render` and `update` pass `session` to the renderer, as they pass `address`.
+
 ## 3.9.0
 
 - No changes; released with the other packages at 3.9.0.

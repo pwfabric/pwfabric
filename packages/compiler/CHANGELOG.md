@@ -1,5 +1,9 @@
 # @pwfabric/compiler
 
+## 3.10.0
+
+- No changes; released with the other packages at 3.10.0.
+
 ## 3.9.0
 
 - No changes; released with the other packages at 3.9.0.
