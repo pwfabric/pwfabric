@@ -43,7 +43,7 @@ import type {
   ConsentStore,
   ColorSchemeStore,
   LinkHref,
-  SurfaceAddress,
+  SurfaceAddress, SurfaceSessionState,
   AppMessages,
   SurfaceAuthHost,
 } from '@pwfabric/runtime'
@@ -147,6 +147,12 @@ export interface EmbedOptions {
    */
   readonly address?: SurfaceAddress
   /**
+   * Where the page's `sessionState` keys are kept (runtime
+   * render/session-state.ts): the visitor's tab, scoped to the app. Absent:
+   * those keys are page state like any other.
+   */
+  readonly session?: SurfaceSessionState
+  /**
    * The visitor's identity (`{{__auth.*}}`, `{{me.*}}`) and where the page's
    * `auth:*` actions go. A runner supplies it; absent, nobody is signed in.
    */
@@ -219,6 +225,7 @@ function passthrough(options?: EmbedOptions): Partial<RenderCoreOptions> {
     ...(o.pageKey !== undefined ? { pageKey: o.pageKey } : {}),
     ...(o.messages !== undefined ? { messages: o.messages } : {}),
     ...(o.address !== undefined ? { address: o.address } : {}),
+    ...(o.session !== undefined ? { session: o.session } : {}),
     ...(o.identity !== undefined ? { identity: o.identity } : {}),
     ...(o.onHydrated !== undefined ? { onHydrated: o.onHydrated } : {}),
     ...(o.placeholderMissingBlocks !== undefined ? { placeholderMissingBlocks: o.placeholderMissingBlocks } : {}),

@@ -41,7 +41,7 @@ import type {
   ConsentStore,
   ColorSchemeStore,
   LinkHref,
-  SurfaceAddress,
+  SurfaceAddress, SurfaceSessionState,
   SurfaceAuthHost,
   BlockComponentProps,
   AppMessages,
@@ -131,6 +131,12 @@ export interface RenderCoreOptions {
    * reports a record that is not there. Absent: the document's own query.
    */
   readonly address?: SurfaceAddress
+  /**
+   * Where the page's `sessionState` keys are kept (runtime
+   * render/session-state.ts): the visitor's tab, scoped to the app. Absent:
+   * those keys are page state like any other.
+   */
+  readonly session?: SurfaceSessionState
   /**
    * The visitor's identity (`{{__auth.*}}`, `{{me.*}}`) and where the page's
    * `auth:*` actions go. A runner supplies it; absent, nobody is signed in.
@@ -257,6 +263,7 @@ function buildRendererProps(opts: RenderCoreOptions): Record<string, unknown> {
   if (opts.colorScheme !== undefined) props.colorScheme = opts.colorScheme
   if (opts.pageKey !== undefined) props.pageKey = opts.pageKey
   if (opts.address !== undefined) props.address = opts.address
+  if (opts.session !== undefined) props.session = opts.session
   if (opts.identity !== undefined) props.identity = opts.identity
   if (opts.interactionMode !== undefined) props.interactionMode = opts.interactionMode
   if (opts.basePath !== undefined) props.basePath = opts.basePath
