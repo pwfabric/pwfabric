@@ -960,10 +960,21 @@ export const DEFAULT_BINDING_HELPERS: Record<string, (...args: unknown[]) => unk
   // KPI strip needed one source (one fetch) per number. Filtering stays the
   // data layer's job (EntityQuery.filter); these only fold what is already
   // fetched.
-  sumBy: (items: unknown, field?: unknown) => {
+  // With a match (`whereField`, `whereValue`) only the elements whose field
+  // equals the value count — a basket's units of one variant,
+  // `sumBy(state.cart, 'qty', 'variant', state.variant)`, so a stock cap can
+  // count what the basket already holds. Equality is find's (a number and its
+  // numeral match); no value to match (`undefined`, `null`, "") matches nothing.
+  sumBy: (items: unknown, field?: unknown, whereField?: unknown, whereValue?: unknown) => {
     if (!Array.isArray(items)) return 0
     const f = field === undefined ? undefined : String(field)
-    return items.reduce<number>((acc, it) => {
+    let list: unknown[] = items
+    if (whereField !== undefined) {
+      if (whereValue === undefined || whereValue === null || whereValue === '') return 0
+      const w = String(whereField)
+      list = items.filter((it) => it !== null && typeof it === 'object' && sameKey((it as Record<string, unknown>)[w], whereValue))
+    }
+    return list.reduce<number>((acc, it) => {
       const v = f === undefined ? it : (it as Record<string, unknown> | null)?.[f]
       const n = Number(v)
       return Number.isFinite(n) ? acc + n : acc
