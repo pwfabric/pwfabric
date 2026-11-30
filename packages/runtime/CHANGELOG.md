@@ -6,7 +6,7 @@
 - Added: `addToState` and `removeFromState`; a `write` action's `onSuccess`; a form binding's `onSuccess`, run after a successful write and before `successRedirect`.
 - Added: the expression helper `pluck(list, field)`. With `join` and `sumBy` a basket writes as one record.
 - Changed (upgrade note): `FormEntityBridgeConfig.onSuccess` is the binding's list of page actions. The callback of that name, which no host set, is gone.
-- Removed: `platform/persistence` declares no config schema and its `execute` passes nothing to the data service: the five fields it read were set by no host.
+- Removed: the platform capabilities declare no settings. `platform/persistence` had five (`defaultCacheTtl`, `maxRetries`, `timeout`, `persistenceEnabled`, `storageKey`), `platform/navigation` two (`basePath`, `trailingSlash`), `platform/interaction` four (`executionMode`, `maxConcurrent`, `errorPolicy`, `debugMode`), `platform/entities` two (`enableLifecycleHooks`, `enableEventBridge`). Only their `execute` read them, and no host calls it; the work they named is the renderer's, the runner's and the server's. Each `execute` now only acknowledges (persistence still makes a data service). A receipt that writes one stays valid and nothing changes for it.
 - Fixed: an empty block wrapper takes no room; a block whose style asks to grow (`flex`, `flexGrow`) or to stretch (`alignSelf: stretch`) fills its wrapper (`data-pw-fill`).
 
 ## 3.9.0
