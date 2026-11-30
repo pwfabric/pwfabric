@@ -95,11 +95,12 @@ describe('plan headers', () => {
     }
   })
 
-  it('reads rules and appends them to _headers after the build’s own', () => {
+  it('reads rules and writes them into the build’s own block for the same path, after its headers', () => {
     const r = check(planHeadersOf, { headers: [{ path: '/*', headers: { 'X-Frame-Options': 'DENY', 'Permissions-Policy': 'camera=()' } }] })
     expect(r.codes).toEqual([])
     const file = headersFile("default-src 'none'", "default-src 'none'", r.value)
-    expect(file.endsWith('/*\n  X-Frame-Options: DENY\n  Permissions-Policy: camera=()\n')).toBe(true)
+    expect(file.startsWith("/*\n  Content-Security-Policy: default-src 'none'\n  Cache-Control: no-cache\n  X-Frame-Options: DENY\n  Permissions-Policy: camera=()\n/assets/*\n")).toBe(true)
+    expect(file.match(/^\/\*$/gm)).toHaveLength(1)
   })
 
   it.each([

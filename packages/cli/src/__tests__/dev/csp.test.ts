@@ -161,6 +161,25 @@ describe('content security policy', () => {
     )
   })
 
+  it('writes one block per path: an app rule on /* joins the engine’s /* block, two app rules on one path join each other', () => {
+    const file = headersFile("default-src 'none'", "default-src 'none'", [
+      { path: '/*', headers: [['Permissions-Policy', 'camera=()']] },
+      { path: '/docs/*', headers: [['X-Robots-Tag', 'noindex']] },
+      { path: '/*', headers: [['X-Frame-Options', 'DENY'], ['Permissions-Policy', 'geolocation=()']] },
+    ])
+    const rules = parseHeadersFile(file)
+    const paths = rules.map((r) => r.pattern)
+    expect(paths.filter((p) => p === '/*')).toHaveLength(1)
+    expect(new Set(paths).size).toBe(paths.length)
+    expect(rules.find((r) => r.pattern === '/*')!.headers).toEqual([
+      ['Content-Security-Policy', "default-src 'none'"],
+      ['Cache-Control', 'no-cache'],
+      ['Permissions-Policy', 'camera=()'],
+      ['X-Frame-Options', 'DENY'],
+    ])
+    expect(rules.find((r) => r.pattern === '/docs/*')!.headers).toEqual([['X-Robots-Tag', 'noindex']])
+  })
+
   it("E-1: the app's own media may be framed by the app, the page by nobody — one policy per path", () => {
     const csp = deriveCsp({ importMapText: '{}', receipts: new Map(), engines: [], media: [] })
     expect(csp.header).toContain("frame-ancestors 'none'")

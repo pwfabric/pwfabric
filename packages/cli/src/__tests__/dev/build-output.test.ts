@@ -115,14 +115,15 @@ describe('the plan scripts', () => {
 })
 
 describe('the plan headers and redirects', () => {
-  it('appends the plan headers to _headers, after the policy', async () => {
+  it('writes a plan header on /* into the engine’s one /* block, after the policy', async () => {
     const root = await app()
     await editJson(root, 'app/plan.json', (d) => ({ ...d, headers: [{ path: '/*', headers: { 'Permissions-Policy': 'camera=()' } }] }))
     const r = await assemblePwapp(root, { cacheDir: null })
     expect(r.ok, codes(r).join()).toBe(true)
     const headers = text(r.files.get('_headers'))
-    expect(headers).toContain('/*\n  Permissions-Policy: camera=()\n')
-    expect(headers.indexOf('Permissions-Policy')).toBeGreaterThan(headers.indexOf('Content-Security-Policy'))
+    // A static host applies one block per path: a second /* block would lose the policy or the app's header.
+    expect(headers.match(/^\/\*$/gm)).toHaveLength(1)
+    expect(headers).toMatch(/^\/\*\n {2}Content-Security-Policy: [^\n]+\n {2}Cache-Control: no-cache\n {2}Permissions-Policy: camera=\(\)\n/)
     expect((parse(r.files.get('publish.json')) as { headers: unknown }).headers).toEqual([{ path: '/*', headers: { 'Permissions-Policy': 'camera=()' } }])
   })
 
