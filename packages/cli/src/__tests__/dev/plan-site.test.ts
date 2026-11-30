@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import type { AssembleDiagnostic } from '../../dev/diagnostics.js'
-import { deriveCsp, headersFile } from '../../dev/csp.js'
+import { deriveCsp, engineCachePaths, headersFile } from '../../dev/csp.js'
 import { pathsOverlap, planHeadersOf, planRedirectsOf, planScriptOrigins, planScriptsOf, redirectsFile } from '../../dev/plan-site.js'
 import { parseRedirectsFile, redirectFor } from '../../commands/lib/static-server.js'
 
@@ -77,10 +77,28 @@ describe('plan scripts', () => {
 })
 
 describe('plan headers', () => {
+  const engine = [
+    { path: '/*', headers: ['Content-Security-Policy'] },
+    ...engineCachePaths(['index.html', 'about/index.html', '404.html']).map((path) => ({ path, headers: ['Cache-Control'] })),
+  ]
+  it('lets the app keep its own files longer, taking the default back first', () => {
+    const d: AssembleDiagnostic[] = []
+    const rules = planHeadersOf({ headers: [{ path: '/downloads/*', headers: { 'Cache-Control': 'public, max-age=86400' } }] }, d, engine)
+    expect(d).toEqual([])
+    expect(headersFile('x', 'y', rules).endsWith('/downloads/*\n  ! Cache-Control\n  Cache-Control: public, max-age=86400\n')).toBe(true)
+  })
+  it('still refuses a Cache-Control on a page or a runtime file: those stay the engine’s', () => {
+    for (const path of ['/about/', '/', '/assets/*', '/*']) {
+      const d: AssembleDiagnostic[] = []
+      planHeadersOf({ headers: [{ path, headers: { 'Cache-Control': 'max-age=60' } }] }, d, engine)
+      expect(d.map((x) => x.code), path).toEqual(['PLAN_HEADER_INVALID'])
+    }
+  })
+
   it('reads rules and appends them to _headers after the build’s own', () => {
     const r = check(planHeadersOf, { headers: [{ path: '/*', headers: { 'X-Frame-Options': 'DENY', 'Permissions-Policy': 'camera=()' } }] })
     expect(r.codes).toEqual([])
-    const file = headersFile("default-src 'none'", "default-src 'none'", ['index.html'], r.value)
+    const file = headersFile("default-src 'none'", "default-src 'none'", r.value)
     expect(file.endsWith('/*\n  X-Frame-Options: DENY\n  Permissions-Policy: camera=()\n')).toBe(true)
   })
 

@@ -357,48 +357,48 @@ export const REVALIDATE = 'no-cache'
 export const MEDIA = 'public, max-age=3600'
 
 /**
- * The static-host `_headers` file: the policy on every path — the app's own
- * media with its own policy (`mediaPolicy`, `frame-ancestors 'self'`), the
- * page's taken back first so a host sends one — then how long each part of
- * the folder may be kept (pwapp-format §2.1, §2.2).
+ * The static-host `_headers` file: the policy and `no-cache` on every path, then
+ * the parts of the folder kept longer, each taking the default back first
+ * (`! Cache-Control`): the hashed runtime files (`assets/`), the hashed block
+ * and engine modules, and the app's own media, with its own policy too
+ * (`mediaPolicy`, `frame-ancestors 'self'`). Everything else — the documents
+ * (the shell and, under path routing, every page and `404.html`), the shims,
+ * the two manifests, the envelope — is revalidated by the default rule
+ * (pwapp-format §2.1, §2.2).
  *
- * A host applies EVERY rule that matches a path and joins a header two rules
- * set, so the caching rules match disjoint paths: the documents (the shell,
- * and under path routing each page's and `404.html`), the hashed
- * runtime files (`assets/`), the hashed block and engine modules, and the
- * files under fixed names — the shims, the two manifests, the envelope —
- * which are revalidated. Media comes last and replaces the envelope's rule
- * (`! Cache-Control`), since it lives under `pwpack/` too. The app's own
- * rules (`extra`, from `plan.json` `headers`) follow; they cannot set the
- * policy, and take back nothing the build set.
+ * One rule per kind, not per page: a host caps the rules it reads (a static
+ * host reads at most 100), and a page rule per address and its `index.html`
+ * put a 38-page site at 92 rules. The app's own rules (`extra`, from
+ * `plan.json` `headers`) follow; they cannot set the policy. One that sets
+ * `Cache-Control` (on the app's own files: planHeadersOf refuses it on a
+ * document or a runtime file) takes the default back first.
  */
 export function headersFile(
   policy: string,
   mediaPolicy: string,
-  documents: readonly string[] = [],
   extra: readonly { readonly path: string; readonly headers: readonly (readonly [string, string])[] }[] = []
 ): string {
-  const rule = (path: string, ...lines: string[]): string => `${path}\n${lines.map((l) => `  ${l}\n`).join('')}`
-  // A page's document is served at its folder (`/pricing/`) and as the file.
-  const pages = documents
-    .filter((f) => f !== 'index.html')
-    .flatMap((f) => (f.endsWith('/index.html') ? [`/${f.slice(0, -'index.html'.length)}`, `/${f}`] : [`/${f}`]))
+  const rule = (path: string, ...lines: string[]): string => `${path}
+${lines.map((l) => `  ${l}
+`).join('')}`
+  const takesBack = (headers: readonly (readonly [string, string])[]): string[] =>
+    headers.some(([name]) => name.toLowerCase() === 'cache-control') ? ['! Cache-Control'] : []
   return [
-    rule('/*', `Content-Security-Policy: ${policy}`),
-    rule('/pwpack/media/*', '! Content-Security-Policy', `Content-Security-Policy: ${mediaPolicy}`),
-    rule('/', `Cache-Control: ${REVALIDATE}`),
-    rule('/index.html', `Cache-Control: ${REVALIDATE}`),
-    ...pages.map((p) => rule(p, `Cache-Control: ${REVALIDATE}`)),
-    rule('/assets/*', `Cache-Control: ${IMMUTABLE}`),
-    rule('/blocks/*.mjs', `Cache-Control: ${IMMUTABLE}`),
-    rule('/engines/*.mjs', `Cache-Control: ${IMMUTABLE}`),
-    rule('/blocks/manifest.json', `Cache-Control: ${REVALIDATE}`),
-    rule('/engines/manifest.json', `Cache-Control: ${REVALIDATE}`),
-    rule('/shims/*', `Cache-Control: ${REVALIDATE}`),
-    rule('/pwpack/*', `Cache-Control: ${REVALIDATE}`),
-    rule('/pwpack/media/*', '! Cache-Control', `Cache-Control: ${MEDIA}`),
-    // The app's own (`plan.json` `headers`), last. They add headers; none of
-    // them is the policy (plan-site.ts refuses it), so the policy stays the build's.
-    ...extra.map((r) => rule(r.path, ...r.headers.map(([name, value]) => `${name}: ${value}`))),
+    rule('/*', `Content-Security-Policy: ${policy}`, `Cache-Control: ${REVALIDATE}`),
+    rule('/assets/*', '! Cache-Control', `Cache-Control: ${IMMUTABLE}`),
+    rule('/blocks/*.mjs', '! Cache-Control', `Cache-Control: ${IMMUTABLE}`),
+    rule('/engines/*.mjs', '! Cache-Control', `Cache-Control: ${IMMUTABLE}`),
+    rule('/pwpack/media/*', '! Content-Security-Policy', `Content-Security-Policy: ${mediaPolicy}`, '! Cache-Control', `Cache-Control: ${MEDIA}`),
+    ...extra.map((r) => rule(r.path, ...takesBack(r.headers), ...r.headers.map(([name, value]) => `${name}: ${value}`))),
   ].join('')
+}
+
+/**
+ * The paths whose `Cache-Control` is the engine's, for checking the plan's
+ * rules (pwapp-format §2.6): the documents, which the default rule covers
+ * but no app rule may change, and the files the engine caches longer.
+ */
+export function engineCachePaths(documents: readonly string[]): string[] {
+  const pages = documents.flatMap((f) => (f === 'index.html' ? ['/', '/index.html'] : f.endsWith('/index.html') ? [`/${f.slice(0, -'index.html'.length)}`, `/${f}`] : [`/${f}`]))
+  return [...pages, '/assets/*', '/blocks/*.mjs', '/engines/*.mjs', '/blocks/manifest.json', '/engines/manifest.json', '/shims/*', '/pwpack/*']
 }

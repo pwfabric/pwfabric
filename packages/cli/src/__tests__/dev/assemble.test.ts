@@ -108,7 +108,7 @@ describe('assemblePwapp', () => {
     // The compiled engine's reach is not declared, so it is listed, not guessed.
     expect(csp.unresolved?.map((u) => u.source)).toEqual(['engine:Echo'])
     expect(text(r.files.get('_headers')).startsWith(`/*\n  Content-Security-Policy: ${csp.policy}\n`)).toBe(true)
-    expect(text(r.files.get('_headers'))).toContain('/assets/*\n  Cache-Control: public, max-age=31536000, immutable\n')
+    expect(text(r.files.get('_headers'))).toContain('/assets/*\n  ! Cache-Control\n  Cache-Control: public, max-age=31536000, immutable\n')
     const html = text(r.files.get('index.html'))
     const meta = /<meta http-equiv="Content-Security-Policy" content="([^"]*)" \/>/.exec(html)?.[1]
     expect(meta).toBe(csp.policy.replace(/; frame-ancestors 'none'/, ''))
