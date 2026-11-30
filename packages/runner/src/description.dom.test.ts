@@ -5,7 +5,7 @@
  * The shell had none, so search results and link previews had nothing to say.
  */
 import { afterEach, describe, expect, it } from 'vitest'
-import { applyCanonical, applyDescription, canonicalOf, descriptionOf, publicOriginOf } from './description.js'
+import { applyCanonical, applyDescription, applyNoindex, canonicalOf, descriptionOf, publicOriginOf } from './description.js'
 
 const meta = (): HTMLMetaElement | null => document.head.querySelector('meta[name="description"]')
 
@@ -57,5 +57,31 @@ describe('the canonical address (envelope §4)', () => {
     expect(link()?.getAttribute('href')).toBe('https://example.com/pricing/')
     applyCanonical(document, undefined)
     expect(link()).toBeNull()
+  })
+})
+
+describe('a page out of the index (receipt noindex)', () => {
+  const robots = (): NodeListOf<HTMLMetaElement> => document.head.querySelectorAll('meta[name="robots"]')
+
+  it('adds the robots meta on the way to the page and removes it on the way to the next', () => {
+    applyNoindex(document, false)
+    expect(robots()).toHaveLength(0)
+    applyNoindex(document, true)
+    applyNoindex(document, true)
+    expect(robots()).toHaveLength(1)
+    expect(robots()[0]?.content).toBe('noindex')
+    applyNoindex(document, false)
+    expect(robots()).toHaveLength(0)
+  })
+
+  it('takes over the one the built document carries', () => {
+    const own = document.createElement('meta')
+    own.name = 'robots'
+    own.content = 'noindex'
+    document.head.appendChild(own)
+    applyNoindex(document, true)
+    expect(robots()).toHaveLength(1)
+    applyNoindex(document, false)
+    expect(robots()).toHaveLength(0)
   })
 })

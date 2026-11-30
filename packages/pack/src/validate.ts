@@ -81,7 +81,7 @@ const APP_SURFACES = 'app/surfaces/'
 /** The app's layout, the receipt every page is drawn in (receipt §4). */
 export const LAYOUT_FILE = 'app/layout.receipt.json'
 /** The members a layout does not carry: a page's own (receipt §4). */
-const LAYOUT_FORBIDDEN = ['title', 'titleTemplate', 'description', 'appearance', 'layout', 'path'] as const
+const LAYOUT_FORBIDDEN = ['title', 'titleTemplate', 'description', 'appearance', 'layout', 'path', 'noindex'] as const
 /** Wiring members a pattern atom keeps at its top level, and the capability a receipt carries each in (pattern-format §4 step 7). */
 const RECEIPT_WIRING: readonly (readonly [string, string])[] = [
   ['dataSources', 'platform/persistence'],

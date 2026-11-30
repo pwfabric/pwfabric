@@ -188,6 +188,9 @@ export function blockNames(atom: Pick<CompiledAtom, 'id' | 'manifest'>): string[
   return blockTypeNames(atom.id, atom.manifest)
 }
 
+/** A page whose receipt says `noindex: true` (receipt §1): no sitemap or llms.txt entry. */
+const isNoindexPage = (receipt: unknown): boolean => isRecord(receipt) && receipt['noindex'] === true
+
 /**
  * A placed block's `definition.origins` (block-manifest): the origins its own
  * code reaches. A malformed declaration is an error, not a guess.
@@ -1441,13 +1444,15 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   const planHeaders = planHeadersOf(plan, diagnostics, engineRules)
   files.set('_headers', enc.encode(headersFile(csp.header, csp.mediaHeader, planHeaders)))
   // THE SITEMAP: every page's own address on the app's public origin — not a
-  // record page (it names no page without its record), and nothing of an app
-  // that requires sign-in, which a crawler cannot read.
+  // record page (it names no page without its record), not a page whose
+  // receipt says `noindex: true` (in no locale), and nothing of an app that
+  // requires sign-in, which a crawler cannot read. llms.txt lists the same pages.
   const listedDocs = origin === undefined || gated
     ? []
     : documents
         .filter((d) => !d.notFound && d.key !== undefined && d.path !== undefined)
         .filter((d) => !isRecordPage(servedReceipts.get(d.key as string)))
+        .filter((d) => !isNoindexPage(servedIn(d.locale).get(d.key as string)))
         .map((d) => ({ key: d.key as string, url: canonicalOf(origin, d.path as string), locale: d.locale }))
         .filter((d): d is { key: string; url: string; locale: string | undefined } => d.url !== undefined)
   const listed = listedDocs.map((d) => d.url)

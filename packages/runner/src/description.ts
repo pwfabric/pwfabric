@@ -16,6 +16,11 @@
  * page is one document, whose address is the app's base. An app that names
  * no origin has none, and the not-found page never has one.
  *
+ * ROBOTS. A page whose receipt says `noindex: true`, and the not-found page,
+ * carry `<meta name="robots" content="noindex">`, as their built documents
+ * do; every other page has none, so a page reached by a link agrees with
+ * its document.
+ *
  * @module @pwfabric/runner/description
  */
 
@@ -85,4 +90,21 @@ export function applyCanonical(doc: Document, href: string | undefined): void {
     doc.head.appendChild(link)
   }
   if (link.getAttribute('href') !== href) link.setAttribute('href', href)
+}
+
+/** Writes `<meta name="robots" content="noindex">` in `doc`'s head when `noindex`, else removes it. */
+export function applyNoindex(doc: Document, noindex: boolean): void {
+  const meta = doc.head.querySelector<HTMLMetaElement>('meta[name="robots"]')
+  if (!noindex) {
+    meta?.remove()
+    return
+  }
+  if (meta) {
+    if (meta.content !== 'noindex') meta.content = 'noindex'
+    return
+  }
+  const own = doc.createElement('meta')
+  own.name = 'robots'
+  own.content = 'noindex'
+  doc.head.appendChild(own)
 }

@@ -386,6 +386,8 @@ export interface SurfaceReceipt {
   readonly titleTemplate?: boolean
   /** `false`: the page is drawn without the app's layout (receipt §4). */
   readonly layout?: boolean
+  /** `true`: the page asks search engines not to index it (receipt §1): a robots meta, and no sitemap or llms.txt entry. */
+  readonly noindex?: boolean
   readonly blocks: SurfaceBlockNode[]
   readonly appearance?: unknown
   readonly capabilities?: readonly {

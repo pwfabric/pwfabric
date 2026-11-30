@@ -27,7 +27,7 @@ import type {
 import type { RunAppOptions, SurfaceReceipt } from './types.js'
 import { browserSessionState } from './session-state.js'
 import { loadRenderer, warmBlockModules } from './renderer.js'
-import { applyCanonical, applyDescription, canonicalOf } from './description.js'
+import { applyCanonical, applyDescription, applyNoindex, canonicalOf } from './description.js'
 import { composeTitle, doorHeaders, fetchJson, queryStateSeed, receiptFilesOf, rewriteHrefs, seedStateFromQuery, withVersion } from './helpers.js'
 import {
   FIRST_FRAME_USER,
@@ -852,6 +852,8 @@ export async function runApp(opts: RunAppOptions = {}): Promise<void> {
     // the not-found page has none. Under hash routing every page is the one
     // document the build wrote, and keeps its canonical address.
     if (router.mode === 'path') applyCanonical(document, notFoundPage ? undefined : canonicalOf(project.origin, router.toHref(key)))
+    // Out of the index as its built document is: a receipt's `noindex: true`, and the not-found page.
+    applyNoindex(document, notFoundPage || receipt.noindex === true)
 
     // Token-backed entity facade (only with a live session and declared
     // entity bindings) — otherwise omitted so embed's offline stubs apply.
