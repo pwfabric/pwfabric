@@ -53,7 +53,7 @@ export async function runShoot(args: ParsedArgs, io: CommandIO, deps: ShootDeps 
   const paths = stringFlags(args, 'path')
   const locale = stringFlag(args, 'locale')
   if (paths.length > 0) {
-    addresses = paths.map((p) => (p.startsWith('#') ? `/${p}` : p.startsWith('/') ? p : `/${p}`))
+    addresses = paths.map((p) => addressFor(p, out.router))
   } else {
     let rows: readonly string[] = out.addresses
     if (locale !== undefined) {
@@ -106,6 +106,22 @@ export async function runShoot(args: ParsedArgs, io: CommandIO, deps: ShootDeps 
     io.out(`${written.length} screenshot${written.length === 1 ? '' : 's'} in ${dir}`)
   }
   return 0
+}
+
+/**
+ * The address a --path names, as the build routes it. `#/pricing` is a hash
+ * address as given. A path (`/pricing/?id=3`) is one under path routing; a
+ * hash-routed build serves its index for every path, so the same page is
+ * `/#/pricing?id=3` there — otherwise every shot is the entry page, filed
+ * under the page's name.
+ */
+export function addressFor(p: string, router: string | undefined): string {
+  if (p.startsWith('#')) return `/${p}`
+  const path = p.startsWith('/') ? p : `/${p}`
+  if (router === 'path') return path
+  const at = path.indexOf('?')
+  const segments = (at < 0 ? path : path.slice(0, at)).replace(/^\/+|\/+$/g, '')
+  return `/#/${segments}${at < 0 ? '' : path.slice(at)}`
 }
 
 export const shoot: Command = {
