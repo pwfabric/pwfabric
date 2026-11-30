@@ -231,6 +231,50 @@ describe('pwf validate', () => {
     expect(c.out.at(-1)).toContain('valid (0 errors, 2 warnings;')
   })
 
+  it('warns about a list given its own rows and template children at once (BLOCK_PROP_WITH_CHILDREN)', async () => {
+    const { root } = await created()
+    const list = join(root, 'atoms', 'blocks', 'custom', 'list')
+    await mkdir(list, { recursive: true })
+    await writeFile(join(list, 'component.tsx'), 'export default function List() { return null }')
+    await writeFile(
+      join(list, 'manifest.json'),
+      JSON.stringify({
+        id: 'custom.list',
+        kind: 'block',
+        version: '1.0.0',
+        name: 'list',
+        state: 'stable',
+        knowledge: { purpose: 'p', useCases: ['u'], composesWith: [], antiPatterns: ['a'] },
+        definition: {
+          props: [
+            { name: 'items', withChildren: false, jsonSchema: { type: 'array' } },
+            { name: 'headingField', withChildren: false, jsonSchema: { type: 'string' } },
+          ],
+          defaultProps: {},
+          canHaveChildren: true,
+        },
+      })
+    )
+    const receiptPath = join(root, 'app', 'surfaces', 'home.receipt.json')
+    const receipt = JSON.parse(await readFile(receiptPath, 'utf8'))
+    receipt.blocks = [
+      {
+        id: 'home-list',
+        type: 'list',
+        props: { headingField: 'name', items: '{{state.rows}}' },
+        repeat: '{{state.rows}}',
+        children: [{ id: 'home-row', type: 'text', props: { content: '{{item.name}}' } }],
+      },
+    ]
+    receipt.capabilities = [{ capability: 'platform/persistence', config: { initialState: { rows: [{ name: 'A' }] } } }]
+    await writeFile(receiptPath, JSON.stringify(receipt))
+
+    const c = capture(root)
+    expect(await main(['validate'], c.io)).toBe(0)
+    expect(c.out[0]).toBe('Warnings (1):')
+    expect(c.out[1]).toContain('BLOCK_PROP_WITH_CHILDREN app/surfaces/home.receipt.json: blocks[0] (list "home-list") sets headingField, items beside its children;')
+  })
+
   it('checks the receipts of a pack that is not an app, and nothing without an identity', async () => {
     const cwd = await tempDir()
     const receipt = JSON.stringify({ blocks: [{ type: 'pill', props: { nope: 1 } }] })

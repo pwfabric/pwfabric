@@ -236,6 +236,40 @@ describe('checkReceiptBlockProps', () => {
     expect(isTemplate(3)).toBe(false)
   })
 
+  it('warns once per block about props set beside children that the block reads only without them (BLOCK_PROP_WITH_CHILDREN)', () => {
+    const list: BlockPropsCatalog = new Map([
+      [
+        'repeater',
+        {
+          atomId: 'data.repeater',
+          props: [
+            { name: 'items', withChildren: false },
+            { name: 'headingField', withChildren: false },
+            { name: 'layout' },
+            { name: 'gap', withChildren: true },
+          ],
+        },
+      ],
+    ])
+    const row = { id: 'row', type: 'text', props: { content: '{{item.name}}' } }
+    const both = { id: 'list', type: 'repeater', repeat: '{{state.rows}}', props: { headingField: 'name', items: '{{state.rows}}', layout: 'row', gap: 8 }, children: [row] }
+    const issues = checkReceiptBlockProps(receipt([both]), list, 'app/surfaces/home.receipt.json')
+    expect(issues).toEqual([
+      {
+        severity: 'warning',
+        code: 'BLOCK_PROP_WITH_CHILDREN',
+        path: 'app/surfaces/home.receipt.json',
+        message:
+          'blocks[0] (repeater "list") sets headingField, items beside its children; data.repeater reads them only when it has no children (withChildren: false), so they draw nothing: ' +
+          'keep the children and remove these props, or remove the children (and "repeat") to use them',
+      },
+    ])
+    // The same props with no children are the block's other mode; children with none of them are fine; an empty children list is no children.
+    expect(checkReceiptBlockProps(receipt([{ ...both, children: undefined }]), list, 'r')).toEqual([])
+    expect(checkReceiptBlockProps(receipt([{ ...both, children: [] }]), list, 'r')).toEqual([])
+    expect(checkReceiptBlockProps(receipt([{ ...both, props: { layout: 'row', gap: 8 } }]), list, 'r')).toEqual([])
+  })
+
   it('walks children and skips unknown types and nodes without props', () => {
     const issues = checkReceiptBlockProps(
       receipt([

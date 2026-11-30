@@ -40,6 +40,10 @@ bindable: false is a warning (BLOCK_PROP_NOT_BINDABLE): it renders as written.
 A value of the right type that breaks the rest of its declared shape (a
 bound, length, pattern, format, or a member of a nested object or array
 item) is a warning too (BLOCK_PROP_SHAPE): the block gets it as written.
+A prop the manifest declares withChildren: false (one feeding a mode the
+block's children replace, such as a list's own rows) set on a block that has
+children is a warning (BLOCK_PROP_WITH_CHILDREN): the block draws the
+children and ignores the prop.
 \`pwf build\` reports the same findings, so receipts are judged before they
 ship, not in the visitor's browser.
 

@@ -83,6 +83,7 @@ export {
   BLOCK_PROP_SHAPE,
   BLOCK_PROP_TYPE,
   BLOCK_PROP_UNKNOWN,
+  BLOCK_PROP_WITH_CHILDREN,
   blockPropDescriptors,
   blockPropsCatalog,
   blockTypeNames,
