@@ -783,6 +783,12 @@ const SURFACE_BASE_CSS =
   // `clip` (not `hidden`) so no scroll container is created and position:sticky
   // descendants keep working.
   '[data-pw-surface]{overflow-x:clip}' +
+  // A block that renders nothing (an image with hideWhenEmpty and no src, a
+  // list with nothing to show) still leaves its wrapper. In a row with a gap
+  // the empty wrapper is a flex item and takes the gap: a shell's brand name
+  // sat 10px right of the page's edge when it had no logo. An empty wrapper
+  // takes no room. `:empty` ignores the comments a streamed block leaves.
+  '[data-pw-surface] [data-block-wrapper]:empty{display:none}' +
   // Surface root paints the THEME ground (light/dark). Without this the
   // root stays transparent and content OUTSIDE a card (a bare heading/section)
   // shows the host page's own background — fine in light mode, but in dark mode

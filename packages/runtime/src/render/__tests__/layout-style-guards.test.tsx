@@ -122,6 +122,20 @@ describe('surface-root horizontal overflow guard', () => {
   })
 })
 
+describe('a block that renders nothing takes no room', () => {
+  it('hides an empty wrapper, so a row gap is not spent on it', () => {
+    const Nothing: BlockComponent = () => null
+    const html = renderToStaticMarkup(
+      <SurfaceRenderer
+        surface={{ id: 's1', blocks: [{ id: 'r', type: 'container', props: { direction: 'row' }, children: [{ id: 'logo', type: 'nothing', props: {} }, { id: 'name', type: 'echo', props: {} }] }] } as never}
+        components={{ ...components, nothing: Nothing } as never}
+      />
+    )
+    expect(html).toContain('[data-pw-surface] [data-block-wrapper]:empty{display:none}')
+    expect(html).toMatch(/<div[^>]*data-block-wrapper="logo"[^>]*><\/div>/)
+  })
+})
+
 describe('explicit layout.span inside a grid parent', () => {
   it('emits gridColumn for a child that declares span', () => {
     const html = render([
