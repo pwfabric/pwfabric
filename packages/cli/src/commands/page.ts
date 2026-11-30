@@ -110,11 +110,17 @@ export async function addPage(root: string, options: PageAddOptions): Promise<Pa
   }
   const { identity, app } = await readAppIdentity(root, 'pwf page add')
   const order = surfaceOrderOf(app)
-  const special = [app['entry'], app['notFound'], app['signIn']].filter((k): k is string => typeof k === 'string')
+  // The not-found and sign-in pages are named by pwpack.json, never in the order.
+  const outsideOrder = [app['notFound'], app['signIn']].filter((k): k is string => typeof k === 'string')
   const rel = receiptRel(key)
-  if (order.includes(key) || special.includes(key) || existsSync(inFolder(root, rel))) {
+  // A page exists when its receipt does. A key that pwpack.json already names
+  // (in the order, or as the entry, not-found or sign-in page) without a
+  // receipt is a page to write, not one to refuse: a builder who set the
+  // entry first could not add its page (PAGE_EXISTS for a file that was not there).
+  if (existsSync(inFolder(root, rel))) {
     throw new CommandFailure('PAGE_EXISTS', `the page "${key}" exists already (${rel})`)
   }
+  const listed = order.includes(key) || outsideOrder.includes(key)
 
   const plan = (await readJsonObject(root, PLAN_FILE)) ?? {}
   const locales = localesOf(plan)
@@ -149,7 +155,7 @@ export async function addPage(root: string, options: PageAddOptions): Promise<Pa
   if (capabilities.length > 0) receipt['capabilities'] = capabilities
 
   await writeJsonFile(root, rel, receipt)
-  identity['app'] = { ...app, surfaceOrder: [...order, key] }
+  identity['app'] = { ...app, surfaceOrder: listed ? order : [...order, key] }
   await writeIdentityFile(root, identity)
   let planUpdated = false
   if (Array.isArray(plan['surfaces'])) {

@@ -115,6 +115,20 @@ describe('pwf page add', () => {
     expect(about).toEqual([{ key: 'about', name: 'Hakkımızda', purpose: 'Kliniği anlatır', isEntry: false, status: 'applied' }])
   })
 
+  it('writes a page pwpack.json names but has no file for, without listing it twice', async () => {
+    const root = await app()
+    const pack = await json(root, 'pwpack.json')
+    const appDoc = pack['app'] as { entry: string; surfaceOrder: string[] }
+    appDoc.entry = 'orders'
+    appDoc.surfaceOrder = ['orders', ...appDoc.surfaceOrder]
+    await writeFile(join(root, 'pwpack.json'), JSON.stringify(pack))
+    expect(await main(['page', 'add', 'orders'], capture(root).io)).toBe(0)
+    expect(existsSync(join(root, 'app', 'surfaces', 'orders.receipt.json'))).toBe(true)
+    const order = ((await json(root, 'pwpack.json'))['app'] as { surfaceOrder: string[] }).surfaceOrder
+    expect(order.filter((k) => k === 'orders')).toHaveLength(1)
+    expect(await main(['page', 'add', 'orders'], capture(root).io)).toBe(1)
+  })
+
   it('leaves the plan alone when it lists no pages', async () => {
     const root = await app()
     const plan = await json(root, 'app/plan.json')
