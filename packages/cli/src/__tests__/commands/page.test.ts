@@ -79,6 +79,18 @@ describe('applyPattern', () => {
     expect(named).toEqual(['ENTITY', 'TITLE_FIELD', 'ROWS'])
   })
 
+  it('moves sessionState into the page persistence with the rest of the wiring', () => {
+    const pattern = {
+      name: 'cart-lines',
+      placeholders: { '{{ID}}': 'block id prefix' },
+      snippet: { id: '{{ID}}', type: 'text', props: { content: '{{length(state.cart)}}' } },
+      initialState: { cart: [] },
+      sessionState: ['cart'],
+    }
+    const applied = applyPattern(pattern, 'basket', new Map())
+    expect(applied.capabilities).toEqual([{ capability: 'platform/persistence', config: { initialState: { cart: [] }, sessionState: ['cart'] } }])
+  })
+
   it('reads slot values', () => {
     expect(parseSlotValue('ROWS=[]')).toEqual(['ROWS', []])
     expect(parseSlotValue('N=12')).toEqual(['N', 12])

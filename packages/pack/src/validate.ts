@@ -86,6 +86,7 @@ const LAYOUT_FORBIDDEN = ['title', 'titleTemplate', 'description', 'appearance',
 const RECEIPT_WIRING: readonly (readonly [string, string])[] = [
   ['dataSources', 'platform/persistence'],
   ['initialState', 'platform/persistence'],
+  ['sessionState', 'platform/persistence'],
   ['behaviors', 'platform/persistence'],
   ['formBindings', 'platform/entities'],
 ]

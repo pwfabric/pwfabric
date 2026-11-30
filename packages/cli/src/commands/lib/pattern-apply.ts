@@ -4,7 +4,7 @@
  * value (none is invented), a string that is exactly one slot takes the
  * value with its JSON type, a slot inside a longer string takes it as text,
  * no slot token may be left, and the wiring moves into the page's
- * `platform/persistence` (`dataSources`, `initialState`, `behaviors`) and
+ * `platform/persistence` (`dataSources`, `initialState`, `sessionState`, `behaviors`) and
  * `platform/entities` (`formBindings`) configuration.
  */
 import { CommandFailure } from './failure.js'
@@ -100,13 +100,13 @@ export function applyPattern(pattern: JsonObject, id: string, values: ReadonlyMa
   all.set('ID', id)
   const expand = (member: string): unknown => (pattern[member] === undefined ? undefined : substitute(pattern[member], all))
   const snippet = expand('snippet')
-  const wiring = { dataSources: expand('dataSources'), initialState: expand('initialState'), behaviors: expand('behaviors'), formBindings: expand('formBindings') }
+  const wiring = { dataSources: expand('dataSources'), initialState: expand('initialState'), sessionState: expand('sessionState'), behaviors: expand('behaviors'), formBindings: expand('formBindings') }
   const left = leftover([snippet, wiring])
   if (left.length > 0) throw new CommandFailure('PATTERN_SLOT_MISSING', `the expanded pattern still holds ${left.map((n) => `{{${n}}}`).join(', ')}`)
   const blocks = Array.isArray(snippet) ? snippet : snippet === undefined ? [] : [snippet]
   const capabilities: JsonObject[] = []
   const persistence: JsonObject = {}
-  for (const key of ['dataSources', 'initialState', 'behaviors'] as const) if (wiring[key] !== undefined) persistence[key] = wiring[key]
+  for (const key of ['dataSources', 'initialState', 'sessionState', 'behaviors'] as const) if (wiring[key] !== undefined) persistence[key] = wiring[key]
   if (Object.keys(persistence).length > 0) capabilities.push({ capability: 'platform/persistence', config: persistence })
   if (wiring.formBindings !== undefined) capabilities.push({ capability: 'platform/entities', config: { formBindings: wiring.formBindings } })
   return { blocks, capabilities }
