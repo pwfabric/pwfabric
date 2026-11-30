@@ -20,6 +20,7 @@
  *
  * @module @pwfabric/runtime/entity/apply-query
  */
+import { foldForSearch } from '@pwfabric/contracts'
 import type {
   EntityAggregate,
   EntityAggregateResult,
@@ -129,11 +130,11 @@ function testLeaf(actual: unknown, operator: EntityFilter['operator'], expected:
     case 'contains': {
       if (Array.isArray(actual)) return actual.some((x) => looseEq(x, expected))
       if (actual === null || actual === undefined) return false
-      return String(actual).toLowerCase().includes(String(expected).toLowerCase())
+      return foldForSearch(String(actual)).includes(foldForSearch(String(expected)))
     }
     case 'startsWith': {
       if (actual === null || actual === undefined) return false
-      return String(actual).toLowerCase().startsWith(String(expected).toLowerCase())
+      return foldForSearch(String(actual)).startsWith(foldForSearch(String(expected)))
     }
     default:
       return false

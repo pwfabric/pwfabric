@@ -122,3 +122,6 @@ export * from './capability-configs.js'
 
 // Project identity — how an app's visitors sign in
 export * from './project-identity.js'
+
+// How `contains` / `startsWith` compare text (data-protocol §3)
+export { foldForSearch } from './search-fold.js'
