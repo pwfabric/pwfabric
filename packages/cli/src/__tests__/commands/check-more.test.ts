@@ -117,6 +117,24 @@ describe('pwf check --hydration', () => {
     expect(c.out.join('\n')).toMatch(/ok {3}\/pricing\/ @1280/)
   })
 
+  it('opens every page at its own address in every locale, and the not-found page under each locale', async () => {
+    const cwd = await tempDir()
+    expect(await main(['create', 'demo', '--foundation', FIXTURE_FOUNDATION], capture(cwd).io)).toBe(0)
+    const root = join(cwd, 'demo')
+    expect(await main(['locale', 'add', 'de'], capture(root).io)).toBe(0)
+    expect(await main(['page', 'add', 'about', '--title', 'About', '--path', 'de=ueber-uns'], capture(root).io)).toBe(0)
+    const b = capture(root)
+    expect(await main(['build', '--router', 'path'], b.io), b.text()).toBe(0)
+    const out = join(root, '.pwf', 'out')
+    const opened: string[] = []
+    const c = capture(root)
+    expect(await runCheck(parseArgs(['check', out, '--hydration']).args, c.io, { loadPlaywright: async () => chromium(opened) as never }), c.text()).toBe(0)
+    expect(opened).toEqual(expect.arrayContaining(['/', '/about/', '/de/', '/de/ueber-uns/']))
+    expect(opened).not.toContain('/de/about/')
+    expect(opened).not.toContain('/ueber-uns/')
+    expect(c.out.join('\n')).toMatch(/ok {3}\/de\/ueber-uns\/ \[de\] @390/)
+  })
+
   it('opens pages by hash route, fails a page that was not hydrated, and reports it in --json', async () => {
     const { root, out } = await built('hash')
     const opened: string[] = []

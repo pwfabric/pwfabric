@@ -249,14 +249,26 @@ async function runHydration(io: CommandIO, target: string, out: BuiltOutput, wid
   const browser = await launchLocal(chromium)
   try {
     const origin = server.url.replace(/\/$/, '')
-    const addressOf = (key: string): string =>
-      out.router === 'path' ? (key === first.notFound ? '/pw-check-no-such-page' : key === first.entry ? '/' : `/${key}/`) : `/#/${key}`
-    for (const key of Object.keys(first.pages)) {
+    // Path routing: every page at its real address in every locale (project.json addresses), the not-found page once per
+    // locale under that locale's prefix. Hash routing: one address per page.
+    const visits: { key: string; lang: string; address: string }[] = []
+    if (out.router === 'path') {
+      const entry = out.entry?.key ?? first.entry
+      for (const [lang, row] of Object.entries(out.addressTable)) {
+        const prefix = entry !== undefined ? (row[entry] ?? '') : ''
+        for (const key of Object.keys(first.pages)) {
+          const own = key === first.notFound ? `${prefix}pw-check-no-such-page` : (row[key] ?? (key === entry ? prefix : `${prefix}${key}/`))
+          visits.push({ key, lang, address: `/${own}` })
+        }
+      }
+    } else for (const key of Object.keys(first.pages)) visits.push({ key, lang: '', address: `/#/${key}` })
+    for (const { key, lang, address } of visits) {
       const info = { ...recordPageInfo(out.label, key, app), ...(first.notFound ? { notFoundKey: first.notFound } : {}) }
       for (const width of widths) {
-        const { problems, skipped } = await checkPage(browser, origin, key, info, width, addressOf(key))
+        const { problems, skipped } = await checkPage(browser, origin, key, info, width, address)
         if (problems.length > 0) ok = false
-        lines.push(`${problems.length > 0 ? 'FAIL' : skipped ? 'skip' : 'ok  '} ${addressOf(key)}${info.query} @${width}${skipped ? ` (${skipped})` : ''}${problems.map((p) => `\n       ${p}`).join('')}`)
+        lines.push(`${problems.length > 0 ? 'FAIL' : skipped ? 'skip' : 'ok  '} ${address}${info.query}${lang ? ` [${lang}]` : ''} @${width}${skipped ? ` (${skipped})` : ''}${problems.map((p) => `
+       ${p}`).join('')}`)
       }
     }
   } finally {
