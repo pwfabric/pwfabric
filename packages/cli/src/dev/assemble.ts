@@ -192,6 +192,16 @@ export function blockNames(atom: Pick<CompiledAtom, 'id' | 'manifest'>): string[
 const isNoindexPage = (receipt: unknown): boolean => isRecord(receipt) && receipt['noindex'] === true
 
 /**
+ * A locale's receipt as served: one that does not state `noindex` takes the
+ * base receipt's (receipt §1), so a page out of the index is out in every
+ * locale; an explicit `noindex: false` in the locale's receipt stands.
+ */
+function withInheritedNoindex(receipt: Record<string, unknown>, base: Record<string, unknown> | undefined): Record<string, unknown> {
+  if ('noindex' in receipt || base === undefined || typeof base['noindex'] !== 'boolean') return receipt
+  return { ...receipt, noindex: base['noindex'] }
+}
+
+/**
  * A placed block's `definition.origins` (block-manifest): the origins its own
  * code reaches. A malformed declaration is an error, not a guess.
  */
@@ -1238,7 +1248,10 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   for (const page of localed.pages) {
     const base = page.key.slice(0, page.key.lastIndexOf('.'))
     const declared = withoutAuthoring(
-      withPageAppearance(withSessionSources(withRecordFields(page.receipt, recordFields), entityDeclarations, authDeclaration), pageAppearance.get(base))
+      withPageAppearance(
+        withSessionSources(withRecordFields(withInheritedNoindex(page.receipt, pages.find((p) => p.key === base)?.receipt), recordFields), entityDeclarations, authDeclaration),
+        pageAppearance.get(base)
+      )
     )
     files.set(`pwpack/surfaces/${page.key}.receipt.json`, declared === page.receipt ? page.bytes : json(declared))
   }
@@ -1461,7 +1474,11 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   if (sitemap !== undefined) {
     // An app with locales (path routing): every page per locale, each with its alternates (pwapp-format §2.4).
     const entries = locales && byPath
-      ? listedDocs.map((d) => ({ url: d.url, alternates: hreflangsOf(locales, (lang) => canonicalOf(origin, hrefIn(lang, d.key))) }))
+      ? listedDocs.map((d) => ({
+          url: d.url,
+          // A locale whose page is out of the index is no alternate.
+          alternates: hreflangsOf(locales, (lang) => (isNoindexPage(servedIn(lang).get(d.key)) ? undefined : canonicalOf(origin, hrefIn(lang, d.key)))),
+        }))
       : undefined
     files.set('sitemap.xml', enc.encode(entries ? sitemapXmlLocales(entries) : sitemapXml(listed)))
   }
