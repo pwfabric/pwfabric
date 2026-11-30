@@ -14,7 +14,8 @@
  *                and the runner adds the renderer as one. The app's own
  *                third-party scripts (`plan.json` `scripts`) and the scripts a
  *                placed block declares (`definition.origins.script`) add their
- *                exact origins — never a wildcard.
+ *                exact origins — never a wildcard (the other directives
+ *                take a leading `*.` host wildcard, `https://*.example.com`).
  *   style-src    'self' 'unsafe-inline'
  *                The renderer draws `<style>` elements at run time (the
  *                surface base, visibility, state, responsive and dark-theme
