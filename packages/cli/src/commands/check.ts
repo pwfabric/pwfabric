@@ -105,8 +105,11 @@ export interface DocumentWeight {
   /** The files it references that the build serves, counted once each. */
   readonly files: number
   readonly overBudget: boolean
-  /** Video and audio the browser loads only when it plays (not counted): each file, raw. */
-  readonly deferred: readonly { readonly file: string; readonly raw: number }[]
+  /**
+   * Files the browser does not load up front (not counted): video and audio it
+   * loads when it plays, pictures with `loading="lazy"` it loads near the screen. Each file, raw, and why.
+   */
+  readonly deferred: readonly { readonly file: string; readonly raw: number; readonly why: string }[]
   /** Video and audio counted because the page autoplays or preloads them: each file, raw, and why. */
   readonly counted: readonly { readonly file: string; readonly raw: number; readonly why: string }[]
 }
@@ -146,7 +149,15 @@ export function mediaLinks(html: string): { url: string; kind: string; upfront?:
   return out
 }
 
-/** Each page document with the files it names, raw and gzipped; video and audio it does not load up front are listed apart. */
+/** An `<img>` the browser loads only near the screen (`loading="lazy"`), alone or with the `<picture>` around it. */
+const LAZY_PICTURE = /<picture\b[^>]*>(?:(?!<\/picture)[\s\S])*?<img\b[^>]*\sloading\s*=\s*(?:"lazy"|'lazy'|lazy\b)[^>]*>[\s\S]*?<\/picture\s*>|<img\b[^>]*\sloading\s*=\s*(?:"lazy"|'lazy'|lazy\b)[^>]*>/gi
+
+/** The files of every lazy picture (`<img loading="lazy">`): its `src`, its `srcset` and those of its `<picture>`'s sources. */
+export function lazyPictureLinks(html: string): string[] {
+  return [...html.matchAll(LAZY_PICTURE)].flatMap((m) => documentLinks(m[0]))
+}
+
+/** Each page document with the files it names, raw and gzipped; video and audio it does not load up front, and lazy pictures, are listed apart. */
 export function documentWeights(out: BuiltOutput, budgetKb: number): DocumentWeight[] {
   const gz = new Map<string, number>()
   const gzipped = (rel: string): number => {
@@ -173,14 +184,22 @@ export function documentWeights(out: BuiltOutput, budgetKb: number): DocumentWei
   return pageDocuments(out).map((doc) => {
     const html = new TextDecoder().decode(out.files.get(doc))
     // What the page loads up front: its links, each video or audio it does not load up front reduced to its poster.
-    const shown = html.replace(MEDIA_ELEMENT, (m) => (deferredMediaLinks(m).length === 0 ? m : `<img${/\sposter\s*=\s*(?:"[^"]*"|'[^']*')/i.exec(m)?.[0].replace(/^\s*poster/i, ' src') ?? ''}>`))
+    // A lazy picture is left out: the browser fetches it near the screen.
+    const shown = html
+      .replace(MEDIA_ELEMENT, (m) => (deferredMediaLinks(m).length === 0 ? m : `<img${/\sposter\s*=\s*(?:"[^"]*"|'[^']*')/i.exec(m)?.[0].replace(/^\s*poster/i, ' src') ?? ''}>`))
+      .replace(LAZY_PICTURE, '')
     const refs = new Set<string>([doc])
     for (const link of documentLinks(shown)) {
       const rel = partOf(link)
       if (rel) refs.add(rel)
     }
-    const later = new Set(deferredMediaLinks(html).map(partOf).filter((rel): rel is string => rel !== undefined && !refs.has(rel)))
-    const deferred = [...later].map((file) => ({ file, raw: (out.files.get(file) as Uint8Array).length }))
+    const later = new Map<string, string>()
+    const defer = (links: string[], why: string): void => {
+      for (const rel of links.map(partOf)) if (rel !== undefined && !refs.has(rel) && !later.has(rel)) later.set(rel, why)
+    }
+    defer(deferredMediaLinks(html), 'the browser loads it when it plays')
+    defer(lazyPictureLinks(html), 'a lazy picture (loading="lazy"): the browser loads it near the screen')
+    const deferred = [...later].map(([file, why]) => ({ file, raw: (out.files.get(file) as Uint8Array).length, why }))
     let raw = 0
     let gzip = 0
     for (const rel of refs) {
@@ -331,7 +350,7 @@ export async function runCheck(args: ParsedArgs, io: CommandIO, deps: CheckDeps 
       if (d.overBudget) io.err(line)
       else io.out(line)
       for (const m of d.counted) io.out(`    ${m.file.padEnd(22)} ${kb(m.raw).padStart(10)} raw, counted: ${m.why}`)
-      for (const m of d.deferred) io.out(`    ${m.file.padEnd(22)} ${kb(m.raw).padStart(10)} raw, not counted: the browser loads it when it plays`)
+      for (const m of d.deferred) io.out(`    ${m.file.padEnd(22)} ${kb(m.raw).padStart(10)} raw, not counted: ${m.why}`)
     }
     io.out('  counts the document and the files it names; block modules a page loads later are not in it')
   }

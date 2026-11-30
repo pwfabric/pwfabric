@@ -2,11 +2,11 @@
  * `pwf check`: the links a page names in all their forms, the flags it
  * refuses, and --hydration end to end through a stand-in Chromium.
  */
-import { readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { main } from '../../index.js'
-import { brokenLinks, documentLinks, mediaLinks, runCheck } from '../../commands/check.js'
+import { brokenLinks, documentLinks, documentWeights, mediaLinks, runCheck } from '../../commands/check.js'
 import { readBuiltOutput } from '../../commands/lib/built-output.js'
 import { parseArgs } from '../../args.js'
 import { capture, FIXTURE_FOUNDATION, tempDir } from './helpers.js'
@@ -70,6 +70,35 @@ describe('brokenLinks', () => {
     expect(await main(['build'], capture(root).io)).toBe(0)
     await withBody(out, '<a href="docs/">docs</a>')
     expect(brokenLinks(await readBuiltOutput(out)).broken).toEqual([])
+  })
+})
+
+describe('pwf check --weight', () => {
+  it('counts an eager picture and lists a lazy one apart, alone or in a <picture>', async () => {
+    const { root, out } = await built()
+    await mkdir(join(out, 'media'), { recursive: true })
+    await writeFile(join(out, 'media', 'eager.jpg'), new Uint8Array(60 * 1024).map((_, i) => (i * 7919) % 251))
+    await writeFile(join(out, 'media', 'lazy.jpg'), new Uint8Array(200 * 1024).map((_, i) => (i * 104729) % 241))
+    await writeFile(join(out, 'media', 'lazy-wide.webp'), new Uint8Array(100 * 1024).map((_, i) => (i * 31) % 239))
+    const index = (await readBuiltOutput(out)).files.get('index.html') as Uint8Array
+    const page = async (html: string) => {
+      await writeFile(join(out, 'index.html'), new TextDecoder().decode(index).replace('</body>', `${html}</body>`))
+      return documentWeights(await readBuiltOutput(out), 500).find((d) => d.document === 'index.html')!
+    }
+    const bare = await page('')
+    const eager = await page('<img src="media/eager.jpg" alt="">')
+    const both = await page(
+      '<img src="media/eager.jpg" alt=""><img loading="lazy" src="media/lazy.jpg" alt=""><picture><source srcset="media/lazy-wide.webp 2x"><img src="media/lazy.jpg" loading=\'lazy\' alt=""></picture>'
+    )
+    expect(eager.files).toBe(bare.files + 1)
+    expect(eager.raw - bare.raw).toBeGreaterThan(60 * 1024)
+    expect(both.files).toBe(eager.files)
+    expect(both.raw - eager.raw).toBeLessThan(1024)
+    expect(both.deferred.map((d) => d.file).sort()).toEqual(['media/lazy-wide.webp', 'media/lazy.jpg'])
+    expect(both.deferred[0]?.why).toMatch(/loading="lazy"/)
+    const c = capture(root)
+    await runCheck(parseArgs(['check', out, '--weight']).args, c.io)
+    expect(c.text()).toMatch(/media\/lazy\.jpg\s+[\d.]+ KB raw, not counted: a lazy picture/)
   })
 })
 
