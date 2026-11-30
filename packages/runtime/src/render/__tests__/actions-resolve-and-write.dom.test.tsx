@@ -204,6 +204,60 @@ describe('#14 a form binding successRedirect is resolved with the written record
     await click('pay')
     await waitFor(() => expect(assign).toHaveBeenCalledWith('#/confirmation?id=ord-42&finish=sand'))
   })
+
+  // 3.11: onSuccess ran as written, so `{{state.draftPostTitle}}` went into
+  // state with its braces (measured on staging).
+  it('onSuccess actions are resolved after the write — page scope plus result — and the redirect follows', async () => {
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (_url: string, init?: RequestInit) =>
+        init?.method === 'POST'
+          ? { ok: true, status: 201, json: async () => ({ data: { id: 'post-7', title: 'Hello' } }) }
+          : { ok: true, status: 200, json: async () => ({ data: [] }) }
+      ) as never
+    )
+    render(
+      <DataBoundSurfaceRenderer
+        surface={
+          {
+            id: 'compose',
+            blocks: [{ id: 'f', type: 'form', layout: L, props: {} }, text('out', 'title=[{{state.createdPostTitle}}] id=[{{state.lastId}}]')],
+            capabilities: [
+              {
+                capability: 'platform/persistence',
+                config: {
+                  dataSources: [{ id: 'posts', kind: 'rest', endpoint: 'http://h/records/Post', returns: 'data' }],
+                  initialState: { draftPostTitle: 'Hello' },
+                },
+              },
+              {
+                capability: 'platform/entities',
+                config: {
+                  formBindings: [
+                    {
+                      formId: 'f',
+                      sourceId: 'posts',
+                      onSuccess: [
+                        { type: 'setState', key: 'createdPostTitle', value: '{{state.draftPostTitle}}' },
+                        { type: 'setState', key: 'lastId', value: '{{result.id}}' },
+                      ],
+                      successRedirect: '#/posts/{{result.id}}',
+                    },
+                  ],
+                },
+              },
+            ],
+          } as never
+        }
+        components={components}
+        interactionMode="live"
+      />
+    )
+    await waitFor(() => expect(screen.queryByTestId('f')).not.toBeNull())
+    await click('f')
+    await waitFor(() => expect(screen.getByTestId('out').textContent).toBe('title=[Hello] id=[post-7]'))
+    expect(assign).toHaveBeenCalledWith('#/posts/post-7')
+  })
 })
 
 // ============================================================
