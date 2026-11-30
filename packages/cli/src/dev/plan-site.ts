@@ -36,8 +36,8 @@ export interface PlanScript {
   readonly src: string
   /** A Subresource Integrity value (`sha384-…`), when the author pins the script's bytes. */
   readonly integrity?: string
-  /** The further origins it reaches: `script`, `connect`, `img`. */
-  readonly origins?: Pick<BlockOrigins, 'script' | 'connect' | 'img'>
+  /** The further origins it reaches: `script`, `connect`, `img`, `frame` (an iframe it adds). */
+  readonly origins?: Pick<BlockOrigins, 'script' | 'connect' | 'img' | 'frame'>
   /** The consent category it waits for. */
   readonly consent: string
 }
@@ -68,7 +68,7 @@ const INTEGRITY = /^sha(?:256|384|512)-[A-Za-z0-9+/]+={0,2}$/
  */
 const SCRIPT_SRC = /^https:\/\/(?:[a-z0-9-]+(?:\.[a-z0-9-]+)*|\[[0-9a-f:.]+\])(?::[0-9]{1,5})?\/[\x21-\x7e]*$/
 /** The directives a script's `origins` may name. */
-const SCRIPT_DIRECTIVES = ['script', 'connect', 'img'] as const
+const SCRIPT_DIRECTIVES = ['script', 'connect', 'img', 'frame'] as const
 /**
  * An HTTP header name (a token, RFC 9110 §5.1), not starting with `!`: in a
  * `_headers` file `! Name` takes back a header an earlier rule set — the
@@ -131,7 +131,7 @@ export function planScriptsOf(plan: unknown, diagnostics: AssembleDiagnostic[]):
     if (entry['origins'] !== undefined) {
       const o = entry['origins']
       const other = isRecord(o) ? Object.keys(o).filter((d) => !(SCRIPT_DIRECTIVES as readonly string[]).includes(d)) : []
-      if (!isRecord(o) || other.length > 0) return fail(`${at}.origins names only script, connect and img${other.length ? ` (not ${other.join(', ')})` : ''}`)
+      if (!isRecord(o) || other.length > 0) return fail(`${at}.origins names only script, connect, img and frame${other.length ? ` (not ${other.join(', ')})` : ''}`)
       const declared = safeParseBlockOrigins(o)
       if (!declared.ok) return fail(`${at}.origins — ${declared.issues.join('; ')}`)
       origins = declared.value
@@ -146,13 +146,14 @@ export function planScriptsOf(plan: unknown, diagnostics: AssembleDiagnostic[]):
   return out
 }
 
-/** What the policy allows for the app's scripts, by directive: each `src`'s origin and `origins.script`; `connect`; `img`. */
+/** What the policy allows for the app's scripts, by directive: each `src`'s origin and `origins.script`; `connect`; `img`; `frame`. */
 export function planScriptOrigins(scripts: readonly PlanScript[]): { readonly origins: BlockOrigins }[] {
   return scripts.map((s) => ({
     origins: {
       script: [new URL(s.src).origin, ...(s.origins?.script ?? [])],
       ...(s.origins?.connect ? { connect: s.origins.connect } : {}),
       ...(s.origins?.img ? { img: s.origins.img } : {}),
+      ...(s.origins?.frame ? { frame: s.origins.frame } : {}),
     },
   }))
 }

@@ -36,7 +36,7 @@ describe('plan scripts', () => {
     ['no path', { ...script, src: 'https://cdn.example.com' }],
     ['a wildcard declared origin', { ...script, origins: { script: ['*'] } }],
     ['a declared origin with a path', { ...script, origins: { connect: ['https://collect.example.com/x'] } }],
-    ['a directive a script does not take', { ...script, origins: { frame: ['https://cdn.example.com'] } }],
+    ['a directive a script does not take', { ...script, origins: { media: ['https://cdn.example.com'] } }],
     ['a relative src', { ...script, src: '/tag.js' }],
     ['a javascript: src', { ...script, src: 'javascript:alert(1)' }],
     ['an unknown member', { ...script, defer: true }],
@@ -73,6 +73,13 @@ describe('plan scripts', () => {
     expect(csp.directives['img-src']).toContain('https://pixel.example.com')
     expect(csp.header).not.toContain('evil')
     expect(csp.header).not.toMatch(/\*/)
+  })
+
+  it('puts a declared frame origin in frame-src (an iframe the script adds)', () => {
+    const r = check(planScriptsOf, { scripts: [{ ...script, origins: { frame: ['https://td.doubleclick.net'] } }] })
+    expect(r.codes).toEqual([])
+    const csp = deriveCsp({ importMapText: '{}', receipts: new Map(), engines: [], media: [], scripts: planScriptOrigins(r.value) })
+    expect(csp.directives['frame-src']).toEqual(['https://td.doubleclick.net'])
   })
 })
 
