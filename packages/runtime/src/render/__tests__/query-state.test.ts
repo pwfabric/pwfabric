@@ -88,3 +88,18 @@ describe('the caller in a query value: {{me.*}} (E5)', () => {
     expect(queryAsksForNothing(q, {}, false, null)).toBe(false)
   })
 })
+
+describe('a query value calls the expression functions', () => {
+  // The query's scope limit (state and me) is on DATA names, not on the
+  // functions: "this week" is written in the query itself, no derived seed.
+  it('today(n) resolves to a date in a filter value', () => {
+    const q = resolveQueryState(
+      { filter: { and: [{ field: 'date', operator: 'gte', value: '{{today()}}' }, { field: 'date', operator: 'lt', value: '{{today(7)}}' }] } },
+      {}
+    ) as { filter: { and: { value: unknown }[] } }
+    const [from, to] = q.filter.and.map((c) => c.value as string)
+    expect(from).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(to).toMatch(/^\d{4}-\d{2}-\d{2}$/)
+    expect(to > from).toBe(true)
+  })
+})
