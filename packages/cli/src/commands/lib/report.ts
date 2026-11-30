@@ -40,6 +40,7 @@ import { connectionEngineOf, withConnectionPaths, type ConnectionEngine } from '
 import { buildConnections } from '../../dev/envelope.js'
 import { resolveSiblingEntry } from '@pwfabric/contracts/pack'
 import type { AssembleDiagnostic } from '../../dev/diagnostics.js'
+import { planScriptsOf } from '../../dev/plan-site.js'
 import { readAuth, readEntities, readReceipt, readSeed, surfaceKeys, type AuthDeclaration } from '../../host/definitions.js'
 
 /**
@@ -518,6 +519,17 @@ export function checkTitleTemplate(root: string): PackIssue[] {
 }
 
 /**
+ * The app's third-party scripts (`app/plan.json` `scripts`), checked as
+ * `pwf build` checks them: the same PLAN_SCRIPT_INVALID findings, so a
+ * script the build refuses does not pass `pwf validate`.
+ */
+export function checkPlanScripts(root: string): PackIssue[] {
+  const diagnostics: AssembleDiagnostic[] = []
+  planScriptsOf(readJsonFile(join(root, 'app', 'plan.json')), diagnostics)
+  return diagnostics.map((d) => ({ severity: d.severity, code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }) as PackIssue)
+}
+
+/**
  * Block props in the folder's receipts (`app/surfaces/*.receipt.json`) that do not fit the blocks' manifests
  * (`BLOCK_PROP_UNKNOWN`, `BLOCK_PROP_ENUM`, `BLOCK_PROP_TYPE`,
  * `BLOCK_PROP_NOT_BINDABLE`; warnings, as the
@@ -689,7 +701,7 @@ export function checkPages(loaded: LoadedSources): PackIssue[] {
 }
 
 /**
- * `validatePack` plus {@link checkPins}, {@link checkSeeds}, {@link checkEntities},
+ * `validatePack` plus {@link checkPins}, {@link checkPlanScripts}, {@link checkSeeds}, {@link checkEntities},
  * {@link checkAccess}, {@link checkPages}, {@link checkProps} and the pack library's `checkRowFields`
  * (`FIELD_UNKNOWN` warnings: a receipt reading a row field its data source's rows
  * do not have; a connector-served source is known from the engine that serves
@@ -704,7 +716,7 @@ export async function validateProject(root: string, pack: PackFolder): Promise<P
   const engineIssues: PackIssue[] = loaded
     ? engineRangeDiagnostics(loaded, engineVersion()).map((d) => ({ severity: 'error', code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }))
     : []
-  const issues = [...result.issues, ...pinIssues, ...engineIssues, ...checkSeeds(root), ...checkEntities(root), ...checkAccess(root), ...checkMessages(root, placedBlockWords(sources)), ...checkTitleTemplate(root), ...checkFavicon(root, pack), ...checkFontMetrics(root, pack), ...checkReservedSources(root), ...checkStatusKeys(root), ...(loaded ? checkPages(loaded) : []), ...propIssues(sources), ...(loaded ? checkThemeBlocks(pack, sources) : []), ...(loaded ? checkDarkPalette(pack, sources) : []), ...checkThemeReach(pack), ...(loaded ? checkConnectionPaths(pack, sources) : []), ...(loaded ? checkThemeNames(loaded) : []), ...(loaded ? wornThemeFontIssues(loaded).map((d) => ({ severity: d.severity, code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }) as PackIssue) : []), ...fieldIssues]
+  const issues = [...result.issues, ...pinIssues, ...engineIssues, ...checkSeeds(root), ...checkEntities(root), ...checkAccess(root), ...checkMessages(root, placedBlockWords(sources)), ...checkTitleTemplate(root), ...checkPlanScripts(root), ...checkFavicon(root, pack), ...checkFontMetrics(root, pack), ...checkReservedSources(root), ...checkStatusKeys(root), ...(loaded ? checkPages(loaded) : []), ...propIssues(sources), ...(loaded ? checkThemeBlocks(pack, sources) : []), ...(loaded ? checkDarkPalette(pack, sources) : []), ...checkThemeReach(pack), ...(loaded ? checkConnectionPaths(pack, sources) : []), ...(loaded ? checkThemeNames(loaded) : []), ...(loaded ? wornThemeFontIssues(loaded).map((d) => ({ severity: d.severity, code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }) as PackIssue) : []), ...fieldIssues]
   return { ...result, issues, ok: !issues.some((i) => i.severity === 'error') }
 }
 

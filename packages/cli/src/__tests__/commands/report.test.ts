@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { checkAccess, checkEntities, checkMessages, checkReservedSources, checkSeeds, checkFontMetrics, checkStatusKeys, checkTitleTemplate, reachableMessageIds } from '../../commands/lib/report.js'
+import { checkAccess, checkEntities, checkMessages, checkReservedSources, checkSeeds, checkFontMetrics, checkPlanScripts, checkStatusKeys, checkTitleTemplate, reachableMessageIds } from '../../commands/lib/report.js'
 import { tempDir } from './helpers.js'
 
 async function project(files: Record<string, unknown>): Promise<string> {
@@ -339,6 +339,23 @@ describe('PLAN_TITLE_TEMPLATE_INVALID', () => {
     for (const bad of ['Acme', '%s %s', '%s at 5%', 7]) {
       expect(codes(checkTitleTemplate(await project({ 'app/plan.json': { titleTemplate: bad } }))), String(bad)).toEqual(['PLAN_TITLE_TEMPLATE_INVALID'])
     }
+  })
+})
+
+describe('PLAN_SCRIPT_INVALID', () => {
+  const script = { key: 'visits', src: 'https://cdn.example.com/tag.js', consent: 'analytics' }
+
+  it('reports what the build refuses in plan.json scripts, with the build’s code and message', async () => {
+    const bad = checkPlanScripts(await project({ 'app/plan.json': { scripts: [{ ...script, origins: { bogus: ['https://x.example.com'] } }, { ...script, key: 'b', origins: { connect: ['https://*'] } }] } }))
+    expect(codes(bad)).toEqual(['PLAN_SCRIPT_INVALID', 'PLAN_SCRIPT_INVALID'])
+    expect(bad[0]!.message).toMatch(/^scripts\[0\]\.origins names only script, connect, img and frame \(not bogus\)/)
+    expect(bad[1]!.message).toMatch(/^scripts\[1\]\.origins — connect\.0: BLOCK_ORIGIN_INVALID/)
+    expect(bad[0]!.path).toBe('app/plan.json')
+  })
+
+  it('accepts well-formed scripts and a plan without any', async () => {
+    expect(checkPlanScripts(await project({ 'app/plan.json': { scripts: [{ ...script, origins: { frame: ['https://td.doubleclick.net'] } }] } }))).toEqual([])
+    expect(checkPlanScripts(await project({ 'app/plan.json': { title: 'Acme' } }))).toEqual([])
   })
 })
 
