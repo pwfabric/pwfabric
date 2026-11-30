@@ -77,6 +77,15 @@ export async function runShoot(args: ParsedArgs, io: CommandIO, deps: ShootDeps 
   const host = app ? await readOnlyHostFor(app) : undefined
   const server = await startStaticServer({ source: await openRunSource(target), port: 0, hostname: '127.0.0.1', hostPrefix: HOST_PREFIX, ...(host ? { host } : {}) })
   const browser = await launchLocal(chromium)
+  // Two addresses of one page (/dish/?id=3, /dish/?id=4) are two pictures: the
+  // second name takes a number instead of writing over the first.
+  const seen = new Map<string, number>()
+  const nameOf = new Map(addresses.map((a) => {
+    const base = shotName(a)
+    const n = (seen.get(base) ?? 0) + 1
+    seen.set(base, n)
+    return [a, n === 1 ? base : `${base}-${n}`] as const
+  }))
   const written: string[] = []
   try {
     const origin = server.url.replace(/\/$/, '')
@@ -87,7 +96,7 @@ export async function runShoot(args: ParsedArgs, io: CommandIO, deps: ShootDeps 
           await page.emulateMedia({ colorScheme: theme })
           await page.goto(`${origin}${address}`)
           await page.waitForTimeout(deps.settleMs ?? 1500)
-          const file = join(dir, `${shotName(address)}@${width}${themes.length > 1 || theme === 'dark' ? `-${theme}` : ''}.png`)
+          const file = join(dir, `${nameOf.get(address) ?? shotName(address)}@${width}${themes.length > 1 || theme === 'dark' ? `-${theme}` : ''}.png`)
           // A fixed element in the place a visitor sees it, not wherever the window was.
           await page.evaluate(PIN_FIXED_ELEMENTS)
           await page.screenshot({ path: file, fullPage: true })

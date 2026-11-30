@@ -93,6 +93,14 @@ describe('pwf shoot', () => {
     expect(log.filter((l) => !l.startsWith('guard')).map((l) => l.split(' ')[0])).toEqual(['/#/pricing', '/#/dish?id=3', '/#/'])
   })
 
+  it('gives two addresses of one page two pictures, not one written over', async () => {
+    const { cwd, root } = await built('hash')
+    const out = join(cwd, 'pics')
+    expect(await runShoot(parseArgs(['shoot', '--path', '#/pricing?id=1', '--path', '#/pricing?id=2', '--widths', '390', '--out', out]).args, capture(root).io, { loadPlaywright: async () => fakeChromium([]), settleMs: 0 })).toBe(0)
+    expect(existsSync(join(out, 'pricing@390.png'))).toBe(true)
+    expect(existsSync(join(out, 'pricing-2@390.png'))).toBe(true)
+  })
+
   it('says how to install Playwright when it is not there', async () => {
     const { root } = await built('path')
     const c = capture(root)
