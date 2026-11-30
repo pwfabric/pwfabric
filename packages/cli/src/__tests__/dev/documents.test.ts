@@ -103,7 +103,7 @@ describe('page documents under path routing', () => {
     // Every page document is revalidated like the shell, by the one default
     // rule: no page has a rule of its own, so the file does not grow with them.
     const headers = text(r.files.get('_headers'))
-    expect(headers.split('\n\n')[0] ?? headers).toMatch(/^\/\*\n[^]*  Cache-Control: no-cache\n/)
+    expect(headers.split('\n\n')[0] ?? headers).toMatch(/^\/\*\n[^]* {2}Cache-Control: no-cache\n/)
     for (const p of ['/pricing/', '/pricing/index.html', '/404.html']) expect(headers).not.toContain(`\n${p}\n`)
   })
 
