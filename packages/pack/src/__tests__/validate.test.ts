@@ -100,6 +100,19 @@ describe('validatePack — app', () => {
     expect(codes(app('home', ['home', 'home'], ['home']))).toEqual(['APP_SURFACE_DUPLICATE'])
   })
 
+  it('warns on wiring written at a receipt\'s top level, where a pattern keeps it and a runner does not read it', () => {
+    const identity = { id: 'x', version: '1', app: { entry: 'home', surfaceOrder: ['home'] } }
+    const page = (receipt: unknown): PackValidation => withIdentity(identity, { 'app/surfaces/home.receipt.json': JSON.stringify(receipt) })
+    const v = page({ blocks: [], dataSources: [{ id: 'list', kind: 'entity', entityType: 'X' }], formBindings: [] })
+    expect(codes(v)).toEqual(['RECEIPT_WIRING_MISPLACED', 'RECEIPT_WIRING_MISPLACED'])
+    expect(v.issues[0]?.message).toContain('"platform/persistence"')
+    expect(v.issues[1]?.message).toContain('"platform/entities"')
+    // In its capabilities, and other catalogue metadata at the top, it is quiet (receipt §1).
+    expect(codes(page({ blocks: [], tags: ['x'], capabilities: [{ capability: 'platform/persistence', config: { dataSources: [] } }] }))).toEqual([])
+    // The layout is a receipt too.
+    expect(codes(withIdentity(identity, { 'app/surfaces/home.receipt.json': '{"blocks":[]}', 'app/layout.receipt.json': JSON.stringify({ blocks: [{ type: 'pw:page' }], behaviors: [] }) }))).toEqual(['RECEIPT_WIRING_MISPLACED'])
+  })
+
   it('warns on a receipt the app does not serve (its key is not in the order)', () => {
     const v = app('home', ['home'], ['home', 'menu'])
     expect(v.ok).toBe(true)

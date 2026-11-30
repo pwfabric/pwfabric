@@ -82,6 +82,13 @@ const APP_SURFACES = 'app/surfaces/'
 export const LAYOUT_FILE = 'app/layout.receipt.json'
 /** The members a layout does not carry: a page's own (receipt §4). */
 const LAYOUT_FORBIDDEN = ['title', 'titleTemplate', 'description', 'appearance', 'layout', 'path'] as const
+/** Wiring members a pattern atom keeps at its top level, and the capability a receipt carries each in (pattern-format §4 step 7). */
+const RECEIPT_WIRING: readonly (readonly [string, string])[] = [
+  ['dataSources', 'platform/persistence'],
+  ['initialState', 'platform/persistence'],
+  ['behaviors', 'platform/persistence'],
+  ['formBindings', 'platform/entities'],
+]
 /** The app's appearance, whose theme names its fonts. */
 const APPEARANCE_FILE = 'app/definitions/appearance.json'
 /** The generic families a font stack may name without files (appearance §3.3). */
@@ -280,6 +287,27 @@ export function validatePack(pack: PackFolder): PackValidation {
     issues.push(path === undefined ? { severity, code, message } : { severity, code, message, path })
   }
   const paths = sortedPaths(pack.files.keys())
+  /**
+   * A receipt's wiring lives in its capabilities (receipt §1; pattern-format §4
+   * step 7). The same members at the receipt's top level, where a pattern atom
+   * keeps them, are catalogue metadata a runner ignores (receipt §1): the page
+   * validates clean while its sources are never read. Report them.
+   */
+  const misplacedWiring = (path: string): void => {
+    const bytes = pack.files.get(path)
+    const doc = bytes ? parseJson(bytes) : undefined
+    if (!doc?.ok || !isRecord(doc.value)) return
+    const receipt = doc.value
+    for (const [member, capability] of RECEIPT_WIRING) {
+      if (receipt[member] === undefined) continue
+      add(
+        'warning',
+        'RECEIPT_WIRING_MISPLACED',
+        `${path} has "${member}" at its top level, where nothing reads it: a page's ${member} go in its capabilities, { "capability": "${capability}", "config": { "${member}": … } } (receipt §1)`,
+        path
+      )
+    }
+  }
 
   // ---- collisions ----
   const conflict = findPathConflict(paths)
@@ -584,7 +612,9 @@ export function validatePack(pack: PackFolder): PackValidation {
     if (identity?.app && !identity.app.surfaceOrder.includes(key) && identity.app.entry !== key && identity.app.notFound !== key && identity.app.signIn !== key) {
       add('warning', 'APP_SURFACE_NOT_SERVED', `${path} is not in pwpack.json app.surfaceOrder, so the app does not serve it — add "${key}" there`, path)
     }
+    misplacedWiring(path)
   }
+  if (pack.files.has(LAYOUT_FILE)) misplacedWiring(LAYOUT_FILE)
 
   // ---- app access: who may do what with the app's records (definitions, `access`) ----
   // Each rule names an entity, a subject (`public`, `member`, or a declared
