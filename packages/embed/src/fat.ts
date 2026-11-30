@@ -30,7 +30,7 @@ import type {
   ConsentStore,
   ColorSchemeStore,
   LinkHref,
-  SurfaceAddress,
+  SurfaceAddress, SurfaceSessionState,
   AppMessages,
   SurfaceAuthHost,
 } from '@pwfabric/runtime'
@@ -108,6 +108,12 @@ export interface RenderFatOptions {
    * reports a record that is not there. Absent: the document's own query.
    */
   readonly address?: SurfaceAddress
+  /**
+   * Where the page's `sessionState` keys are kept (runtime
+   * render/session-state.ts): the visitor's tab, scoped to the app. Absent:
+   * those keys are page state like any other.
+   */
+  readonly session?: SurfaceSessionState
   /**
    * The visitor's identity (`{{__auth.*}}`, `{{me.*}}`) and where the page's
    * `auth:*` actions go. A runner supplies it; absent, nobody is signed in.
@@ -235,6 +241,7 @@ export function fatCoreOptions(opts: RenderFatOptions): RenderCoreOptions {
     ...(opts.pageKey !== undefined ? { pageKey: opts.pageKey } : {}),
     ...(opts.messages !== undefined ? { messages: opts.messages } : {}),
     ...(opts.address !== undefined ? { address: opts.address } : {}),
+    ...(opts.session !== undefined ? { session: opts.session } : {}),
     ...(opts.identity !== undefined ? { identity: opts.identity } : {}),
     ...(opts.onHydrated !== undefined ? { onHydrated: opts.onHydrated } : {}),
     ...(opts.theme !== undefined ? { theme: opts.theme } : {}),

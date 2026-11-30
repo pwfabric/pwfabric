@@ -327,16 +327,28 @@ export const dataSourceSchema = z.object({
 // SURFACE BEHAVIOR SCHEMA (event → actions)
 
 /**
- * One action the runtime can dispatch. Mirrors the runtime `SurfaceAction`
- * union one-to-one; `navigate` URLs are guarded at dispatch (http(s)/relative).
+ * The page actions — state, sources, blocks, navigation — without a write or
+ * an identity action: what a write's `onSuccess` may run.
  */
-export const surfaceActionSchema = z.discriminatedUnion('type', [
+const pageActionSchemas = [
   z.object({ type: z.literal('setState'), key: z.string().min(1), value: z.unknown().optional() }),
+  // A list held in state, one element at a time: a basket's lines (data-protocol §1.2).
+  z.object({ type: z.literal('addToState'), key: z.string().min(1), value: z.unknown() }),
+  z.object({ type: z.literal('removeFromState'), key: z.string().min(1), index: z.union([z.number().int().nonnegative(), z.string().min(1)]) }),
   z.object({ type: z.literal('refresh'), sourceId: z.string().min(1) }),
   z.object({ type: z.literal('refreshAll') }),
   z.object({ type: z.literal('showBlock'), blockId: z.string().min(1) }),
   z.object({ type: z.literal('hideBlock'), blockId: z.string().min(1) }),
   z.object({ type: z.literal('navigate'), url: z.string().min(1) }),
+] as const
+const pageActionSchema = z.discriminatedUnion('type', [...pageActionSchemas])
+
+/**
+ * One action the runtime can dispatch. Mirrors the runtime `SurfaceAction`
+ * union one-to-one; `navigate` URLs are guarded at dispatch (http(s)/relative).
+ */
+export const surfaceActionSchema = z.discriminatedUnion('type', [
+  ...pageActionSchemas,
   /**
    * Write ONE record of a source — create, update or delete (data-protocol
    * §1.3). `id` names the record of an update or a delete; `values` are the
@@ -361,6 +373,9 @@ export const surfaceActionSchema = z.discriminatedUnion('type', [
         detail: z.string().min(1).optional(),
       })
       .optional(),
+    // Run in order once the write has succeeded (after the refetch), never
+    // after a failed one: empty the basket, go to the thank-you page.
+    onSuccess: z.array(pageActionSchema).optional(),
   }),
   /**
    * The visitor's identity (session-protocol "identity on the page"): start

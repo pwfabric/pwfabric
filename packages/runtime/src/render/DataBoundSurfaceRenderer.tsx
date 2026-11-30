@@ -62,6 +62,7 @@ import { failureCodeOf, sourceFailureReason, type SourceFailureCode, type Source
 import { applyEntityQuery } from '../entity/apply-query.js'
 import { documentAddress, type SurfaceAddress } from './address.js'
 import { useNotFoundReport, useUrlStateSync, withRecordFrameHeld } from './address-sync.js'
+import { stateValueAfter, useSessionStateSync, type SurfaceSessionState } from './session-state.js'
 import { useAppMessages } from './app-messages.js'
 import { messageHelpers, messageOf, readsMessages } from './messages.js'
 
@@ -80,6 +81,7 @@ function extractPersistenceSeeds(surface: {
   initialState: Readonly<Record<string, unknown>> | undefined
   behaviors: readonly RuntimeBehavior[] | undefined
   urlState: readonly string[] | undefined
+  sessionState: readonly string[] | undefined
 } {
   const binding = surface.capabilities?.find(
     (c) => isCapability(c, PLATFORM_PERSISTENCE_CAPABILITY_ID)
@@ -90,6 +92,7 @@ function extractPersistenceSeeds(surface: {
         initialState?: Readonly<Record<string, unknown>>
         behaviors?: readonly RuntimeBehavior[]
         urlState?: readonly string[]
+        sessionState?: readonly string[]
       }
     | undefined
   return {
@@ -101,6 +104,8 @@ function extractPersistenceSeeds(surface: {
     behaviors: cfg?.behaviors,
     // State keys that live in the page's address (render/address-sync.ts).
     urlState: Array.isArray(cfg?.urlState) ? cfg.urlState.filter((k): k is string => typeof k === 'string' && k !== '') : undefined,
+    // State keys that live in the visitor's session (render/session-state.ts).
+    sessionState: Array.isArray(cfg?.sessionState) ? cfg.sessionState.filter((k): k is string => typeof k === 'string' && k !== '') : undefined,
   }
 }
 
@@ -426,6 +431,8 @@ interface SurfaceDataResult {
   surfaceState: Record<string, unknown>
   initialLoaded: boolean
   setStateValue: (key: string, value: unknown) => void
+  addToStateList: (key: string, value: unknown) => void
+  removeFromStateList: (key: string, index: unknown) => void
   refreshSource: (sourceId: string) => Promise<void>
   fetchAllSources: () => Promise<void>
 }
@@ -803,6 +810,20 @@ function useSurfaceData(
     setSurfaceState((prev) => {
       if (prev[key] === value) return prev
       return { ...prev, [key]: value }
+    })
+  }, [])
+
+  // ---- addToState / removeFromState: a list held in state ----
+  // Each change is made on the latest state (an updater), so two adds in one
+  // tick both land. A key that holds no list is an empty one; an index that
+  // is not a whole number inside the list changes nothing.
+  const addToStateList = React.useCallback((key: string, value: unknown) => {
+    setSurfaceState((prev) => ({ ...prev, [key]: stateValueAfter({ type: 'addToState', value }, prev[key]) }))
+  }, [])
+  const removeFromStateList = React.useCallback((key: string, index: unknown) => {
+    setSurfaceState((prev) => {
+      const next = stateValueAfter({ type: 'removeFromState', index }, prev[key])
+      return next === prev[key] ? prev : { ...prev, [key]: next }
     })
   }, [])
 
@@ -1327,6 +1348,8 @@ function useSurfaceData(
     surfaceState,
     initialLoaded,
     setStateValue,
+    addToStateList,
+    removeFromStateList,
     refreshSource,
     fetchAllSources,
   }
@@ -1377,6 +1400,8 @@ export function isSurfaceAction(value: unknown): value is SurfaceAction {
   const obj = value as Record<string, unknown>
   return (
     obj.type === 'setState' ||
+    obj.type === 'addToState' ||
+    obj.type === 'removeFromState' ||
     obj.type === 'refresh' ||
     obj.type === 'refreshAll' ||
     obj.type === 'showBlock' ||
@@ -1590,7 +1615,7 @@ function DataBoundInner({
   // `{{me.*}}` (= `__auth.user`). The host's state, read-only — no source
   // fetches it and no action writes it; a query value may read it.
   const authState = auth?.state ?? SIGNED_OUT
-  const { expressionData: pageData, surfaceState, initialLoaded, setStateValue, refreshSource, fetchAllSources } =
+  const { expressionData: pageData, surfaceState, initialLoaded, setStateValue, addToStateList, removeFromStateList, refreshSource, fetchAllSources } =
     useSurfaceData(
       dataSources,
       initialState,
@@ -1665,6 +1690,9 @@ function DataBoundInner({
    * server decides whether the caller may (access rules); a refusal is a
    * failed write: its reason code, the refused fields and the detail.
    */
+  // The dispatcher, for a write's `onSuccess` (it is declared below and calls
+  // runWrite itself).
+  const dispatchRef = React.useRef<((action: SurfaceAction) => void) | null>(null)
   const runWrite = React.useCallback(
     async (action: WriteAction) => {
       const sk = action.statusKeys
@@ -1684,6 +1712,10 @@ function DataBoundInner({
       if (result.success) {
         if (sk?.success) setStateValue(sk.success, true)
         await fetchAllSources()
+        for (const next of action.onSuccess ?? []) {
+          if (next.type === 'write' || isAuthAction(next)) continue
+          dispatchRef.current?.(next)
+        }
         return
       }
       if (sk?.error) setStateValue(sk.error, true)
@@ -1701,6 +1733,28 @@ function DataBoundInner({
   const ownAddress = React.useMemo(() => hostAddress ?? documentAddress(), [hostAddress])
   const urlState = React.useMemo(() => extractPersistenceSeeds({ capabilities }).urlState, [capabilities])
   useUrlStateSync(urlState, surfaceState, ownAddress, interactionMode)
+  const sessionKeys = React.useMemo(() => extractPersistenceSeeds({ capabilities }).sessionState, [capabilities])
+  const session = (rendererProps as { session?: SurfaceSessionState }).session
+  useSessionStateSync(sessionKeys, surfaceState, session, interactionMode)
+  // A state action on a session key is ALSO written to the session at once,
+  // not only after the next render: an action list that empties the basket
+  // and then leaves the page (`navigate`, a form's redirect) unmounts the
+  // page before that render, and the old basket would come back. The base is
+  // the session's own value, so two adds in one tick both land.
+  const surfaceStateRef = React.useRef(surfaceState)
+  surfaceStateRef.current = surfaceState
+  const persistNow = React.useCallback(
+    (action: SurfaceAction) => {
+      if (!session || interactionMode === 'inert' || !sessionKeys) return
+      if (action.type !== 'setState' && action.type !== 'addToState' && action.type !== 'removeFromState') return
+      if (!sessionKeys.includes(action.key)) return
+      const stored = session.read()
+      const current = action.key in stored ? stored[action.key] : surfaceStateRef.current[action.key]
+      const next = stateValueAfter(action, current)
+      if (next !== current) session.write({ [action.key]: next })
+    },
+    [session, interactionMode, sessionKeys]
+  )
   // NOT-FOUND IS REPORTED TO THE HOST'S ADDRESS, not the document fallback.
   //
   // When the host omits `address` (e.g. the runner's hydrating render, which
@@ -1733,9 +1787,16 @@ function DataBoundInner({
   // submit fired the action — an `auth:*` action hands them to the host.
   const dispatchAction = React.useCallback(
     (action: SurfaceAction, values?: Readonly<Record<string, unknown>>) => {
+      persistNow(action)
       switch (action.type) {
         case 'setState':
           setStateValue(action.key, action.value)
+          break
+        case 'addToState':
+          addToStateList(action.key, action.value)
+          break
+        case 'removeFromState':
+          removeFromStateList(action.key, action.index)
           break
         case 'refresh':
           refreshSource(action.sourceId)
@@ -1770,8 +1831,9 @@ function DataBoundInner({
           break
       }
     },
-    [setStateValue, refreshSource, fetchAllSources, onNavigateAction, runWrite, auth]
+    [persistNow, setStateValue, addToStateList, removeFromStateList, refreshSource, fetchAllSources, onNavigateAction, runWrite, auth]
   )
+  dispatchRef.current = dispatchAction
 
   /**
    * A BEHAVIOR'S ACTIONS ARE RESOLVED AT DISPATCH, against the page scope as

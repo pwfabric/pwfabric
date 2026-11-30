@@ -4,7 +4,7 @@
  * value (none is invented), a string that is exactly one slot takes the
  * value with its JSON type, a slot inside a longer string takes it as text,
  * no slot token may be left, and the wiring moves into the page's
- * `platform/persistence` (`dataSources`, `initialState`, `behaviors`) and
+ * `platform/persistence` (`dataSources`, `initialState`, `sessionState`, `behaviors`) and
  * `platform/entities` (`formBindings`) configuration.
  */
 import { CommandFailure } from './failure.js'
@@ -22,6 +22,11 @@ export function slotDescription(declaration: unknown): string {
     return `${declaration['description']}${type}`
   }
   return ''
+}
+
+/** A typed slot declared `optional: true` (pattern-format §3). */
+export function isOptionalSlot(declaration: unknown): boolean {
+  return isObject(declaration) && declaration['optional'] === true
 }
 
 /** The declared slots of a pattern, without `{{ID}}` and the main slots (which are filled with blocks, not values). */
@@ -75,6 +80,11 @@ export interface AppliedPattern {
  */
 export function applyPattern(pattern: JsonObject, id: string, values: ReadonlyMap<string, unknown>): AppliedPattern {
   const slots = declaredSlots(pattern)
+  // pattern-format §3: an optional slot may be given the empty string, and is still substituted (§4 step 3).
+  // One the filler leaves out gets that empty string; only the required ones are missing.
+  const given = new Map(values)
+  for (const [name, declaration] of slots) if (!given.has(name) && isOptionalSlot(declaration)) given.set(name, '')
+  values = given
   const missing = [...slots.keys()].filter((name) => !values.has(name))
   if (missing.length > 0) {
     throw new CommandFailure('PATTERN_SLOT_MISSING', `the pattern needs a value for every slot (pattern-format §4 step 2)`, {
@@ -90,13 +100,13 @@ export function applyPattern(pattern: JsonObject, id: string, values: ReadonlyMa
   all.set('ID', id)
   const expand = (member: string): unknown => (pattern[member] === undefined ? undefined : substitute(pattern[member], all))
   const snippet = expand('snippet')
-  const wiring = { dataSources: expand('dataSources'), initialState: expand('initialState'), behaviors: expand('behaviors'), formBindings: expand('formBindings') }
+  const wiring = { dataSources: expand('dataSources'), initialState: expand('initialState'), sessionState: expand('sessionState'), behaviors: expand('behaviors'), formBindings: expand('formBindings') }
   const left = leftover([snippet, wiring])
   if (left.length > 0) throw new CommandFailure('PATTERN_SLOT_MISSING', `the expanded pattern still holds ${left.map((n) => `{{${n}}}`).join(', ')}`)
   const blocks = Array.isArray(snippet) ? snippet : snippet === undefined ? [] : [snippet]
   const capabilities: JsonObject[] = []
   const persistence: JsonObject = {}
-  for (const key of ['dataSources', 'initialState', 'behaviors'] as const) if (wiring[key] !== undefined) persistence[key] = wiring[key]
+  for (const key of ['dataSources', 'initialState', 'sessionState', 'behaviors'] as const) if (wiring[key] !== undefined) persistence[key] = wiring[key]
   if (Object.keys(persistence).length > 0) capabilities.push({ capability: 'platform/persistence', config: persistence })
   if (wiring.formBindings !== undefined) capabilities.push({ capability: 'platform/entities', config: { formBindings: wiring.formBindings } })
   return { blocks, capabilities }

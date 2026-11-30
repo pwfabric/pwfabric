@@ -1,5 +1,9 @@
 # @pwfabric/runner
 
+## 3.10.0
+
+- Added: the pages' `sessionState` keys are kept in the tab's `sessionStorage` under `pwapp_state:<appId>` (at most 64 000 characters of JSON per app). A page is seeded from them under the address's seed; the first frame is not.
+
 ## 3.9.0
 
 - Changed (upgrade note): `shellModePolicy` reads an unstated policy as the renderer does — `system` when the appearance carries a non-empty `darkTheme`, else `light` — so the sign-in gate and the session pill are dark exactly when the page is. It returns a stated `system` too.

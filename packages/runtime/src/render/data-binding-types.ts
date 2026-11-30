@@ -110,6 +110,8 @@ export interface SurfaceDataSourceDefinition {
  */
 export type SurfaceActionType =
   | 'setState'
+  | 'addToState'
+  | 'removeFromState'
   | 'refresh'
   | 'refreshAll'
   | 'showBlock'
@@ -123,6 +125,10 @@ export type SurfaceActionType =
  */
 export type SurfaceAction =
   | { readonly type: 'setState'; readonly key: string; readonly value: unknown }
+  /** Appends `value` to the list at `state.<key>` (a key that holds no list starts one). */
+  | { readonly type: 'addToState'; readonly key: string; readonly value: unknown }
+  /** Removes the element at `index` from the list at `state.<key>` (a row's `{{index}}`). */
+  | { readonly type: 'removeFromState'; readonly key: string; readonly index: unknown }
   | { readonly type: 'refresh'; readonly sourceId: string }
   | { readonly type: 'refreshAll' }
   | { readonly type: 'showBlock'; readonly blockId: string }
@@ -236,6 +242,11 @@ export interface WriteAction {
     readonly fields?: string
     readonly detail?: string
   }
+  /**
+   * Page actions run in order once the write has succeeded (after the
+   * refetch), never after a failed one — no `write` or `auth:*` among them.
+   */
+  readonly onSuccess?: readonly SurfaceAction[]
 }
 
 /**

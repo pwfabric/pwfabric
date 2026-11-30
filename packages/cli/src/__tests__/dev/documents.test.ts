@@ -100,9 +100,11 @@ describe('page documents under path routing', () => {
     expect(text(r.files.get('robots.txt'))).toBe('User-agent: *\nAllow: /\n')
     // 404.html asks not to be indexed and has no canonical address.
     expect(read(text(r.files.get('404.html'))).head('meta[name="robots"]', 'content')).toBe('noindex')
-    // Every page document is revalidated like the shell.
+    // Every page document is revalidated like the shell, by the one default
+    // rule: no page has a rule of its own, so the file does not grow with them.
     const headers = text(r.files.get('_headers'))
-    for (const p of ['/pricing/', '/pricing/index.html', '/404.html']) expect(headers).toContain(`${p}\n  Cache-Control: no-cache\n`)
+    expect(headers.split('\n\n')[0] ?? headers).toMatch(/^\/\*\n[^]* {2}Cache-Control: no-cache\n/)
+    for (const p of ['/pricing/', '/pricing/index.html', '/404.html']) expect(headers).not.toContain(`\n${p}\n`)
   })
 
   it('with the app’s public origin: canonical and og:url per page, og:image, a sitemap of its pages and robots.txt naming it', async () => {

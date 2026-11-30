@@ -9,6 +9,8 @@ import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { assemblePwapp } from '../../dev/assemble.js'
+import { main } from '../../index.js'
+import { capture } from '../commands/helpers.js'
 import { fallbackFaceOf, isWoff2, woff2Metrics } from '../../dev/font-file.js'
 import { makeApp, PACK_REL, parse, text } from './helpers.js'
 
@@ -156,6 +158,14 @@ describe('FONT_FILES_MISSING of the theme the app wears', () => {
     // The kit's theme names Inter for the body too, and ships no file for either.
     expect(found.sort()).toEqual(['Fraunces headingFontFamily', 'Inter fontFamily'])
     expect(missing(r).every((f) => f.message.includes('theme-sand') && f.path === 'app/definitions/appearance.json')).toBe(true)
+  })
+
+  it('pwf validate names them too: the builder gates on validate, not on build', async () => {
+    const root = await sand({ headingFontFamily: 'Fraunces, serif' })
+    const c = capture(root)
+    await main(['validate'], c.io)
+    const lines = c.text().split('\n').filter((l) => l.includes('FONT_FILES_MISSING'))
+    expect(lines.map((l) => /"([^"]+)"/.exec(l)?.[1]).sort()).toEqual(['Fraunces', 'Inter'])
   })
 
   it('names nothing when the app’s own appearance overrides that family with one it ships', async () => {

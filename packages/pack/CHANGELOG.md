@@ -1,5 +1,9 @@
 # @pwfabric/pack
 
+## 3.10.0
+
+- Added: `RECEIPT_WIRING_MISPLACED` warns on page wiring (`dataSources`, `initialState`, `sessionState`, `behaviors`, `formBindings`) written at a receipt's top level, where nothing reads it.
+
 ## 3.9.0
 
 - Added: `THEME_LITERAL_COLOR`, a warning from `checkThemeReach`, once per receipt with the count and the first value: a colour written as a fixed value (a hex, a colour function, a named colour, with no `var()`) under `color`, `backgroundColor`, `background`, any `border*` colour member or shorthand, `outlineColor`, `fill` or `stroke`, in a block’s `style` or a same-named prop. `transparent`, `currentColor` and the CSS-wide keywords pass. `isLiteralColor` is exported.

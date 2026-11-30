@@ -98,17 +98,17 @@ describe('Platform Capabilities', () => {
     // Capability-specific executor assertions
     describe('platform/persistence executor (formerly platform/state + platform/data)', () => {
       it('should create a DataService instance', async () => {
-        const config = { defaultCacheTtl: 120, maxRetries: 5, timeout: 8000 }
+        const config = {}
         const result = await persistenceCapability.execute(config, {} as never)
         expect(result).toBeInstanceOf(DataService)
       })
 
-      it('should create DataService with provided config values', async () => {
+      it('the persistence config does not tune the data service (no dead knobs)', async () => {
+        const plain = (await persistenceCapability.execute({}, {} as never)) as DataService
         const config = { defaultCacheTtl: 60, maxRetries: 2, timeout: 3000 }
         const service = (await persistenceCapability.execute(config, {} as never)) as DataService
-        expect(service.config.defaultCacheTtl).toBe(60)
-        expect(service.config.maxRetries).toBe(2)
-        expect(service.config.timeout).toBe(3000)
+        expect(service.config).toEqual(plain.config)
+        expect(persistenceCapability.configSchema).toBeUndefined()
       })
 
       it('should handle empty config gracefully', async () => {
@@ -117,83 +117,14 @@ describe('Platform Capabilities', () => {
       })
     })
 
-    describe('platform/navigation executor (renamed from platform/routing)', () => {
-      it('should resolve root path by default', async () => {
-        const result = (await navigationCapability.execute({}, {} as never)) as Record<
-          string,
-          unknown
-        >
-        expect(result.resolvedPath).toBe('/')
-        expect(result.params).toEqual({})
-      })
-
-      it('should resolve a given path', async () => {
-        const result = (await navigationCapability.execute(
-          { path: '/about' },
-          {} as never
-        )) as Record<string, unknown>
-        expect(result.resolvedPath).toBe('/about')
-      })
-
-      it('should apply trailing slash config', async () => {
-        const result = (await navigationCapability.execute(
-          { path: '/about', config: { trailingSlash: true } },
-          {} as never
-        )) as Record<string, unknown>
-        expect(result.resolvedPath).toBe('/about/')
-      })
-    })
-
-    // +. platform/analytics, platform/seo, platform/i18n
-    // executor tests removed — capabilities deleted from runtime registry
-
-    describe('platform/interaction executor (formerly platform/behaviors)', () => {
-      it('should return success true', async () => {
-        const result = (await interactionCapability.execute({}, {} as never)) as Record<
-          string,
-          unknown
-        >
-        expect(result.success).toBe(true)
-      })
-
-      it('should have a configSchema defined', () => {
-        expect(interactionCapability.configSchema).toBeDefined()
-      })
-
-      it('should have executionMode, maxConcurrent, errorPolicy, debugMode fields', () => {
-        const schema = interactionCapability.configSchema
-        expect(schema).toBeDefined()
-        const fieldKeys = (schema as NonNullable<typeof schema>).fields.map(
-          (f: { key: string }) => f.key
-        )
-        expect(fieldKeys).toContain('executionMode')
-        expect(fieldKeys).toContain('maxConcurrent')
-        expect(fieldKeys).toContain('errorPolicy')
-        expect(fieldKeys).toContain('debugMode')
-      })
-    })
-
-    describe('platform/entities executor (new)', () => {
-      it('should return success true', async () => {
-        const result = (await entitiesCapability.execute({}, {} as never)) as Record<
-          string,
-          unknown
-        >
-        expect(result.success).toBe(true)
-      })
-
-      it('should have a configSchema defined', () => {
-        expect(entitiesCapability.configSchema).toBeDefined()
-      })
-
-      it('should have enableLifecycleHooks and enableEventBridge fields', () => {
-        const schema = entitiesCapability.configSchema
-        expect(schema).toBeDefined()
-        const fieldKeys = (schema as NonNullable<typeof schema>).fields.map(
-          (f: { key: string }) => f.key
-        )
-        expect(fieldKeys).toContain('enableLifecycleHooks')
-        expect(fieldKeys).toContain('enableEventBridge')
+    describe('navigation, interaction and entities declare no settings (none was read)', () => {
+      it.each([
+        ['platform/navigation', navigationCapability],
+        ['platform/interaction', interactionCapability],
+        ['platform/entities', entitiesCapability],
+      ])('%s has no config schema and its executor only acknowledges', async (_id, cap) => {
+        expect(cap.configSchema).toBeUndefined()
+        expect(await cap.execute({ basePath: '/x', executionMode: 'sync' }, {} as never)).toEqual({ success: true })
       })
     })
   })

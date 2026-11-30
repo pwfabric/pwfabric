@@ -107,19 +107,18 @@ describe('attachFormEntityBridge', () => {
 
   it('listens to form:submit events for the configured formId', async () => {
     const { store } = createTestSetup()
-    const onSuccess = vi.fn()
+    const createSpy = vi.spyOn(store, 'create')
 
     attachFormEntityBridge(bus, writerFor(store), {
       formId: 'contact-form',
       sourceId: CONTACT_TYPE,
-      onSuccess,
     })
 
     // Arrange: valid form data
     emitFormSubmit(bus, 'contact-form', { name: 'Alice', email: 'alice@example.com' })
 
     // Allow async to settle
-    await vi.waitFor(() => expect(onSuccess).toHaveBeenCalledOnce())
+    await vi.waitFor(() => expect(createSpy).toHaveBeenCalledOnce())
   })
 
   it('calls store.create() with form values', async () => {
@@ -164,24 +163,47 @@ describe('attachFormEntityBridge', () => {
     })
   })
 
-  it('calls onSuccess when entity creation succeeds', async () => {
+  it('runs onSuccess actions in order after a successful write, before the redirect — no write or auth among them', async () => {
     const { store } = createTestSetup()
-    const onSuccess = vi.fn()
-
+    const order: string[] = []
+    bus.on('capability:form-status', (e) => {
+      const action = (e.payload as { action: { type: string; key?: string } }).action
+      order.push(`${action.type}:${action.key ?? ''}`)
+    })
+    const assign = vi.fn((_: string) => order.push('redirect'))
+    vi.stubGlobal('window', { location: { assign } })
     attachFormEntityBridge(bus, writerFor(store), {
       formId: 'contact-form',
       sourceId: CONTACT_TYPE,
-      onSuccess,
+      successRedirect: '/thanks',
+      onSuccess: [
+        { type: 'setState', key: 'cart', value: [] },
+        { type: 'write', sourceId: 'x', op: 'create' },
+        { type: 'auth:signOut' },
+        { type: 'showBlock', blockId: 'done' },
+      ],
     })
 
     emitFormSubmit(bus, 'contact-form', { name: 'Dave', email: 'dave@example.com' })
 
-    await vi.waitFor(() => expect(onSuccess).toHaveBeenCalledOnce())
+    await vi.waitFor(() => expect(assign).toHaveBeenCalledWith('/thanks'))
+    expect(order).toEqual(['setState:cart', 'showBlock:', 'redirect'])
+    vi.unstubAllGlobals()
+  })
 
-    const arg = onSuccess.mock.calls[0][0]
-    expect(arg.success).toBe(true)
-    expect(arg.data.name).toBe('Dave')
-    expect(arg.id).toBeTruthy()
+  it('runs no onSuccess action after a failed write', async () => {
+    const seen: unknown[] = []
+    bus.on('capability:form-status', (e) => seen.push((e.payload as { action: unknown }).action))
+    const failing = { write: async () => ({ success: false as const, error: { code: 'VALIDATION_FAILED', message: 'name: required' } }) }
+    attachFormEntityBridge(bus, failing as never, {
+      formId: 'contact-form',
+      sourceId: CONTACT_TYPE,
+      onSuccess: [{ type: 'setState', key: 'cart', value: [] }],
+      statusKeys: { error: 'failed' },
+    })
+    emitFormSubmit(bus, 'contact-form', { name: '' })
+    await vi.waitFor(() => expect(seen).toContainEqual({ type: 'setState', key: 'failed', value: true }))
+    expect(seen).not.toContainEqual({ type: 'setState', key: 'cart', value: [] })
   })
 
   it('calls onError when entity creation fails', async () => {

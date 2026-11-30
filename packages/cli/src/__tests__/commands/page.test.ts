@@ -55,6 +55,42 @@ describe('applyPattern', () => {
     expect(applied.capabilities).toEqual([{ capability: 'platform/persistence', config: { dataSources: [{ id: 'records', kind: 'entity', entityType: 'Ticket', fallback: [] }] } }])
   })
 
+  it('fills an optional slot left out with the empty string and still asks for the required ones', () => {
+    const pattern = {
+      ...RECORD_LIST,
+      placeholders: { ...RECORD_LIST.placeholders, '{{EMPTY_TEXT}}': { description: 'shown with no rows', optional: true } },
+      snippet: { ...RECORD_LIST.snippet, props: { emptyText: '{{EMPTY_TEXT}}' } },
+    }
+    const values = new Map<string, unknown>([
+      ['TITLE', 'Open tickets'],
+      ['ENTITY', 'Ticket'],
+      ['TITLE_FIELD', 'subject'],
+      ['ROWS', []],
+    ])
+    const applied = applyPattern(pattern, 'tickets', values)
+    expect((applied.blocks[0] as { props: { emptyText: string } }).props.emptyText).toBe('')
+    let lines: readonly string[] = []
+    try {
+      applyPattern(pattern, 'tickets', new Map([['TITLE', 'x']]))
+    } catch (e) {
+      lines = (e as { lines?: readonly string[] }).lines ?? []
+    }
+    const named = lines.slice(1).map((l) => l.trim().split(':')[0])
+    expect(named).toEqual(['ENTITY', 'TITLE_FIELD', 'ROWS'])
+  })
+
+  it('moves sessionState into the page persistence with the rest of the wiring', () => {
+    const pattern = {
+      name: 'cart-lines',
+      placeholders: { '{{ID}}': 'block id prefix' },
+      snippet: { id: '{{ID}}', type: 'text', props: { content: '{{length(state.cart)}}' } },
+      initialState: { cart: [] },
+      sessionState: ['cart'],
+    }
+    const applied = applyPattern(pattern, 'basket', new Map())
+    expect(applied.capabilities).toEqual([{ capability: 'platform/persistence', config: { initialState: { cart: [] }, sessionState: ['cart'] } }])
+  })
+
   it('reads slot values', () => {
     expect(parseSlotValue('ROWS=[]')).toEqual(['ROWS', []])
     expect(parseSlotValue('N=12')).toEqual(['N', 12])
@@ -79,6 +115,30 @@ describe('pwf page add', () => {
     expect(again.text()).toMatch(/exists already/)
     expect(await main(['page', 'add', 'Docs'], capture(root).io)).toBe(2)
     expect(await main(['page', 'add', 'assets/x'], capture(root).io)).toBe(1)
+  })
+
+  it('keeps a page the plan already lists, in its own words, and does not list it twice', async () => {
+    const root = await app()
+    const plan = await json(root, 'app/plan.json')
+    plan['surfaces'] = [...(plan['surfaces'] as unknown[]), { key: 'about', name: 'Hakkımızda', purpose: 'Kliniği anlatır', isEntry: false, status: 'planned' }]
+    await writeFile(join(root, 'app', 'plan.json'), JSON.stringify(plan))
+    expect(await main(['page', 'add', 'about', '--title', 'About'], capture(root).io)).toBe(0)
+    const about = ((await json(root, 'app/plan.json'))['surfaces'] as Record<string, unknown>[]).filter((s) => s['key'] === 'about')
+    expect(about).toEqual([{ key: 'about', name: 'Hakkımızda', purpose: 'Kliniği anlatır', isEntry: false, status: 'applied' }])
+  })
+
+  it('writes a page pwpack.json names but has no file for, without listing it twice', async () => {
+    const root = await app()
+    const pack = await json(root, 'pwpack.json')
+    const appDoc = pack['app'] as { entry: string; surfaceOrder: string[] }
+    appDoc.entry = 'orders'
+    appDoc.surfaceOrder = ['orders', ...appDoc.surfaceOrder]
+    await writeFile(join(root, 'pwpack.json'), JSON.stringify(pack))
+    expect(await main(['page', 'add', 'orders'], capture(root).io)).toBe(0)
+    expect(existsSync(join(root, 'app', 'surfaces', 'orders.receipt.json'))).toBe(true)
+    const order = ((await json(root, 'pwpack.json'))['app'] as { surfaceOrder: string[] }).surfaceOrder
+    expect(order.filter((k) => k === 'orders')).toHaveLength(1)
+    expect(await main(['page', 'add', 'orders'], capture(root).io)).toBe(1)
   })
 
   it('leaves the plan alone when it lists no pages', async () => {

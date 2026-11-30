@@ -24,7 +24,6 @@
  */
 
 import { defineCapability, defineContract, anySchema } from '@pwfabric/core'
-import { defineConfigSchema } from '@pwfabric/core/config-schema'
 import type { Capability } from '@pwfabric/contracts'
 import type { CapabilityRegistry } from '../registry.js'
 import { createDataService } from '../data/manager.js'
@@ -48,120 +47,6 @@ const passthroughContract = defineContract()
   .build()
 
 // ============================================================
-// CONFIG SCHEMAS
-// ============================================================
-
-/**
- * persistenceConfigSchema merges former dataConfigSchema and stateConfigSchema.
- * data fields: defaultCacheTtl, maxRetries, timeout
- * state fields: persistenceEnabled, storageKey
- */
-const persistenceConfigSchema = defineConfigSchema()
-  .field('defaultCacheTtl', (f) =>
-    f
-      .number()
-      .default(300)
-      .label('Default Cache TTL')
-      .description('Default cache time-to-live in seconds')
-      .min(0)
-      .max(86400)
-  )
-  .field('maxRetries', (f) =>
-    f
-      .number()
-      .default(3)
-      .label('Max Retries')
-      .description('Maximum number of retry attempts for failed requests')
-      .min(0)
-      .max(10)
-  )
-  .field('timeout', (f) =>
-    f
-      .number()
-      .default(5000)
-      .label('Request Timeout')
-      .description('Request timeout in milliseconds')
-      .min(1000)
-      .max(30000)
-  )
-  .field('persistenceEnabled', (f) =>
-    f
-      .boolean()
-      .default(true)
-      .label('Enable Persistence')
-      .description('Persist state to local storage')
-  )
-  .field('storageKey', (f) =>
-    f
-      .string()
-      .default('pwfabric-state')
-      .label('Storage Key')
-      .description('Local storage key prefix for persisted state')
-  )
-  .build()
-
-const navigationConfigSchema = defineConfigSchema()
-  .field('basePath', (f) =>
-    f.string().default('/').label('Base Path').description('Base path prefix for all routes')
-  )
-  .field('trailingSlash', (f) =>
-    f.boolean().default(false).label('Trailing Slash').description('Append trailing slash to URLs')
-  )
-  .build()
-
-const interactionConfigSchema = defineConfigSchema()
-  .field('executionMode', (f) =>
-    f
-      .select([
-        {
-          value: 'sync',
-          label: 'Synchronous',
-          description: 'Actions block the event chain until complete',
-        },
-        {
-          value: 'async',
-          label: 'Asynchronous',
-          description: 'Actions run in background without blocking',
-        },
-      ])
-      .default('async')
-      .label('Execution Mode')
-      .description('How behavior actions are executed when a trigger fires')
-  )
-  .field('maxConcurrent', (f) =>
-    f
-      .number()
-      .default(5)
-      .label('Max Concurrent')
-      .description('Maximum number of behaviors that can execute simultaneously')
-      .min(1)
-      .max(20)
-  )
-  .field('errorPolicy', (f) =>
-    f
-      .select([
-        { value: 'ignore', label: 'Ignore', description: 'Silently swallow errors' },
-        {
-          value: 'log',
-          label: 'Log',
-          description: 'Log errors to console without stopping execution',
-        },
-        { value: 'halt', label: 'Halt', description: 'Stop the behavior chain on first error' },
-      ])
-      .default('log')
-      .label('Error Policy')
-      .description('How errors in behavior actions are handled')
-  )
-  .field('debugMode', (f) =>
-    f
-      .boolean()
-      .default(false)
-      .label('Debug Mode')
-      .description('Emit detailed trace events for behavior execution')
-  )
-  .build()
-
-// ============================================================
 // PLATFORM CAPABILITY DEFINITIONS
 // ============================================================
 
@@ -170,7 +55,7 @@ const interactionConfigSchema = defineConfigSchema()
  *
  * Merges former data + state capabilities.
  * Provides data fetching, mutation, persistence operations, and
- * client-side state management with optional local storage persistence.
+ * client-side state management.
  */
 export const persistenceCapability = defineCapability()
   .id('platform/persistence')
@@ -180,44 +65,31 @@ export const persistenceCapability = defineCapability()
   .state('stable')
   .tags(['data', 'state', 'persistence', 'api'])
   .contract(passthroughContract)
-  .configSchema(persistenceConfigSchema)
   .execute(async (config) => {
-    const cfg = config as Record<string, unknown> | undefined
-    return createDataService({
-      ...(cfg?.defaultCacheTtl != null ? { defaultCacheTtl: cfg.defaultCacheTtl as number } : {}),
-      ...(cfg?.maxRetries != null ? { maxRetries: cfg.maxRetries as number } : {}),
-      ...(cfg?.timeout != null ? { timeout: cfg.timeout as number } : {}),
-    })
+    // A page's persistence config is read by the renderer (its sources, state,
+    // behaviors, urlState, sessionState); nothing here tunes the data service.
+    void config
+    return createDataService({})
   })
   .build()
 
 /**
  * Navigation capability
  *
- * Provides multi-page surface navigation, base path configuration, and route handling.
+ * Declares that the app has pages to move between. The router is the runner's.
  * Renamed from routingCapability (platform/routing) to avoid confusion with framework-level routing.
  */
 export const navigationCapability = defineCapability()
   .id('platform/navigation')
   .name('Navigation')
-  .description('Multi-page surface navigation, base path configuration, and route handling')
+  .description('Multi-page surface navigation')
   .version('1.0.0')
   .state('stable')
   .tags(['navigation', 'routing', 'url'])
   .contract(passthroughContract)
-  .configSchema(navigationConfigSchema)
-  .execute(async (input) => {
-    const data = input as Record<string, unknown> | undefined
-    const path = (data?.path as string) ?? '/'
-    const config = (data?.config as Record<string, unknown>) ?? {}
-    const basePath = (config.basePath as string) ?? '/'
-    const trailingSlash = (config.trailingSlash as boolean) ?? false
-    let resolvedPath = path.startsWith(basePath) ? path : `${basePath}${path}`.replace(/\/+/g, '/')
-    if (trailingSlash && !resolvedPath.endsWith('/')) resolvedPath += '/'
-    else if (!trailingSlash && resolvedPath.length > 1 && resolvedPath.endsWith('/'))
-      resolvedPath = resolvedPath.slice(0, -1)
-    return { resolvedPath, params: {} }
-  })
+  // Routing is the runner's and the build's: the app's links are relative and
+  // its router writes them (envelope §3). Nothing here resolves a path.
+  .execute(async () => ({ success: true }))
   .build()
 
 /**
@@ -236,7 +108,6 @@ export const interactionCapability = defineCapability()
   .state('stable')
   .tags(['interaction', 'events', 'automation'])
   .contract(passthroughContract)
-  .configSchema(interactionConfigSchema)
   .execute(async () => ({ success: true }))
   .build()
 
@@ -253,24 +124,6 @@ export const entitiesCapability = defineCapability()
   .state('stable')
   .tags(['entities', 'schema', 'crud'])
   .contract(passthroughContract)
-  .configSchema(
-    defineConfigSchema()
-      .field('enableLifecycleHooks', (f) =>
-        f
-          .boolean()
-          .default(true)
-          .label('Enable Lifecycle Hooks')
-          .description('Enable entity lifecycle hook callbacks')
-      )
-      .field('enableEventBridge', (f) =>
-        f
-          .boolean()
-          .default(false)
-          .label('Enable Event Bridge')
-          .description('Emit entity events to the platform event bridge')
-      )
-      .build()
-  )
   .execute(async () => ({ success: true }))
   .build()
 

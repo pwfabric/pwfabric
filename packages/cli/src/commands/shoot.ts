@@ -53,7 +53,7 @@ export async function runShoot(args: ParsedArgs, io: CommandIO, deps: ShootDeps 
   const paths = stringFlags(args, 'path')
   const locale = stringFlag(args, 'locale')
   if (paths.length > 0) {
-    addresses = paths.map((p) => (p.startsWith('#') ? `/${p}` : p.startsWith('/') ? p : `/${p}`))
+    addresses = paths.map((p) => addressFor(p, out.router))
   } else {
     let rows: readonly string[] = out.addresses
     if (locale !== undefined) {
@@ -77,6 +77,15 @@ export async function runShoot(args: ParsedArgs, io: CommandIO, deps: ShootDeps 
   const host = app ? await readOnlyHostFor(app) : undefined
   const server = await startStaticServer({ source: await openRunSource(target), port: 0, hostname: '127.0.0.1', hostPrefix: HOST_PREFIX, ...(host ? { host } : {}) })
   const browser = await launchLocal(chromium)
+  // Two addresses of one page (/dish/?id=3, /dish/?id=4) are two pictures: the
+  // second name takes a number instead of writing over the first.
+  const seen = new Map<string, number>()
+  const nameOf = new Map(addresses.map((a) => {
+    const base = shotName(a)
+    const n = (seen.get(base) ?? 0) + 1
+    seen.set(base, n)
+    return [a, n === 1 ? base : `${base}-${n}`] as const
+  }))
   const written: string[] = []
   try {
     const origin = server.url.replace(/\/$/, '')
@@ -87,7 +96,7 @@ export async function runShoot(args: ParsedArgs, io: CommandIO, deps: ShootDeps 
           await page.emulateMedia({ colorScheme: theme })
           await page.goto(`${origin}${address}`)
           await page.waitForTimeout(deps.settleMs ?? 1500)
-          const file = join(dir, `${shotName(address)}@${width}${themes.length > 1 || theme === 'dark' ? `-${theme}` : ''}.png`)
+          const file = join(dir, `${nameOf.get(address) ?? shotName(address)}@${width}${themes.length > 1 || theme === 'dark' ? `-${theme}` : ''}.png`)
           // A fixed element in the place a visitor sees it, not wherever the window was.
           await page.evaluate(PIN_FIXED_ELEMENTS)
           await page.screenshot({ path: file, fullPage: true })
@@ -106,6 +115,22 @@ export async function runShoot(args: ParsedArgs, io: CommandIO, deps: ShootDeps 
     io.out(`${written.length} screenshot${written.length === 1 ? '' : 's'} in ${dir}`)
   }
   return 0
+}
+
+/**
+ * The address a --path names, as the build routes it. `#/pricing` is a hash
+ * address as given. A path (`/pricing/?id=3`) is one under path routing; a
+ * hash-routed build serves its index for every path, so the same page is
+ * `/#/pricing?id=3` there — otherwise every shot is the entry page, filed
+ * under the page's name.
+ */
+export function addressFor(p: string, router: string | undefined): string {
+  if (p.startsWith('#')) return `/${p}`
+  const path = p.startsWith('/') ? p : `/${p}`
+  if (router === 'path') return path
+  const at = path.indexOf('?')
+  const segments = (at < 0 ? path : path.slice(0, at)).replace(/^\/+|\/+$/g, '')
+  return `/#/${segments}${at < 0 ? '' : path.slice(at)}`
 }
 
 export const shoot: Command = {

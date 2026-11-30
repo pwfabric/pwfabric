@@ -122,6 +122,41 @@ describe('surface-root horizontal overflow guard', () => {
   })
 })
 
+describe('a block that asks to take room fills the room its wrapper takes', () => {
+  it('marks the wrapper of a growing or stretching block, never a plain row cell', () => {
+    const html = render([
+      {
+        id: 'frame', type: 'container', props: { direction: 'column' },
+        children: [
+          { id: 'grows', type: 'echo', props: {}, style: { flex: '1 0 auto' } },
+          { id: 'grows-later', type: 'echo', props: {}, style: { flex: { xs: '0 0 auto', md: '1 1 0' } } },
+          { id: 'stretches', type: 'echo', props: {}, style: { alignSelf: 'stretch' } },
+          { id: 'keeps', type: 'echo', props: {}, style: { flex: '0 0 auto' } },
+          { id: 'row', type: 'container', props: { direction: 'row' }, children: [{ id: 'cell', type: 'echo', props: {} }] },
+        ],
+      },
+    ])
+    const marked = (id: string) => new RegExp(`<div[^>]*data-block-wrapper="${id}"[^>]*data-pw-fill=""`).test(html)
+    expect(['grows', 'grows-later', 'stretches'].map(marked)).toEqual([true, true, true])
+    expect(['keeps', 'cell', 'row'].map(marked)).toEqual([false, false, false])
+    expect(html).toContain(':where([data-pw-surface] [data-pw-fill]){display:flex;flex-direction:column}')
+  })
+})
+
+describe('a block that renders nothing takes no room', () => {
+  it('hides an empty wrapper, so a row gap is not spent on it', () => {
+    const Nothing: BlockComponent = () => null
+    const html = renderToStaticMarkup(
+      <SurfaceRenderer
+        surface={{ id: 's1', blocks: [{ id: 'r', type: 'container', props: { direction: 'row' }, children: [{ id: 'logo', type: 'nothing', props: {} }, { id: 'name', type: 'echo', props: {} }] }] } as never}
+        components={{ ...components, nothing: Nothing } as never}
+      />
+    )
+    expect(html).toContain('[data-pw-surface] [data-block-wrapper]:empty{display:none}')
+    expect(html).toMatch(/<div[^>]*data-block-wrapper="logo"[^>]*><\/div>/)
+  })
+})
+
 describe('explicit layout.span inside a grid parent', () => {
   it('emits gridColumn for a child that declares span', () => {
     const html = render([

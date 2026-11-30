@@ -199,7 +199,7 @@ type RenderBlockWrapperFn = (args: BlockWrapperRenderArgs) => React.ReactNode
  * All four call sites derive from this base, so they cannot drift apart.
  */
 function baseWrapperProps(
-  block: { id: string },
+  block: { id: string; style?: unknown },
   layoutStyle: React.CSSProperties | undefined,
   scopeAttr: Record<string, string>
 ): BlockWrapperProps {
@@ -216,7 +216,27 @@ function baseWrapperProps(
     // from the component root.
     'data-block-wrapper': block.id,
     ...pinnedAttr(layoutStyle),
+    ...fillAttr(block.style),
   }
+}
+
+/**
+ * `data-pw-fill` on a wrapper whose block ASKS to take room: a style `flex`
+ * (or `flexGrow`) that grows, or `alignSelf: "stretch"`. Those keys are hoisted
+ * to the wrapper, so the wrapper grew while the block inside kept its content
+ * height: a frame's body grew to the screen and its rail and footer stopped
+ * short (a rail line ending mid-page, a footer floating). The base CSS makes
+ * such a wrapper a column and lets the block fill it. Only on request: a row
+ * cell's default share is not a request, so cards keep their own height.
+ */
+export function fillAttr(style: unknown): { 'data-pw-fill'?: '' } {
+  if (!style || typeof style !== 'object') return {}
+  const s = style as Record<string, unknown>
+  const values = (v: unknown): unknown[] => (v && typeof v === 'object' ? Object.values(v as object) : [v])
+  const grows = (v: unknown): boolean =>
+    (typeof v === 'number' && v > 0) || (typeof v === 'string' && Number.parseFloat(v.trim().split(/s+/)[0] ?? '') > 0)
+  const asks = values(s['flex']).some(grows) || values(s['flexGrow']).some(grows) || values(s['alignSelf']).some((v) => v === 'stretch')
+  return asks ? { 'data-pw-fill': '' } : {}
 }
 
 /**
@@ -645,7 +665,7 @@ function renderBlock(
   if (entitlementCheck && !entitlementCheck(block.type) && !dynamicBlocks?.has(block.type)) {
     return emitBlockWrapper(
       block,
-      baseWrapperProps(block, layoutStyle, scopeAttr),
+      baseWrapperProps({ id: block.id, style: rawBlock.style }, layoutStyle, scopeAttr),
       <GatedBlockPlaceholder blockId={block.id} blockType={block.type} />,
       parentBlock,
       renderBlockWrapper
@@ -678,7 +698,7 @@ function renderBlock(
     }
     return emitBlockWrapper(
       block,
-      { ...baseWrapperProps(block, layoutStyle, scopeAttr), 'data-dynamic-block': block.type },
+      { ...baseWrapperProps({ id: block.id, style: rawBlock.style }, layoutStyle, scopeAttr), 'data-dynamic-block': block.type },
       <BlockErrorBoundary blockId={block.id} blockType={block.type} props={block.props} declared={descriptor.definition?.props}>
         <DynamicBlockWrapper descriptor={descriptor} block={stripHoistedStyle(block)} context={context}>
           {dynamicChildren}
@@ -711,7 +731,7 @@ function renderBlock(
     }
     return emitBlockWrapper(
       block,
-      { ...baseWrapperProps(block, layoutStyle, scopeAttr), 'data-unknown-type': block.type },
+      { ...baseWrapperProps({ id: block.id, style: rawBlock.style }, layoutStyle, scopeAttr), 'data-unknown-type': block.type },
       <>{unknownChildren}</>,
       parentBlock,
       renderBlockWrapper
@@ -741,7 +761,7 @@ function renderBlock(
 
   return emitBlockWrapper(
     block,
-    baseWrapperProps(block, layoutStyle, scopeAttr),
+    baseWrapperProps({ id: block.id, style: rawBlock.style }, layoutStyle, scopeAttr),
     <BlockErrorBoundary blockId={block.id} blockType={block.type} props={block.props} declared={declared}>
       <Component block={stripHoistedStyle(block)} props={blockPropsForRender(block.type, block.props, declared)} context={context}>
         {children}
@@ -783,6 +803,17 @@ const SURFACE_BASE_CSS =
   // `clip` (not `hidden`) so no scroll container is created and position:sticky
   // descendants keep working.
   '[data-pw-surface]{overflow-x:clip}' +
+  // A block that renders nothing (an image with hideWhenEmpty and no src, a
+  // list with nothing to show) still leaves its wrapper. In a row with a gap
+  // the empty wrapper is a flex item and takes the gap: a shell's brand name
+  // sat 10px right of the page's edge when it had no logo. An empty wrapper
+  // takes no room. `:empty` ignores the comments a streamed block leaves.
+  '[data-pw-surface] [data-block-wrapper]:empty{display:none}' +
+  // A wrapper whose block asks to take room (fillAttr) passes the room on: it is
+  // a column and the block fills it. :where() keeps it at zero specificity, so a
+  // responsive hide (display:none) still wins.
+  ':where([data-pw-surface] [data-pw-fill]){display:flex;flex-direction:column}' +
+  ':where([data-pw-surface] [data-pw-fill]>:not(style)){flex:1 1 auto}' +
   // Surface root paints the THEME ground (light/dark). Without this the
   // root stays transparent and content OUTSIDE a card (a bare heading/section)
   // shows the host page's own background — fine in light mode, but in dark mode

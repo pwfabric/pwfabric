@@ -8,6 +8,7 @@
 
 import type { Block, BreakpointName, SurfaceDocument, SurfaceTheme } from '@pwfabric/contracts'
 import type { SurfaceAddress } from './address.js'
+import type { SurfaceSessionState } from './session-state.js'
 import type { CSSProperties, ReactNode } from 'react'
 import type { ImageAdapter as ImageAdapterType } from '../adapters/types.js'
 import type { EntityFacade } from '../entity/facade.js'
@@ -464,6 +465,12 @@ export interface SurfaceRendererProps {
    * `location.search`, with no not-found page.
    */
   readonly address?: SurfaceAddress | undefined
+  /**
+   * Where the page's `sessionState` keys are kept, as its host provides it
+   * (see render/session-state.ts): the visitor's tab, scoped to the app. Absent:
+   * those keys are page state like any other.
+   */
+  readonly session?: SurfaceSessionState | undefined
   /**
    * Told the selection a split shell shows (its id, or `null`), so the
    * data-bound renderer holds it as page state. Set by that renderer.

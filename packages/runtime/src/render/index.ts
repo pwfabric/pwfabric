@@ -184,6 +184,7 @@ export { SurfaceConnectionsContext, useSurfaceConnections } from './connections-
 export type { ShellSelectionStore, ShellSelectionOptions, ShellSelectionProviderProps } from './shell-selection.js'
 export type { SurfaceAddress } from './address.js'
 export { documentAddress, SurfaceAddressContext } from './address.js'
+export type { SurfaceSessionState } from './session-state.js'
 export {
   ShellSelectionContext,
   ShellSelectionProvider,
