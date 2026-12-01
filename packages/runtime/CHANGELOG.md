@@ -1,5 +1,12 @@
 # @pwfabric/runtime
 
+## 3.11.0
+
+- Added: `sumBy(list, field?, whereField?, whereValue?)` sums only the elements whose `whereField` matches `whereValue` (compared as `find` does); an empty, null or undefined `whereValue` gives 0. A basket counts one variant's units with it.
+- Fixed: a `write` action's `onSuccess` reads `result`, the written record with its id: a string that reads `result` is resolved once the write has succeeded. Every other string is still read at the click.
+- Fixed: a form binding's `onSuccess` actions are resolved after the write, against the page scope plus `result`, like `successRedirect`; a `setState` value no longer puts the braces into state.
+- Fixed: `contains` and `startsWith` compare through `foldForSearch`, so `ı`/`I`/`i`/`İ` and accented letters match each other ("isik" finds "Işık").
+
 ## 3.10.0
 
 - Added: `sessionState`. The renderer takes a `session` prop (`SurfaceSessionState`: `read`, `write`) and writes each declared key to it when it changes — at once, on the action, so an action list that empties a basket and then leaves the page keeps the empty basket.

@@ -1,5 +1,18 @@
 # @pwfabric/cli
 
+## 3.11.0
+
+- Added: a receipt's `noindex: true` keeps the page out of `sitemap.xml`, `llms.txt` and `llms-full.txt` and writes the robots meta, in every locale; a locale receipt that does not state it inherits the base page's value, and no sitemap entry names a noindex page as its hreflang alternate.
+- Added: a plan script's `origins` may name `frame` (into `frame-src`), and an origin may start its host with `*.`.
+- Added: `pwf check --weight` lists lazy pictures under `deferred`, apart from the up-front weight, each with `why`.
+- Added: `@pwfabric/cli/authoring` exports `applyPattern`, `declaredSlots`, `AppliedPattern` and `CommandFailure`, for a generator that writes receipts the way `pwf page add --pattern` does.
+- Added: `pwf validate` warns `BLOCK_PROP_WITH_CHILDREN`.
+- Changed (upgrade note): `pwf page add --pattern` leaves out the member whose whole value is an optional slot it was not given, instead of writing "" (inside a longer string the slot is still ""). A `visibleWhen` slot left out now means the block always shows.
+- Fixed: `pwf validate` reports `PLAN_SCRIPT_INVALID` for the plan scripts `pwf build` refuses.
+- Fixed: `_headers` writes one block per path; an app rule joins the engine's block of the same path instead of a second `/*` block a static host ignores.
+- Fixed: `pwf check --hydration` opens every page at its own address in every language (and the not-found page once per language).
+- Fixed: the `pwf dev` record store searches through `foldForSearch`, as the engine does.
+
 ## 3.10.0
 
 - Changed: `_headers` writes one rule per kind, not one per page: every document `no-cache` under `/*`, the hashed assets, blocks and engines `immutable` (`! Cache-Control` first), pack media its own policy. A 38-page site went from about 92 rules to about 9.

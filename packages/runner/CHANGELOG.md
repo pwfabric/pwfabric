@@ -1,5 +1,10 @@
 # @pwfabric/runner
 
+## 3.11.0
+
+- Added: a page whose receipt says `noindex: true` carries `<meta name="robots" content="noindex">`, written or removed on each navigation like the description and canonical.
+- Fixed: moving to another record of the same page (`/product?id=a` → `?id=b`) draws the page anew from its seeds instead of keeping the layout mount, so no state of the last record (a chosen variant, a quantity) carries over. A query change that is not the address seed (`utm_*`) still updates in place.
+
 ## 3.10.0
 
 - Added: the pages' `sessionState` keys are kept in the tab's `sessionStorage` under `pwapp_state:<appId>` (at most 64 000 characters of JSON per app). A page is seeded from them under the address's seed; the first frame is not.
