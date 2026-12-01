@@ -31,6 +31,33 @@ type ResolveContext = ExpressionContext & {
   readonly literalProps?: LiteralProps
   /** Inside a `repeat`: the innermost row and its index (see rowScopeOf). */
   readonly row?: RowScope
+  /**
+   * Which strings this pass resolves (see AFTER THE WRITE below): `before`
+   * leaves those that read `result` as written, `after` resolves only those.
+   */
+  readonly resultPass?: 'before' | 'after'
+}
+
+/**
+ * A string with an expression that reads `result` — the record a write
+ * returned — as a name of its own (`{{result.id}}`, not `{{state.result}}`).
+ */
+const READS_RESULT = /\{\{(?:(?!\}\}).)*?(?<![\w$.-])result(?![\w$-])(?:(?!\}\}).)*?\}\}/s
+
+export function readsResult(value: string): boolean {
+  return READS_RESULT.test(value)
+}
+
+/**
+ * A string of a write's `onSuccess` that reads `result`, kept as the author
+ * wrote it until the write has succeeded (AFTER THE WRITE). The after pass
+ * resolves these and nothing else: a string the first pass produced — from a
+ * record, from state, from what a visitor typed — is never read as an
+ * expression again, braces and `result` or not. Data cannot make one: it is
+ * an instance, not a JSON shape.
+ */
+export class AfterWriteTemplate {
+  constructor(readonly template: string) {}
 }
 
 /** The row a block inside a `repeat` was drawn for: `item` and `index`, the names its props read. */
@@ -127,7 +154,14 @@ export function resolveString(value: string, context: ExpressionContext): unknow
  * - Other types pass through unchanged
  */
 function resolveValue(value: unknown, context: ResolveContext): unknown {
+  if (value instanceof AfterWriteTemplate) {
+    return context.resultPass === 'after' ? resolveString(value.template, context) : value
+  }
+
   if (typeof value === 'string') {
+    if (context.resultPass === 'before' && readsResult(value)) return new AfterWriteTemplate(value)
+    // Resolved already, in the first pass: never read a second time.
+    if (context.resultPass === 'after') return value
     return resolveString(value, context)
   }
 
@@ -137,8 +171,18 @@ function resolveValue(value: unknown, context: ResolveContext): unknown {
 
   if (value !== null && typeof value === 'object') {
     const resolved: Record<string, unknown> = {}
+    // AFTER THE WRITE. A `write` action's `onSuccess` runs once the write has
+    // succeeded and may read `result`, the record it returned
+    // (`{{result.id}}`). Resolved now, with the rest of the action, a string
+    // that reads `result` is left as written; the write resolves it then
+    // (resolveAfterWrite). Every other string is read now — at the click,
+    // inside its row — like the action's own values.
+    const writeAction = (value as { type?: unknown }).type === 'write'
     for (const [key, val] of Object.entries(value)) {
-      resolved[key] = resolveValue(val, context)
+      resolved[key] = resolveValue(
+        val,
+        writeAction && key === 'onSuccess' && context.resultPass !== 'after' ? { ...context, resultPass: 'before' } : context
+      )
       // A link whose page is an expression (`href: "{{item.url}}"`) was left
       // as written by the host; now that its value is known, it is written in
       // the active router's form. Its value came from DATA, so it must be a
@@ -147,11 +191,14 @@ function resolveValue(value: unknown, context: ResolveContext): unknown {
       // a string (a list, an object, a number, undefined while loading) is
       // no link either. Only a link that did not resolve — the template
       // left as written — stays as it is.
+      // A link that reads `result` is held now and made safe after the write.
       const href = resolved[key]
+      const written = val instanceof AfterWriteTemplate ? val.template : val
       if (
-        typeof val === 'string' &&
-        href !== val &&
-        isExpressionLink(val) &&
+        typeof written === 'string' &&
+        !(href instanceof AfterWriteTemplate) &&
+        href !== written &&
+        isExpressionLink(written) &&
         isLinkMember(key, value as Record<string, unknown>)
       ) {
         const safe = typeof href === 'string' ? safeDataLink(href) : undefined
@@ -186,6 +233,31 @@ export function resolveValueIn(
     ...(options.linkHref ? { linkHref: options.linkHref } : {}),
   }
   return resolveValue(value, context)
+}
+
+/**
+ * A write's `onSuccess` actions once the write has succeeded: the strings
+ * that read `result` — held as an AfterWriteTemplate when the action was
+ * resolved (see AFTER THE WRITE) — resolved against `data`, which holds
+ * `result`. Every string is a value the first pass produced and is not read a
+ * second time, so a value that came from data stays as it came even when it
+ * has braces and `result` in it.
+ */
+export function resolveAfterWrite<T>(
+  actions: T,
+  data: Record<string, unknown>,
+  options: {
+    readonly linkHref?: LinkHref
+    readonly locale?: string
+    readonly helpers?: Record<string, (...args: unknown[]) => unknown>
+  } = {}
+): T {
+  const context: ResolveContext = {
+    ...createExpressionContext(data, options.helpers, options.locale),
+    ...(options.linkHref ? { linkHref: options.linkHref } : {}),
+    resultPass: 'after',
+  }
+  return resolveValue(actions, context) as T
 }
 
 /**

@@ -228,8 +228,10 @@ export const page: Command = {
 Writes app/surfaces/<key>.receipt.json and appends <key> to pwpack.json
 app.surfaceOrder; when app/plan.json lists its pages ("surfaces"), an entry
 for the new page too (status applied). A pattern is applied as
-pattern-format §4 says: every slot needs a value (PATTERN_SLOT_MISSING lists
-each with its description — none is invented), and its wiring goes into the
+pattern-format §4 says: every required slot needs a value (PATTERN_SLOT_MISSING
+lists each with its description — none is invented), an optional slot left
+out leaves out the prop or member it fills (the pattern's own default), and
+its wiring goes into the
 page's platform/persistence and platform/entities capabilities. Refused,
 writing nothing: a key that exists (PAGE_EXISTS), one named like a folder of
 the served app (PAGE_KEY_RESERVED), and addresses that break the rules of

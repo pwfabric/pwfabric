@@ -26,6 +26,13 @@
  * values included, so a template anywhere in it would show its braces: that is
  * a warning of its own (BLOCK_PROP_NOT_BINDABLE), and the value is judged as
  * the literal it is. A prop with no `bindable` declaration is bindable.
+ *
+ * A block with two modes — its own props (rows fed by `items` and field
+ * mappings) or its children (a template a `repeat` draws per item) — draws
+ * the children and ignores the props when it has both, so the props the
+ * author set do nothing and nothing says so. A descriptor that says
+ * `withChildren: false` names such a prop; set beside children it is a
+ * warning of its own (BLOCK_PROP_WITH_CHILDREN), once per block.
  */
 import { checkPropValue, coercePropValue, type AtomRef, type PropShape } from '@pwfabric/contracts'
 import type { PackFolder, PackIssue } from './types.js'
@@ -44,6 +51,8 @@ export const BLOCK_PROP_NOT_BINDABLE = 'BLOCK_PROP_NOT_BINDABLE'
  * object or array item. The runtime keeps the value as written (it is the app's).
  */
 export const BLOCK_PROP_SHAPE = 'BLOCK_PROP_SHAPE'
+/** Props declared `withChildren: false` set on a block that has children: it draws the children and reads none of them. */
+export const BLOCK_PROP_WITH_CHILDREN = 'BLOCK_PROP_WITH_CHILDREN'
 
 /** One prop as a block manifest declares it; the members this check reads. */
 export interface BlockPropDescriptor {
@@ -59,6 +68,8 @@ export interface BlockPropDescriptor {
   readonly copy?: boolean
   /** The prop's default as the descriptor states it (`jsonSchema.default` is read too). */
   readonly default?: unknown
+  /** `false`: the block reads the prop only when it has no children (block-manifest, "Prop descriptor"; BLOCK_PROP_WITH_CHILDREN). */
+  readonly withChildren?: boolean
 }
 
 /** A block type as the check resolves it. */
@@ -525,6 +536,19 @@ export function checkReceiptBlockProps(receipt: unknown, catalog: BlockPropsCata
             }
           }
         }
+      }
+      const props = node['props']
+      const hasChildren = Array.isArray(node['children']) && node['children'].length > 0
+      const unread = hasChildren ? Object.keys(props).filter((name) => props[name] !== undefined && byName.get(name)?.withChildren === false) : []
+      if (unread.length > 0) {
+        issues.push({
+          severity: 'warning',
+          code: BLOCK_PROP_WITH_CHILDREN,
+          path,
+          message:
+            `${where} sets ${unread.join(', ')} beside its children; ${entry.atomId} reads ${unread.length === 1 ? 'it' : 'them'} only when it has no children (withChildren: false), so ${unread.length === 1 ? 'it draws' : 'they draw'} nothing: ` +
+            `keep the children and remove ${unread.length === 1 ? 'this prop' : 'these props'}, or remove the children (and "repeat") to use ${unread.length === 1 ? 'it' : 'them'}`,
+        })
       }
     }
     const children = node['children']

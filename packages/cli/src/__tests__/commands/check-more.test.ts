@@ -2,11 +2,11 @@
  * `pwf check`: the links a page names in all their forms, the flags it
  * refuses, and --hydration end to end through a stand-in Chromium.
  */
-import { readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { describe, expect, it } from 'vitest'
 import { main } from '../../index.js'
-import { brokenLinks, documentLinks, mediaLinks, runCheck } from '../../commands/check.js'
+import { brokenLinks, documentLinks, documentWeights, mediaLinks, runCheck } from '../../commands/check.js'
 import { readBuiltOutput } from '../../commands/lib/built-output.js'
 import { parseArgs } from '../../args.js'
 import { capture, FIXTURE_FOUNDATION, tempDir } from './helpers.js'
@@ -73,6 +73,35 @@ describe('brokenLinks', () => {
   })
 })
 
+describe('pwf check --weight', () => {
+  it('counts an eager picture and lists a lazy one apart, alone or in a <picture>', async () => {
+    const { root, out } = await built()
+    await mkdir(join(out, 'media'), { recursive: true })
+    await writeFile(join(out, 'media', 'eager.jpg'), new Uint8Array(60 * 1024).map((_, i) => (i * 7919) % 251))
+    await writeFile(join(out, 'media', 'lazy.jpg'), new Uint8Array(200 * 1024).map((_, i) => (i * 104729) % 241))
+    await writeFile(join(out, 'media', 'lazy-wide.webp'), new Uint8Array(100 * 1024).map((_, i) => (i * 31) % 239))
+    const index = (await readBuiltOutput(out)).files.get('index.html') as Uint8Array
+    const page = async (html: string) => {
+      await writeFile(join(out, 'index.html'), new TextDecoder().decode(index).replace('</body>', `${html}</body>`))
+      return documentWeights(await readBuiltOutput(out), 500).find((d) => d.document === 'index.html')!
+    }
+    const bare = await page('')
+    const eager = await page('<img src="media/eager.jpg" alt="">')
+    const both = await page(
+      '<img src="media/eager.jpg" alt=""><img loading="lazy" src="media/lazy.jpg" alt=""><picture><source srcset="media/lazy-wide.webp 2x"><img src="media/lazy.jpg" loading=\'lazy\' alt=""></picture>'
+    )
+    expect(eager.files).toBe(bare.files + 1)
+    expect(eager.raw - bare.raw).toBeGreaterThan(60 * 1024)
+    expect(both.files).toBe(eager.files)
+    expect(both.raw - eager.raw).toBeLessThan(1024)
+    expect(both.deferred.map((d) => d.file).sort()).toEqual(['media/lazy-wide.webp', 'media/lazy.jpg'])
+    expect(both.deferred[0]?.why).toMatch(/loading="lazy"/)
+    const c = capture(root)
+    await runCheck(parseArgs(['check', out, '--weight']).args, c.io)
+    expect(c.text()).toMatch(/media\/lazy\.jpg\s+[\d.]+ KB raw, not counted: a lazy picture/)
+  })
+})
+
 describe('runCheck flags', () => {
   it('refuses a second folder, a budget that is no size and widths that are no window', async () => {
     const { out } = await built()
@@ -115,6 +144,24 @@ describe('pwf check --hydration', () => {
     expect(opened).toEqual(expect.arrayContaining(['/', '/pricing/']))
     expect(opened.filter((o) => o === '/')).toHaveLength(2)
     expect(c.out.join('\n')).toMatch(/ok {3}\/pricing\/ @1280/)
+  })
+
+  it('opens every page at its own address in every locale, and the not-found page under each locale', async () => {
+    const cwd = await tempDir()
+    expect(await main(['create', 'demo', '--foundation', FIXTURE_FOUNDATION], capture(cwd).io)).toBe(0)
+    const root = join(cwd, 'demo')
+    expect(await main(['locale', 'add', 'de'], capture(root).io)).toBe(0)
+    expect(await main(['page', 'add', 'about', '--title', 'About', '--path', 'de=ueber-uns'], capture(root).io)).toBe(0)
+    const b = capture(root)
+    expect(await main(['build', '--router', 'path'], b.io), b.text()).toBe(0)
+    const out = join(root, '.pwf', 'out')
+    const opened: string[] = []
+    const c = capture(root)
+    expect(await runCheck(parseArgs(['check', out, '--hydration']).args, c.io, { loadPlaywright: async () => chromium(opened) as never }), c.text()).toBe(0)
+    expect(opened).toEqual(expect.arrayContaining(['/', '/about/', '/de/', '/de/ueber-uns/']))
+    expect(opened).not.toContain('/de/about/')
+    expect(opened).not.toContain('/ueber-uns/')
+    expect(c.out.join('\n')).toMatch(/ok {3}\/de\/ueber-uns\/ \[de\] @390/)
   })
 
   it('opens pages by hash route, fails a page that was not hydrated, and reports it in --json', async () => {

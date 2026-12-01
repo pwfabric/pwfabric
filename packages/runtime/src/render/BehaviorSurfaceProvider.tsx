@@ -32,7 +32,7 @@ import { attachFormEntityBridge } from '../forms/form-entity-bridge.js'
 import type { FormWriter } from '../forms/form-entity-bridge.js'
 import { resolveFormWriteTarget } from '../forms/form-write-target.js'
 import { createSourceWriter } from './source-writer.js'
-import { resolveLinkTemplate } from './resolve-expressions.js'
+import { resolveLinkTemplate, resolveValueIn } from './resolve-expressions.js'
 import type { SurfaceDataSourceDefinition } from './data-binding-types.js'
 import type { FormEntityBridgeConfig } from '../forms/form-entity-bridge.js'
 import { completeNamedControlValues, withChosenFiles } from '../forms/named-control-values.js'
@@ -189,6 +189,17 @@ export function BehaviorSurfaceProvider({
       resolveLinkTemplate(template, { ...(surfaceDataRef.current ?? {}), result }, linkHref ?? undefined),
     [linkHref]
   )
+  /**
+   * A binding's `onSuccess` action, resolved the same way at the same moment:
+   * `{{state.draftTitle}}` is the title the page held, `{{result.id}}` the
+   * new record's id. A link member of the action whose page is an expression
+   * is a checked data link in the router's form, like a block's.
+   */
+  const resolveAction = React.useCallback(
+    <A extends { readonly type: string }>(action: A, result: Record<string, unknown>): A =>
+      resolveValueIn(action, { ...(surfaceDataRef.current ?? {}), result }, linkHref ? { linkHref } : {}) as A,
+    [linkHref]
+  )
 
   // Read at submit time through a ref, like the bound data, so a re-render
   // never re-attaches the bridges.
@@ -209,9 +220,9 @@ export function BehaviorSurfaceProvider({
   React.useMemo(() => {
     bridgeUnsubsRef.current.forEach((u) => u())
     bridgeUnsubsRef.current = entityFormBindings?.length
-      ? entityFormBindings.map((cfg) => attachFormEntityBridge(bus, writer, cfg, completeValues, resolveRedirect))
+      ? entityFormBindings.map((cfg) => attachFormEntityBridge(bus, writer, cfg, completeValues, resolveRedirect, resolveAction))
       : []
-  }, [writer, bus, entityFormBindings, completeValues, resolveRedirect])
+  }, [writer, bus, entityFormBindings, completeValues, resolveRedirect, resolveAction])
 
   // Detach on unmount. Keyed on nothing so it runs once per mount; the memo
   // above owns teardown for every other transition.

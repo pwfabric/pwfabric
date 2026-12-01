@@ -14,7 +14,8 @@
  *                and the runner adds the renderer as one. The app's own
  *                third-party scripts (`plan.json` `scripts`) and the scripts a
  *                placed block declares (`definition.origins.script`) add their
- *                exact origins — never a wildcard.
+ *                exact origins — never a wildcard (the other directives
+ *                take a leading `*.` host wildcard, `https://*.example.com`).
  *   style-src    'self' 'unsafe-inline'
  *                The renderer draws `<style>` elements at run time (the
  *                surface base, visibility, state, responsive and dark-theme
@@ -371,26 +372,39 @@ export const MEDIA = 'public, max-age=3600'
  * put a 38-page site at 92 rules. The app's own rules (`extra`, from
  * `plan.json` `headers`) follow; they cannot set the policy. One that sets
  * `Cache-Control` (on the app's own files: planHeadersOf refuses it on a
- * document or a runtime file) takes the default back first.
+ * document or a runtime file) takes the default back first. A path is written
+ * once: a static host applies one block per path, so an app rule on `/*`
+ * joins the engine's `/*` block instead of following it as a second one.
  */
 export function headersFile(
   policy: string,
   mediaPolicy: string,
   extra: readonly { readonly path: string; readonly headers: readonly (readonly [string, string])[] }[] = []
 ): string {
-  const rule = (path: string, ...lines: string[]): string => `${path}
-${lines.map((l) => `  ${l}
-`).join('')}`
-  const takesBack = (headers: readonly (readonly [string, string])[]): string[] =>
-    headers.some(([name]) => name.toLowerCase() === 'cache-control') ? ['! Cache-Control'] : []
-  return [
-    rule('/*', `Content-Security-Policy: ${policy}`, `Cache-Control: ${REVALIDATE}`),
-    rule('/assets/*', '! Cache-Control', `Cache-Control: ${IMMUTABLE}`),
-    rule('/blocks/*.mjs', '! Cache-Control', `Cache-Control: ${IMMUTABLE}`),
-    rule('/engines/*.mjs', '! Cache-Control', `Cache-Control: ${IMMUTABLE}`),
-    rule('/pwpack/media/*', '! Content-Security-Policy', `Content-Security-Policy: ${mediaPolicy}`, '! Cache-Control', `Cache-Control: ${MEDIA}`),
-    ...extra.map((r) => rule(r.path, ...takesBack(r.headers), ...r.headers.map(([name, value]) => `${name}: ${value}`))),
-  ].join('')
+  // One block per path: a static host applies one block for a path (Cloudflare Pages takes the first), so an app
+  // rule on a path the engine already writes joins the engine's block, and two app rules on one path join each other.
+  const blocks = new Map<string, string[]>()
+  const add = (path: string, ...lines: string[]): void => {
+    const own = blocks.get(path)
+    if (own) own.push(...lines)
+    else blocks.set(path, [...lines])
+  }
+  add('/*', `Content-Security-Policy: ${policy}`, `Cache-Control: ${REVALIDATE}`)
+  add('/assets/*', '! Cache-Control', `Cache-Control: ${IMMUTABLE}`)
+  add('/blocks/*.mjs', '! Cache-Control', `Cache-Control: ${IMMUTABLE}`)
+  add('/engines/*.mjs', '! Cache-Control', `Cache-Control: ${IMMUTABLE}`)
+  add('/pwpack/media/*', '! Content-Security-Policy', `Content-Security-Policy: ${mediaPolicy}`, '! Cache-Control', `Cache-Control: ${MEDIA}`)
+  const nameOf = (line: string): string | undefined => (line.startsWith('!') ? undefined : line.slice(0, line.indexOf(':')).toLowerCase())
+  for (const r of extra) {
+    const set = new Set((blocks.get(r.path) ?? []).map(nameOf))
+    // A header the block already sets is sent once, the first: the engine's
+    // (planHeadersOf refuses an app rule that sets one), else the earlier app rule's.
+    const headers = r.headers.filter(([name]) => !set.has(name.toLowerCase()))
+    if (headers.length === 0) continue
+    const takesBack = headers.some(([name]) => name.toLowerCase() === 'cache-control') ? ['! Cache-Control'] : []
+    add(r.path, ...takesBack, ...headers.map(([name, value]) => `${name}: ${value}`))
+  }
+  return [...blocks].map(([path, lines]) => `${path}\n${lines.map((l) => `  ${l}\n`).join('')}`).join('')
 }
 
 /**

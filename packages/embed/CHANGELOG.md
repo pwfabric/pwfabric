@@ -1,5 +1,9 @@
 # @pwfabric/embed
 
+## 3.11.0
+
+- No changes; released with the other packages at 3.11.0. The visitor bundle budget is 147,000 bytes gzipped.
+
 ## 3.10.0
 
 - Added: `render` and `update` pass `session` to the renderer, as they pass `address`.

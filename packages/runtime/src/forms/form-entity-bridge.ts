@@ -53,8 +53,9 @@ export interface FormEntityBridgeConfig {
   /**
    * Page actions run in order after a successful write, before
    * `successRedirect` (data-protocol §4.4): empty the basket, then leave.
-   * Run as written — a link that needs the written record belongs in
-   * `successRedirect`. A `write` or an `auth:*` action among them is not run.
+   * Each is resolved at that moment like `successRedirect`: against the page
+   * scope plus `result`, the record the write returned (see `resolveAction`
+   * below). A `write` or an `auth:*` action among them is not run.
    */
   onSuccess?: readonly { readonly type: string; readonly [k: string]: unknown }[]
   /**
@@ -130,7 +131,12 @@ export function attachFormEntityBridge(
    * written record) and writes it in the router's form. Without it the
    * address is followed as written.
    */
-  resolveRedirect?: (template: string, result: Record<string, unknown>) => string | undefined
+  resolveRedirect?: (template: string, result: Record<string, unknown>) => string | undefined,
+  /**
+   * Resolves one `onSuccess` action the same way: the page scope as bound
+   * after the write, plus `result`. Without it the action runs as written.
+   */
+  resolveAction?: <A extends { readonly type: string }>(action: A, result: Record<string, unknown>) => A
 ): () => void {
   // Drive a surface-state boolean via setState on the bus → handleEvent
   // (DataBoundInner) applies it. Lets the UI reflect the REAL create lifecycle.
@@ -182,8 +188,12 @@ export function attachFormEntityBridge(
         payload: { action: { type: 'refreshAll' }, sourceId: config.sourceId },
         timestamp: Date.now(),
       })
-      for (const action of config.onSuccess ?? []) {
-        if (action.type === 'write' || action.type.startsWith('auth:')) continue
+      // The record the write returned, with its id: `result` to onSuccess
+      // and to successRedirect.
+      const written = { ...((result.data ?? {}) as Record<string, unknown>), id: result.id }
+      for (const declared of config.onSuccess ?? []) {
+        if (declared.type === 'write' || declared.type.startsWith('auth:')) continue
+        const action = resolveAction ? resolveAction(declared, written) : declared
         bus.emit({
           type: 'capability:form-status',
           surfaceId: descriptor.surfaceId,
@@ -193,7 +203,6 @@ export function attachFormEntityBridge(
         })
       }
       if (config.successRedirect) {
-        const written = { ...((result.data ?? {}) as Record<string, unknown>), id: result.id }
         const target = resolveRedirect ? resolveRedirect(config.successRedirect, written) : config.successRedirect
         // Client-side navigation — safe to call in browser context. A target
         // that resolved to nothing (a refused `javascript:` from data) stays.

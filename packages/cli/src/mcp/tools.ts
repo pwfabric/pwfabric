@@ -224,7 +224,7 @@ const json = (v: unknown): string => JSON.stringify(v) ?? String(v)
 function propLines(p: Record<string, unknown>): string[] {
   const schema = isRecord(p['jsonSchema']) ? p['jsonSchema'] : undefined
   const shown = typeof p['type'] === 'string' ? p['type'] : schema?.['type'] !== undefined ? json(schema['type']) : 'any'
-  const flags = [shown, ...(p['required'] === true ? ['required'] : []), ...(p['copy'] === true ? ['copy'] : []), ...(p['bindable'] === false ? ['literal only'] : [])]
+  const flags = [shown, ...(p['required'] === true ? ['required'] : []), ...(p['copy'] === true ? ['copy'] : []), ...(p['bindable'] === false ? ['literal only'] : []), ...(p['withChildren'] === false ? ['only without children'] : [])]
   const head = `  - ${String(p['name'])} (${flags.join(', ')})${'default' in p ? ` default ${json(p['default'])}` : ''}${typeof p['description'] === 'string' ? ` — ${p['description']}` : ''}`
   return schema ? [head, `      jsonSchema ${json(schema)}`] : [head]
 }

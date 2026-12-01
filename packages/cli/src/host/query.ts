@@ -6,8 +6,11 @@
  * sends `filter`, `sort`, `offset` and `limit`, and a paged list is only
  * honest when the page is cut after filtering. The semantics follow the
  * runtime's own applier: loose equality, number-looking strings compare as
- * numbers, `contains`/`startsWith` ignore case, a leaf with no value matches.
+ * numbers, `contains`/`startsWith` ignore case and accents (foldForSearch), a leaf
+ * with no value matches.
  */
+
+import { foldForSearch } from '@pwfabric/contracts'
 
 export type Row = Record<string, unknown>
 
@@ -81,9 +84,9 @@ function leaf(actual: unknown, operator: string, expected: unknown): boolean {
       return (Array.isArray(expected) ? expected : [expected]).some((e) => looseEq(actual, e))
     case 'contains':
       if (Array.isArray(actual)) return actual.some((x) => looseEq(x, expected))
-      return actual !== null && actual !== undefined && String(actual).toLowerCase().includes(String(expected).toLowerCase())
+      return actual !== null && actual !== undefined && foldForSearch(String(actual)).includes(foldForSearch(String(expected)))
     case 'startsWith':
-      return actual !== null && actual !== undefined && String(actual).toLowerCase().startsWith(String(expected).toLowerCase())
+      return actual !== null && actual !== undefined && foldForSearch(String(actual)).startsWith(foldForSearch(String(expected)))
     default:
       return false
   }

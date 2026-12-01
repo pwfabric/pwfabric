@@ -202,3 +202,18 @@ describe('compareOrdered — a mixed column sorts in one total order', () => {
     expect(sortEntities([{ v: 7 }, { v: '007' }], [{ field: 'v', direction: 'asc' }]).map((r) => r.v)).toEqual([7, '007'])
   })
 })
+
+describe('contains / startsWith fold Turkish text (3.11)', () => {
+  const rows = [{ name: 'Izgara Levrek' }, { name: 'İstanbul Usulü' }, { name: 'Işık' }, { name: 'Midye' }]
+  const find = (operator: 'contains' | 'startsWith', value: string) =>
+    rows.filter((r) => matchesEntityFilter(r, { field: 'name', operator, value })).map((r) => r.name)
+
+  it('ı, I, i and İ match each other, and accents are ignored', () => {
+    expect(find('contains', 'ızgara')).toEqual(['Izgara Levrek'])
+    expect(find('contains', 'istanbul')).toEqual(['İstanbul Usulü'])
+    expect(find('contains', 'isik')).toEqual(['Işık'])
+    expect(find('contains', 'usulu')).toEqual(['İstanbul Usulü'])
+    expect(find('startsWith', 'izg')).toEqual(['Izgara Levrek'])
+    expect(find('contains', 'levrek')).toEqual(['Izgara Levrek'])
+  })
+})

@@ -191,6 +191,33 @@ describe('attachFormEntityBridge', () => {
     vi.unstubAllGlobals()
   })
 
+  it('resolves each onSuccess action with the written record before it is run', async () => {
+    const seen: unknown[] = []
+    bus.on('capability:form-status', (e) => seen.push((e.payload as { action: unknown }).action))
+    const writer = { write: async () => ({ success: true as const, id: 'p-9', data: { title: 'Hi' } }) }
+    const resolveAction = vi.fn(<A extends { readonly type: string }>(action: A, result: Record<string, unknown>): A =>
+      ({ ...action, value: `${String(result['id'])}/${String(result['title'])}` }) as A)
+    attachFormEntityBridge(
+      bus,
+      writer as never,
+      {
+        formId: 'contact-form',
+        sourceId: CONTACT_TYPE,
+        onSuccess: [
+          { type: 'setState', key: 'lastId', value: '{{result.id}}' },
+          { type: 'write', sourceId: 'x', op: 'create' },
+        ],
+      },
+      undefined,
+      undefined,
+      resolveAction
+    )
+    emitFormSubmit(bus, 'contact-form', { name: 'Ed' })
+    await vi.waitFor(() => expect(seen).toEqual([{ type: 'setState', key: 'lastId', value: 'p-9/Hi' }]))
+    // A write among them is skipped before it is resolved.
+    expect(resolveAction).toHaveBeenCalledOnce()
+  })
+
   it('runs no onSuccess action after a failed write', async () => {
     const seen: unknown[] = []
     bus.on('capability:form-status', (e) => seen.push((e.payload as { action: unknown }).action))

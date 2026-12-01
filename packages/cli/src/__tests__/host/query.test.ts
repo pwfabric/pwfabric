@@ -76,3 +76,14 @@ describe('token store', () => {
     expect(store.get(live)).toBeUndefined()
   })
 })
+
+describe('contains / startsWith fold Turkish text like the runtime (3.11)', () => {
+  it('ı, I, i and İ match each other, and accents are ignored', () => {
+    const row = { name: 'Izgara Levrek', city: 'İstanbul', light: 'Işık' }
+    expect(matches(row, { field: 'name', operator: 'contains', value: 'ızgara' })).toBe(true)
+    expect(matches(row, { field: 'city', operator: 'contains', value: 'istanbul' })).toBe(true)
+    expect(matches(row, { field: 'light', operator: 'contains', value: 'isik' })).toBe(true)
+    expect(matches(row, { field: 'city', operator: 'startsWith', value: 'IST' })).toBe(true)
+    expect(matches(row, { field: 'name', operator: 'contains', value: 'midye' })).toBe(false)
+  })
+})

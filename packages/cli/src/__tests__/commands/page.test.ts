@@ -55,11 +55,26 @@ describe('applyPattern', () => {
     expect(applied.capabilities).toEqual([{ capability: 'platform/persistence', config: { dataSources: [{ id: 'records', kind: 'entity', entityType: 'Ticket', fallback: [] }] } }])
   })
 
-  it('fills an optional slot left out with the empty string and still asks for the required ones', () => {
+  it('leaves out the member of an optional slot left out, and still asks for the required ones', () => {
     const pattern = {
       ...RECORD_LIST,
-      placeholders: { ...RECORD_LIST.placeholders, '{{EMPTY_TEXT}}': { description: 'shown with no rows', optional: true } },
-      snippet: { ...RECORD_LIST.snippet, props: { emptyText: '{{EMPTY_TEXT}}' } },
+      placeholders: {
+        ...RECORD_LIST.placeholders,
+        '{{EMPTY_TEXT}}': { description: 'shown with no rows', optional: true },
+        '{{EMAIL_WHEN}}': { description: '{{false}} hides the e-mail line; left out, it shows', optional: true },
+        '{{RATED}}': { description: 'true shows the rating', optional: true },
+        '{{CONFLICT}}': { description: 'the failure copy on a conflict; left out, the generic one', optional: true },
+      },
+      snippet: {
+        ...RECORD_LIST.snippet,
+        props: { emptyText: '{{EMPTY_TEXT}}' },
+        children: [
+          { id: '{{ID}}-email', type: 'text', visibleWhen: '{{EMAIL_WHEN}}', props: { content: 'e-mail' } },
+          { id: '{{ID}}-stars', type: 'text', visibleWhen: "{{'{{RATED}}' == 'true'}}", props: { content: 'stars' } },
+          { id: '{{ID}}-tags', type: 'text', props: { content: 'tags', lines: ['one', '{{EMPTY_TEXT}}'] } },
+        ],
+      },
+      initialState: { copy: { conflict: '{{CONFLICT}}', fallback: 'Not saved' } },
     }
     const values = new Map<string, unknown>([
       ['TITLE', 'Open tickets'],
@@ -68,7 +83,21 @@ describe('applyPattern', () => {
       ['ROWS', []],
     ])
     const applied = applyPattern(pattern, 'tickets', values)
-    expect((applied.blocks[0] as { props: { emptyText: string } }).props.emptyText).toBe('')
+    const section = applied.blocks[0] as { props: Record<string, unknown>; children: Record<string, unknown>[] }
+    // Each block, and the page state, takes its own default: the pattern's documented one, not "".
+    expect(section.props).toEqual({})
+    expect(section.children[0]).toEqual({ id: 'tickets-email', type: 'text', props: { content: 'e-mail' } })
+    // Inside a longer string the slot is text, and no text is the empty string.
+    expect(section.children[1]?.['visibleWhen']).toBe("{{'' == 'true'}}")
+    expect(section.children[2]?.['props']).toEqual({ content: 'tags', lines: ['one'] })
+    expect(applied.capabilities).toEqual([
+      { capability: 'platform/persistence', config: { dataSources: expect.any(Array), initialState: { copy: { fallback: 'Not saved' } } } },
+    ])
+    // The empty string given on purpose is a value like any other.
+    const given = applyPattern(pattern, 'tickets', new Map([...values, ['EMPTY_TEXT', ''], ['EMAIL_WHEN', '{{false}}']]))
+    const filled = given.blocks[0] as { props: Record<string, unknown>; children: Record<string, unknown>[] }
+    expect(filled.props).toEqual({ emptyText: '' })
+    expect(filled.children[0]?.['visibleWhen']).toBe('{{false}}')
     let lines: readonly string[] = []
     try {
       applyPattern(pattern, 'tickets', new Map([['TITLE', 'x']]))
@@ -166,6 +195,21 @@ describe('pwf page add', () => {
     const receipt = await json(root, 'app/surfaces/tickets.receipt.json')
     expect((receipt['blocks'] as { id: string }[])[0]?.id).toBe('tickets')
     expect(receipt['capabilities']).toHaveLength(1)
+  })
+
+  it('writes no empty string for an optional slot the caller did not give', async () => {
+    const root = await app()
+    const pattern = {
+      ...RECORD_LIST,
+      placeholders: { ...RECORD_LIST.placeholders, '{{EMAIL_WHEN}}': { description: 'left out, the e-mail line shows', optional: true } },
+      snippet: { ...RECORD_LIST.snippet, visibleWhen: '{{EMAIL_WHEN}}' },
+    }
+    await mkdir(join(root, 'atoms', 'patterns'), { recursive: true })
+    await writeFile(join(root, 'atoms', 'patterns', 'record-list.json'), JSON.stringify(pattern))
+    expect(await main(['page', 'add', 'tickets', '--pattern', 'record-list', ...FILLED], capture(root).io)).toBe(0)
+    const text = await readFile(join(root, 'app', 'surfaces', 'tickets.receipt.json'), 'utf8')
+    expect(text).not.toContain('visibleWhen')
+    expect(text).not.toContain('""')
   })
 
   it('finds a pattern in a pinned pack, and refuses an unknown one', async () => {

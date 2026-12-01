@@ -1,9 +1,11 @@
 /**
  * Applying a pattern atom to a new page, as pattern-format §4 says a host
- * does: the id prefix replaces `{{ID}}`, every declared slot must have a
+ * does: the id prefix replaces `{{ID}}`, every required slot must have a
  * value (none is invented), a string that is exactly one slot takes the
  * value with its JSON type, a slot inside a longer string takes it as text,
- * no slot token may be left, and the wiring moves into the page's
+ * an optional slot left out removes the member that is exactly it (and is
+ * the empty string inside a longer one), no slot token may be left, and the
+ * wiring moves into the page's
  * `platform/persistence` (`dataSources`, `initialState`, `sessionState`, `behaviors`) and
  * `platform/entities` (`formBindings`) configuration.
  */
@@ -41,19 +43,39 @@ export function declaredSlots(pattern: JsonObject): Map<string, unknown> {
   return out
 }
 
-function substitute(value: unknown, values: ReadonlyMap<string, unknown>): unknown {
+/** What a string that is exactly an optional slot left out becomes: nothing, so its member is removed. */
+const LEFT_OUT = Symbol('left out')
+
+/**
+ * Fills the slots of `value`. A string that is exactly a slot in `leftOut`
+ * becomes LEFT_OUT and its object member or list item is dropped: the block
+ * or the wiring then takes its own default, the one the slot's description
+ * documents ("left out, the field shows"). Writing "" there instead is a
+ * value neither the filler gave nor the pattern chose: an empty label, an
+ * empty failure copy where the generic one was promised.
+ */
+function substitute(value: unknown, values: ReadonlyMap<string, unknown>, leftOut: ReadonlySet<string>): unknown {
   if (typeof value === 'string') {
     const whole = WHOLE_SLOT.exec(value)?.[1]
+    if (whole !== undefined && leftOut.has(whole)) return LEFT_OUT
     if (whole !== undefined && values.has(whole)) return values.get(whole)
     return value.replace(SLOT, (token, name: string) => {
+      // Inside a longer string the slot is text, and an optional one left out is no text.
+      if (leftOut.has(name)) return ''
       if (!values.has(name)) return token
       const v = values.get(name)
       if (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') return String(v)
       throw new CommandFailure('PATTERN_SLOT_INVALID', `the slot ${name} sits inside a longer string, so it takes text, a number or a boolean, not ${JSON.stringify(v)}`)
     })
   }
-  if (Array.isArray(value)) return value.map((v) => substitute(v, values))
-  if (isObject(value)) return Object.fromEntries(Object.entries(value).map(([k, v]) => [k, substitute(v, values)]))
+  if (Array.isArray(value)) return value.map((v) => substitute(v, values, leftOut)).filter((v) => v !== LEFT_OUT)
+  if (isObject(value)) {
+    return Object.fromEntries(
+      Object.entries(value)
+        .map(([k, v]) => [k, substitute(v, values, leftOut)] as const)
+        .filter(([, v]) => v !== LEFT_OUT)
+    )
+  }
   return value
 }
 
@@ -74,20 +96,17 @@ export interface AppliedPattern {
 }
 
 /**
- * Expands `pattern` with the id prefix `id` and the slot `values`. A slot
- * with no value, or a token left after substitution, is
+ * Expands `pattern` with the id prefix `id` and the slot `values`. A required
+ * slot with no value, or a token left after substitution, is
  * PATTERN_SLOT_MISSING, listing each slot with its description.
  */
 export function applyPattern(pattern: JsonObject, id: string, values: ReadonlyMap<string, unknown>): AppliedPattern {
   const slots = declaredSlots(pattern)
-  // pattern-format §3: an optional slot may be given the empty string, and is still substituted (§4 step 3).
-  // One the filler leaves out gets that empty string; only the required ones are missing.
-  const given = new Map(values)
-  for (const [name, declaration] of slots) if (!given.has(name) && isOptionalSlot(declaration)) given.set(name, '')
-  values = given
-  const missing = [...slots.keys()].filter((name) => !values.has(name))
+  // pattern-format §3.2: an optional slot the filler leaves out is no value, not "" (see substitute).
+  const leftOut = new Set([...slots].filter(([name, declaration]) => !values.has(name) && isOptionalSlot(declaration)).map(([name]) => name))
+  const missing = [...slots.keys()].filter((name) => !values.has(name) && !leftOut.has(name))
   if (missing.length > 0) {
-    throw new CommandFailure('PATTERN_SLOT_MISSING', `the pattern needs a value for every slot (pattern-format §4 step 2)`, {
+    throw new CommandFailure('PATTERN_SLOT_MISSING', `the pattern needs a value for every required slot (pattern-format §4 step 2)`, {
       lines: [
         `pwf page add: the pattern "${String(pattern['name'])}" needs a value for ${missing.length === 1 ? 'its slot' : 'each of its slots'}; give each with --slot NAME=value (JSON for a list, an object, a number or a boolean):`,
         ...missing.map((name) => `  ${name}: ${slotDescription(slots.get(name))}`),
@@ -98,7 +117,10 @@ export function applyPattern(pattern: JsonObject, id: string, values: ReadonlyMa
   if (unknown.length > 0) throw new CommandFailure('PATTERN_SLOT_UNKNOWN', `the pattern "${String(pattern['name'])}" has no slot ${unknown.join(', ')}`)
   const all = new Map(values)
   all.set('ID', id)
-  const expand = (member: string): unknown => (pattern[member] === undefined ? undefined : substitute(pattern[member], all))
+  const expand = (member: string): unknown => {
+    const out = pattern[member] === undefined ? undefined : substitute(pattern[member], all, leftOut)
+    return out === LEFT_OUT ? undefined : out
+  }
   const snippet = expand('snippet')
   const wiring = { dataSources: expand('dataSources'), initialState: expand('initialState'), sessionState: expand('sessionState'), behaviors: expand('behaviors'), formBindings: expand('formBindings') }
   const left = leftover([snippet, wiring])

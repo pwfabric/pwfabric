@@ -1,5 +1,11 @@
 # @pwfabric/pack
 
+## 3.11.0
+
+- Added: `BLOCK_PROP_WITH_CHILDREN`, a warning once per block, for a prop whose descriptor says `withChildren: false` set on a block that has children (the children are drawn and the prop does nothing). `pwf describe-block` shows such a prop as "only without children".
+- Added: a receipt's `noindex: true`; a layout may not carry it (`APP_LAYOUT_INVALID`).
+- Added: the `*.` origin wildcard is accepted where contracts allow it.
+
 ## 3.10.0
 
 - Added: `RECEIPT_WIRING_MISPLACED` warns on page wiring (`dataSources`, `initialState`, `sessionState`, `behaviors`, `formBindings`) written at a receipt's top level, where nothing reads it.

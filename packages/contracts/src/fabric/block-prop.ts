@@ -105,6 +105,8 @@ export interface BlockPropDescriptor {
   readonly bindable?: boolean
   /** `true`: the prop is words a visitor reads — the app's to write, in its language. */
   readonly copy?: boolean
+  /** `false`: the block reads the prop only when it has no children; set beside children it draws nothing. */
+  readonly withChildren?: boolean
   readonly description?: string
 }
 

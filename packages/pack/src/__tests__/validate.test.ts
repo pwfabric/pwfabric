@@ -332,8 +332,8 @@ describe('validatePack — app', () => {
 
   describe('the layout members (receipt §4)', () => {
     const identity = { id: 'x', version: '1', app: { entry: 'home', surfaceOrder: ['home'] } }
-    it('refuses a title, description, appearance, titleTemplate, layout or path on the layout', () => {
-      for (const member of ['title', 'titleTemplate', 'description', 'appearance', 'layout', 'path']) {
+    it('refuses a title, description, appearance, titleTemplate, layout, path or noindex on the layout', () => {
+      for (const member of ['title', 'titleTemplate', 'description', 'appearance', 'layout', 'path', 'noindex']) {
         const v = withIdentity(identity, { 'app/surfaces/home.receipt.json': '{"blocks":[]}', 'app/layout.receipt.json': JSON.stringify({ blocks: [{ type: 'pw:page' }], [member]: 'x' }) })
         expect(codes(v), member).toEqual(['APP_LAYOUT_INVALID'])
       }
@@ -515,7 +515,7 @@ describe('validatePack — block origins', () => {
       { id: 'x', version: '1' },
       {
         'atoms/blocks/media/map/component.tsx': 'x',
-        'atoms/blocks/media/map/manifest.json': manifest({ frame: ['https://www.openstreetmap.org/export/embed.html'], script: ['https://*.example.com'] }),
+        'atoms/blocks/media/map/manifest.json': manifest({ frame: ['https://www.openstreetmap.org/export/embed.html'], script: ['https://*.com'] }),
       }
     )
     expect(codes(v, 'error')).toEqual(['BLOCK_ORIGIN_INVALID', 'BLOCK_ORIGIN_INVALID'])

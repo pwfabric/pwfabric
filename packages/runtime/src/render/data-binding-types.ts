@@ -245,6 +245,9 @@ export interface WriteAction {
   /**
    * Page actions run in order once the write has succeeded (after the
    * refetch), never after a failed one — no `write` or `auth:*` among them.
+   * They may read `result`, the record the write returned (`{{result.id}}`):
+   * a string that reads it is resolved after the write; every other string
+   * is read with the rest of the action, at the click.
    */
   readonly onSuccess?: readonly SurfaceAction[]
 }

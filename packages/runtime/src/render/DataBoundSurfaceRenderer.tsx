@@ -50,7 +50,7 @@ import { createEntityDataSource } from '../entity/entity-datasource.js'
 import { aggregateThrough } from '../entity/aggregate.js'
 import { SurfaceDataContext, SurfaceLinkHrefContext } from './surface-data-context.js'
 import { createSourceWriter } from './source-writer.js'
-import { resolveValueIn } from './resolve-expressions.js'
+import { resolveAfterWrite, resolveValueIn } from './resolve-expressions.js'
 import { writeFailureDetail, writeFailureFields, writeFailureReason } from '../forms/form-write-target.js'
 import type { EntityFacade } from '../entity/facade.js'
 import type { EntityAggregate, EntityFilter, EntityQuery, EntityTypeId } from '../entity/types.js'
@@ -1651,6 +1651,9 @@ function DataBoundInner({
   // The app's words, read by `{{t('…')}}` (expressions §6), in the locale drawn.
   const appWords = useAppMessages()
   const wordHelpers = React.useMemo(() => messageHelpers(appWords, locale), [appWords, locale])
+  // How an action is resolved on this page, read when a write has finished.
+  const resolveOptionsRef = React.useRef<Parameters<typeof resolveAfterWrite>[2]>({})
+  resolveOptionsRef.current = { ...(linkHref ? { linkHref } : {}), ...(locale ? { locale } : {}), helpers: wordHelpers }
 
   // THE TITLE OF THIS RECORD'S PAGE. `{{dish.0.name}}` is the dish once it
   // has loaded; until then (or when it resolves to nothing) the host shows
@@ -1712,10 +1715,15 @@ function DataBoundInner({
       if (result.success) {
         if (sk?.success) setStateValue(sk.success, true)
         await fetchAllSources()
-        for (const next of action.onSuccess ?? []) {
-          if (next.type === 'write' || isAuthAction(next)) continue
-          dispatchRef.current?.(next)
-        }
+        // `result` is the record the write returned, with its id. What the
+        // click already read stays as it was read (resolveAfterWrite).
+        const written = { ...(result.data ?? {}), id: result.id }
+        const onSuccess = resolveAfterWrite(
+          (action.onSuccess ?? []).filter((next) => next.type !== 'write' && !isAuthAction(next)),
+          { ...expressionDataRef.current, result: written },
+          resolveOptionsRef.current
+        )
+        for (const next of onSuccess) dispatchRef.current?.(next)
         return
       }
       if (sk?.error) setStateValue(sk.error, true)

@@ -10,7 +10,7 @@
 
 import { describe, it, expect } from 'vitest'
 import { DEFAULT_APPEARANCE_THEME } from '../../index.js'
-import { ATOM_KINDS, ATOM_KIND_META, atomKindMeta, isBundledKind, resolveSiblingEntry, CONNECTOR_ENTITY_FIELD_TYPES, connectorEntityFields, BLOCK_ORIGIN_INVALID } from '../../pack.js'
+import { ATOM_KINDS, ATOM_KIND_META, atomKindMeta, isBundledKind, resolveSiblingEntry, CONNECTOR_ENTITY_FIELD_TYPES, connectorEntityFields, BLOCK_ORIGIN_INVALID, blockOriginProblem } from '../../pack.js'
 import { AtomManifestKnowledgeSchema, AtomBlockDefinitionMetadataSchema, AtomManifestConfigSchema, AtomFileManifestSchema, safeParseBlockOrigins } from '../../schemas.js'
 import type { AtomRef } from '../../index.js'
 
@@ -854,8 +854,21 @@ describe('block definition origins', () => {
     for (const bad of [
       'https://www.openstreetmap.org/export/embed.html',
       'https://www.openstreetmap.org/',
-      'https://*.openstreetmap.org',
       '*',
+      'https://*',
+      'https://*.com',
+      'https://*.localhost',
+      'https://www.google.*',
+      'https://a.*.example.com',
+      'https://*.*.example.com',
+      '*.example.com',
+      'https://**.example.com',
+      'https://*example.com',
+      'https://*.Example.com',
+      'https://*.example.com/',
+      'https://*.example.com:443',
+      'https://*.192.168.0.1',
+      'ftp://*.example.com',
       'www.openstreetmap.org',
       'javascript:alert(1)',
       'ftp://files.example.com',
@@ -876,10 +889,24 @@ describe('block definition origins', () => {
     expect(
       AtomBlockDefinitionMetadataSchema.safeParse({ ...valid, origins: { script: ['https://cdn.example.com'] } }).success
     ).toBe(true)
-    for (const bad of ['*', 'https://*.example.com', "'unsafe-inline'", 'https://cdn.example.com/widget.js', 'data:']) {
+    for (const bad of ['*', 'https://*', 'https://*.example.com', "'unsafe-inline'", 'https://cdn.example.com/widget.js', 'data:']) {
       const r = AtomBlockDefinitionMetadataSchema.safeParse({ ...valid, origins: { script: [bad] } })
       expect(r.success, bad).toBe(false)
       expect((r.error?.issues[0] as { params?: { code?: string } }).params?.code, bad).toBe(BLOCK_ORIGIN_INVALID)
+    }
+  })
+
+  it('accepts a leading *. host wildcard on a domain of two labels or more, as CSP allows', () => {
+    for (const good of ['https://*.example.com', 'http://*.tile.openstreetmap.org', 'https://*.example.com:8443', 'https://*.co.uk']) {
+      expect(blockOriginProblem(good), good).toBeNull()
+      for (const directive of ['frame', 'img', 'connect', 'media', 'style']) {
+        expect(AtomBlockDefinitionMetadataSchema.safeParse({ ...valid, origins: { [directive]: [good] } }).success, `${directive} ${good}`).toBe(true)
+      }
+      // A script's origin stays exact.
+      expect(blockOriginProblem(good, 'script'), good).toMatch(/exact/)
+      const r = AtomBlockDefinitionMetadataSchema.safeParse({ ...valid, origins: { script: [good] } })
+      expect(r.success, `script ${good}`).toBe(false)
+      expect((r.error?.issues[0] as { params?: { code?: string } }).params?.code).toBe(BLOCK_ORIGIN_INVALID)
     }
   })
 

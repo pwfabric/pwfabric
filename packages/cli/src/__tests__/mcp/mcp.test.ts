@@ -192,6 +192,7 @@ describe('pwf mcp', () => {
         { name: 'amount', type: 'number', required: true, jsonSchema: { type: 'number', minimum: 0 }, description: 'The price.' },
         { name: 'size', type: '"sm" | "lg"', default: 'sm', jsonSchema: { type: 'string', enum: ['sm', 'lg'] } },
         { name: 'label', type: 'string', copy: true },
+        { name: 'rows', type: 'object[]', withChildren: false },
       ],
       defaultProps: { amount: 0 },
       canHaveChildren: false,
@@ -219,6 +220,7 @@ describe('pwf mcp', () => {
     expect(t).toContain('  - size ("sm" | "lg") default "sm"')
     expect(t).toContain('      jsonSchema {"type":"string","enum":["sm","lg"]}')
     expect(t).toContain('  - label (string, copy)')
+    expect(t).toContain('  - rows (object[], only without children)')
     expect(t).toContain('Children: no, it is a leaf')
     expect(t).toContain('  antiPatterns:\n    - Long text — use text')
     expect(t).toContain('  implementation: Formats with Intl.NumberFormat')

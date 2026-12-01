@@ -35,8 +35,11 @@ describe('plan scripts', () => {
     ['an upper-case host', { ...script, src: 'https://CDN.example.com/tag.js' }],
     ['no path', { ...script, src: 'https://cdn.example.com' }],
     ['a wildcard declared origin', { ...script, origins: { script: ['*'] } }],
+    ['a wildcard on a top-level domain', { ...script, origins: { connect: ['https://www.google.*'] } }],
+    ['a wildcard that is a whole host', { ...script, origins: { connect: ['https://*'] } }],
+    ['a wildcard script origin (script origins are exact)', { ...script, origins: { script: ['https://*.example.com'] } }],
     ['a declared origin with a path', { ...script, origins: { connect: ['https://collect.example.com/x'] } }],
-    ['a directive a script does not take', { ...script, origins: { frame: ['https://cdn.example.com'] } }],
+    ['a directive a script does not take', { ...script, origins: { media: ['https://cdn.example.com'] } }],
     ['a relative src', { ...script, src: '/tag.js' }],
     ['a javascript: src', { ...script, src: 'javascript:alert(1)' }],
     ['an unknown member', { ...script, defer: true }],
@@ -74,6 +77,21 @@ describe('plan scripts', () => {
     expect(csp.header).not.toContain('evil')
     expect(csp.header).not.toMatch(/\*/)
   })
+
+  it('takes a leading *. host wildcard in a declared origin, into the policy as written', () => {
+    const r = check(planScriptsOf, { scripts: [{ ...script, origins: { connect: ['https://*.google-analytics.com'], img: ['https://*.g.doubleclick.net'] } }] })
+    expect(r.codes).toEqual([])
+    const csp = deriveCsp({ importMapText: '{}', receipts: new Map(), engines: [], media: [], scripts: planScriptOrigins(r.value) })
+    expect(csp.directives['connect-src']).toContain('https://*.google-analytics.com')
+    expect(csp.directives['img-src']).toContain('https://*.g.doubleclick.net')
+  })
+
+  it('puts a declared frame origin in frame-src (an iframe the script adds)', () => {
+    const r = check(planScriptsOf, { scripts: [{ ...script, origins: { frame: ['https://td.doubleclick.net'] } }] })
+    expect(r.codes).toEqual([])
+    const csp = deriveCsp({ importMapText: '{}', receipts: new Map(), engines: [], media: [], scripts: planScriptOrigins(r.value) })
+    expect(csp.directives['frame-src']).toEqual(['https://td.doubleclick.net'])
+  })
 })
 
 describe('plan headers', () => {
@@ -95,11 +113,12 @@ describe('plan headers', () => {
     }
   })
 
-  it('reads rules and appends them to _headers after the build’s own', () => {
+  it('reads rules and writes them into the build’s own block for the same path, after its headers', () => {
     const r = check(planHeadersOf, { headers: [{ path: '/*', headers: { 'X-Frame-Options': 'DENY', 'Permissions-Policy': 'camera=()' } }] })
     expect(r.codes).toEqual([])
     const file = headersFile("default-src 'none'", "default-src 'none'", r.value)
-    expect(file.endsWith('/*\n  X-Frame-Options: DENY\n  Permissions-Policy: camera=()\n')).toBe(true)
+    expect(file.startsWith("/*\n  Content-Security-Policy: default-src 'none'\n  Cache-Control: no-cache\n  X-Frame-Options: DENY\n  Permissions-Policy: camera=()\n/assets/*\n")).toBe(true)
+    expect(file.match(/^\/\*$/gm)).toHaveLength(1)
   })
 
   it.each([

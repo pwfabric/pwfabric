@@ -848,7 +848,8 @@ export interface BlockMessage {
  * manifest writes (`frame` is `frame-src`). `script` is the origin of a
  * third-party script the block's own code adds to the page (a widget's
  * loader): the block's module itself is still verified and loaded by the
- * runtime, and the origin is exact like every other — never a wildcard.
+ * runtime, and the origin is exact — never a wildcard, where the other
+ * directives take a leading `*.` host wildcard.
  * There is no `font`: fonts are the app's own files and `font-src` is
  * `'self'` only (appearance §3.3).
  */
@@ -859,17 +860,39 @@ export type BlockOriginDirective = (typeof BLOCK_ORIGIN_DIRECTIVES)[number]
  * What a block's code reaches that no prop or app declaration names — an
  * address it builds itself, like a map embed. A host adds these origins to the
  * app's Content Security Policy for every block type placed on a page
- * (pwapp-format §2.1). Exact origins only: `scheme://host[:port]`, http(s),
- * lower case, no path, no wildcard.
+ * (pwapp-format §2.1). Origins only: `scheme://host[:port]`, http(s),
+ * lower case, no path; the host may start with the CSP wildcard `*.`
+ * (`https://*.example.com`), never a wildcard elsewhere, and never for `script`.
  */
 export type BlockOrigins = { readonly [D in BlockOriginDirective]?: readonly string[] }
 
 /** The issue code (`params.code`) of a declared origin that is not an exact origin. */
 export const BLOCK_ORIGIN_INVALID = 'BLOCK_ORIGIN_INVALID'
 
-/** Why `value` is not an exact http(s) origin, or `null` when it is one. */
-export function blockOriginProblem(value: string): string | null {
-  if (value.includes('*')) return 'a wildcard is not an exact origin'
+/**
+ * Why `value` is not an origin a policy may name, or `null` when it is one: an
+ * exact http(s) origin, or one whose host starts with the CSP host wildcard
+ * `*.` followed by a host of at least two labels (`https://*.example.com`,
+ * any subdomain of example.com, not example.com itself). A wildcard anywhere
+ * else, `*` alone, and a wildcard on a top-level domain (`https://*.com`) are
+ * refused; so is any wildcard for `directive` `script`, whose origins are exact.
+ */
+export function blockOriginProblem(value: string, directive?: BlockOriginDirective): string | null {
+  const wild = /^(https?):\/\/\*\.(.*)$/.exec(value)
+  if (wild) {
+    // A script's origin is exact: any subdomain could serve code the app runs.
+    if (directive === 'script') return 'a script origin is exact: no wildcard'
+    const rest = `${wild[1]}://${wild[2]}`
+    if (rest.includes('*')) return 'a wildcard may only start the host, once (https://*.example.com)'
+    const problem = blockOriginProblem(rest)
+    if (problem) return problem
+    const host = new URL(rest).hostname
+    if (!host.includes('.') || host.startsWith('[') || /^[0-9.]+$/.test(host)) {
+      return 'a host wildcard needs a domain of at least two labels after "*." (https://*.example.com)'
+    }
+    return null
+  }
+  if (value.includes('*')) return 'a wildcard may only start the host, as "*." before a domain (https://*.example.com)'
   let url: URL
   try {
     url = new URL(value)

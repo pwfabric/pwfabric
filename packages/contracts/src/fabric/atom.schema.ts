@@ -92,20 +92,22 @@ export const AtomScopeDeclarationSchema = z
 // ============================================================
 // ATOM FILE MANIFEST (per-atom manifest.json on disk)
 
-const blockOriginSchema = z.string().superRefine((value, ctx) => {
-  const problem = blockOriginProblem(value)
-  if (problem) {
-    ctx.addIssue({
-      code: 'custom',
-      params: { code: BLOCK_ORIGIN_INVALID },
-      message: `${BLOCK_ORIGIN_INVALID}: "${value}" — ${problem}`,
-    })
-  }
-})
+/** One origin of `directive`: exact, or (not for `script`) with a leading `*.` host wildcard. */
+const blockOriginSchema = (directive: BlockOriginDirective) =>
+  z.string().superRefine((value, ctx) => {
+    const problem = blockOriginProblem(value, directive)
+    if (problem) {
+      ctx.addIssue({
+        code: 'custom',
+        params: { code: BLOCK_ORIGIN_INVALID },
+        message: `${BLOCK_ORIGIN_INVALID}: "${value}" — ${problem}`,
+      })
+    }
+  })
 
 export const BlockOriginsSchema = z
-  .object(Object.fromEntries(BLOCK_ORIGIN_DIRECTIVES.map((d) => [d, z.array(blockOriginSchema).optional()])) as {
-    [D in BlockOriginDirective]: z.ZodOptional<z.ZodArray<typeof blockOriginSchema>>
+  .object(Object.fromEntries(BLOCK_ORIGIN_DIRECTIVES.map((d) => [d, z.array(blockOriginSchema(d)).optional()])) as {
+    [D in BlockOriginDirective]: z.ZodOptional<z.ZodArray<ReturnType<typeof blockOriginSchema>>>
   })
   .strict()
 

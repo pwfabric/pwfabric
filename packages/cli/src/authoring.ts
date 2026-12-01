@@ -9,11 +9,14 @@
  *   createPack   `pwf create --pack`: an empty canonical pack folder
  *   addBlock     `pwf add block`: a block's manifest.json and component.tsx
  *   readProject  a folder as `pwf validate` and `pwf pack` read it
+ *   applyPattern `pwf page add --pattern`: a pattern's blocks and wiring, its slots filled
  *
  * A bundled caller passes `engineVersion` to `createPack`: the default reads
  * the installed `@pwfabric/contracts` package, which a bundle does not carry.
  */
 export { UsageError } from './commands/lib/flags.js'
+export { CommandFailure } from './commands/lib/failure.js'
+export { applyPattern, declaredSlots, type AppliedPattern } from './commands/lib/pattern-apply.js'
 export { readProject } from './commands/lib/project.js'
 export {
   addBlock,

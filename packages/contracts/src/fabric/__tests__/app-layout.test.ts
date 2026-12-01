@@ -122,3 +122,48 @@ describe('assembleIntoLayout (receipt §4, assembling a page)', () => {
     expect(sources.map((s) => s.endpoint)).toEqual(['/page'])
   })
 })
+
+describe('assembleIntoLayout — the frame root decides its own widths', () => {
+  const frame = (layout?: Record<string, unknown>) => ({
+    blocks: [
+      {
+        id: 'frame',
+        type: 'container',
+        ...(layout ? { layout } : {}),
+        children: [
+          { id: 'bar', type: 'navbar' },
+          { id: 'main', type: 'container', style: { maxWidth: 'var(--pw-layout-container-max-width)' }, children: [{ type: PAGE_SLOT_TYPE }] },
+        ],
+      },
+    ],
+  })
+
+  it('draws a frame root that states no widthScope at the viewport width', () => {
+    const { receipt } = assembleIntoLayout(frame(), page, { currentHref: '/about' })
+    expect(receipt.blocks[0]?.['layout']).toEqual({ widthScope: { xs: 'viewport' } })
+    // Its children, the page's blocks among them, are left as written.
+    expect(receipt.blocks[0]?.children?.[0]).toEqual({ id: 'bar', type: 'navbar' })
+    expect(receipt.blocks[0]?.children?.[1]?.children?.map((b) => b.id)).toEqual(['intro', 'more'])
+  })
+
+  it('keeps the rest of its layout member and a widthScope it states', () => {
+    expect(assembleIntoLayout(frame({ span: 12 }), page, { currentHref: '/' }).receipt.blocks[0]?.['layout']).toEqual({
+      span: 12,
+      widthScope: { xs: 'viewport' },
+    })
+    expect(assembleIntoLayout(frame({ widthScope: 'container' }), page, { currentHref: '/' }).receipt.blocks[0]?.['layout']).toEqual({
+      widthScope: 'container',
+    })
+  })
+
+  it('leaves a layout with more than one top-level block as written', () => {
+    const { receipt } = assembleIntoLayout(layout, page, { currentHref: '/about' })
+    expect(receipt.blocks.every((b) => b['layout'] === undefined)).toBe(true)
+  })
+
+  it('does not change the layout it was given', () => {
+    const given = frame()
+    assembleIntoLayout(given, page, { currentHref: '/' })
+    expect(given.blocks[0]).not.toHaveProperty('layout')
+  })
+})

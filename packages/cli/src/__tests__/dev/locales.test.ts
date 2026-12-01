@@ -106,6 +106,52 @@ describe('an app in several languages, path routing', () => {
     expect(full).toContain('Jeden Morgen frisches Brot')
   })
 
+  it('keeps a noindex page out of the sitemap and llms files in every locale, and marks its documents', async () => {
+    const root = await bakery()
+    await put(root, 'app/surfaces/pricing.receipt.json', page('Pricing', { path: { de: 'preise' }, noindex: true }))
+    const r = await assemblePwapp(root, { cacheDir: null, router: 'path' })
+    expect(r.ok, errors(r).join('\n')).toBe(true)
+    const sitemap = text(r.files.get('sitemap.xml'))
+    expect(sitemap.match(/<url>/g)).toHaveLength(2)
+    for (const f of ['sitemap.xml', 'llms.txt', 'llms-full.txt']) {
+      expect(text(r.files.get(f)), f).not.toMatch(/\/pricing\/|\/de\/preise\//)
+    }
+    expect(text(r.files.get('llms.txt'))).toContain('(https://bakery.example.com/de/)')
+    const robots = (f: string) => doc(text(r.files.get(f))).querySelector('meta[name="robots"]')?.getAttribute('content') ?? null
+    expect(robots('pricing/index.html')).toBe('noindex')
+    expect(robots('de/preise/index.html')).toBe('noindex')
+    expect(robots('index.html')).toBeNull()
+    expect(robots('de/index.html')).toBeNull()
+  })
+
+  it('a locale receipt that states no noindex takes the base receipt’s; an explicit false stands, and drops the alternate', async () => {
+    // home.de.receipt.json states nothing: the German entry page is out too.
+    const root = await bakery()
+    await put(root, 'app/surfaces/home.receipt.json', page('Home', { noindex: true }))
+    const r = await assemblePwapp(root, { cacheDir: null, router: 'path' })
+    expect(r.ok, errors(r).join('\n')).toBe(true)
+    const robots = (out: typeof r, f: string) => doc(text(out.files.get(f))).querySelector('meta[name="robots"]')?.getAttribute('content') ?? null
+    expect(robots(r, 'index.html')).toBe('noindex')
+    expect(robots(r, 'de/index.html')).toBe('noindex')
+    expect(parse(r.files.get('pwpack/surfaces/home.de.receipt.json'))).toMatchObject({ noindex: true })
+    const sitemap = text(r.files.get('sitemap.xml'))
+    expect(sitemap).not.toMatch(/<loc>https:\/\/bakery\.example\.com\/(?:de\/)?<\/loc>/)
+    expect(sitemap.match(/<url>/g)).toHaveLength(2)
+
+    // An explicit false in the German receipt: the German page is listed, without the English one as its alternate.
+    await put(root, 'app/surfaces/home.de.receipt.json', page('Startseite', { noindex: false }))
+    const again = await assemblePwapp(root, { cacheDir: null, router: 'path' })
+    expect(robots(again, 'index.html')).toBe('noindex')
+    expect(robots(again, 'de/index.html')).toBeNull()
+    const listed = text(again.files.get('sitemap.xml'))
+    const deEntry = /<url><loc>https:\/\/bakery\.example\.com\/de\/<\/loc>.*?<\/url>/s.exec(listed)?.[0] ?? ''
+    expect(deEntry).toContain('hreflang="de"')
+    expect(deEntry).not.toContain('hreflang="en"')
+    expect(deEntry).not.toContain('hreflang="x-default"')
+    expect(listed).not.toMatch(/<loc>https:\/\/bakery\.example\.com\/<\/loc>/)
+    expect(text(again.files.get('llms.txt'))).toContain('(https://bakery.example.com/de/)')
+  })
+
   it('carries the locales, the address table, the catalogues and the per-locale receipts in the envelope', async () => {
     const r = await assemblePwapp(await bakery(), { cacheDir: null, router: 'path' })
     const project = parse(r.files.get('pwpack/project.json')) as Record<string, unknown>

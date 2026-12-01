@@ -276,15 +276,31 @@ describe('@pwfabric/cli/authoring', () => {
     })
     const entry = await import('../../authoring.js')
     expect(Object.keys(entry).sort()).toEqual([
+      'CommandFailure',
       'PACK_ID',
       'UsageError',
       'addBlock',
+      'applyPattern',
       'blockComponent',
       'blockManifest',
       'createPack',
+      'declaredSlots',
       'readProject',
       'scaffoldNameProblem',
     ])
+  })
+
+  it('expands a pattern for a generator, and refuses a missing slot with CommandFailure', async () => {
+    const { applyPattern, declaredSlots, CommandFailure } = await import('../../authoring.js')
+    const pattern = {
+      name: 'hero',
+      placeholders: { '{{ID}}': 'id prefix', '{{TITLE}}': 'the heading', '{{ITEMS}}': { description: 'the list', type: 'array' } },
+      snippet: { id: '{{ID}}-hero', type: 'text', props: { text: 'Hi {{TITLE}}', items: '{{ITEMS}}' } },
+    }
+    expect([...declaredSlots(pattern).keys()]).toEqual(['TITLE', 'ITEMS'])
+    const applied = applyPattern(pattern, 'top', new Map<string, unknown>([['TITLE', 'there'], ['ITEMS', [1, 2]]]))
+    expect(applied.blocks).toEqual([{ id: 'top-hero', type: 'text', props: { text: 'Hi there', items: [1, 2] } }])
+    expect(() => applyPattern(pattern, 'top', new Map([['TITLE', 'x']]))).toThrow(CommandFailure)
   })
 
   it('bundles without the dev server, the compiler or the runner', async () => {

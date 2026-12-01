@@ -1,5 +1,12 @@
 # @pwfabric/contracts
 
+## 3.11.0
+
+- Added: `foldForSearch(text)` — lowered the Turkish way, accents taken off, `ı` written `i` — the one fold `contains` and `startsWith` compare through.
+- Added: an origin in a block's `definition.origins` or a plan script's `origins` may start its host with the CSP wildcard `*.` (`https://*.example.com`) for connect, frame, img, media and style. A `script` origin stays exact; `*` alone, a wildcard elsewhere and one on a top-level domain stay invalid.
+- Added: a prop descriptor's `withChildren: false` — the prop is read only while the block has no children.
+- Fixed: an app layout's frame root (its one top-level block, holding the page slot) is drawn at the viewport width unless it states a `widthScope`. A frame copied without the foundation's `widthScope` was boxed at the theme's `containerMaxWidth`, navbar included.
+
 ## 3.10.0
 
 - Added: persistence `sessionState: string[]` — the state keys kept in the visitor's session across the app's pages (data-protocol §1, envelope §4).

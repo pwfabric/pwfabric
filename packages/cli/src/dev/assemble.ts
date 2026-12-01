@@ -188,6 +188,19 @@ export function blockNames(atom: Pick<CompiledAtom, 'id' | 'manifest'>): string[
   return blockTypeNames(atom.id, atom.manifest)
 }
 
+/** A page whose receipt says `noindex: true` (receipt §1): no sitemap or llms.txt entry. */
+const isNoindexPage = (receipt: unknown): boolean => isRecord(receipt) && receipt['noindex'] === true
+
+/**
+ * A locale's receipt as served: one that does not state `noindex` takes the
+ * base receipt's (receipt §1), so a page out of the index is out in every
+ * locale; an explicit `noindex: false` in the locale's receipt stands.
+ */
+function withInheritedNoindex(receipt: Record<string, unknown>, base: Record<string, unknown> | undefined): Record<string, unknown> {
+  if ('noindex' in receipt || base === undefined || typeof base['noindex'] !== 'boolean') return receipt
+  return { ...receipt, noindex: base['noindex'] }
+}
+
 /**
  * A placed block's `definition.origins` (block-manifest): the origins its own
  * code reaches. A malformed declaration is an error, not a guess.
@@ -1235,7 +1248,10 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   for (const page of localed.pages) {
     const base = page.key.slice(0, page.key.lastIndexOf('.'))
     const declared = withoutAuthoring(
-      withPageAppearance(withSessionSources(withRecordFields(page.receipt, recordFields), entityDeclarations, authDeclaration), pageAppearance.get(base))
+      withPageAppearance(
+        withSessionSources(withRecordFields(withInheritedNoindex(page.receipt, pages.find((p) => p.key === base)?.receipt), recordFields), entityDeclarations, authDeclaration),
+        pageAppearance.get(base)
+      )
     )
     files.set(`pwpack/surfaces/${page.key}.receipt.json`, declared === page.receipt ? page.bytes : json(declared))
   }
@@ -1441,13 +1457,15 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   const planHeaders = planHeadersOf(plan, diagnostics, engineRules)
   files.set('_headers', enc.encode(headersFile(csp.header, csp.mediaHeader, planHeaders)))
   // THE SITEMAP: every page's own address on the app's public origin — not a
-  // record page (it names no page without its record), and nothing of an app
-  // that requires sign-in, which a crawler cannot read.
+  // record page (it names no page without its record), not a page whose
+  // receipt says `noindex: true` (in no locale), and nothing of an app that
+  // requires sign-in, which a crawler cannot read. llms.txt lists the same pages.
   const listedDocs = origin === undefined || gated
     ? []
     : documents
         .filter((d) => !d.notFound && d.key !== undefined && d.path !== undefined)
         .filter((d) => !isRecordPage(servedReceipts.get(d.key as string)))
+        .filter((d) => !isNoindexPage(servedIn(d.locale).get(d.key as string)))
         .map((d) => ({ key: d.key as string, url: canonicalOf(origin, d.path as string), locale: d.locale }))
         .filter((d): d is { key: string; url: string; locale: string | undefined } => d.url !== undefined)
   const listed = listedDocs.map((d) => d.url)
@@ -1456,7 +1474,11 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   if (sitemap !== undefined) {
     // An app with locales (path routing): every page per locale, each with its alternates (pwapp-format §2.4).
     const entries = locales && byPath
-      ? listedDocs.map((d) => ({ url: d.url, alternates: hreflangsOf(locales, (lang) => canonicalOf(origin, hrefIn(lang, d.key))) }))
+      ? listedDocs.map((d) => ({
+          url: d.url,
+          // A locale whose page is out of the index is no alternate.
+          alternates: hreflangsOf(locales, (lang) => (isNoindexPage(servedIn(lang).get(d.key)) ? undefined : canonicalOf(origin, hrefIn(lang, d.key)))),
+        }))
       : undefined
     files.set('sitemap.xml', enc.encode(entries ? sitemapXmlLocales(entries) : sitemapXml(listed)))
   }

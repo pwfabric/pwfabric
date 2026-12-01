@@ -712,6 +712,22 @@ describe('aggregate helpers — sumBy / groupCount', () => {
     expect(DEFAULT_BINDING_HELPERS.sumBy?.([1, 2, '3'])).toBe(6)
     expect(DEFAULT_BINDING_HELPERS.sumBy?.('not-a-list', 'x')).toBe(0)
   })
+
+  it('sumBy with a match sums only the elements whose field equals the value (the units of one variant in a basket)', () => {
+    const cart = [
+      { variant: 'v1', qty: 10 },
+      { variant: 'v2', qty: 3 },
+      { variant: 'v1', qty: 4 },
+      { variant: 7, qty: 2 },
+    ]
+    expect(DEFAULT_BINDING_HELPERS.sumBy?.(cart, 'qty', 'variant', 'v1')).toBe(14)
+    // a number and its numeral are the same key, as in find
+    expect(DEFAULT_BINDING_HELPERS.sumBy?.(cart, 'qty', 'variant', '7')).toBe(2)
+    expect(DEFAULT_BINDING_HELPERS.sumBy?.(cart, 'qty', 'variant', 'none')).toBe(0)
+    // no value to match (a variant not chosen yet): nothing matches
+    expect(DEFAULT_BINDING_HELPERS.sumBy?.(cart, 'qty', 'variant', undefined)).toBe(0)
+    expect(DEFAULT_BINDING_HELPERS.sumBy?.(cart, 'qty', 'variant', '')).toBe(0)
+  })
   it('groupCount counts per field value; nullish/empty bucket as "unknown"', () => {
     expect(DEFAULT_BINDING_HELPERS.groupCount?.(items, 'severity')).toEqual({ high: 2, low: 1, unknown: 1 })
     expect(DEFAULT_BINDING_HELPERS.groupCount?.(undefined, 'severity')).toEqual({})

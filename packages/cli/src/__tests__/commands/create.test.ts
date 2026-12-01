@@ -95,6 +95,17 @@ describe('pwf create', () => {
     expect(c.text()).toContain('ENGINE_RANGE_EXCLUDED')
   })
 
+  it('pwf validate refuses a plan script the build refuses (PLAN_SCRIPT_INVALID)', async () => {
+    const cwd = await tempDir()
+    expect(await main(['create', 'demo', '--foundation', FIXTURE_FOUNDATION], capture(cwd).io)).toBe(0)
+    const file = join(cwd, 'demo', 'app', 'plan.json')
+    const script = { key: 'visits', src: 'https://cdn.example.com/tag.js', origins: { bogus: ['https://x.example.com'] }, consent: 'analytics' }
+    await writeFile(file, JSON.stringify({ ...(await readJson(file)), scripts: [script] }))
+    const c = capture(cwd)
+    expect(await main(['validate', 'demo'], c.io)).toBe(1)
+    expect(c.text()).toMatch(/PLAN_SCRIPT_INVALID[\s\S]*scripts\[0\]\.origins names only/)
+  })
+
   it('accepts a .pwpack foundation from PWF_FOUNDATION and honours --dir', async () => {
     const cwd = await tempDir()
     const archive = join(cwd, 'foundation-1.2.0.pwpack')

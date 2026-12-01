@@ -127,7 +127,8 @@ export function documentHead(input: {
     ...(description !== undefined ? { description } : {}),
     ...(canonical !== undefined ? { canonical } : {}),
     ...(image !== undefined ? { image } : {}),
-    ...(input.doc.notFound ? { noindex: true } : {}),
+    // Out of the index: the not-found page, and a page whose receipt says `noindex: true` (receipt §1).
+    ...(input.doc.notFound || receipt['noindex'] === true ? { noindex: true } : {}),
   }
 }
 

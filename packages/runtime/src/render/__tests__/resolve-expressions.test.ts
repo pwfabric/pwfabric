@@ -9,7 +9,7 @@
 import { describe, it, expect } from 'vitest'
 import type { Block } from '@pwfabric/core'
 import { DEFAULT_BLOCK_LAYOUT } from '@pwfabric/core'
-import { literalPropsOf, resolveBlockExpressions, resolveString } from '../resolve-expressions.js'
+import { AfterWriteTemplate, literalPropsOf, readsResult, resolveAfterWrite, resolveBlockExpressions, resolveString, resolveValueIn } from '../resolve-expressions.js'
 import { createExpressionContext } from '../../surface/expression.js'
 
 /** Safe accessor that throws in tests if index is out of bounds */
@@ -528,5 +528,90 @@ describe('resolveBlockExpressions — props the manifest declares bindable: fals
     const blocks: Block[] = [{ id: 'c', type: 'code', layout: DEFAULT_BLOCK_LAYOUT, props: { code: '{{state.x}}' } }]
     expect(at(resolveBlockExpressions(blocks, data, undefined, { literalProps: none }), 0).props?.code).toBe('RESOLVED')
     expect(none.size).toBe(0)
+  })
+})
+
+describe("a write action's onSuccess reads result after the write", () => {
+  const action = {
+    type: 'write',
+    sourceId: 'lines',
+    op: 'delete',
+    id: '{{item.id}}',
+    onSuccess: [
+      { type: 'removeFromState', key: 'cart', index: '{{index}}' },
+      { type: 'setState', key: 'gone', value: '{{result.id}}' },
+      { type: 'setState', key: 'label', value: '{{state.result}} / {{item.name}}' },
+    ],
+  }
+
+  it('at the click: the row and state are read, a string that reads result is left as written', () => {
+    const atClick = resolveValueIn(action, { state: { result: 'r' }, item: { id: 'l7', name: 'Tea' }, index: 2 }) as typeof action
+    expect(atClick.id).toBe('l7')
+    expect(atClick.onSuccess).toEqual([
+      { type: 'removeFromState', key: 'cart', index: 2 },
+      { type: 'setState', key: 'gone', value: new AfterWriteTemplate('{{result.id}}') },
+      { type: 'setState', key: 'label', value: 'r / Tea' },
+    ])
+  })
+
+  it('after the write: only the strings that read result are resolved', () => {
+    const atClick = resolveValueIn(
+      {
+        type: 'write',
+        sourceId: 'orders',
+        op: 'create',
+        onSuccess: [
+          { type: 'setState', key: 'gone', value: '{{result.id}}' },
+          { type: 'setState', key: 'kept', value: 'typed {{state.x}} by a visitor' },
+        ],
+      },
+      { state: { x: 'NO' } }
+    ) as { onSuccess: unknown[] }
+    const after = resolveAfterWrite(atClick.onSuccess, { state: { x: 'NO' }, result: { id: 'l7' } })
+    expect(after).toEqual([
+      { type: 'setState', key: 'gone', value: 'l7' },
+      { type: 'setState', key: 'kept', value: 'typed NO by a visitor' },
+    ])
+  })
+
+  it('after the write: a value read from data at the click is never read again, even when it reads result', () => {
+    // A record's text (another visitor's) with an expression in it: the click
+    // reads the row, and the after pass must not evaluate what it read.
+    const note = 'hi {{result.id}} {{state.secret}}'
+    const atClick = resolveValueIn(
+      {
+        type: 'write',
+        sourceId: 'orders',
+        op: 'create',
+        onSuccess: [
+          { type: 'setState', key: 'note', value: '{{item.note}}' },
+          { type: 'navigate', url: '{{item.link}}' },
+        ],
+      },
+      { state: { secret: 'S' }, item: { note, link: '{{result.url}}' }, index: 0 }
+    ) as { onSuccess: unknown[] }
+    const after = resolveAfterWrite(atClick.onSuccess, { state: { secret: 'S' }, result: { id: 'l7', url: 'javascript:alert(1)' } })
+    expect(after).toEqual([
+      { type: 'setState', key: 'note', value: note },
+      // read at the click as a data link, and braces are no link: none
+      { type: 'navigate', url: undefined },
+    ])
+  })
+
+  it('after the write: a link that reads result is made safe then', () => {
+    const atClick = resolveValueIn(
+      { type: 'write', sourceId: 'orders', op: 'create', onSuccess: [{ type: 'navigate', href: '{{result.url}}' }] },
+      {}
+    ) as { onSuccess: unknown[] }
+    expect(resolveAfterWrite(atClick.onSuccess, { result: { url: 'javascript:alert(1)' } })).toEqual([{ type: 'navigate', href: undefined }])
+    expect(resolveAfterWrite(atClick.onSuccess, { result: { url: '/orders/7' } })).toEqual([{ type: 'navigate', href: '/orders/7' }])
+  })
+
+  it('reads result as a name of its own only', () => {
+    expect(readsResult('{{result.id}}')).toBe(true)
+    expect(readsResult('/o?id={{ result["id"] }}')).toBe(true)
+    expect(readsResult('{{state.result}}')).toBe(false)
+    expect(readsResult('{{my-result}}')).toBe(false)
+    expect(readsResult('result')).toBe(false)
   })
 })
