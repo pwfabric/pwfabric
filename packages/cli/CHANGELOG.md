@@ -1,5 +1,9 @@
 # @pwfabric/cli
 
+## Unreleased
+
+- Added: `pwf validate` reports look and accessibility warnings (report mode, never a failure): `THEME_CONTRAST_TEXT`, `THEME_CONTRAST_CONTROL`, `IMAGE_ALT_MISSING`, `ICON_UNKNOWN`, `SKIP_LINK_MISSING`, `MAIN_LANDMARK_MISSING`, `HEADING_STRUCTURE`.
+
 ## 3.11.0
 
 - Added: a receipt's `noindex: true` keeps the page out of `sitemap.xml`, `llms.txt` and `llms-full.txt` and writes the robots meta, in every locale; a locale receipt that does not state it inherits the base page's value, and no sitemap entry names a noindex page as its hreflang alternate.

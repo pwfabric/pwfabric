@@ -26,8 +26,9 @@ import {
   type PageReceipt,
 } from '@pwfabric/pack'
 import { checkDarkPalette, checkThemeBlocks, checkThemeReach } from '@pwfabric/pack'
-import { assemblePage, isTitleTemplate, pluralProblems, PROVIDER_LABEL_METHODS, RENDERER_MESSAGE_IDS, RUNNER_MESSAGE_IDS } from '@pwfabric/runner'
-import { layoutSlotProblems, localesOf, PAGE_SLOT_TYPE } from '@pwfabric/contracts'
+import { isTitleTemplate, pluralProblems, PROVIDER_LABEL_METHODS, RENDERER_MESSAGE_IDS, RUNNER_MESSAGE_IDS } from '@pwfabric/runner'
+import { localesOf, PAGE_SLOT_TYPE } from '@pwfabric/contracts'
+import { checkLook, servedPages } from './look.js'
 import { cacheDir, cacheRelDir, readCachedPack } from './project.js'
 import { engineVersion, pinsOf } from './identity.js'
 import { faviconOf } from '../../dev/favicon.js'
@@ -661,33 +662,11 @@ function blockSourcesOf(sources: LoadedSources): BlockSource[] {
 export function checkPages(loaded: LoadedSources): PackIssue[] {
   const { app, identity } = loaded
   if (!app || !identity?.app) return []
-  const pages: PageReceipt[] = []
-  for (const key of servedPageKeys(identity.app).keys) {
-    const path = `app/surfaces/${key}.receipt.json`
-    const receipt = jsonOf(app.folder, path)
-    // A missing or unreadable receipt is the pack validation's finding.
-    if (isRecord(receipt) && Array.isArray(receipt['blocks'])) pages.push({ key, path, receipt })
-    // ...and its receipt for each locale that has one (envelope §2.3), judged the same way.
-    for (const lang of localesOf(jsonOf(app.folder, 'app/plan.json'))?.locales ?? []) {
-      const own = `app/surfaces/${key}.${lang}.receipt.json`
-      const doc = jsonOf(app.folder, own)
-      if (isRecord(doc) && Array.isArray(doc['blocks'])) pages.push({ key, path: own, receipt: doc })
-    }
-  }
-  // The layout (receipt §4), when it is one: each page is judged as drawn in it.
-  const layoutPath = 'app/layout.receipt.json'
-  const layoutDoc = jsonOf(app.folder, layoutPath)
-  const layout = isRecord(layoutDoc) && Array.isArray(layoutDoc['blocks']) && layoutSlotProblems(layoutDoc).length === 0 ? layoutDoc : undefined
-  type Receipt = Parameters<typeof assemblePage>[1]
+  const { pages, layout, layoutPath, problems } = servedPages(loaded)
   const issues: PackIssue[] = []
-  for (const page of pages) {
-    const drawn = layout
-      ? assemblePage(layout as unknown as Receipt, page.receipt as unknown as Receipt, { key: page.key, entry: identity.app.entry })
-      : { receipt: page.receipt, problems: [] }
-    issues.push(...checkBlockIds({ path: page.path, receipt: drawn.receipt }))
-    for (const problem of drawn.problems) {
-      if (problem.kind === 'source') issues.push({ severity: 'error', code: 'SOURCE_ID_DUPLICATE', path: page.path, message: `${problem.message} (${layoutPath})` })
-    }
+  for (const page of pages) issues.push(...checkBlockIds({ path: page.path, receipt: page.drawn }))
+  for (const problem of problems) {
+    if (problem.kind === 'source') issues.push({ severity: 'error', code: 'SOURCE_ID_DUPLICATE', path: problem.page.path, message: `${problem.message} (${layoutPath})` })
   }
   const allPacksRead = loaded.packs.length === (identity.packs ?? []).length
   if (allPacksRead) {
@@ -716,7 +695,7 @@ export async function validateProject(root: string, pack: PackFolder): Promise<P
   const engineIssues: PackIssue[] = loaded
     ? engineRangeDiagnostics(loaded, engineVersion()).map((d) => ({ severity: 'error', code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }))
     : []
-  const issues = [...result.issues, ...pinIssues, ...engineIssues, ...checkSeeds(root), ...checkEntities(root), ...checkAccess(root), ...checkMessages(root, placedBlockWords(sources)), ...checkTitleTemplate(root), ...checkPlanScripts(root), ...checkFavicon(root, pack), ...checkFontMetrics(root, pack), ...checkReservedSources(root), ...checkStatusKeys(root), ...(loaded ? checkPages(loaded) : []), ...propIssues(sources), ...(loaded ? checkThemeBlocks(pack, sources) : []), ...(loaded ? checkDarkPalette(pack, sources) : []), ...checkThemeReach(pack), ...(loaded ? checkConnectionPaths(pack, sources) : []), ...(loaded ? checkThemeNames(loaded) : []), ...(loaded ? wornThemeFontIssues(loaded).map((d) => ({ severity: d.severity, code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }) as PackIssue) : []), ...fieldIssues]
+  const issues = [...result.issues, ...pinIssues, ...engineIssues, ...checkSeeds(root), ...checkEntities(root), ...checkAccess(root), ...checkMessages(root, placedBlockWords(sources)), ...checkTitleTemplate(root), ...checkPlanScripts(root), ...checkFavicon(root, pack), ...checkFontMetrics(root, pack), ...checkReservedSources(root), ...checkStatusKeys(root), ...(loaded ? checkPages(loaded) : []), ...propIssues(sources), ...(loaded ? checkThemeBlocks(pack, sources) : []), ...(loaded ? checkDarkPalette(pack, sources) : []), ...checkThemeReach(pack), ...(loaded ? checkConnectionPaths(pack, sources) : []), ...(loaded ? checkThemeNames(loaded) : []), ...(loaded ? wornThemeFontIssues(loaded).map((d) => ({ severity: d.severity, code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }) as PackIssue) : []), ...fieldIssues, ...(loaded ? checkLook(loaded) : [])]
   return { ...result, issues, ok: !issues.some((i) => i.severity === 'error') }
 }
 

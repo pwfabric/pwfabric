@@ -1,0 +1,565 @@
+/**
+ * The look and accessibility findings `pwf validate` reports in REPORT MODE:
+ * every one is a warning, so none of them fails a validation or a build yet.
+ *
+ *   THEME_CONTRAST_TEXT     a text pair of a theme the app wears is under its line
+ *   THEME_CONTRAST_CONTROL  a control edge, focus ring or selected fill is under 3:1
+ *   IMAGE_ALT_MISSING       a placed picture with no alt that is not declared decorative
+ *   ICON_UNKNOWN            an icon name the icon set does not carry (drawn as a circle)
+ *   SKIP_LINK_MISSING       a page with a navigation bar and no working skip link
+ *   MAIN_LANDMARK_MISSING   a page with a navigation bar and no block that is its main landmark
+ *   HEADING_STRUCTURE       two level-1 headings on a page, or a skipped level
+ *
+ * Each rule judges only what it knows statically: a `{{…}}` value, a block
+ * shown on a condition, a type no source defines are left alone.
+ */
+import {
+  DEFAULT_APPEARANCE_THEME,
+  layoutSlotProblems,
+  localesOf,
+  mergeSurfaceThemes,
+  resolveAppearanceMode,
+  resolveDarkTheme,
+  themeContrastFindings,
+  type SurfaceTheme,
+  type ThemeContrastFinding,
+} from '@pwfabric/contracts'
+import { assemblePage, THEME_PRESETS } from '@pwfabric/runner'
+import {
+  blockPropDescriptors,
+  isBinding,
+  mediaDeclarations,
+  namedBlocksOf,
+  resolveBlockType,
+  walkReceiptBlocks,
+  type BlockPropDescriptor,
+  type BlockSource,
+  type PackIssue,
+  type PageReceipt,
+} from '@pwfabric/pack'
+import { servedPageKeys } from '../../dev/envelope.js'
+import { isRecord, jsonOf, type LoadedSources } from '../../dev/sources.js'
+import {
+  appearanceConfigOf,
+  mergeGroups,
+  namedThemeOf,
+  resolveAppearance,
+  resolvePageAppearance,
+  resolveThemeBases,
+  themeAtomOf,
+  type ThemeAtom,
+} from '../../dev/theme.js'
+import type { AssembleDiagnostic } from '../../dev/diagnostics.js'
+
+export const THEME_CONTRAST_TEXT = 'THEME_CONTRAST_TEXT'
+export const THEME_CONTRAST_CONTROL = 'THEME_CONTRAST_CONTROL'
+export const IMAGE_ALT_MISSING = 'IMAGE_ALT_MISSING'
+export const ICON_UNKNOWN = 'ICON_UNKNOWN'
+export const SKIP_LINK_MISSING = 'SKIP_LINK_MISSING'
+export const MAIN_LANDMARK_MISSING = 'MAIN_LANDMARK_MISSING'
+export const HEADING_STRUCTURE = 'HEADING_STRUCTURE'
+
+const APPEARANCE = 'app/definitions/appearance.json'
+const LAYOUT_RECEIPT = 'app/layout.receipt.json'
+
+// ── pages ──────────────────────────────────────────────────────────
+
+/** One served page: its receipt as written and as drawn in the layout. */
+export interface ServedPage extends PageReceipt {
+  /** The receipt as the visitor gets it: drawn in the layout, when the app has one. */
+  readonly drawn: unknown
+}
+
+export interface ServedPages {
+  readonly pages: ServedPage[]
+  /** The layout receipt, when it is a usable one (receipt §4). */
+  readonly layout: Record<string, unknown> | undefined
+  readonly layoutPath: string
+  /** Problems drawing a page in the layout. */
+  readonly problems: { page: ServedPage; kind: string; message: string }[]
+}
+
+/**
+ * The pages `pwf build` serves — each `surfaceOrder` page (with the not-found
+ * and sign-in pages) and its receipt per locale — each drawn in the layout as
+ * the runner draws it.
+ */
+export function servedPages(loaded: LoadedSources): ServedPages {
+  const { app, identity } = loaded
+  const empty: ServedPages = { pages: [], layout: undefined, layoutPath: LAYOUT_RECEIPT, problems: [] }
+  if (!app || !identity?.app) return empty
+  const raw: PageReceipt[] = []
+  for (const key of servedPageKeys(identity.app).keys) {
+    const path = `app/surfaces/${key}.receipt.json`
+    const receipt = jsonOf(app.folder, path)
+    // A missing or unreadable receipt is the pack validation's finding.
+    if (isRecord(receipt) && Array.isArray(receipt['blocks'])) raw.push({ key, path, receipt })
+    // ...and its receipt for each locale that has one (envelope §2.3), judged the same way.
+    for (const lang of localesOf(jsonOf(app.folder, 'app/plan.json'))?.locales ?? []) {
+      const own = `app/surfaces/${key}.${lang}.receipt.json`
+      const doc = jsonOf(app.folder, own)
+      if (isRecord(doc) && Array.isArray(doc['blocks'])) raw.push({ key, path: own, receipt: doc })
+    }
+  }
+  // The layout (receipt §4), when it is one: each page is judged as drawn in it.
+  const layoutDoc = jsonOf(app.folder, LAYOUT_RECEIPT)
+  const layout = isRecord(layoutDoc) && Array.isArray(layoutDoc['blocks']) && layoutSlotProblems(layoutDoc).length === 0 ? layoutDoc : undefined
+  type Receipt = Parameters<typeof assemblePage>[1]
+  const pages: ServedPage[] = []
+  const problems: ServedPages['problems'] = []
+  for (const page of raw) {
+    const drawn = layout
+      ? assemblePage(layout as unknown as Receipt, page.receipt as unknown as Receipt, { key: page.key, entry: identity.app.entry })
+      : { receipt: page.receipt, problems: [] }
+    const served: ServedPage = { ...page, drawn: drawn.receipt }
+    pages.push(served)
+    for (const p of drawn.problems) problems.push({ page: served, kind: p.kind, message: p.message })
+  }
+  return { pages, layout, layoutPath: LAYOUT_RECEIPT, problems }
+}
+
+// ── theme contrast ────────────────────────────────────────────────
+
+/** The neutrals the cascade never moves: measured as written. */
+const AS_WRITTEN = new Set(['text', 'textMuted'])
+
+/**
+ * THEME_CONTRAST_TEXT / THEME_CONTRAST_CONTROL for one resolved appearance
+ * configuration: its light palette (unless it is dark only) and its dark one
+ * (unless it is light only), with the extended pairs
+ * (`themeContrastFindings(…, { extended: true })`). Text pairs (status inks
+ * included) are THEME_CONTRAST_TEXT; the focus ring, the control edge and a
+ * selected fill against its unselected neighbour are THEME_CONTRAST_CONTROL.
+ */
+export function themeContrastIssues(config: Record<string, unknown> | undefined, path: string, wearer: string): PackIssue[] {
+  const cfg = withPreset(config ?? {})
+  const { policy, contrast } = resolveAppearanceMode(cfg)
+  const light = mergeSurfaceThemes(DEFAULT_APPEARANCE_THEME, cfg['theme'] as SurfaceTheme | undefined)
+  const modes: [string, SurfaceTheme][] = []
+  if (policy !== 'dark') modes.push(['light', light])
+  if (policy !== 'light') modes.push(['dark', resolveDarkTheme(light, cfg['darkTheme'] as SurfaceTheme | undefined)])
+  const issues: PackIssue[] = []
+  for (const [mode, theme] of modes) {
+    for (const f of themeContrastFindings(theme, { extended: true, contrast })) {
+      issues.push({
+        severity: 'warning',
+        code: f.kind === 'text' ? THEME_CONTRAST_TEXT : THEME_CONTRAST_CONTROL,
+        path,
+        message: contrastMessage(f, mode, wearer),
+      })
+    }
+  }
+  return issues
+}
+
+function contrastMessage(f: ThemeContrastFinding, mode: string, wearer: string): string {
+  const [fg, bg] = f.pair
+  const what = f.kind === 'text' ? 'text' : f.group === 'selection' ? 'a selected item' : fg === 'focus.ringColor' ? 'the focus ring' : 'a control edge'
+  const written = AS_WRITTEN.has(fg) ? `; ${fg} is measured as written (the cascade does not push it), so change it in the theme` : ''
+  return `${wearer}, ${mode}: ${fg} on ${bg} is ${f.ratio}:1 (${f.foreground} on ${f.background}), ${what} needs ${f.min}:1${written}`
+}
+
+/** A configuration that names a runner preset no pack carries wears the preset (appearance-ref.ts). */
+function withPreset(config: Record<string, unknown>): Record<string, unknown> {
+  const use = config['use']
+  if (typeof use !== 'string' || !use.trim()) return config
+  const name = use.trim()
+  const preset = THEME_PRESETS[name] ?? THEME_PRESETS[`theme-${name.replace(/^(appearance|theme)-/, '')}`]
+  if (!preset) return config
+  return { ...config, theme: mergeGroups(preset as Record<string, unknown>, config['theme']) }
+}
+
+/**
+ * The contrast of every palette the app wears, resolved as `pwf build`
+ * resolves it: the app's appearance (its `use` theme with its bases, its own
+ * overrides) and each served page's own appearance. Not judged while a pinned
+ * pack could not be read (its themes are unknown here).
+ */
+export function checkThemeContrast(loaded: LoadedSources): PackIssue[] {
+  const { app, identity } = loaded
+  if (!app || !identity?.app) return []
+  if (loaded.packs.length !== (identity.packs ?? []).length) return []
+  const own: ThemeAtom[] = []
+  for (const source of [app, ...loaded.packs]) {
+    for (const ref of source.validation.atoms) {
+      if (ref.kind !== 'ui-appearance') continue
+      const theme = themeAtomOf(ref.id, jsonOf(source.folder, ref.relPath), source.label || source.id)
+      if (theme) own.push(theme)
+    }
+  }
+  const scratch: AssembleDiagnostic[] = [] // the build's own findings; reported elsewhere
+  const themes = resolveThemeBases(own, scratch)
+  const doc = jsonOf(app.folder, APPEARANCE)
+  if (doc instanceof Error) return []
+  const config = appearanceConfigOf(resolveAppearance(doc, themes, scratch))
+  const used = isRecord(doc) ? appearanceConfigOf(doc)?.['use'] : undefined
+  const issues = themeContrastIssues(config, APPEARANCE, typeof used === 'string' && used.trim() ? `the app's theme (${used.trim()})` : `the app's theme`)
+  const appTheme = { config, theme: namedThemeOf(doc, themes) }
+  for (const key of servedPageKeys(identity.app).keys) {
+    const path = `app/surfaces/${key}.receipt.json`
+    const receipt = jsonOf(app.folder, path)
+    if (!isRecord(receipt) || receipt['appearance'] === undefined) continue
+    const page = resolvePageAppearance(receipt['appearance'], appTheme, themes, scratch, path)
+    if (page.wears === 'own') issues.push(...themeContrastIssues(page.config, path, `page "${key}"'s own theme`))
+  }
+  return issues
+}
+
+// ── blocks on pages ───────────────────────────────────────────────
+
+/** What the receipt rules read about the app and its packs. */
+export interface LookContext {
+  /** The manifest of the block a receipt `type` names, or undefined (unknown or ambiguous). */
+  readonly manifestOf: (type: string) => Record<string, unknown> | undefined
+  /** The icon names the icon sets carry; undefined: no source carries an icon set (nothing judged). */
+  readonly icons?: ReadonlySet<string>
+  /** Whether the picture at `src` (or the slot it fills) is declared decorative. */
+  readonly decorative: (src: string | undefined, slot: { pageKey: string; blockId: string; prop: string }) => boolean
+  /** Whether a media declaration fills this slot when the receipt leaves it empty. */
+  readonly slotFilled: (slot: { pageKey: string; blockId: string; prop: string }) => boolean
+}
+
+const propsOf = (node: Record<string, unknown>): Record<string, unknown> => (isRecord(node['props']) ? node['props'] : {})
+const declared = (manifest: Record<string, unknown> | undefined): BlockPropDescriptor[] => blockPropDescriptors(manifest) ?? []
+const declares = (manifest: Record<string, unknown> | undefined, name: string): BlockPropDescriptor | undefined => declared(manifest).find((p) => p.name === name)
+const manifestName = (manifest: Record<string, unknown> | undefined): string | undefined => (typeof manifest?.['name'] === 'string' ? manifest['name'] : undefined)
+const typeOf = (node: Record<string, unknown>): string | undefined => (typeof node['type'] === 'string' ? node['type'] : undefined)
+const idOf = (node: Record<string, unknown>): string | undefined => (typeof node['id'] === 'string' && node['id'] ? node['id'] : undefined)
+const where = (node: Record<string, unknown>, at: string): string => (idOf(node) ? `block "${idOf(node)}"` : at)
+
+/** An icon name as the icon sets spell them: lower-case words joined by hyphens. A glyph or an emoji is no name. */
+const ICON_NAME = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/
+
+/**
+ * ICON_UNKNOWN: an icon name the icon sets do not carry. Read where blocks
+ * take an icon name: the icon block's `name`, and every `icon` / `iconDefault`
+ * member and `iconMap` value inside a prop the block declares (a bar's
+ * `items[].icon`, a table's `columns[].icon`). The block draws an empty circle
+ * in its place.
+ */
+export function checkIcons(receipt: unknown, path: string, ctx: LookContext): PackIssue[] {
+  const icons = ctx.icons
+  if (!icons) return []
+  const issues: PackIssue[] = []
+  walkReceiptBlocks(receipt, (node, at) => {
+    const type = typeOf(node)
+    const manifest = type ? ctx.manifestOf(type) : undefined
+    if (!manifest) return
+    const props = propsOf(node)
+    const judge = (value: unknown, prop: string): void => {
+      if (typeof value !== 'string' || isBinding(value) || !ICON_NAME.test(value) || icons.has(value)) return
+      issues.push({ severity: 'warning', code: ICON_UNKNOWN, path, message: `${where(node, at)} (${type}) ${prop}: no icon is called "${value}"${nearIcon(value, icons)}, so an empty circle is drawn` })
+    }
+    if (manifestName(manifest) === 'icon' && declares(manifest, 'name')) judge(props['name'], 'name')
+    for (const d of declared(manifest)) {
+      const visit = (v: unknown, at2: string, key: string): void => {
+        if (Array.isArray(v)) return v.forEach((x, i) => visit(x, `${at2}[${i}]`, key))
+        if (!isRecord(v)) {
+          if (key === 'icon' || key === 'iconDefault') judge(v, at2)
+          return
+        }
+        if (key === 'iconMap') {
+          for (const [mk, mv] of Object.entries(v)) judge(mv, `${at2}.${mk}`)
+          return
+        }
+        for (const [k, x] of Object.entries(v)) visit(x, `${at2}.${k}`, k)
+      }
+      if (d.name in props) visit(props[d.name], d.name, d.name)
+    }
+  })
+  return issues
+}
+
+function nearIcon(name: string, icons: ReadonlySet<string>): string {
+  const head = name.split('-')[0] as string
+  const near = [...icons].filter((i) => i.startsWith(head) || i.includes(name) || name.includes(i)).sort().slice(0, 3)
+  return near.length ? ` (did you mean ${near.map((n) => `"${n}"`).join(', ')}?)` : ''
+}
+
+/** `pwpack/media/a.webp`, `/media/a.webp`, `./pwpack/media/a.webp` → `media/a.webp`. */
+export function mediaPathOf(src: string): string {
+  return src.trim().replace(/^\.?\//, '').replace(/^pwpack\//, '')
+}
+
+/** A src that draws a picture: not empty, not the platform placeholder. */
+const isPicture = (src: unknown): src is string => typeof src === 'string' && src.trim() !== '' && !/pw-placeholder:/.test(src)
+
+/**
+ * IMAGE_ALT_MISSING: a block that draws a picture from `src` and names it
+ * with `alt` (its manifest declares both, and no `name` it could be named by
+ * instead, as an avatar is) shows a picture with no alt, and the picture is
+ * not declared decorative (`app/media/<key>.json` `decorative: true`, which
+ * `pwf media add --decorative` writes). A `{{…}}` alt is not known here and
+ * is not judged; neither is a `{{…}}` src, nor an empty one (the block draws
+ * its empty slot) unless a media declaration fills it.
+ */
+export function checkImageAlts(receipt: unknown, path: string, pageKey: string, ctx: LookContext): PackIssue[] {
+  const issues: PackIssue[] = []
+  walkReceiptBlocks(receipt, (node, at) => {
+    const type = typeOf(node)
+    const manifest = type ? ctx.manifestOf(type) : undefined
+    if (!manifest || !declares(manifest, 'src') || !declares(manifest, 'alt') || declares(manifest, 'name')) return
+    const props = propsOf(node)
+    const src = props['src']
+    const slot = { pageKey, blockId: idOf(node) ?? '', prop: 'src' }
+    if (isBinding(src)) return
+    const drawn = isPicture(src) || (slot.blockId !== '' && ctx.slotFilled(slot))
+    if (!drawn) return
+    const alt = props['alt']
+    if (isBinding(alt) || (typeof alt === 'string' && alt.trim() !== '')) return
+    if (ctx.decorative(isPicture(src) ? src : undefined, slot)) return
+    issues.push({
+      severity: 'warning',
+      code: IMAGE_ALT_MISSING,
+      path,
+      message: `${where(node, at)} (${type}) shows ${isPicture(src) ? `"${src.length > 60 ? `${src.slice(0, 57)}…` : src}"` : 'a declared picture'} with no alt: write what it shows in alt, or declare it decorative (\`pwf media add <file> --decorative\`)`,
+    })
+  })
+  return issues
+}
+
+/** A block drawn only on a condition: a `visibleWhen` / `if`, a `repeat`, or a breakpoint list. */
+function isConditional(node: Record<string, unknown>): boolean {
+  if (node['visibleWhen'] !== undefined || node['if'] !== undefined || node['repeat'] !== undefined) return true
+  const layout = node['layout']
+  return isRecord(layout) && (layout['showOn'] !== undefined || layout['hideOn'] !== undefined)
+}
+
+/** Blocks in document order, each with whether it (or an ancestor) is drawn only on a condition. */
+function blocksInOrder(receipt: unknown): { node: Record<string, unknown>; at: string; conditional: boolean }[] {
+  const out: { node: Record<string, unknown>; at: string; conditional: boolean }[] = []
+  const walk = (node: unknown, at: string, inherited: boolean): void => {
+    if (!isRecord(node)) return
+    const conditional = inherited || isConditional(node)
+    out.push({ node, at, conditional })
+    const children = node['children']
+    if (Array.isArray(children)) children.forEach((c, i) => walk(c, `${at}.children[${i}]`, conditional))
+  }
+  if (isRecord(receipt) && Array.isArray(receipt['blocks'])) receipt['blocks'].forEach((b, i) => walk(b, `blocks[${i}]`, false))
+  return out
+}
+
+/** Whether a manifest's `level` prop takes heading levels (`h1`…`h6`, by its schema or its default): a heading block. */
+function headingLevelProp(manifest: Record<string, unknown> | undefined): BlockPropDescriptor | undefined {
+  const d = declares(manifest, 'level')
+  if (!d) return undefined
+  return JSON.stringify(d.jsonSchema ?? {}).includes('"h1"') || (typeof d.default === 'string' && /^h[1-6]$/.test(d.default)) ? d : undefined
+}
+
+/** The level a heading block draws, or undefined when it is not known here (a binding). */
+function headingLevel(value: unknown, fallback: unknown): number | undefined {
+  if (isBinding(value)) return undefined
+  const read = (v: unknown): number | undefined => {
+    if (typeof v === 'number' && Number.isInteger(v) && v >= 1 && v <= 6) return v
+    if (typeof v === 'string' && /^h[1-6]$/.test(v)) return Number(v.slice(1))
+    return undefined
+  }
+  // An empty or unknown level is the block's default (the heading block's own rule).
+  return read(value) ?? read(fallback)
+}
+
+/**
+ * HEADING_STRUCTURE: among a page's heading blocks (a block whose `level`
+ * takes h1–h6), in document order and as drawn in the layout, more than one
+ * level-1 heading, or a level skipped on the way down (h2 → h4). Only
+ * headings whose level is known count, and only those drawn on every visit:
+ * a heading under a condition, a repeat or a breakpoint list is left out of
+ * the h1 count and breaks the chain (the next one is not judged against it).
+ * Headings other blocks draw of their own (a card's title) are not seen.
+ */
+export function checkHeadings(drawn: unknown, path: string, ctx: LookContext): PackIssue[] {
+  const issues: PackIssue[] = []
+  const h1s: string[] = []
+  let prev: { level: number; who: string } | undefined
+  for (const { node, at, conditional } of blocksInOrder(drawn)) {
+    const type = typeOf(node)
+    const manifest = type ? ctx.manifestOf(type) : undefined
+    const prop = headingLevelProp(manifest)
+    if (!prop) continue
+    const fallback = prop.default ?? (isRecord(manifest?.['definition']) && isRecord((manifest['definition'] as Record<string, unknown>)['defaultProps']) ? ((manifest['definition'] as Record<string, unknown>)['defaultProps'] as Record<string, unknown>)['level'] : undefined)
+    const level = headingLevel(propsOf(node)['level'], fallback)
+    const who = where(node, at)
+    if (level === undefined || conditional) {
+      prev = undefined
+      continue
+    }
+    if (level === 1) h1s.push(who)
+    if (prev && level > prev.level + 1) {
+      issues.push({ severity: 'warning', code: HEADING_STRUCTURE, path, message: `${who} is a level-${level} heading after ${prev.who} (level ${prev.level}): level ${prev.level + 1} is skipped; a screen reader's outline jumps there` })
+    }
+    prev = { level, who }
+  }
+  if (h1s.length > 1) {
+    issues.unshift({ severity: 'warning', code: HEADING_STRUCTURE, path, message: `the page has ${h1s.length} level-1 headings (${h1s.join(', ')}): a page has one h1, its title; make the others h2` })
+  }
+  return issues
+}
+
+const SKIP_ID = /^[A-Za-z][A-Za-z0-9_-]*$/
+/** The bars that draw a page's navigation and, today, no skip link of their own. */
+const NO_SKIP_BARS = new Set(['bottom-bar', 'app-rail'])
+
+/** Breakpoint lists that leave the bar out on the narrowest screen. */
+function hiddenOnPhone(node: Record<string, unknown>): boolean {
+  const layout = node['layout']
+  if (!isRecord(layout)) return false
+  const showOn = layout['showOn']
+  const hideOn = layout['hideOn']
+  return (Array.isArray(showOn) && !showOn.includes('xs')) || (Array.isArray(hideOn) && hideOn.includes('xs'))
+}
+
+/**
+ * SKIP_LINK_MISSING and MAIN_LANDMARK_MISSING for one page as drawn.
+ *
+ * Skip link: judged only on a page that draws a navigation bar — a block
+ * that declares `skipTo` (the navbar), or a bottom bar / app rail. Missing
+ * when no bar with a skip link is there (no `skipTo` set; a bottom bar and an
+ * app rail draw none); broken when `skipTo` is not an id or names a block
+ * the page does not have; partial when the bar that carries it is left out
+ * on the narrowest screen while a bottom bar or a rail stands in for it.
+ *
+ * Main landmark: no block of the page has `landmark: "main"`.
+ *
+ * Both are judged only on a page that draws a navigation bar (a shell): a
+ * page of content alone, such as a new app's starter page, is left alone.
+ */
+export function checkLandmarks(drawn: unknown, path: string, ctx: LookContext): PackIssue[] {
+  const issues: PackIssue[] = []
+  const blocks = blocksInOrder(drawn)
+  const ids = new Set(blocks.map((b) => idOf(b.node)).filter((id): id is string => id !== undefined))
+  const skipBars: Record<string, unknown>[] = []
+  const otherBars: { node: Record<string, unknown>; name: string }[] = []
+  let main = false
+  for (const { node } of blocks) {
+    const type = typeOf(node)
+    const manifest = type ? ctx.manifestOf(type) : undefined
+    if (propsOf(node)['landmark'] === 'main') main = true
+    if (!manifest) continue
+    if (declares(manifest, 'skipTo')) skipBars.push(node)
+    const name = manifestName(manifest)
+    if (name && NO_SKIP_BARS.has(name)) otherBars.push({ node, name })
+  }
+  // Judged only where the page has a frame: a page with no navigation bar is not a shell.
+  if (skipBars.length === 0 && otherBars.length === 0) return issues
+  if (!main) {
+    issues.push({ severity: 'warning', code: MAIN_LANDMARK_MISSING, path, message: `the page has navigation but no block of it is its main landmark: set "landmark": "main" on the box that holds the page's content (the layout's page box, when the app has a layout), so a screen reader can jump to it and the skip link has a target` })
+  }
+  const withSkip = skipBars.filter((n) => typeof propsOf(n)['skipTo'] === 'string' && propsOf(n)['skipTo'] !== '')
+  if (withSkip.length === 0) {
+    const bars = [...skipBars.map((n) => `${where(n, 'a navbar')} (${typeOf(n)})`), ...otherBars.map((b) => `${where(b.node, `a ${b.name}`)} (${b.name})`)]
+    const fix = skipBars.length > 0 ? `set skipTo on ${where(skipBars[0] as Record<string, unknown>, 'the navbar')} to the id of the main landmark` : `a ${otherBars.map((b) => b.name).join(' / ')} draws no skip link; add a navbar with skipTo, or wait for the bar to carry one`
+    issues.push({ severity: 'warning', code: SKIP_LINK_MISSING, path, message: `the page's navigation (${bars.join(', ')}) offers no "skip to content" link, so a keyboard user tabs through it on every page: ${fix}` })
+    return issues
+  }
+  for (const bar of withSkip) {
+    const target = propsOf(bar)['skipTo'] as string
+    if (!SKIP_ID.test(target)) {
+      issues.push({ severity: 'warning', code: SKIP_LINK_MISSING, path, message: `${where(bar, 'the navbar')} skipTo "${target}" is not an id (a letter, then letters, digits, - or _), so no skip link is drawn` })
+    } else if (!ids.has(target)) {
+      issues.push({ severity: 'warning', code: SKIP_LINK_MISSING, path, message: `${where(bar, 'the navbar')} skipTo names "${target}", which no block of the page has: the skip link goes nowhere; name the main landmark's id` })
+    }
+  }
+  if (otherBars.length > 0 && withSkip.every(hiddenOnPhone)) {
+    issues.push({ severity: 'warning', code: SKIP_LINK_MISSING, path, message: `on the narrowest screen the page's navigation is ${otherBars.map((b) => `${where(b.node, `a ${b.name}`)} (${b.name})`).join(', ')}, which draws no skip link, and the navbar that carries one is hidden there` })
+  }
+  return issues
+}
+
+// ── wiring ────────────────────────────────────────────────────────
+
+function blockSourcesOf(loaded: LoadedSources): BlockSource[] {
+  if (!loaded.app) return []
+  return [
+    { folder: loaded.app.folder, atoms: loaded.app.validation.atoms },
+    ...loaded.packs.map((s) => ({ folder: s.folder, atoms: s.validation.atoms, ...(s.label ? { label: s.label } : {}) })),
+  ]
+}
+
+/** The icon names every source's icon set (`atoms/icons/icons.json` `icons`) carries; undefined when none carries one. */
+export function iconNamesOf(sources: readonly BlockSource[]): Set<string> | undefined {
+  let names: Set<string> | undefined
+  for (const source of sources) {
+    const doc = jsonOf(source.folder, 'atoms/icons/icons.json')
+    if (!isRecord(doc) || !isRecord(doc['icons'])) continue
+    names ??= new Set()
+    for (const name of Object.keys(doc['icons'])) names.add(name)
+  }
+  return names
+}
+
+/** The context the receipt rules read, from the app and its pinned packs. */
+export function lookContextOf(loaded: LoadedSources): LookContext {
+  const sources = blockSourcesOf(loaded)
+  const blocks = namedBlocksOf(sources)
+  const memo = new Map<string, Record<string, unknown> | undefined>()
+  const manifestOf = (type: string): Record<string, unknown> | undefined => {
+    if (memo.has(type)) return memo.get(type)
+    const hit = resolveBlockType(type, blocks)
+    const manifest = hit && !('ambiguous' in hit) ? (blocks.find((b) => b.atom === hit.atom)?.manifest as Record<string, unknown> | undefined) : undefined
+    memo.set(type, manifest)
+    return manifest
+  }
+  const decorativeFiles = new Set<string>()
+  const decorativeSlots = new Set<string>()
+  const filledSlots = new Set<string>()
+  const slotKey = (s: { pageKey: string; blockId: string; prop: string }): string => `${s.pageKey}\u0000${s.blockId}\u0000${s.prop}`
+  if (loaded.app) {
+    for (const { declaration } of mediaDeclarations(loaded.app.folder).declarations) {
+      const slots = (declaration.slots ?? []).map((s) => slotKey({ pageKey: s.surfaceKey, blockId: s.blockId, prop: s.prop }))
+      for (const s of slots) filledSlots.add(s)
+      if (declaration.decorative !== true) continue
+      if (declaration.file) decorativeFiles.add(mediaPathOf(declaration.file))
+      if (declaration.url) decorativeFiles.add(mediaPathOf(declaration.url))
+      for (const s of slots) decorativeSlots.add(s)
+    }
+  }
+  const icons = iconNamesOf(sources)
+  return {
+    manifestOf,
+    ...(icons ? { icons } : {}),
+    decorative: (src, slot) => (src !== undefined && decorativeFiles.has(mediaPathOf(src))) || decorativeSlots.has(slotKey(slot)),
+    slotFilled: (slot) => filledSlots.has(slotKey(slot)),
+  }
+}
+
+/**
+ * Every look finding of the app: the theme contrast, then per served page the
+ * receipt rules. A finding that comes from the layout (the same on every page)
+ * is reported once, at the layout. Block rules are not judged while a pinned
+ * pack could not be read: its blocks are unknown here.
+ */
+export function checkLook(loaded: LoadedSources): PackIssue[] {
+  const { app, identity } = loaded
+  if (!app || !identity?.app) return []
+  const issues: PackIssue[] = [...checkThemeContrast(loaded)]
+  if (loaded.packs.length !== (identity.packs ?? []).length) return issues
+  const ctx = lookContextOf(loaded)
+  const served = servedPages(loaded)
+  if (served.layout) {
+    issues.push(...checkIcons(served.layout, served.layoutPath, ctx))
+    // A picture of the layout is drawn on every page; a slot names a page, so only its src is read.
+    issues.push(...checkImageAlts(served.layout, served.layoutPath, '', ctx))
+  }
+  // A page's look finding whose words are the same on every page comes from the layout.
+  const perPage: PackIssue[] = []
+  for (const page of served.pages) {
+    issues.push(...checkIcons(page.receipt, page.path, ctx))
+    issues.push(...checkImageAlts(page.receipt, page.path, page.key, ctx))
+    perPage.push(...checkHeadings(page.drawn, page.path, ctx), ...checkLandmarks(page.drawn, page.path, ctx))
+  }
+  if (served.layout && served.pages.length > 1) {
+    const pagesOf = new Map<string, Set<string>>()
+    for (const i of perPage) pagesOf.set(`${i.code}\u0000${i.message}`, (pagesOf.get(`${i.code}\u0000${i.message}`) ?? new Set()).add(i.path ?? ''))
+    const everywhere = new Set([...pagesOf].filter(([, paths]) => paths.size === new Set(served.pages.map((p) => p.path)).size).map(([k]) => k))
+    const said = new Set<string>()
+    for (const i of perPage) {
+      const k = `${i.code}\u0000${i.message}`
+      if (!everywhere.has(k)) issues.push(i)
+      else if (!said.has(k)) {
+        said.add(k)
+        issues.push({ ...i, path: served.layoutPath, message: `${i.message} (every page, as drawn in the layout)` })
+      }
+    }
+  } else issues.push(...perPage)
+  return issues
+}

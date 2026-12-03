@@ -65,6 +65,20 @@ STATUS_KEY_UNKNOWN (warning): a statusKeys names a member the runtime never
 writes (2.2's message). ENGINE_RANGE_EXCLUDED (error): the app or a pinned
 pack declares an engines.pwfabric range this engine is not in; \`pwf build\`
 refuses it too.
+Look and accessibility (report mode: all warnings, never a failure):
+THEME_CONTRAST_TEXT / THEME_CONTRAST_CONTROL: a pair of the app's theme or a
+page's own (light and dark, as its mode policy draws them) under its line —
+text 4.5:1; the focus ring, a control edge and a selected fill 3:1 (7 / 4.5
+at high contrast); text and textMuted are measured as written.
+IMAGE_ALT_MISSING: a placed picture (a block declaring src and alt) with no
+alt that app/media declares not decorative (\`pwf media add --decorative\`);
+a {{…}} alt or src is not judged. ICON_UNKNOWN: an icon name the packs' icon
+set does not carry (drawn as an empty circle). SKIP_LINK_MISSING and
+MAIN_LANDMARK_MISSING: on a page that draws a navigation bar, no navbar
+skipTo (a bottom bar or app rail draws no skip link), a skipTo naming no
+block, or no block with landmark "main". HEADING_STRUCTURE: a second h1, or
+a skipped level, among heading blocks drawn on every visit. A finding the
+layout gives every page is reported once, at the layout.
 Exit code 1 when there is any error, 0 otherwise.`,
   run: (args, io) => guard('validate', io, () => runValidate(args, io)),
 }
