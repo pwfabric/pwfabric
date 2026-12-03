@@ -321,7 +321,7 @@ export function checkAppIcons(loaded: LoadedSources, receipts: readonly unknown[
   const used = iconNamesUsed(receipts, ctx)
   if (used.bound) return issues
   for (const f of drawn) {
-    if (!used.names.has(f.name)) issues.push({ severity: 'info', code: APP_ICON_UNUSED, path: f.path, message: `${f.path}: no page names the icon "${f.name}"; place it (an icon block's name, a button's icon, a bar item's icon) or remove the file` })
+    if (!used.names.has(f.name)) issues.push({ severity: 'info', code: APP_ICON_UNUSED, path: f.path, message: `no page names the icon "${f.name}"; place it (an icon block's name, a button's icon, a bar item's icon) or remove the file` })
   }
   return issues
 }

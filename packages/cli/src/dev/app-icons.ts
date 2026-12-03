@@ -21,14 +21,14 @@ export function appIconFindings(read: AppIcons): AssembleDiagnostic[] {
   const out: AssembleDiagnostic[] = []
   for (const f of read.files) {
     if (f.skipped) {
-      out.push({ severity: 'warning', code: APP_ICON_INVALID, path: f.path, message: `${f.path} gives no icon: ${f.skipped}` })
+      out.push({ severity: 'warning', code: APP_ICON_INVALID, path: f.path, message: `gives no icon: ${f.skipped}` })
       continue
     }
     if (f.removed.length > 0) {
-      out.push({ severity: 'warning', code: APP_ICON_INVALID, path: f.path, message: `${f.path}: unsafe or unknown content was removed (${f.removed.join('; ')}); an icon holds only path, circle, rect, line, polyline, polygon, ellipse and g` })
+      out.push({ severity: 'warning', code: APP_ICON_INVALID, path: f.path, message: `unsafe or unknown content was removed (${f.removed.join('; ')}); an icon holds only path, circle, rect, line, polyline, polygon, ellipse and g` })
     }
     if (f.style.length > 0) {
-      out.push({ severity: 'warning', code: APP_ICON_INVALID, path: f.path, message: `${f.path} is not drawn like the icon set: ${f.style.join('; ')}. Draw it in a 24×24 viewBox with strokes in currentColor, round caps and joins, no fill` })
+      out.push({ severity: 'warning', code: APP_ICON_INVALID, path: f.path, message: `not drawn like the icon set: ${f.style.join('; ')}. Draw it in a 24×24 viewBox with strokes in currentColor, round caps and joins, no fill` })
     }
   }
   return out
