@@ -72,8 +72,14 @@ text 4.5:1; the focus ring, a control edge and a selected fill 3:1 (7 / 4.5
 at high contrast); text and textMuted are measured as written.
 IMAGE_ALT_MISSING: a placed picture (a block declaring src and alt) with no
 alt that app/media declares not decorative (\`pwf media add --decorative\`);
-a {{…}} alt or src is not judged. ICON_UNKNOWN: an icon name the packs' icon
-set does not carry (drawn as an empty circle). SKIP_LINK_MISSING and
+a {{…}} alt or src is not judged. ICON_UNKNOWN: an icon name neither the
+app's own icons (app/icons/<name>.svg) nor the packs' icon set carry (drawn
+as an empty circle). APP_ICON_INVALID: an app icon had unsafe content
+removed (anything but path, circle, rect, line, polyline, polygon, ellipse,
+g and their geometry and paint), its viewBox is not 0 0 24 24, it is
+fill-based or paints a hard colour where the set is stroked in currentColor,
+or it gives no icon (a bad name, unreadable). APP_ICON_UNUSED (info): an app
+icon no page names. SKIP_LINK_MISSING and
 MAIN_LANDMARK_MISSING: on a page that draws a navigation bar, no navbar
 skipTo (a bottom bar or app rail draws no skip link), a skipTo naming no
 block, or no block with landmark "main". HEADING_STRUCTURE: a second h1, or

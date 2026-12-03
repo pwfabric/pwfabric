@@ -5,7 +5,9 @@
  *   THEME_CONTRAST_TEXT     a text pair of a theme the app wears is under its line
  *   THEME_CONTRAST_CONTROL  a control edge, focus ring or selected fill is under 3:1
  *   IMAGE_ALT_MISSING       a placed picture with no alt that is not declared decorative
- *   ICON_UNKNOWN            an icon name the icon set does not carry (drawn as a circle)
+ *   ICON_UNKNOWN            an icon name neither the app's icons nor the icon set carry (drawn as a circle)
+ *   APP_ICON_INVALID        an app/icons/<name>.svg had unsafe content removed, or is not drawn like the set
+ *   APP_ICON_UNUSED         (info) an app/icons/<name>.svg no page names
  *   SKIP_LINK_MISSING       a page with a navigation bar before its content and no working skip link
  *   MAIN_LANDMARK_MISSING   a page with a navigation bar and no block that is its main landmark
  *   HEADING_STRUCTURE       two level-1 headings on a page, or a skipped level
@@ -30,6 +32,7 @@ import {
   isBinding,
   mediaDeclarations,
   namedBlocksOf,
+  appIconsOf,
   resolveBlockType,
   walkReceiptBlocks,
   type BlockPropDescriptor,
@@ -38,6 +41,7 @@ import {
   type PageReceipt,
 } from '@pwfabric/pack'
 import { servedPageKeys } from '../../dev/envelope.js'
+import { APP_ICON_UNUSED, appIconFindings } from '../../dev/app-icons.js'
 import { isRecord, jsonOf, type LoadedSources } from '../../dev/sources.js'
 import {
   appearanceConfigOf,
@@ -211,7 +215,7 @@ export function checkThemeContrast(loaded: LoadedSources): PackIssue[] {
 export interface LookContext {
   /** The manifest of the block a receipt `type` names, or undefined (unknown or ambiguous). */
   readonly manifestOf: (type: string) => Record<string, unknown> | undefined
-  /** The icon names the icon sets carry; undefined: no source carries an icon set (nothing judged). */
+  /** The icon names the app draws (app/icons) and the icon sets carry; undefined: neither has one (nothing judged). */
   readonly icons?: ReadonlySet<string>
   /** Whether the picture at `src` (or the slot it fills) is declared decorative. */
   readonly decorative: (src: string | undefined, slot: { pageKey: string; blockId: string; prop: string }) => boolean
@@ -230,36 +234,38 @@ const where = (node: Record<string, unknown>, at: string): string => (idOf(node)
 /** An icon name as the icon sets spell them: lower-case words joined by hyphens. A glyph or an emoji is no name. */
 const ICON_NAME = /^[a-z][a-z0-9]*(?:-[a-z0-9]+)*$/
 
+/** The props a block takes an icon name in, beyond the icon block's `name`: members of a declared prop, at any depth. */
+const ICON_KEYS = new Set(['icon', 'iconDefault'])
+/** Icon-name props the bundled set does not judge (a field's affix draws its own few glyphs), read only for use. */
+const AFFIX_KEYS = new Set(['leadingIcon', 'trailingIcon'])
+
 /**
- * ICON_UNKNOWN: an icon name the icon sets do not carry. Read where blocks
- * take an icon name: the icon block's `name`, and every `icon` / `iconDefault`
- * member and `iconMap` value inside a prop the block declares (a bar's
- * `items[].icon`, a table's `columns[].icon`). The block draws an empty circle
- * in its place.
+ * Every icon name a receipt's blocks take: the icon block's `name`, every
+ * `icon` / `iconDefault` member and `iconMap` value inside a prop the block
+ * declares (a bar's `items[].icon`, a table's `columns[].icon`), and a
+ * field's `leadingIcon` / `trailingIcon` (`judged: false`: its own glyphs).
  */
-export function checkIcons(receipt: unknown, path: string, ctx: LookContext): PackIssue[] {
-  const icons = ctx.icons
-  if (!icons) return []
-  const issues: PackIssue[] = []
+function forEachIconName(
+  receipt: unknown,
+  ctx: LookContext,
+  use: (value: unknown, prop: string, node: Record<string, unknown>, at: string, type: string, judged: boolean) => void
+): void {
   walkReceiptBlocks(receipt, (node, at) => {
     const type = typeOf(node)
     const manifest = type ? ctx.manifestOf(type) : undefined
-    if (!manifest) return
+    if (!manifest || !type) return
     const props = propsOf(node)
-    const judge = (value: unknown, prop: string): void => {
-      if (typeof value !== 'string' || isBinding(value) || !ICON_NAME.test(value) || icons.has(value)) return
-      issues.push({ severity: 'warning', code: ICON_UNKNOWN, path, message: `${where(node, at)} (${type}) ${prop}: no icon is called "${value}"${nearIcon(value, icons)}, so an empty circle is drawn` })
-    }
-    if (manifestName(manifest) === 'icon' && declares(manifest, 'name')) judge(props['name'], 'name')
+    if (manifestName(manifest) === 'icon' && declares(manifest, 'name')) use(props['name'], 'name', node, at, type, true)
     for (const d of declared(manifest)) {
       const visit = (v: unknown, at2: string, key: string): void => {
         if (Array.isArray(v)) return v.forEach((x, i) => visit(x, `${at2}[${i}]`, key))
         if (!isRecord(v)) {
-          if (key === 'icon' || key === 'iconDefault') judge(v, at2)
+          if (ICON_KEYS.has(key)) use(v, at2, node, at, type, true)
+          else if (AFFIX_KEYS.has(key)) use(v, at2, node, at, type, false)
           return
         }
         if (key === 'iconMap') {
-          for (const [mk, mv] of Object.entries(v)) judge(mv, `${at2}.${mk}`)
+          for (const [mk, mv] of Object.entries(v)) use(mv, `${at2}.${mk}`, node, at, type, true)
           return
         }
         for (const [k, x] of Object.entries(v)) visit(x, `${at2}.${k}`, k)
@@ -267,6 +273,56 @@ export function checkIcons(receipt: unknown, path: string, ctx: LookContext): Pa
       if (d.name in props) visit(props[d.name], d.name, d.name)
     }
   })
+}
+
+/**
+ * ICON_UNKNOWN: an icon name neither the app's own icons (app/icons) nor the
+ * icon sets carry, where blocks take an icon name (see {@link forEachIconName}).
+ * The block draws an empty circle in its place.
+ */
+export function checkIcons(receipt: unknown, path: string, ctx: LookContext): PackIssue[] {
+  const icons = ctx.icons
+  if (!icons) return []
+  const issues: PackIssue[] = []
+  forEachIconName(receipt, ctx, (value, prop, node, at, type, judged) => {
+    if (!judged || typeof value !== 'string' || isBinding(value) || !ICON_NAME.test(value) || icons.has(value)) return
+    issues.push({ severity: 'warning', code: ICON_UNKNOWN, path, message: `${where(node, at)} (${type}) ${prop}: no icon is called "${value}"${nearIcon(value, icons)}, so an empty circle is drawn; draw it as app/icons/${value}.svg if the set has none that fits` })
+  })
+  return issues
+}
+
+/** The icon names the receipts name, and whether any names one by a {{…}} value (then no icon is known unused). */
+function iconNamesUsed(receipts: readonly unknown[], ctx: LookContext): { names: Set<string>; bound: boolean } {
+  const names = new Set<string>()
+  let bound = false
+  for (const receipt of receipts) {
+    forEachIconName(receipt, ctx, (value) => {
+      if (typeof value !== 'string') return
+      if (isBinding(value)) bound = true
+      else names.add(value)
+    })
+  }
+  return { names, bound }
+}
+
+/**
+ * The app's own icons (app/icons/<name>.svg): APP_ICON_INVALID for a file
+ * whose unsafe content was removed or that is not drawn like the set (see
+ * dev/app-icons.ts), and APP_ICON_UNUSED (info) for an icon no page or the
+ * layout names. Unused is not judged when a page names an icon by a {{…}}
+ * value: the data may name it.
+ */
+export function checkAppIcons(loaded: LoadedSources, receipts: readonly unknown[], ctx: LookContext): PackIssue[] {
+  if (!loaded.app) return []
+  const read = appIconsOf(loaded.app.folder.files)
+  const issues: PackIssue[] = appIconFindings(read).map((d) => ({ severity: d.severity, code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }) as PackIssue)
+  const drawn = read.files.filter((f) => !f.skipped)
+  if (drawn.length === 0) return issues
+  const used = iconNamesUsed(receipts, ctx)
+  if (used.bound) return issues
+  for (const f of drawn) {
+    if (!used.names.has(f.name)) issues.push({ severity: 'info', code: APP_ICON_UNUSED, path: f.path, message: `${f.path}: no page names the icon "${f.name}"; place it (an icon block's name, a button's icon, a bar item's icon) or remove the file` })
+  }
   return issues
 }
 
@@ -532,7 +588,9 @@ export function lookContextOf(loaded: LoadedSources): LookContext {
       for (const s of slots) decorativeSlots.add(s)
     }
   }
-  const icons = iconNamesOf(sources)
+  const packIcons = iconNamesOf(sources)
+  const appIcons = loaded.app ? Object.keys(appIconsOf(loaded.app.folder.files).icons) : []
+  const icons = packIcons || appIcons.length > 0 ? new Set([...(packIcons ?? []), ...appIcons]) : undefined
   return {
     manifestOf,
     ...(icons ? { icons } : {}),
@@ -554,6 +612,7 @@ export function checkLook(loaded: LoadedSources): PackIssue[] {
   if (loaded.packs.length !== (identity.packs ?? []).length) return issues
   const ctx = lookContextOf(loaded)
   const served = servedPages(loaded)
+  issues.push(...checkAppIcons(loaded, [...(served.layout ? [served.layout] : []), ...served.pages.map((p) => p.receipt)], ctx))
   if (served.layout) {
     issues.push(...checkIcons(served.layout, served.layoutPath, ctx))
     // A picture of the layout is drawn on every page; a slot names a page, so only its src is read.

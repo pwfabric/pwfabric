@@ -174,7 +174,7 @@ describe('pwf validate', () => {
       expect.stringContaining('BLOCK_PROP_UNKNOWN app/surfaces/home.receipt.json'),
     ])
     expect(c.out[1]).toContain('(pill "p1") sets size = "sm", which custom.pill does not accept (allowed: "small", "medium", "large")')
-    expect(c.out[3]).toContain('(button "b1") sets "size", which control.button does not declare (its props: label, href)')
+    expect(c.out[3]).toContain('(button "b1") sets "size", which control.button does not declare (its props: label, href, icon)')
 
     const j = capture(root)
     expect(await main(['validate', '--json'], j.io)).toBe(0)

@@ -6,5 +6,5 @@
   "name": "button",
   "state": "stable",
   "knowledge": { "purpose": "Test fixture block button" },
-  "definition": { "props": [{ "name": "label", "type": "string" }, { "name": "href", "type": "string" }], "canHaveChildren": false }
+  "definition": { "props": [{ "name": "label", "type": "string" }, { "name": "href", "type": "string" }, { "name": "icon", "type": "string" }], "canHaveChildren": false }
 }

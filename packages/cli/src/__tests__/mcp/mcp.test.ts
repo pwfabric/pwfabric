@@ -230,7 +230,7 @@ describe('pwf mcp', () => {
     expect(pinned.isError, text(pinned)).toBeFalsy()
     expect(pinned.structuredContent).toMatchObject({ own: false, id: 'control.button', type: 'button', knowledge: { purpose: 'Test fixture block button' } })
     expect(String(pinned.structuredContent?.['pack'])).toMatch(/^@pwpack\/.+@\d+\.\d+\.\d+$/)
-    expect((pinned.structuredContent?.['props'] as { name: string }[]).map((p) => p.name)).toEqual(['label', 'href'])
+    expect((pinned.structuredContent?.['props'] as { name: string }[]).map((p) => p.name)).toEqual(['label', 'href', 'icon'])
 
     // An unknown type: the build's code, with the names it is close to.
     const unknown = await call(client, 'pwf_describe_block', { projectDir: root, type: 'buton' })

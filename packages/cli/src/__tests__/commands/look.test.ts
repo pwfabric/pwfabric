@@ -3,7 +3,7 @@
  * picture alts, icon names, skip link and main landmark, heading structure.
  */
 import { describe, expect, it } from 'vitest'
-import { readFile, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { main } from '../../index.js'
 import {
@@ -112,6 +112,16 @@ describe('ICON_UNKNOWN', () => {
     expect(checkIcons(receipt, P, ctx())).toEqual([])
     const { icons: _icons, ...noSet } = ctx()
     expect(checkIcons(page({ type: 'icon', props: { name: 'nope' } }), P, noSet)).toEqual([])
+  })
+})
+
+describe('ICON_UNKNOWN with app icons', () => {
+  it('knows the names the app draws in app/icons, and points an unknown name there', () => {
+    const appCtx = ctx({ icons: new Set(['circle', 'home', 'qr']) })
+    expect(checkIcons(page({ id: 'b', type: 'button', props: { icon: 'qr' } }), P, appCtx)).toEqual([])
+    const unknown = checkIcons(page({ id: 'b', type: 'button', props: { icon: 'wallet' } }), P, appCtx)
+    expect(codes(unknown)).toEqual(['ICON_UNKNOWN'])
+    expect(unknown[0]?.message).toContain('app/icons/wallet.svg')
   })
 })
 
@@ -269,6 +279,24 @@ describe('pwf validate: look findings are warnings (report mode)', () => {
     expect(look.every((i) => i.severity === 'warning')).toBe(true)
     expect(codes(look)).toEqual(expect.arrayContaining(['THEME_CONTRAST_TEXT', 'HEADING_STRUCTURE']))
     expect(look.find((i) => i.code === 'HEADING_STRUCTURE')?.path).toBe('app/surfaces/home.receipt.json')
+  })
+
+  it('app icons: a used one is known, an unsafe or off-style one is APP_ICON_INVALID, an unplaced one APP_ICON_UNUSED (info)', async () => {
+    const { cwd, root } = await app()
+    const svg = (body: string, root = 'viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"'): string => `<svg xmlns="http://www.w3.org/2000/svg" ${root}>${body}</svg>`
+    await mkdir(join(root, 'app', 'icons'), { recursive: true })
+    await writeFile(join(root, 'app', 'icons', 'qr.svg'), svg('<rect width="5" height="5" x="3" y="3" rx="1"/><path d="M21 21v.01"/>'))
+    await writeFile(join(root, 'app', 'icons', 'evil.svg'), svg('<script>alert(1)</script><path d="M3 3h18" onclick="x()"/>'))
+    await writeFile(join(root, 'app', 'icons', 'blob.svg'), svg('<path d="M3 3h18v18z"/>', 'viewBox="0 0 48 48" fill="currentColor"'))
+    const home = JSON.parse(await readFile(join(root, 'app', 'surfaces', 'home.receipt.json'), 'utf8')) as { blocks: unknown[] }
+    await write(root, 'app/surfaces/home.receipt.json', { ...home, blocks: [...home.blocks, { id: 'scan', type: 'button', props: { label: 'Scan', icon: 'qr' } }, { id: 'glyph', type: 'button', props: { label: 'Glyph', icon: 'evil' } }, { id: 'nope', type: 'button', props: { label: 'Pay', icon: 'wallet' } }] })
+    const r = await validate(cwd)
+    expect(r.code).toBe(0)
+    const icon = r.issues.filter((i) => /ICON/.test(i.code))
+    expect(icon.filter((i) => i.code === 'ICON_UNKNOWN').map((i) => i.path)).toEqual([P])
+    expect(icon.filter((i) => i.code === 'APP_ICON_INVALID').map((i) => i.path)).toEqual(['app/icons/blob.svg', 'app/icons/evil.svg'])
+    expect(icon.find((i) => i.code === 'APP_ICON_UNUSED')).toMatchObject({ severity: 'info', path: 'app/icons/blob.svg' })
+    expect(icon.filter((i) => i.code === 'APP_ICON_UNUSED')).toHaveLength(1)
   })
 
   it('a new app on a stock theme has no look finding (positive control)', async () => {
