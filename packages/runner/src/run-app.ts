@@ -81,6 +81,7 @@ import { assemblePage } from './layout.js'
 import { localesOf, mergeCatalogues } from '@pwfabric/contracts/app-locales'
 import { mountLocaleSuggestion } from './locale-suggestion.js'
 import { arrive } from './page-arrival.js'
+import { applyDocumentLanguage } from './document-language.js'
 import type { RunnerMessages } from './messages.js'
 
 export { projectAppearanceRef } from './appearance-ref.js'
@@ -139,7 +140,7 @@ export async function runApp(opts: RunAppOptions = {}): Promise<void> {
   let words: Readonly<Record<string, string>> | undefined = project.messages
   let sayNow = runnerMessages(project.messages, project.locale)
   const say: RunnerMessages = (id, vars) => sayNow(id, vars)
-  /** Draws in `lang` from now on: its words over the default's, `<html lang>`. */
+  /** Draws in `lang` from now on: its words over the default's, `<html lang>` and `dir`. */
   /** A page's own words file (`pageMessages`), fetched once. */
   const pageWordFiles = new Map<string, Promise<Readonly<Record<string, string>>>>()
   const pageWordFile = (path: string): Promise<Readonly<Record<string, string>>> => {
@@ -173,7 +174,7 @@ export async function runApp(opts: RunAppOptions = {}): Promise<void> {
     drawnLocale = lang
     words = next
     sayNow = runnerMessages(words, lang)
-    document.documentElement.lang = lang
+    applyDocumentLanguage(document, lang)
   }
   /** The project as a page in the locale drawn reads it: its locale and its words. */
   const projectNow = (): typeof project => (localeDeclaration ? { ...project, ...(drawnLocale ? { locale: drawnLocale } : {}), ...(words ? { messages: words } : {}) } : project)
