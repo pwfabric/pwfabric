@@ -248,7 +248,11 @@ export function surfaceThemeToCSS(
   if (!merged) return {}
 
   const vars: Record<string, string> = {}
-  const { colors, border, typography, spacing, shadows, motion, layout, focus, zIndex } = merged
+  const { colors: written, border, typography, spacing, shadows, motion, layout, focus, zIndex } = merged
+  // At high contrast a mid-tone brand or status fill is moved until its ink
+  // reads at 7:1 (no ink can on #2563eb: white 5.17, black 4.06); normal
+  // mode emits the author's fills untouched.
+  const colors = options.contrast === 'high' && written ? highContrastFills(written, lines.text) : written
 
   // Color tokens
   if (colors?.primary) vars['--pw-color-primary'] = colors.primary
@@ -777,6 +781,45 @@ function ensureInk(ink: string, ground: string, min = 4.5): string {
 }
 
 /**
+ * A FILL its ink reads on at `min`: the fill as written when an ink (the
+ * preferred one first, see `ensureInk`) already does; otherwise its HSL
+ * lightness, hue and saturation kept, moved away from the ink — darker under
+ * a light ink, lighter under a dark one — by the least that lets the ink
+ * reach `min`. Used only at high contrast (7:1), where a mid-tone fill has
+ * no ink at all. Unparseable values are returned as written.
+ */
+function fillForInk(fill: string, ink: string, min: number): string {
+  const reads = (ground: string): boolean => (contrastOf(ensureInk(ink, ground, min), ground) ?? 0) >= min
+  if (reads(fill)) return fill
+  const hsl = toHsl(fill)
+  const i = hexToRgb(ink)
+  const f = hexToRgb(fill)
+  if (!hsl || !i || !f) return fill
+  const dir = relativeLuminance(i.r, i.g, i.b) > relativeLuminance(f.r, f.g, f.b) ? -1 : 1
+  for (let d = 0.005; d <= 1 + 1e-9; d += 0.005) {
+    const l = clamp(hsl.l + dir * d, 0, 1)
+    const candidate = hslToHex(hsl.h, hsl.s, l)
+    if (reads(candidate)) return candidate
+    if (l === 0 || l === 1) break
+  }
+  return fill
+}
+
+/** The brand, accent and status fills of a high-contrast palette, each moved until its ink reads at `min`. */
+function highContrastFills<T extends Readonly<Record<string, string | undefined>>>(colors: T, min: number): T {
+  const out: Record<string, string | undefined> = { ...colors }
+  const primary = colors['primary']
+  if (primary) out['primary'] = fillForInk(primary, colors['textOnPrimary'] ?? inkFor(primary), min)
+  const accent = colors['accent']
+  if (accent) out['accent'] = fillForInk(accent, inkFor(accent), min)
+  for (const status of THEME_STATUS_TOKENS) {
+    const value = colors[status]
+    if (value) out[status] = fillForInk(value, inkFor(value), min)
+  }
+  return out as T
+}
+
+/**
  * A colour that clears `min` against EVERY ground it may sit on — page and
  * card. Hue and saturation are kept; lightness walks away from the grounds
  * first, then toward them. When no single lightness clears them all (a white
@@ -1046,7 +1089,9 @@ export function themeContrastFindings(
     undefined,
     options.contrast ? { contrast: options.contrast } : {}
   )
-  check(['textOnPrimary', 'primary'], emitted['--pw-color-text-on-primary'], c.primary, 'text')
+  // Fills as drawn: at high contrast the cascade moves a mid-tone fill (highContrastFills).
+  const primary = emitted['--pw-color-primary'] ?? c.primary
+  check(['textOnPrimary', 'primary'], emitted['--pw-color-text-on-primary'], primary, 'text')
   check(['focus.ringColor', 'background'], emitted['--pw-focus-ring-color'], c.background, 'ui')
   check(['focus.ringColor', 'card'], emitted['--pw-focus-ring-color'], card, 'ui')
   if (!options.extended) return findings
@@ -1057,11 +1102,11 @@ export function themeContrastFindings(
     check([`${status}Ink`, 'background'], ink, c.background, 'text', 'status')
     check([`${status}Ink`, 'card'], ink, card, 'text', 'status')
     const onName = `on${status.charAt(0).toUpperCase()}${status.slice(1)}`
-    check([onName, status], emitted[`--pw-color-on-${status}`], c[status], 'text', 'status')
+    check([onName, status], emitted[`--pw-color-on-${status}`], emitted[`--pw-color-${status}`] ?? c[status], 'text', 'status')
   }
   // selection
-  check(['primary', 'card'], c.primary, card, 'ui', 'selection')
-  check(['primary', 'background'], c.primary, c.background, 'ui', 'selection')
+  check(['primary', 'card'], primary, card, 'ui', 'selection')
+  check(['primary', 'background'], primary, c.background, 'ui', 'selection')
   // control
   check(['controlBorder', 'background'], emitted['--pw-color-control-border'], c.background, 'ui', 'control')
   check(['controlBorder', 'card'], emitted['--pw-color-control-border'], card, 'ui', 'control')
