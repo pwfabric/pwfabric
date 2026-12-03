@@ -25,6 +25,8 @@ const MANIFESTS: Record<string, Record<string, unknown>> = {
   button: manifest('button', [{ name: 'label' }, { name: 'icon' }]),
   'bottom-bar': manifest('bottom-bar', [{ name: 'items' }]),
   'app-rail': manifest('app-rail', [{ name: 'items' }]),
+  // foundation 3.5.0: the rail draws its own skip link.
+  'app-rail-350': manifest('app-rail', [{ name: 'items' }, { name: 'skipTo', bindable: false }]),
   navbar: manifest('navbar', [{ name: 'links' }, { name: 'skipTo', bindable: false }]),
   repeater: manifest('repeater', [{ name: 'iconMap' }, { name: 'iconDefault' }]),
   dropdown: manifest('dropdown', [{ name: 'icon' }]),
@@ -210,6 +212,30 @@ describe('SKIP_LINK_MISSING / MAIN_LANDMARK_MISSING', () => {
     expect(split[0]?.message).toContain('narrowest screen')
     // A navbar drawn at every width carries the skip link beside a rail.
     expect(checkLandmarks(shell([{ id: 'nav', type: 'navbar', props: { skipTo: 'content' } }, { id: 'rail', type: 'app-rail', props: {} }]), P, ctx())).toEqual([])
+  })
+
+  it('a bottom bar AFTER the main landmark needs no skip link (keyboard order: the page first)', () => {
+    const after = (nav: Record<string, unknown>[]) =>
+      page({ id: 'app', type: 'container', children: [...nav, { id: 'content', type: 'container', props: { landmark: 'main' } }, { id: 'bar', type: 'bottom-bar', props: {}, layout: { hideOn: ['md', 'lg', 'xl'] } }] })
+    expect(checkLandmarks(after([]), P, ctx())).toEqual([])
+    expect(checkLandmarks(after([{ id: 'nav', type: 'navbar', props: { skipTo: 'content' }, layout: { showOn: ['md', 'lg', 'xl'] } }]), P, ctx())).toEqual([])
+    // Before the page it is in the way: said so, with the fix.
+    const before = checkLandmarks(shell([{ id: 'bar', type: 'bottom-bar', props: {} }]), P, ctx())
+    expect(codes(before)).toEqual(['SKIP_LINK_MISSING'])
+    expect(before[0]?.message).toContain('after the main landmark')
+  })
+
+  it('an app rail that draws its own skip link (foundation 3.5.0) is judged like a navbar; an older one is told to update', () => {
+    const rail = ctx({ manifestOf: (type) => MANIFESTS[type === 'app-rail' ? 'app-rail-350' : type] })
+    expect(checkLandmarks(shell([{ id: 'rail', type: 'app-rail', props: { skipTo: 'content' } }]), P, rail)).toEqual([])
+    const unset = checkLandmarks(shell([{ id: 'rail', type: 'app-rail', props: {} }]), P, rail)
+    expect(codes(unset)).toEqual(['SKIP_LINK_MISSING'])
+    expect(unset[0]?.message).toContain('set skipTo on block "rail"')
+    expect(unset[0]?.message).not.toContain('wait for')
+    const wrong = checkLandmarks(shell([{ id: 'rail', type: 'app-rail', props: { skipTo: 'main-content' } }]), P, rail)
+    expect(wrong[0]?.message).toContain('block "rail" skipTo names "main-content"')
+    const old = checkLandmarks(shell([{ id: 'rail', type: 'app-rail', props: {} }]), P, ctx())
+    expect(old[0]?.message).toContain('foundation 3.5.0')
   })
 
   it('flags a page with no main landmark', () => {

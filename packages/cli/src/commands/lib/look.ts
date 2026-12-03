@@ -6,7 +6,7 @@
  *   THEME_CONTRAST_CONTROL  a control edge, focus ring or selected fill is under 3:1
  *   IMAGE_ALT_MISSING       a placed picture with no alt that is not declared decorative
  *   ICON_UNKNOWN            an icon name the icon set does not carry (drawn as a circle)
- *   SKIP_LINK_MISSING       a page with a navigation bar and no working skip link
+ *   SKIP_LINK_MISSING       a page with a navigation bar before its content and no working skip link
  *   MAIN_LANDMARK_MISSING   a page with a navigation bar and no block that is its main landmark
  *   HEADING_STRUCTURE       two level-1 headings on a page, or a skipped level
  *
@@ -396,7 +396,7 @@ export function checkHeadings(drawn: unknown, path: string, ctx: LookContext): P
 }
 
 const SKIP_ID = /^[A-Za-z][A-Za-z0-9_-]*$/
-/** The bars that draw a page's navigation and, today, no skip link of their own. */
+/** The bars that draw a page's navigation and, unless their pack gives them `skipTo`, no skip link. */
 const NO_SKIP_BARS = new Set(['bottom-bar', 'app-rail'])
 
 /** Breakpoint lists that leave the bar out on the narrowest screen. */
@@ -408,15 +408,26 @@ function hiddenOnPhone(node: Record<string, unknown>): boolean {
   return (Array.isArray(showOn) && !showOn.includes('xs')) || (Array.isArray(hideOn) && hideOn.includes('xs'))
 }
 
+/** How a bar is named in a finding: its id, else its kind. */
+const barName = (node: Record<string, unknown>): string => where(node, `the ${typeOf(node) ?? 'bar'}`)
+
+/** Why a bar with no `skipTo` of its own draws no skip link, and what to do. */
+function noSkipFix(b: { node: Record<string, unknown>; name: string }): string {
+  if (b.name === 'bottom-bar') return `${barName(b.node)} (bottom-bar) comes before the page in keyboard order; place it after the main landmark, as the bottom-bar frames do, and it needs none`
+  return `${barName(b.node)} (${b.name}) draws no skip link in this foundation; foundation 3.5.0's app rail draws one with skipTo: update the foundation pack, or add a navbar with skipTo`
+}
+
 /**
  * SKIP_LINK_MISSING and MAIN_LANDMARK_MISSING for one page as drawn.
  *
- * Skip link: judged only on a page that draws a navigation bar — a block
- * that declares `skipTo` (the navbar), or a bottom bar / app rail. Missing
- * when no bar with a skip link is there (no `skipTo` set; a bottom bar and an
- * app rail draw none); broken when `skipTo` is not an id or names a block
- * the page does not have; partial when the bar that carries it is left out
- * on the narrowest screen while a bottom bar or a rail stands in for it.
+ * Skip link: judged only on a page that draws a navigation bar BEFORE its
+ * main landmark in keyboard order — a block that declares `skipTo` (the
+ * navbar, foundation 3.5.0's app rail), or a bottom bar / an older app rail.
+ * A bar after the page (a bottom bar, as the bottom-bar frames place it)
+ * comes after the content in keyboard order: nothing to skip. Missing when
+ * no bar with a skip link is there; broken when `skipTo` is not an id or
+ * names a block the page does not have; partial when the bar that carries it
+ * is left out on the narrowest screen while a bar with none stands in for it.
  *
  * Main landmark: no block of the page has `landmark: "main"`.
  *
@@ -430,37 +441,45 @@ export function checkLandmarks(drawn: unknown, path: string, ctx: LookContext): 
   const skipBars: Record<string, unknown>[] = []
   const otherBars: { node: Record<string, unknown>; name: string }[] = []
   let main = false
+  let bars = 0
   for (const { node } of blocks) {
     const type = typeOf(node)
     const manifest = type ? ctx.manifestOf(type) : undefined
     if (propsOf(node)['landmark'] === 'main') main = true
     if (!manifest) continue
-    if (declares(manifest, 'skipTo')) skipBars.push(node)
     const name = manifestName(manifest)
-    if (name && NO_SKIP_BARS.has(name)) otherBars.push({ node, name })
+    const isBar = declares(manifest, 'skipTo') || (name !== undefined && NO_SKIP_BARS.has(name))
+    if (!isBar) continue
+    bars += 1
+    // After the main landmark: the visitor reaches the page first.
+    if (main) continue
+    if (declares(manifest, 'skipTo')) skipBars.push(node)
+    else otherBars.push({ node, name: name as string })
   }
   // Judged only where the page has a frame: a page with no navigation bar is not a shell.
-  if (skipBars.length === 0 && otherBars.length === 0) return issues
+  if (bars === 0) return issues
   if (!main) {
     issues.push({ severity: 'warning', code: MAIN_LANDMARK_MISSING, path, message: `the page has navigation but no block of it is its main landmark: set "landmark": "main" on the box that holds the page's content (the layout's page box, when the app has a layout), so a screen reader can jump to it and the skip link has a target` })
   }
+  // Every bar comes after the page: nothing to skip.
+  if (skipBars.length === 0 && otherBars.length === 0) return issues
   const withSkip = skipBars.filter((n) => typeof propsOf(n)['skipTo'] === 'string' && propsOf(n)['skipTo'] !== '')
   if (withSkip.length === 0) {
-    const bars = [...skipBars.map((n) => `${where(n, 'a navbar')} (${typeOf(n)})`), ...otherBars.map((b) => `${where(b.node, `a ${b.name}`)} (${b.name})`)]
-    const fix = skipBars.length > 0 ? `set skipTo on ${where(skipBars[0] as Record<string, unknown>, 'the navbar')} to the id of the main landmark` : `a ${otherBars.map((b) => b.name).join(' / ')} draws no skip link; add a navbar with skipTo, or wait for the bar to carry one`
-    issues.push({ severity: 'warning', code: SKIP_LINK_MISSING, path, message: `the page's navigation (${bars.join(', ')}) offers no "skip to content" link, so a keyboard user tabs through it on every page: ${fix}` })
+    const named = [...skipBars.map((n) => `${barName(n)} (${typeOf(n)})`), ...otherBars.map((b) => `${barName(b.node)} (${b.name})`)]
+    const fix = skipBars.length > 0 ? `set skipTo on ${barName(skipBars[0] as Record<string, unknown>)} to the id of the main landmark` : otherBars.map(noSkipFix).join('; ')
+    issues.push({ severity: 'warning', code: SKIP_LINK_MISSING, path, message: `the page's navigation (${named.join(', ')}) offers no "skip to content" link, so a keyboard user tabs through it on every page: ${fix}` })
     return issues
   }
   for (const bar of withSkip) {
     const target = propsOf(bar)['skipTo'] as string
     if (!SKIP_ID.test(target)) {
-      issues.push({ severity: 'warning', code: SKIP_LINK_MISSING, path, message: `${where(bar, 'the navbar')} skipTo "${target}" is not an id (a letter, then letters, digits, - or _), so no skip link is drawn` })
+      issues.push({ severity: 'warning', code: SKIP_LINK_MISSING, path, message: `${barName(bar)} skipTo "${target}" is not an id (a letter, then letters, digits, - or _), so no skip link is drawn` })
     } else if (!ids.has(target)) {
-      issues.push({ severity: 'warning', code: SKIP_LINK_MISSING, path, message: `${where(bar, 'the navbar')} skipTo names "${target}", which no block of the page has: the skip link goes nowhere; name the main landmark's id` })
+      issues.push({ severity: 'warning', code: SKIP_LINK_MISSING, path, message: `${barName(bar)} skipTo names "${target}", which no block of the page has: the skip link goes nowhere; name the main landmark's id` })
     }
   }
   if (otherBars.length > 0 && withSkip.every(hiddenOnPhone)) {
-    issues.push({ severity: 'warning', code: SKIP_LINK_MISSING, path, message: `on the narrowest screen the page's navigation is ${otherBars.map((b) => `${where(b.node, `a ${b.name}`)} (${b.name})`).join(', ')}, which draws no skip link, and the navbar that carries one is hidden there` })
+    issues.push({ severity: 'warning', code: SKIP_LINK_MISSING, path, message: `on the narrowest screen the page's navigation is ${otherBars.map((b) => `${barName(b.node)} (${b.name})`).join(', ')}, which draws no skip link, and the bar that carries one is hidden there: ${otherBars.map(noSkipFix).join('; ')}` })
   }
   return issues
 }
