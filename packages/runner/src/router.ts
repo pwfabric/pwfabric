@@ -93,6 +93,12 @@ export interface RouterHandle {
    */
   applyScroll(): void
   /**
+   * The element the address anchors (`#/faq#prices`, `/faq/#prices`) on the
+   * page drawn, found as `applyScroll` finds it; null when it names none or
+   * the page has no such element (yet).
+   */
+  anchored(): HTMLElement | null
+  /**
    * Register location-change listeners; `onChange` re-renders the route.
    * `queryOnly` says the page stayed the same and only its query changed —
    * the runner then re-renders only if the change reaches page state.
@@ -146,6 +152,11 @@ function elementFor(anchor: string): HTMLElement | null {
     if (block) return block
   }
   return null
+}
+
+/** The element a (possibly absent) anchor names. */
+function anchoredBy(anchor: string | null): HTMLElement | null {
+  return anchor === null || anchor === '' ? null : elementFor(anchor)
 }
 
 /** `value` safe inside a double-quoted CSS attribute selector. */
@@ -369,7 +380,16 @@ function createHashRouter(pages: readonly string[], entry: string, locales?: Rou
     base: location.pathname,
     current() {
       const match = ROUTE_HASH.exec(location.hash)
-      if (!match) return resolved ?? entry
+      if (!match) {
+        // No hash at all is the shell's own address: the entry (in the default
+        // locale). A bare anchor (`#rsvp`) keeps the page shown.
+        if (location.hash !== '' && resolved !== null) return resolved
+        shownRoute = '#/'
+        resolvedQuery = ''
+        if (locales) shownLocale = locales.declaration.defaultLocale
+        resolved = entry
+        return entry
+      }
       noteRoute(match)
       resolvedQuery = match[2] ?? ''
       const key = (match[1] ?? '').replace(/\/+$/, '')
@@ -404,6 +424,7 @@ function createHashRouter(pages: readonly string[], entry: string, locales?: Rou
     applyScroll() {
       scrollToAnchor(hashAnchorOf(location.hash))
     },
+    anchored: () => anchoredBy(hashAnchorOf(location.hash)),
     follow: followAsLink,
     start(onChange) {
       window.addEventListener('hashchange', () => {
@@ -412,10 +433,15 @@ function createHashRouter(pages: readonly string[], entry: string, locales?: Rou
         // It is not a route, so nothing re-renders (that would discard the
         // scroll); the address is rewritten onto the page shown, in place of
         // the entry the browser just made. An EMPTY hash is a step back to the
-        // shell's own address, not an anchor, and is left alone.
+        // shell's own address, not an anchor: the entry page, drawn again
+        // unless it is the page shown (Back from `#/team` to `/` left the team
+        // page on screen under the entry's address).
         if (!ROUTE_HASH.test(location.hash)) {
           const anchor = location.hash.slice(1)
-          if (anchor === '') return
+          if (anchor === '') {
+            if (resolvedId() !== (locales ? pageId(entry, locales.declaration.defaultLocale) : entry)) onChange()
+            return
+          }
           history.replaceState(history.state, '', inPageAddress(anchor))
           scrollToAnchor(anchor, jumpBehaviour())
           return
@@ -557,6 +583,7 @@ function createPathRouter(
     applyScroll() {
       scrollToAnchor(location.hash.startsWith('#') ? location.hash.slice(1) : null)
     },
+    anchored: () => anchoredBy(location.hash.startsWith('#') ? location.hash.slice(1) : null),
     follow: followAsLink,
     start(onChange) {
       window.addEventListener('popstate', () => onChange())

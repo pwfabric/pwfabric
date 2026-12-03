@@ -80,6 +80,7 @@ import { createColorScheme } from './color-scheme.js'
 import { assemblePage } from './layout.js'
 import { localesOf, mergeCatalogues } from '@pwfabric/contracts/app-locales'
 import { mountLocaleSuggestion } from './locale-suggestion.js'
+import { arrive } from './page-arrival.js'
 import type { RunnerMessages } from './messages.js'
 
 export { projectAppearanceRef } from './appearance-ref.js'
@@ -778,6 +779,19 @@ export async function runApp(opts: RunAppOptions = {}): Promise<void> {
     if (project.title) document.title = project.title
     applyDescription(document, undefined, project.description)
     if (router.mode === 'path') applyCanonical(document, undefined)
+    arrived(routeSeq)
+  }
+
+  /**
+   * Whether the visitor set off for another page (router.start below): not
+   * on the first page, nor after a change of the query alone. The page drawn
+   * next takes focus and says its title (page-arrival.ts).
+   */
+  let setOff = false
+  function arrived(seq: number): void {
+    if (!setOff) return
+    setOff = false
+    arrive({ doc: document, root: container as HTMLElement, anchored: () => router.anchored(), current: () => seq === routeSeq })
   }
 
   /**
@@ -1088,6 +1102,8 @@ export async function runApp(opts: RunAppOptions = {}): Promise<void> {
     // when it names one. An unconditional scrollTo(0,0) here is what undid an
     // in-page link even once the router resolved it.
     router.applyScroll()
+    // Arrived by navigation: focus to the new page, its title said.
+    arrived(seq)
   }
 
   /**
@@ -1193,7 +1209,10 @@ export async function runApp(opts: RunAppOptions = {}): Promise<void> {
   router.start((change) => {
     // The visitor went elsewhere: the sign-in screen they asked for is not
     // where they are going.
-    if (!change?.queryOnly) signInMode = null
+    if (!change?.queryOnly) {
+      signInMode = null
+      setOff = true
+    }
     void route(change)
   })
 

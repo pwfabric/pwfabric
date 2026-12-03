@@ -245,6 +245,18 @@ describe('applyScroll — hash mode', () => {
   })
 })
 
+describe('anchored', () => {
+  it('is the element the address anchors, in either mode, and null without an anchor', () => {
+    const target = section('team')
+    goTo('/index.html#/people#team')
+    expect(createRouter('hash', PAGES, 'home').anchored()).toBe(target)
+    goTo('/index.html#/people')
+    expect(createRouter('hash', PAGES, 'home').anchored()).toBeNull()
+    goTo('/people/#team')
+    expect(createRouter('path', PAGES, 'home').anchored()).toBe(target)
+  })
+})
+
 describe('applyScroll — path mode', () => {
   it('the location fragment is the anchor', () => {
     const target = section('pricing')
@@ -278,6 +290,22 @@ describe('hash router start()', () => {
     const { onChange } = started('#/people')
     fireHashChange('#/product')
     expect(onChange).toHaveBeenCalledWith()
+  })
+
+  it('Back to the shell’s own address (no hash) draws the entry page again', () => {
+    // Measured (lab b1): Back from `#/ekip` to `/` left the team page and its
+    // title on screen under the entry's address.
+    const { router, onChange } = started('#/people')
+    fireHashChange('/index.html')
+    expect(onChange).toHaveBeenCalledWith()
+    expect(router.current()).toBe('home')
+    expect(router.query()).toBe('')
+  })
+
+  it('no hash on the entry page already shown is not a change', () => {
+    const { onChange } = started('#/')
+    fireHashChange('/index.html')
+    expect(onChange).not.toHaveBeenCalled()
   })
 
   it('a bare in-page anchor set without a click scrolls, keeps the page and is written onto it', () => {
