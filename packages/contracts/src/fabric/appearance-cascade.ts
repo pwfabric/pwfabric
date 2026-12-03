@@ -953,7 +953,7 @@ export interface ThemeContrastFinding {
    * Which family of pairs this is. `base` is always checked; the others come
    * only with `{ extended: true }`:
    *
-   *   status     the error colour as text, each status ink as text, each
+   *   status     each status ink as text (the error's included), each
    *              `on-<status>` ink on its fill
    *   selection  a selected item (primary fill) against an unselected one
    *              (card / page): badge, segmented control, stepper
@@ -990,8 +990,8 @@ export interface ThemeContrastOptions {
  * on primary (text line); the focus ring on background and card (UI line).
  *
  * Extended (`{ extended: true }`):
- *   - status: the raw error colour on background and card (blocks still paint
- *     it as text), every `<status>-ink` on background and card, every
+ *   - status: every `<status>-ink` on background and card (field errors and
+ *     status words are drawn with it, the error's included), every
  *     `on-<status>` ink on its own fill (text line);
  *   - selection: the primary fill against the card and the page, the line a
  *     selected badge / segment / step owes its unselected neighbour (UI line);
@@ -1051,9 +1051,7 @@ export function themeContrastFindings(
   check(['focus.ringColor', 'card'], emitted['--pw-focus-ring-color'], card, 'ui')
   if (!options.extended) return findings
 
-  // status
-  check(['error', 'background'], c.error, c.background, 'text', 'status')
-  check(['error', 'card'], c.error, card, 'text', 'status')
+  // status (error text is drawn with the error ink, not the raw colour: measured as drawn)
   for (const status of THEME_STATUS_TOKENS) {
     const ink = emitted[`--pw-color-${status}-ink`]
     check([`${status}Ink`, 'background'], ink, c.background, 'text', 'status')
