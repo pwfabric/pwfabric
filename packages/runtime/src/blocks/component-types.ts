@@ -56,6 +56,8 @@ export interface BlockComponentContext {
   readonly locale?: string
   /** The app's languages; see the runtime's `BlockContext.locales`. */
   readonly locales?: readonly string[]
+  /** The app's own icons, name → drawing elements; see the runtime's `BlockContext.icons`. */
+  readonly icons?: Readonly<Record<string, readonly string[]>>
   /** The current page in every locale; see the runtime's `BlockContext.alternates`. */
   readonly alternates?: Readonly<Record<string, string>>
   /** An app page's path in the host's router form; see the runtime's `BlockContext.appHref`. */

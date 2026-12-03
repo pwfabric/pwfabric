@@ -97,6 +97,13 @@ describe('the first frame (pwapp-format §2.5)', () => {
     expect(opts['loadingStrategy']).toBe('immediate')
   })
 
+  it('hands the app’s own icons to the blocks, the same in the build and the visit', () => {
+    const icons = { qr: ['<rect width="5" height="5" x="3" y="3"/>'] }
+    const opts = firstFrameOptions({ project: project({ icons } as Partial<PwappProject>), appearanceRef: undefined, receipt, entry: 'home', toHref: (k) => `#/${k}` })
+    expect(opts['icons']).toBe(icons)
+    expect(firstFrameOptions({ project: project(), appearanceRef: undefined, receipt, entry: 'home', toHref: (k) => `#/${k}` })['icons']).toBeUndefined()
+  })
+
   it('a page that names its own appearance wears it; any other page wears the app’s', () => {
     const app = { config: { theme: { colors: { primary: '#18181b' } } } }
     const own = { config: { theme: { colors: { primary: '#b45309' } } } }

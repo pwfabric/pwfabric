@@ -241,6 +241,8 @@ export function firstFrameOptions(input: {
     ...(typeof project.locale === 'string' && project.locale ? { locale: project.locale } : {}),
     // ...and its words, for the words a block draws itself (`ui.*`).
     ...(project.messages ? { messages: project.messages } : {}),
+    // ...and its own icons, which blocks draw before their pack's set.
+    ...(project.icons ? { icons: project.icons } : {}),
   }
 }
 
