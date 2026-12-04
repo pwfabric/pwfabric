@@ -13,6 +13,14 @@
  * properties (`assets/theme.css` defines them for every published app), so it
  * inherits the app's colours without importing anything.
  *
+ * It is a page like the app's own, held to the same bar (lab measure, after
+ * b3 and b8): its content is the `<main>` landmark; every word is in the
+ * theme's own text colour (the brand line and the message were faded with
+ * `opacity`, measured at 4.36:1); the way
+ * back is at least 44px tall (it was 39–41px) and answers a pointer (it had
+ * no hover). Its one style rule is scoped to the page and read only from the
+ * theme's custom properties.
+ *
  * @module @pwfabric/runner/not-found
  */
 
@@ -39,7 +47,7 @@ export interface NotFoundParams {
 export function renderNotFound(params: NotFoundParams): void {
   const say = params.messages ?? NO_MESSAGES
 
-  const page = document.createElement('div')
+  const page = document.createElement('main')
   page.setAttribute('data-pw-not-found', '')
   page.style.cssText = [
     'min-height:60vh',
@@ -58,7 +66,7 @@ export function renderNotFound(params: NotFoundParams): void {
   if (params.appTitle) {
     const brand = document.createElement('p')
     brand.textContent = params.appTitle
-    brand.style.cssText = 'margin:0;opacity:0.6;font-size:0.875rem;letter-spacing:0.04em'
+    brand.style.cssText = 'margin:0;font-size:0.875rem;letter-spacing:0.04em'
     page.appendChild(brand)
   }
 
@@ -69,7 +77,7 @@ export function renderNotFound(params: NotFoundParams): void {
 
   const body = document.createElement('p')
   body.textContent = say('notFound.body')
-  body.style.cssText = 'margin:0;opacity:0.75;max-width:36rem'
+  body.style.cssText = 'margin:0;max-width:36rem'
   page.appendChild(body)
 
   const home = document.createElement('a')
@@ -77,7 +85,11 @@ export function renderNotFound(params: NotFoundParams): void {
   home.href = params.toHref(params.entry)
   home.style.cssText = [
     'margin-top:0.5rem',
-    'display:inline-block',
+    'display:inline-flex',
+    'align-items:center',
+    'justify-content:center',
+    'box-sizing:border-box',
+    'min-height:44px',
     'padding:0.625rem 1.25rem',
     'border-radius:var(--pw-border-radius, 8px)',
     'background:var(--pw-color-primary, #4f46e5)',
@@ -86,6 +98,15 @@ export function renderNotFound(params: NotFoundParams): void {
     'font-weight:500',
   ].join(';')
   page.appendChild(home)
+
+  // Hover and keyboard focus: a rule, since inline style has no states. The
+  // underline is the change a pointer sees whatever the theme's colours.
+  const style = document.createElement('style')
+  style.textContent = [
+    '[data-pw-not-found] a:hover{text-decoration:underline;text-underline-offset:0.2em}',
+    '[data-pw-not-found] a:focus-visible{outline:2px solid var(--pw-color-primary, #4f46e5);outline-offset:3px}',
+  ].join('')
+  page.appendChild(style)
 
   params.container.replaceChildren(page)
 }
