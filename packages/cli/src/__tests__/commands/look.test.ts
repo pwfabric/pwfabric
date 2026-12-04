@@ -11,6 +11,7 @@ import {
   checkIcons,
   checkImageAlts,
   checkLandmarks,
+  checkPatterns,
   mediaPathOf,
   themeContrastIssues,
   type LookContext,
@@ -34,6 +35,7 @@ const MANIFESTS: Record<string, Record<string, unknown>> = {
   avatar: manifest('avatar', [{ name: 'src' }, { name: 'alt' }, { name: 'name' }]),
   heading: manifest('heading', [{ name: 'text' }, { name: 'level', jsonSchema: { anyOf: [{ type: 'string', enum: ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] }, { type: 'integer' }] }, default: 'h2' }]),
   container: manifest('container', [{ name: 'landmark' }]),
+  input: manifest('input', [{ name: 'pattern' }, { name: 'patternMessage' }]),
 }
 
 function ctx(over: Partial<LookContext> = {}): LookContext {
@@ -112,6 +114,21 @@ describe('ICON_UNKNOWN', () => {
     expect(codes(checkIcons(receipt, P, ctx()))).toEqual(['ICON_UNCHECKED'])
     const { icons: _icons, ...noSet } = ctx()
     expect(checkIcons(page({ type: 'icon', props: { name: 'nope' } }), P, noSet)).toEqual([])
+  })
+})
+
+describe('PATTERN_INVALID', () => {
+  it('is an error for a pattern the browser drops under the v flag (lab b10), and quiet for a valid or bound one', () => {
+    const field = (pattern: string) => page({ id: 'mail', type: 'input', props: { pattern, patternMessage: 'x' } })
+    const bad = checkPatterns(field('[A-Za-z0-9._%+-]+@x'), P, ctx())
+    expect(codes(bad)).toEqual(['PATTERN_INVALID'])
+    expect(bad[0]).toMatchObject({ severity: 'error' })
+    expect(bad[0]?.message).toContain('block "mail" (input) pattern "[A-Za-z0-9._%+-]+@x"')
+    expect(bad[0]?.message).toContain(String.raw`[\w.+\-]`)
+    expect(checkPatterns(field(String.raw`[A-Za-z0-9._%+\-]+@x`), P, ctx())).toEqual([])
+    expect(checkPatterns(field('^[+]?[0-9 ]{10,16}$'), P, ctx())).toEqual([])
+    expect(checkPatterns(field('{{state.re}}'), P, ctx())).toEqual([])
+    expect(checkPatterns(page({ id: 'u', type: 'mystery', props: { pattern: '[a-z-]' } }), P, ctx())).toEqual([])
   })
 })
 

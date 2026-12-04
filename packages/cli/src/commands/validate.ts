@@ -86,7 +86,9 @@ MAIN_LANDMARK_MISSING: on a page that draws a navigation bar, no skip link
 (a navbar's skipTo, or a link to "#<main id>" placed before the bar, such as
 a link block first in the layout, shown on focus; a bottom bar or app rail
 draws none), a skip link naming no block, or no block with landmark "main". HEADING_STRUCTURE: a second h1, or
-a skipped level, among heading blocks drawn on every visit. A finding the
+a skipped level, among heading blocks drawn on every visit. PATTERN_INVALID
+(an error): a field's written pattern that does not compile with the v flag,
+which the browser then ignores (the field never errs). A finding the
 layout gives every page is reported once, at the layout.
 Exit code 1 when there is any error, 0 otherwise.`,
   run: (args, io) => guard('validate', io, () => runValidate(args, io)),

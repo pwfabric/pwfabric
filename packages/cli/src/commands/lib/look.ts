@@ -13,6 +13,8 @@
  *   SKIP_LINK_MISSING       a page with a navigation bar before its content and no working skip link
  *   MAIN_LANDMARK_MISSING   a page with a navigation bar and no block that is its main landmark
  *   HEADING_STRUCTURE       two level-1 headings on a page, or a skipped level
+ *   PATTERN_INVALID         (an ERROR, the one here) a field's `pattern` the browser cannot
+ *                           compile with the v flag: it drops it and the field never errs
  *
  * Each rule judges only what it knows statically: a `{{…}}` value, a block
  * shown on a condition, a type no source defines are left alone.
@@ -65,6 +67,7 @@ export const ICON_UNCHECKED = 'ICON_UNCHECKED'
 export const SKIP_LINK_MISSING = 'SKIP_LINK_MISSING'
 export const MAIN_LANDMARK_MISSING = 'MAIN_LANDMARK_MISSING'
 export const HEADING_STRUCTURE = 'HEADING_STRUCTURE'
+export const PATTERN_INVALID = 'PATTERN_INVALID'
 
 const APPEARANCE = 'app/definitions/appearance.json'
 const LAYOUT_RECEIPT = 'app/layout.receipt.json'
@@ -644,6 +647,33 @@ export function checkLandmarks(drawn: unknown, path: string, ctx: LookContext): 
   return issues
 }
 
+/**
+ * PATTERN_INVALID: a `pattern` a placed block declares, written (not bound),
+ * that is no regular expression under the `v` flag. HTML compiles a field's
+ * pattern as `^(?:<pattern>)$` with `v`; one that does not compile is
+ * IGNORED — no error, the field accepts anything, and its `patternMessage`
+ * never shows (lab b10). `v` is stricter than `u`: `-`, `(`, `)`, `[`, `{`,
+ * `}`, `/` and `|` inside a class must be escaped (`[\w.+\-]`). An error:
+ * the check the author asked for is silently gone.
+ */
+export function checkPatterns(receipt: unknown, path: string, ctx: LookContext): PackIssue[] {
+  const issues: PackIssue[] = []
+  walkReceiptBlocks(receipt, (node, at) => {
+    const type = typeOf(node)
+    const manifest = type ? ctx.manifestOf(type) : undefined
+    if (!manifest || !declares(manifest, 'pattern')) return
+    const pattern = propsOf(node)['pattern']
+    if (typeof pattern !== 'string' || pattern === '' || isBinding(pattern)) return
+    try {
+      new RegExp(`^(?:${pattern})$`, 'v')
+    } catch (err) {
+      const why = err instanceof Error ? err.message.replace(/^Invalid regular expression: \/.*\/v: /, '') : String(err)
+      issues.push({ severity: 'error', code: PATTERN_INVALID, path, message: `${where(node, at)} (${type}) pattern "${pattern}" is not a valid pattern for a browser (${why}): the browser ignores it, so the field accepts anything and never shows its error; inside [ ] escape - ( ) [ ] { } / | with a backslash, e.g. [\\w.+\\-]` })
+    }
+  })
+  return issues
+}
+
 // ── wiring ────────────────────────────────────────────────────────
 
 function blockSourcesOf(loaded: LoadedSources): BlockSource[] {
@@ -728,6 +758,7 @@ export function checkLook(loaded: LoadedSources): PackIssue[] {
   issues.push(...checkAppIcons(loaded, [...(served.layout ? [served.layout] : []), ...served.pages.map((p) => p.receipt)], ctx))
   if (served.layout) {
     issues.push(...checkIcons(served.layout, served.layoutPath, ctx))
+    issues.push(...checkPatterns(served.layout, served.layoutPath, ctx))
     // A picture of the layout is drawn on every page; a slot names a page, so only its src is read.
     issues.push(...checkImageAlts(served.layout, served.layoutPath, '', ctx))
   }
@@ -735,6 +766,7 @@ export function checkLook(loaded: LoadedSources): PackIssue[] {
   const perPage: PackIssue[] = []
   for (const page of served.pages) {
     issues.push(...checkIcons(page.receipt, page.path, ctx))
+    issues.push(...checkPatterns(page.receipt, page.path, ctx))
     issues.push(...checkImageAlts(page.receipt, page.path, page.key, ctx))
     perPage.push(...checkHeadings(page.drawn, page.path, ctx), ...checkLandmarks(page.drawn, page.path, ctx))
   }
