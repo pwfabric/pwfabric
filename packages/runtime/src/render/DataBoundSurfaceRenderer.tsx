@@ -24,7 +24,7 @@ import { SurfaceRenderer } from './renderer.js'
 import { literalPropsOf, resolveBlockExpressions, rowScopeOf, type RowScope } from './resolve-expressions.js'
 import { useDynamicBlocks } from './dynamic-artifact-context.js'
 import { readableUrl, urlSchemeOf, type LinkHref } from './links.js'
-import { endpointMissingPathValue, resolveEndpoint } from './endpoint.js'
+import { endpointMissingPathValue, resolveEndpoint, withAggregateFilter } from './endpoint.js'
 import { queryAsksForNothing, resolveQueryState } from './query-state.js'
 import { dataSourceCacheKey, type SurfaceDataCache } from './data-cache.js'
 import { DataCapabilityProvider, useDataService } from '../data/DataCapabilityProvider.js'
@@ -360,6 +360,24 @@ interface SourceData {
 // ============================================================
 
 /**
+ * A rest source's address for this state: `{{state.x}}` in the endpoint
+ * resolved (resolveEndpoint), and — for an own-records aggregate a host
+ * rewrote into a rest source — the aggregate's filter resolved the way
+ * `query.filter` is and put in place of the endpoint's `filter` parameter
+ * (withAggregateFilter).
+ */
+function restEndpointOf(
+  source: SurfaceDataSourceDefinition,
+  state: Readonly<Record<string, unknown>>,
+  me?: unknown
+): string {
+  const endpoint = resolveEndpoint(source.endpoint as string, state)
+  const filter = source.aggregate?.filter
+  if (filter === undefined) return endpoint
+  return withAggregateFilter(endpoint, resolveQueryState(filter, state, me))
+}
+
+/**
  * Maps a JSON-safe SurfaceDataSourceDefinition to a runtime DataSourceDefinition.
  * Returns null for 'state' kind (handled locally via React state, not DataService).
  */
@@ -387,7 +405,7 @@ function mapSurfaceSourceToDefinition(
       if (!source.endpoint) return null
       // `{{state.x}}` placeholders resolve against current state, each value
       // URL-encoded in a mixed endpoint — see resolveEndpoint for why.
-      const endpoint = resolveEndpoint(source.endpoint, currentState)
+      const endpoint = restEndpointOf(source, currentState, me)
       return {
         id: source.id,
         kind: 'rest' as const,
@@ -577,7 +595,7 @@ function requestKeyOf(
     case 'rest': {
       if (!source.endpoint) return def
       const query = source.query ? safeJson(resolveQueryState(source.query, state, me)) : ''
-      return `${def}|${resolveEndpoint(source.endpoint, state)}|${query}`
+      return `${def}|${restEndpointOf(source, state, me)}|${query}`
     }
     case 'entity': {
       const query = source.query ? safeJson(resolveQueryState(source.query, state, me)) : ''
