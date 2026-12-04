@@ -5,13 +5,13 @@
  * build time, and idempotent.
  */
 import { existsSync } from 'node:fs'
-import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { writeTar } from '@pwfabric/pack'
-import { fontAdd } from '../../commands/font.js'
+import { fontAdd, fontFileIn, fontRemove } from '../../commands/font.js'
 import { main } from '../../index.js'
 import { capture, tempDir } from './helpers.js'
 
@@ -310,5 +310,64 @@ describe('pwf font add --theme and pwf font remove', () => {
     const none = capture(root)
     expect(await main(['font', 'remove', 'Caligraphic'], none.io)).not.toBe(0)
     expect(none.text()).toContain('Caligraphic is not declared in atoms/appearance/beton/manifest.json')
+  })
+})
+
+describe('pwf font remove deletes only plain files under media/fonts/', () => {
+  // An app folder may come from someone else (an imported .pwpack, a shared
+  // repo): a theme or provenance src must never reach a file outside it.
+  it('refuses traversal, absolute paths, backslashes, sub-folders and drive prefixes', () => {
+    const root = join('/', 'app')
+    const BS = String.fromCharCode(92)
+    for (const src of [
+      'media/fonts/../../../x',
+      'media/fonts/..',
+      'media/fonts/a/../../b',
+      'media/fonts/sub/x.woff2',
+      `media/fonts/..${BS}..${BS}x`,
+      `media/fonts/${BS}etc${BS}passwd`,
+      'media/fonts//etc/passwd',
+      'media/fonts/C:x',
+      'media/fonts/',
+      '/etc/passwd',
+      'media/other.woff2',
+    ]) {
+      expect(fontFileIn(root, src), src).toBeUndefined()
+    }
+    expect(fontFileIn(root, 'media/fonts/inter-latin-400.woff2')).toBe(resolve(root, 'media', 'fonts', 'inter-latin-400.woff2'))
+  })
+
+  it('a theme naming a file outside the app leaves it alone; a symbolic link is not deleted', async () => {
+    const outer = await tempDir()
+    const root = join(outer, 'app')
+    await mkdir(join(root, 'app', 'definitions'), { recursive: true })
+    await mkdir(join(root, 'media', 'fonts'), { recursive: true })
+    const victim = join(outer, 'victim.txt')
+    await writeFile(victim, 'keep me')
+    await writeFile(join(root, 'media', 'fonts', 'evil-real.woff2'), 'x')
+    await mkdir(join(root, 'media', 'fonts', 'evil-dir.woff2'))
+    let linked = true
+    try {
+      await symlink(victim, join(root, 'media', 'fonts', 'evil-link.woff2'), 'file')
+    } catch {
+      linked = false // no symlink right on this machine (Windows without developer mode)
+    }
+    const files = [
+      { src: 'media/fonts/../../victim.txt', weight: 400 },
+      { src: 'media/fonts/../victim.txt', weight: 400 },
+      { src: `media/fonts/..${String.fromCharCode(92)}..${String.fromCharCode(92)}victim.txt`, weight: 400 },
+      { src: 'media/fonts/evil-link.woff2', weight: 400 },
+      { src: 'media/fonts/evil-dir.woff2', weight: 400 },
+      { src: 'media/fonts/evil-real.woff2', weight: 400 },
+    ]
+    await writeFile(join(root, 'app', 'definitions', 'appearance.json'), JSON.stringify({ theme: { fonts: [{ family: 'Evil', files }] } }))
+    await writeFile(join(root, 'media', 'provenance.json'), JSON.stringify({ items: [{ path: 'media/fonts/../../victim.txt', hash: 'sha256:0', source: 'provided', createdAt: '2026-01-01T00:00:00Z' }] }))
+    const result = await fontRemove({ root, family: 'Evil' })
+    expect(await readFile(victim, 'utf8')).toBe('keep me')
+    expect(result.deleted).toEqual(['media/fonts/evil-real.woff2'])
+    if (linked) expect(existsSync(join(root, 'media', 'fonts', 'evil-link.woff2'))).toBe(true)
+    expect(existsSync(join(root, 'media', 'fonts', 'evil-dir.woff2'))).toBe(true)
+    // A record naming a path outside media/fonts/ is not the font's: it stays for validate to report.
+    expect(result.unrecorded).toEqual([])
   })
 })

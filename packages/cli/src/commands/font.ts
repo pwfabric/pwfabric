@@ -10,8 +10,8 @@
  */
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
-import { basename, join, resolve } from 'node:path'
+import { lstat, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
+import { basename, isAbsolute, join, resolve, sep } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { readTar } from '@pwfabric/pack'
 import type { Command, CommandIO, ParsedArgs } from './types.js'
@@ -377,6 +377,32 @@ export async function fontAdd(options: FontAddOptions): Promise<FontAddResult> {
   return { family, written, kept, declared, declaredIn: home ? home.rel : 'app/definitions/appearance.json', ...(declaredFallback ? { fallback: declaredFallback } : {}) }
 }
 
+/**
+ * A font file's path on disk from an app-written `src` (a theme's
+ * `fonts[].files[].src`, a provenance `path`), or undefined when it is not
+ * a plain name directly under media/fonts/. An app folder may come from
+ * someone else (an imported .pwpack, a shared repo): "media/fonts/../../x"
+ * must never reach `rm`. Refused: "..", a backslash, an absolute path or a
+ * drive prefix, a sub-folder, and anything that resolves outside the folder.
+ */
+export function fontFileIn(root: string, src: string): string | undefined {
+  const prefix = 'media/fonts/'
+  if (!src.startsWith(prefix)) return undefined
+  const name = src.slice(prefix.length)
+  if (name === '' || name.includes('/') || name.includes('\\') || name.includes('..') || name.includes(':') || name.includes('\0') || isAbsolute(name)) return undefined
+  const dir = resolve(root, 'media', 'fonts')
+  const path = resolve(dir, name)
+  return path.startsWith(dir + sep) ? path : undefined
+}
+
+/** Deletes `path` only when it is a regular file (never a symbolic link or a folder); whether it did. */
+async function removeFontFile(path: string): Promise<boolean> {
+  const info = await lstat(path).catch(() => undefined)
+  if (!info || !info.isFile() || info.isSymbolicLink()) return false
+  await rm(path)
+  return true
+}
+
 export interface FontRemoveResult {
   readonly family: string
   /** Whether the family was declared in the theme (and is no more). */
@@ -446,16 +472,13 @@ export async function fontRemove(options: { readonly root: string; readonly fami
   const deleted: string[] = []
   const stillUsed: string[] = []
   for (const src of files) {
-    if (!src.startsWith('media/fonts/')) continue
+    const path = fontFileIn(options.root, src)
+    if (path === undefined) continue
     if (stillDeclared.has(src)) {
       stillUsed.push(src)
       continue
     }
-    const path = join(options.root, ...src.split('/'))
-    if (existsSync(path)) {
-      await rm(path)
-      deleted.push(src)
-    }
+    if (await removeFontFile(path)) deleted.push(src)
   }
   // The family's licence text, when no file the app still declares carries the family's name
   // (another theme's copy of it, or a family whose name starts the same: Inter, Inter Tight).
@@ -465,8 +488,8 @@ export async function fontRemove(options: { readonly root: string; readonly fami
   if (!namesake && existsSync(fontsDir)) {
     for (const name of (await readdir(fontsDir)).sort()) {
       if (name.startsWith(prefix) && name.toLowerCase().endsWith('.txt')) {
-        await rm(join(fontsDir, name))
-        deleted.push(`media/fonts/${name}`)
+        const path = fontFileIn(options.root, `media/fonts/${name}`)
+        if (path !== undefined && (await removeFontFile(path))) deleted.push(`media/fonts/${name}`)
       }
     }
   }
@@ -478,8 +501,10 @@ export async function fontRemove(options: { readonly root: string; readonly fami
   const kept = items.filter((i) => {
     const path = typeof i?.['path'] === 'string' ? (i['path'] as string) : ''
     const ours = files.includes(path) || (path.startsWith(`media/fonts/${prefix}`) && !stillDeclared.has(path))
-    const gone = !existsSync(join(options.root, ...path.split('/')))
-    if (path && ours && gone) {
+    // Only a plain media/fonts/ name is judged: a record naming anything else is not the font's.
+    const onDisk = fontFileIn(options.root, path)
+    const gone = onDisk !== undefined && !existsSync(onDisk)
+    if (onDisk !== undefined && ours && gone) {
       unrecorded.push(path)
       return false
     }
