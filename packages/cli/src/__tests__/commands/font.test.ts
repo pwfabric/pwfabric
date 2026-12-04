@@ -371,3 +371,25 @@ describe('pwf font remove deletes only plain files under media/fonts/', () => {
     expect(result.unrecorded).toEqual([])
   })
 })
+
+describe('pwf font remove through a linked media/fonts folder', () => {
+  it('deletes nothing when media/fonts (or media) is a symbolic link or junction to a folder outside the app', async () => {
+    const outer = await tempDir()
+    const root = join(outer, 'app')
+    const elsewhere = join(outer, 'elsewhere')
+    await mkdir(elsewhere, { recursive: true })
+    await writeFile(join(elsewhere, 'evil.woff2'), 'keep me')
+    await mkdir(join(root, 'app', 'definitions'), { recursive: true })
+    await mkdir(join(root, 'media'), { recursive: true })
+    try {
+      // A junction needs no special right on Windows; elsewhere this is a directory symlink.
+      await symlink(elsewhere, join(root, 'media', 'fonts'), 'junction')
+    } catch {
+      return // links cannot be made on this machine: nothing to test
+    }
+    await writeFile(join(root, 'app', 'definitions', 'appearance.json'), JSON.stringify({ theme: { fonts: [{ family: 'Evil', files: [{ src: 'media/fonts/evil.woff2', weight: 400 }] }] } }))
+    const result = await fontRemove({ root, family: 'Evil' })
+    expect(result.deleted).toEqual([])
+    expect(await readFile(join(elsewhere, 'evil.woff2'), 'utf8')).toBe('keep me')
+  })
+})

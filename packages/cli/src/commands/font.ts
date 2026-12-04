@@ -10,8 +10,8 @@
  */
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { lstat, mkdir, readdir, readFile, rm, stat, writeFile } from 'node:fs/promises'
-import { basename, isAbsolute, join, resolve, sep } from 'node:path'
+import { lstat, mkdir, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { readTar } from '@pwfabric/pack'
 import type { Command, CommandIO, ParsedArgs } from './types.js'
@@ -395,8 +395,26 @@ export function fontFileIn(root: string, src: string): string | undefined {
   return path.startsWith(dir + sep) ? path : undefined
 }
 
-/** Deletes `path` only when it is a regular file (never a symbolic link or a folder); whether it did. */
-async function removeFontFile(path: string): Promise<boolean> {
+/**
+ * Deletes `path` (a file `fontFileIn` gave) only when it is a regular file
+ * (never a symbolic link or a folder) AND the folders above it are the app's
+ * own: `media` or `media/fonts` may itself be a symbolic link or a Windows
+ * junction pointing outside the app, which a check of the last name alone
+ * does not see. The real media/fonts folder must be exactly
+ * realpath(root)/media/fonts, and so must the real folder the file is in.
+ * Whether it deleted.
+ */
+async function removeFontFile(root: string, path: string): Promise<boolean> {
+  const realRoot = await realpath(root).catch(() => undefined)
+  if (realRoot === undefined) return false
+  for (const dir of [join(root, 'media'), join(root, 'media', 'fonts')]) {
+    const info = await lstat(dir).catch(() => undefined)
+    if (!info || !info.isDirectory() || info.isSymbolicLink()) return false
+  }
+  const expected = join(realRoot, 'media', 'fonts')
+  const realFonts = await realpath(join(root, 'media', 'fonts')).catch(() => undefined)
+  const realParent = await realpath(dirname(path)).catch(() => undefined)
+  if (realFonts !== expected || realParent !== expected) return false
   const info = await lstat(path).catch(() => undefined)
   if (!info || !info.isFile() || info.isSymbolicLink()) return false
   await rm(path)
@@ -478,7 +496,7 @@ export async function fontRemove(options: { readonly root: string; readonly fami
       stillUsed.push(src)
       continue
     }
-    if (await removeFontFile(path)) deleted.push(src)
+    if (await removeFontFile(options.root, path)) deleted.push(src)
   }
   // The family's licence text, when no file the app still declares carries the family's name
   // (another theme's copy of it, or a family whose name starts the same: Inter, Inter Tight).
@@ -489,7 +507,7 @@ export async function fontRemove(options: { readonly root: string; readonly fami
     for (const name of (await readdir(fontsDir)).sort()) {
       if (name.startsWith(prefix) && name.toLowerCase().endsWith('.txt')) {
         const path = fontFileIn(options.root, `media/fonts/${name}`)
-        if (path !== undefined && (await removeFontFile(path))) deleted.push(`media/fonts/${name}`)
+        if (path !== undefined && (await removeFontFile(options.root, path))) deleted.push(`media/fonts/${name}`)
       }
     }
   }
