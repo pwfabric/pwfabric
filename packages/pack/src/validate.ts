@@ -788,7 +788,7 @@ export function validatePack(pack: PackFolder): PackValidation {
   }
   for (const path of provenance.state === 'invalid' ? [] : mediaFiles) {
     // A font's licence text beside it need not be recorded (pwpack-format §1.3).
-    if (!declared.has(path) && !/^media\/fonts\/[^/]+\.txt$/i.test(path)) add('warning', 'MEDIA_UNDECLARED', `${path} has no entry in media/provenance.json`, path)
+    if (!declared.has(path) && !/^media\/fonts\/[^/]+\.txt$/i.test(path)) add('warning', 'MEDIA_UNDECLARED', `${path} has no entry in media/provenance.json: record where it came from with pwf media add ${path} --source <generated|provided|uploaded|its address> (a picture drawn here is generated; several files may be given at once)`, path)
   }
   // An SVG among the media is served as the app's own file: a plain picture only (./svg.ts).
   for (const path of mediaFiles) {
