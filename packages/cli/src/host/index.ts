@@ -33,7 +33,7 @@
  * production server: see `createLocalHost` for what the local host is not.
  */
 
-export { accessOf, parseRule, RecordStore } from './records.js'
+export { accessOf, grantsOf, parseRule, RecordStore, DEFAULT_PAGE, MAX_PAGE, type AccessGrant, type AccessLimit, type Grants } from './records.js'
 export type { Access, AccessReach, AccessVerb, AggregateAnswer, Caller, ListAnswer, RecordStoreOptions, Scope, Target } from './records.js'
 export { rewriteEntitySources } from './receipts.js'
 export { declaredRecordFields, withRecordFields } from './record-fields.js'

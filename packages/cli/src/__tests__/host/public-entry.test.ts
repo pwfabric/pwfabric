@@ -51,7 +51,9 @@ describe('@pwfabric/cli/host', () => {
     expect(Object.keys(host).sort()).toEqual(
       [
         'DEFAULT_DEV_USER',
+        'DEFAULT_PAGE',
         'HostError',
+        'MAX_PAGE',
         'RecordStore',
         'SESSION_COOKIE',
         'accessOf',
@@ -60,6 +62,7 @@ describe('@pwfabric/cli/host', () => {
         'createLocalHost',
         'declaredRecordFields',
         'entityDeclarationsOf',
+        'grantsOf',
         'parseRule',
         'readAuth',
         'readEntities',
@@ -94,7 +97,7 @@ describe('@pwfabric/cli/host', () => {
       capabilities: [
         {
           capability: 'persistence',
-          config: { dataSources: [{ id: 'o', kind: 'rest', method: 'GET', endpoint: '/api/records/Order', authProviderRef: '/api', returns: 'data' }] },
+          config: { dataSources: [{ id: 'o', kind: 'rest', method: 'GET', endpoint: '/api/records/Order', authProviderRef: '/api', returns: 'data', serverQuery: true }] },
         },
       ],
     })

@@ -622,6 +622,8 @@ export function validatePack(pack: PackFolder): PackValidation {
   // role) and verbs. A server ignores what it does not know, so a misspelt
   // rule silently grants nothing: report it.
   const entityNames = new Map<string, string>() // normalised typeId/displayName -> typeId
+  /** typeId -> its declared fields (name -> server-owned role, or null) and unique keys. */
+  const entityShapes = new Map<string, { fields: Map<string, unknown>; unique: string[][] }>()
   const entitiesFile = pack.files.get(ENTITIES_FILE)
   const entitiesDoc = entitiesFile ? parseJson(entitiesFile) : undefined
   if (entitiesDoc?.ok && isRecord(entitiesDoc.value) && Array.isArray(entitiesDoc.value['entities'])) {
@@ -629,10 +631,20 @@ export function validatePack(pack: PackFolder): PackValidation {
       if (!isRecord(e) || typeof e['typeId'] !== 'string') continue
       entityNames.set(normName(e['typeId']), e['typeId'])
       if (typeof e['displayName'] === 'string') entityNames.set(normName(e['displayName']), e['typeId'])
+      const fields = new Map<string, unknown>()
+      for (const f of Array.isArray(e['fields']) ? e['fields'] : []) {
+        if (isRecord(f) && typeof f['name'] === 'string') fields.set(f['name'], f['server'] ?? null)
+      }
+      const unique = (Array.isArray(e['unique']) ? e['unique'] : [])
+        .filter(Array.isArray)
+        .map((k: unknown[]) => k.filter((x): x is string => typeof x === 'string'))
+      entityShapes.set(e['typeId'], { fields, unique })
     }
   }
-  /** typeId -> whether some rule lets a subject list it whole (not only `own`). */
+  /** typeId -> whether some rule lets a subject list it whole (not only `own`), or reach records by `match`. */
   const ruled = new Map<string, boolean>()
+  /** typeIds a `public` rule lets create. */
+  const publicCreate = new Set<string>()
   const authFile = pack.files.get(AUTH_FILE)
   const authDoc = authFile ? parseJson(authFile) : undefined
   const access = authDoc?.ok && isRecord(authDoc.value) && isRecord(authDoc.value['access']) ? authDoc.value['access'] : undefined
@@ -652,11 +664,51 @@ export function validatePack(pack: PackFolder): PackValidation {
       const unknown = words.filter((w) => w !== 'own' && !ACCESS_VERBS.has(w))
       if (unknown.length > 0) add('warning', 'APP_ACCESS_RULE', `${at} has words that are not verbs (${unknown.join(', ')}); a server ignores them. Verbs: ${[...ACCESS_VERBS].join(', ')}, and own`, AUTH_FILE)
       if (!words.some((w) => ACCESS_VERBS.has(w))) add('warning', 'APP_ACCESS_RULE', `${at} has no verb, so it grants nothing`, AUTH_FILE)
+      // `match`: records assigned to the caller by a field (definitions, `access`).
+      const match = r['match']
+      let matchOk = false
+      if (match !== undefined) {
+        const field = isRecord(match) && typeof match['field'] === 'string' ? match['field'] : ''
+        const equals = isRecord(match) ? match['equals'] : undefined
+        const shape = typeId ? entityShapes.get(typeId) : undefined
+        if (!isRecord(match) || !field) {
+          add('error', 'APP_ACCESS_MATCH', `${at} match must be { "field": "<a field of ${model}>", "equals": "$caller.email" | "$caller.id" }; a server grants nothing for this rule`, AUTH_FILE)
+        } else if (equals !== '$caller.email' && equals !== '$caller.id') {
+          add('error', 'APP_ACCESS_MATCH', `${at} match.equals is ${JSON.stringify(equals)}: write "$caller.email" or "$caller.id"; a server grants nothing for this rule`, AUTH_FILE)
+        } else if (shape && !shape.fields.has(field)) {
+          add('error', 'APP_ACCESS_MATCH', `${at} match.field "${field}" is not a field of ${typeId}; a server grants nothing for this rule`, AUTH_FILE)
+        } else if (shape && shape.fields.get(field) !== null) {
+          add('error', 'APP_ACCESS_MATCH', `${at} match.field "${field}" is set by the server; match a field staff fill in (use "own" for the record's creator)`, AUTH_FILE)
+        } else matchOk = true
+      }
       if (typeId) {
-        const listsWhole = !words.includes('own') && words.some((w) => w === 'list' || w === 'read')
-        ruled.set(typeId, (ruled.get(typeId) ?? false) || listsWhole)
+        const lists = words.some((w) => w === 'list' || w === 'read')
+        const listsWhole = match === undefined && !words.includes('own') && lists
+        // Content assigned by a field is readable by the callers it names.
+        const reachesByMatch = matchOk && lists
+        ruled.set(typeId, (ruled.get(typeId) ?? false) || listsWhole || reachesByMatch)
+        if (subject === 'public' && words.some((w) => w === 'create' || w === 'write')) publicCreate.add(typeId)
       }
     })
+  }
+
+  // ---- one per person: a unique key on `owner` binds only signed-in callers ----
+  // A visitor who is not signed in has no owner, so a key holding the owner
+  // field constrains nothing for them: a public create lets anyone vote again.
+  for (const typeId of publicCreate) {
+    const shape = entityShapes.get(typeId)
+    if (!shape) continue
+    const ownerField = [...shape.fields].find(([, server]) => server === 'owner')?.[0]
+    if (!ownerField) continue
+    for (const key of shape.unique) {
+      if (!key.includes(ownerField)) continue
+      add(
+        'warning',
+        'APP_UNIQUE_UNENFORCED',
+        `${typeId} is unique on [${key.join(', ')}], but a public rule lets visitors who are not signed in create it: they have no ${ownerField}, so the key does not limit them. Grant create to member (one per signed-in person), or say on the page that visitors are not limited`,
+        ENTITIES_FILE
+      )
+    }
   }
 
   // ---- app content: the records an app ships for every visitor ----
