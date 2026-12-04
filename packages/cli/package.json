@@ -1,6 +1,6 @@
 {
   "name": "@pwfabric/cli",
-  "version": "3.11.0",
+  "version": "3.12.0",
   "description": "The PWFabric command line: create, develop, validate, pack and run PWFabric applications without any hosted service",
   "type": "module",
   "license": "Apache-2.0",
@@ -74,13 +74,13 @@
     "zod": "^4.6.7"
   },
   "devDependencies": {
-    "@types/node": "^22.0.0",
-    "@vitest/coverage-v8": "^4.1.12",
+    "@types/node": "^22.20.7",
+    "@vitest/coverage-v8": "^5.1.2",
     "ajv": "^8.20.0",
     "ajv-formats": "^3.0.1",
     "jsdom": "^26.0.0",
     "typescript": "^5.4.0",
-    "vitest": "^4.1.12"
+    "vitest": "^5.1.2"
   },
   "publishConfig": {
     "access": "public"
