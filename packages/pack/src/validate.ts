@@ -780,7 +780,7 @@ export function validatePack(pack: PackFolder): PackValidation {
       declared.add(item.path)
       const bytes = pack.files.get(item.path)
       if (!bytes) {
-        add('error', 'MEDIA_PROVENANCE_PATH_MISSING', `media/provenance.json lists ${item.path}, which the pack does not carry`, item.path)
+        add('error', 'MEDIA_PROVENANCE_PATH_MISSING', `media/provenance.json lists ${item.path}, which the pack does not carry${item.path.startsWith('media/fonts/') ? ': a font taken out by hand leaves its records; pwf font remove <family> takes out the rest' : ': remove its entry, or put the file back'}`, item.path)
       } else if (item.hash.startsWith('sha256:') && item.hash !== `sha256:${sha256Hex(bytes)}`) {
         add('warning', 'MEDIA_HASH_MISMATCH', `${item.path} does not match the hash media/provenance.json records`, item.path)
       }

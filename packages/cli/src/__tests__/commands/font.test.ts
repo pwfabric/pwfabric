@@ -4,7 +4,8 @@
  * path, an https address or an npm package (a stubbed registry here), never at
  * build time, and idempotent.
  */
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
+import { existsSync } from 'node:fs'
+import { mkdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
@@ -243,5 +244,71 @@ describe('pwf font add list flags', () => {
     const help = capture(root)
     await main(['font', '--help'], help.io)
     expect(help.text()).toContain('[--weight <w>[,<w>]]… [--style <s>[,<s>]]… [--subset <name>[,<name>]|all]…')
+  })
+})
+
+describe('pwf font add --theme and pwf font remove', () => {
+  // Measured (lab e3c, e4c): `font add` wrote only into the theme appearance.json
+  // uses, so a second theme (a page's appearance.use) needed a switch; fonts
+  // removed by hand left their provenance (MEDIA_PROVENANCE_PATH_MISSING).
+  async function twoThemes(): Promise<{ root: string; atom: (id: string) => string }> {
+    const root = await appFolder()
+    const atom = (id: string) => join(root, 'atoms', 'appearance', id, 'manifest.json')
+    for (const id of ['beton', 'beton-cafe']) {
+      await mkdir(join(atom(id), '..'), { recursive: true })
+      await writeFile(atom(id), JSON.stringify({ id: `theme-${id}`, kind: 'ui-appearance', theme: { colors: { primary: '#123456' } } }))
+    }
+    await writeFile(join(root, 'app', 'definitions', 'appearance.json'), JSON.stringify({ use: 'theme-beton' }))
+    await writeFile(join(root, 'cal.woff2'), await readFile(FONT))
+    await writeFile(join(root, 'LICENSE.txt'), await readFile(LICENCE))
+    return { root, atom }
+  }
+  const familiesIn = async (path: string) => (((await json(path))['theme'] as { fonts?: { family: string }[] }).fonts ?? []).map((f) => f.family)
+
+  it('--theme declares the family in another of the app’s own themes; an unknown one is refused with the app’s themes', async () => {
+    const { root, atom } = await twoThemes()
+    const c = capture(root)
+    expect(await main(['font', 'add', 'Caligraphic', '--from', 'cal.woff2', '--theme', 'beton-cafe'], c.io), c.text()).toBe(0)
+    expect(c.out.join('\n')).toContain('Declared Caligraphic in atoms/appearance/beton-cafe/manifest.json theme.fonts')
+    expect(await familiesIn(atom('beton-cafe'))).toEqual(['Caligraphic'])
+    expect(await familiesIn(atom('beton'))).toEqual([])
+    const bad = capture(root)
+    expect(await main(['font', 'add', 'Caligraphic', '--from', 'cal.woff2', '--theme', 'zinc'], bad.io)).not.toBe(0)
+    expect(bad.text()).toContain('its own: beton, beton-cafe')
+  })
+
+  it('remove takes the family out of the theme, deletes its files, licence and records, and keeps what another theme still declares', async () => {
+    const { root, atom } = await twoThemes()
+    await mkdir(join(root, 'dl'), { recursive: true })
+    await writeFile(join(root, 'dl', 'cal.woff2'), await readFile(FONT))
+    await writeFile(join(root, 'dl', 'LICENSE.txt'), await readFile(LICENCE))
+    expect(await main(['font', 'add', 'Caligraphic', '--from', 'dl'], capture(root).io)).toBe(0)
+    expect(await main(['font', 'add', 'Caligraphic', '--from', 'dl', '--theme', 'beton-cafe'], capture(root).io)).toBe(0)
+    // Out of the default theme: the other still declares the file, so it stays.
+    const first = capture(root)
+    expect(await main(['font', 'remove', 'Caligraphic'], first.io), first.text()).toBe(0)
+    expect(await familiesIn(atom('beton'))).toEqual([])
+    expect(first.out.join('\n')).toContain('kept media/fonts/caligraphic-cal.woff2 (another theme declares it)')
+    expect(existsSync(join(root, 'media', 'fonts', 'caligraphic-cal.woff2'))).toBe(true)
+    // Out of the last theme: files, licence and records go; validate is clean of them.
+    const last = capture(root)
+    expect(await main(['font', 'remove', 'Caligraphic', '--theme', 'beton-cafe'], last.io), last.text()).toBe(0)
+    expect(existsSync(join(root, 'media', 'fonts', 'caligraphic-cal.woff2'))).toBe(false)
+    expect(existsSync(join(root, 'media', 'fonts', 'caligraphic-LICENSE.txt'))).toBe(false)
+    expect((await json(join(root, 'media', 'provenance.json')))['items']).toEqual([])
+  })
+
+  it('remove cleans the records of a font whose files and declaration were taken out by hand', async () => {
+    const { root, atom } = await twoThemes()
+    expect(await main(['font', 'add', 'Caligraphic', '--from', 'cal.woff2'], capture(root).io)).toBe(0)
+    await writeFile(atom('beton'), JSON.stringify({ id: 'theme-beton', kind: 'ui-appearance', theme: { colors: { primary: '#123456' } } }))
+    await rm(join(root, 'media', 'fonts', 'caligraphic-cal.woff2'))
+    const c = capture(root)
+    expect(await main(['font', 'remove', 'Caligraphic'], c.io), c.text()).toBe(0)
+    expect(c.out.join('\n')).toContain('unrecorded media/fonts/caligraphic-cal.woff2')
+    expect((await json(join(root, 'media', 'provenance.json')))['items']).toEqual([])
+    const none = capture(root)
+    expect(await main(['font', 'remove', 'Caligraphic'], none.io)).not.toBe(0)
+    expect(none.text()).toContain('Caligraphic is not declared in atoms/appearance/beton/manifest.json')
   })
 })
