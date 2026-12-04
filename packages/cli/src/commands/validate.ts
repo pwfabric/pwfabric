@@ -74,7 +74,9 @@ IMAGE_ALT_MISSING: a placed picture (a block declaring src and alt) with no
 alt that app/media declares not decorative (\`pwf media add --decorative\`);
 a {{…}} alt or src is not judged. ICON_UNKNOWN: an icon name neither the
 app's own icons (app/icons/<name>.svg) nor the packs' icon set carry (drawn
-as an empty circle). APP_ICON_INVALID: an app icon had unsafe content
+as an empty circle), written or read as {{item.<field>}} from rows the app
+ships (a static source, app/content records); ICON_UNCHECKED (info): an icon
+name bound to data validate cannot read, with the field named. APP_ICON_INVALID: an app icon had unsafe content
 removed (anything but path, circle, rect, line, polyline, polygon, ellipse,
 g and their geometry and paint), its viewBox is not 0 0 24 24, it is
 fill-based or paints a hard colour where the set is stroked in currentColor,

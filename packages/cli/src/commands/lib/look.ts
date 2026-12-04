@@ -5,7 +5,9 @@
  *   THEME_CONTRAST_TEXT     a text pair of a theme the app wears is under its line
  *   THEME_CONTRAST_CONTROL  a control edge, focus ring or selected fill is under 3:1
  *   IMAGE_ALT_MISSING       a placed picture with no alt that is not declared decorative
- *   ICON_UNKNOWN            an icon name neither the app's icons nor the icon set carry (drawn as a circle)
+ *   ICON_UNKNOWN            an icon name neither the app's icons nor the icon set carry (drawn as a circle),
+ *                           written, or bound to rows the app ships ({{item.icon}} over static or content rows)
+ *   ICON_UNCHECKED          (info) an icon name bound to data validate cannot read: the field is named
  *   APP_ICON_INVALID        an app/icons/<name>.svg had unsafe content removed, or is not drawn like the set
  *   APP_ICON_UNUSED         (info) an app/icons/<name>.svg no page names
  *   SKIP_LINK_MISSING       a page with a navigation bar before its content and no working skip link
@@ -59,6 +61,7 @@ export const THEME_CONTRAST_TEXT = 'THEME_CONTRAST_TEXT'
 export const THEME_CONTRAST_CONTROL = 'THEME_CONTRAST_CONTROL'
 export const IMAGE_ALT_MISSING = 'IMAGE_ALT_MISSING'
 export const ICON_UNKNOWN = 'ICON_UNKNOWN'
+export const ICON_UNCHECKED = 'ICON_UNCHECKED'
 export const SKIP_LINK_MISSING = 'SKIP_LINK_MISSING'
 export const MAIN_LANDMARK_MISSING = 'MAIN_LANDMARK_MISSING'
 export const HEADING_STRUCTURE = 'HEADING_STRUCTURE'
@@ -221,6 +224,12 @@ export interface LookContext {
   readonly decorative: (src: string | undefined, slot: { pageKey: string; blockId: string; prop: string }) => boolean
   /** Whether a media declaration fills this slot when the receipt leaves it empty. */
   readonly slotFilled: (slot: { pageKey: string; blockId: string; prop: string }) => boolean
+  /**
+   * The rows a data source binds, when the app ships them: a `static`
+   * source's `staticData`, an own-records `entity` source's records in
+   * `app/content/<type>.json`. Undefined: not known here.
+   */
+  readonly rowsOf?: (source: Record<string, unknown>) => readonly unknown[] | undefined
 }
 
 const propsOf = (node: Record<string, unknown>): Record<string, unknown> => (isRecord(node['props']) ? node['props'] : {})
@@ -284,10 +293,88 @@ export function checkIcons(receipt: unknown, path: string, ctx: LookContext): Pa
   const icons = ctx.icons
   if (!icons) return []
   const issues: PackIssue[] = []
+  const scopes = repeatScopes(receipt)
+  const sources = new Map(receiptSources(receipt).map((s) => [s['id'] as string, s]))
   forEachIconName(receipt, ctx, (value, prop, node, at, type, judged) => {
-    if (!judged || typeof value !== 'string' || isBinding(value) || !ICON_NAME.test(value) || icons.has(value)) return
+    if (!judged || typeof value !== 'string') return
+    if (isBinding(value)) {
+      issues.push(...boundIconFindings(value, prop, node, at, type, scopes.get(node), sources, icons, path, ctx))
+      return
+    }
+    if (!ICON_NAME.test(value) || icons.has(value)) return
     issues.push({ severity: 'warning', code: ICON_UNKNOWN, path, message: `${where(node, at)} (${type}) ${prop}: no icon is called "${value}"${nearIcon(value, icons)}, so an empty circle is drawn; draw it as app/icons/${value}.svg if the set has none that fits` })
   })
+  return issues
+}
+
+/** `{{item.<field>}}` and nothing else: the field of the repeated row an icon name is read from. */
+const ITEM_FIELD = /^\s*\{\{\s*item\.([A-Za-z_$][\w$]*)\s*\}\}\s*$/
+/** `{{src}}` (or `{{src.slice(…)}}`): a repeat over a source's rows. */
+const WHOLE_SOURCE = /^\s*\{\{\s*([A-Za-z_$][\w$]*)(?:\.slice\([^()]*\))?\s*\}\}\s*$/
+
+/** The receipt's data sources (`platform/persistence` `config.dataSources`). */
+function receiptSources(receipt: unknown): Record<string, unknown>[] {
+  if (!isRecord(receipt) || !Array.isArray(receipt['capabilities'])) return []
+  const out: Record<string, unknown>[] = []
+  for (const cap of receipt['capabilities']) {
+    if (!isRecord(cap) || !isRecord(cap['config']) || !Array.isArray(cap['config']['dataSources'])) continue
+    for (const s of cap['config']['dataSources']) if (isRecord(s) && typeof s['id'] === 'string') out.push(s)
+  }
+  return out
+}
+
+/** For every block inside a `repeat` over a source (`{{src}}`), that source's id: what `item` is a row of there. */
+function repeatScopes(receipt: unknown): Map<Record<string, unknown>, string | undefined> {
+  const scopes = new Map<Record<string, unknown>, string | undefined>()
+  const walk = (node: unknown, scope: string | undefined): void => {
+    if (!isRecord(node)) return
+    scopes.set(node, scope)
+    const repeat = node['repeat']
+    const inner = typeof repeat === 'string' && repeat.trim() ? WHOLE_SOURCE.exec(repeat)?.[1] : scope
+    const children = node['children']
+    if (Array.isArray(children)) for (const c of children) walk(c, inner)
+  }
+  if (isRecord(receipt) && Array.isArray(receipt['blocks'])) for (const b of receipt['blocks']) walk(b, undefined)
+  return scopes
+}
+
+/**
+ * An icon name bound to data. `{{item.<field>}}` in a repeat over rows the
+ * app ships (a static source, its own records in app/content): each distinct
+ * value is judged as a written name would be (ICON_UNKNOWN). Anything else
+ * cannot be read here: one ICON_UNCHECKED (info) names the field, so the
+ * builder knows the values must be icon names (lab e5g: `{{item.icon}}` drew
+ * empty circles nothing reported).
+ */
+function boundIconFindings(
+  value: string,
+  prop: string,
+  node: Record<string, unknown>,
+  at: string,
+  type: string,
+  scope: string | undefined,
+  sources: ReadonlyMap<string, Record<string, unknown>>,
+  icons: ReadonlySet<string>,
+  path: string,
+  ctx: LookContext
+): PackIssue[] {
+  const who = `${where(node, at)} (${type}) ${prop}`
+  const field = ITEM_FIELD.exec(value)?.[1]
+  const source = scope !== undefined ? sources.get(scope) : undefined
+  const rows = field !== undefined && source ? ctx.rowsOf?.(source) : undefined
+  if (field === undefined || scope === undefined || rows === undefined) {
+    const from = field !== undefined && scope !== undefined ? `field "${field}" of source "${scope}"` : `${value.trim()}`
+    return [{ severity: 'info', code: ICON_UNCHECKED, path, message: `${who}: the icon name comes from ${from}, which validate cannot read; each value must be an icon name the app's icons or the icon set carry, or an empty circle is drawn` }]
+  }
+  const issues: PackIssue[] = []
+  const seen = new Set<string>()
+  for (const row of rows) {
+    const v = isRecord(row) ? row[field] : undefined
+    if (typeof v !== 'string' || v === '' || seen.has(v)) continue
+    seen.add(v)
+    if (ICON_NAME.test(v) && icons.has(v)) continue
+    issues.push({ severity: 'warning', code: ICON_UNKNOWN, path, message: `${who}: field "${field}" of source "${scope}" holds "${v}", and no icon is called that${nearIcon(v, icons)}, so an empty circle is drawn for that row; use an icon name, or draw it as app/icons/<name>.svg` })
+  }
   return issues
 }
 
@@ -608,8 +695,17 @@ export function lookContextOf(loaded: LoadedSources): LookContext {
   const packIcons = iconNamesOf(sources)
   const appIcons = loaded.app ? Object.keys(appIconsOf(loaded.app.folder.files).icons) : []
   const icons = packIcons || appIcons.length > 0 ? new Set([...(packIcons ?? []), ...appIcons]) : undefined
+  const appFolder = loaded.app?.folder
+  const rowsOf = (source: Record<string, unknown>): readonly unknown[] | undefined => {
+    if (source['kind'] === 'static') return Array.isArray(source['staticData']) ? source['staticData'] : undefined
+    if (source['kind'] !== 'entity' || typeof source['entityType'] !== 'string' || source['aggregate'] !== undefined) return undefined
+    if (typeof source['connector'] === 'string' && source['connector'] !== '') return undefined
+    const doc = appFolder ? jsonOf(appFolder, `app/content/${source['entityType']}.json`) : undefined
+    return isRecord(doc) && Array.isArray(doc['data']) ? doc['data'] : undefined
+  }
   return {
     manifestOf,
+    rowsOf,
     ...(icons ? { icons } : {}),
     decorative: (src, slot) => (src !== undefined && decorativeFiles.has(mediaPathOf(src))) || decorativeSlots.has(slotKey(slot)),
     slotFilled: (slot) => filledSlots.has(slotKey(slot)),

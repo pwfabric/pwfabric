@@ -101,7 +101,7 @@ describe('ICON_UNKNOWN', () => {
     expect(issues[3]?.message).toContain('iconMap.b')
   })
 
-  it('leaves known names, bindings, glyphs, undeclared props and unknown blocks alone; judges nothing without an icon set', () => {
+  it('leaves known names, glyphs, undeclared props and unknown blocks alone (a binding is an info); judges nothing without an icon set', () => {
     const receipt = page(
       { id: 'i', type: 'icon', props: { name: '{{row.icon}}' } },
       { id: 'b', type: 'button', props: { icon: 'calendar' } },
@@ -109,9 +109,35 @@ describe('ICON_UNKNOWN', () => {
       { id: 'u', type: 'button', props: { extra: { icon: 'nope' } } },
       { id: 'z', type: 'mystery', props: { icon: 'nope' } },
     )
-    expect(checkIcons(receipt, P, ctx())).toEqual([])
+    expect(codes(checkIcons(receipt, P, ctx()))).toEqual(['ICON_UNCHECKED'])
     const { icons: _icons, ...noSet } = ctx()
     expect(checkIcons(page({ type: 'icon', props: { name: 'nope' } }), P, noSet)).toEqual([])
+  })
+})
+
+describe('icon names bound to rows', () => {
+  const repeat = (source: Record<string, unknown>, name = '{{item.icon}}') => ({
+    blocks: [{ id: 'list', type: 'container', repeat: '{{habits}}', children: [{ id: 'ico', type: 'icon', props: { name } }] }],
+    capabilities: [{ capability: 'platform/persistence', config: { dataSources: [{ id: 'habits', ...source }] } }],
+  })
+  const content = ctx({ rowsOf: (s) => (s['kind'] === 'static' ? (s['staticData'] as unknown[]) : s['entityType'] === 'Habit' ? [{ icon: 'home' }, { icon: 'droplet' }, { icon: 'droplet' }] : undefined) })
+
+  it('judges each value of a static or shipped-records field (lab e5g: {{item.icon}} drew empty circles)', () => {
+    const fromContent = checkIcons(repeat({ kind: 'entity', entityType: 'Habit' }), P, content)
+    expect(codes(fromContent)).toEqual(['ICON_UNKNOWN'])
+    expect(fromContent[0]?.message).toContain('field "icon" of source "habits" holds "droplet"')
+    const fromStatic = checkIcons(repeat({ kind: 'static', staticData: [{ icon: 'calendar' }, { icon: 'wrench' }] }), P, content)
+    expect(fromStatic.map((i) => i.message.match(/holds "([a-z-]+)"/)?.[1])).toEqual(['wrench'])
+    expect(checkIcons(repeat({ kind: 'static', staticData: [{ icon: 'home' }] }), P, content)).toEqual([])
+  })
+
+  it('names the field in an info when the rows are not known here', () => {
+    const unknown = checkIcons(repeat({ kind: 'entity', entityType: 'Other' }), P, content)
+    expect(codes(unknown)).toEqual(['ICON_UNCHECKED'])
+    expect(unknown[0]).toMatchObject({ severity: 'info' })
+    expect(unknown[0]?.message).toContain('field "icon" of source "habits"')
+    const expr = checkIcons(repeat({ kind: 'static', staticData: [] }, "{{item.done ? 'check' : 'circle'}}"), P, content)
+    expect(expr[0]?.message).toContain("{{item.done ? 'check' : 'circle'}}")
   })
 })
 
