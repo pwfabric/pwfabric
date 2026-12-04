@@ -147,6 +147,7 @@ export {
   blockMessagesOf,
   placedBlockWords,
   type BlockMessage,
+  type InjectedProps,
   type PlacedBlockWord,
 } from './app-words.js'
 export {

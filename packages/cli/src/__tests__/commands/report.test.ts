@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { checkAccess, checkEntities, checkMessages, checkReservedSources, checkSeeds, checkFontMetrics, checkPlanScripts, checkStatusKeys, checkTitleTemplate, reachableMessageIds } from '../../commands/lib/report.js'
+import { checkAccess, checkEntities, checkMessages, checkReservedSources, checkSeeds, checkFontMetrics, checkPlanScripts, checkStatusKeys, checkTitleTemplate, injectedProps, reachableMessageIds } from '../../commands/lib/report.js'
 import { tempDir } from './helpers.js'
 
 async function project(files: Record<string, unknown>): Promise<string> {
@@ -200,6 +200,24 @@ describe('MESSAGES_MISSING', () => {
     for (const id of ['gate.title', 'pill.signIn', 'bridge.exchangeFailed', 'account.profile', 'gate.provider.github']) {
       expect(ids).not.toContain(id)
     }
+  })
+
+  it('the runner injects account into the placement’s block types only when the app has a way in', async () => {
+    const withDoor = await project({
+      'app/plan.json': plan(),
+      'app/definitions/auth.json': { methods: ['phiwebs'] },
+      'app/definitions/navigation.json': { account: { placement: ['navbar', 'app-rail'] } },
+    })
+    expect(injectedProps(withDoor)('navbar')).toEqual(['account'])
+    expect(injectedProps(withDoor)('app-rail')).toEqual(['account'])
+    expect(injectedProps(withDoor)('bottom-bar')).toEqual([])
+    const noDoor = await project({
+      'app/plan.json': plan(),
+      'app/definitions/auth.json': { access: { rules: [] } },
+      'app/definitions/navigation.json': { account: { placement: 'navbar' } },
+    })
+    expect(injectedProps(noDoor)('navbar')).toEqual([])
+    expect(injectedProps(await project({ 'app/plan.json': plan() }))('navbar')).toEqual([])
   })
 
   it('the app’s own sign-in screen (app.signIn) takes the gate’s words and the pill with it', async () => {

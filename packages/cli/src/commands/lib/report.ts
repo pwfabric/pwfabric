@@ -395,6 +395,31 @@ export function reachableMessageIds(root: string): string[] {
 }
 
 /**
+ * The block types the runner injects `account` into (session-protocol §6):
+ * `navigation.json` `account.placement` (one type or a list), when the app
+ * has a way in — the same verdict as {@link reachableMessageIds}. A word a
+ * block declares `when: "account"` is then read on every visit
+ * (`placedBlockWords`): the account button's name, which the receipt never
+ * sets because the receipt never sets `account`.
+ */
+export function injectedProps(root: string): (type: string) => readonly string[] {
+  const navigation = readJsonFile(join(root, 'app', 'definitions', 'navigation.json'))
+  const account = isObj(navigation) && isObj(navigation['account']) ? navigation['account'] : undefined
+  if (!account) return () => []
+  let auth: AuthDeclaration | undefined
+  try {
+    auth = readAuth(root)
+  } catch {
+    auth = undefined
+  }
+  const door = auth !== undefined && (auth.topology === 'external' ? auth.issuer !== undefined : auth.methods.length > 0)
+  if (!door) return () => []
+  const placement = account['placement']
+  const types = new Set((Array.isArray(placement) ? placement : [placement]).filter((t): t is string => typeof t === 'string'))
+  return (type) => (types.has(type) ? ['account'] : [])
+}
+
+/**
  * MESSAGES_MISSING: the runner message ids this app can reach
  * ({@link reachableMessageIds}) that `plan.json` `messages` does not set — an
  * ERROR, whatever the app's language. The engine writes no visitor word
@@ -695,7 +720,7 @@ export async function validateProject(root: string, pack: PackFolder): Promise<P
   const engineIssues: PackIssue[] = loaded
     ? engineRangeDiagnostics(loaded, engineVersion()).map((d) => ({ severity: 'error', code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }))
     : []
-  const issues = [...result.issues, ...pinIssues, ...engineIssues, ...checkSeeds(root), ...checkEntities(root), ...checkAccess(root), ...checkMessages(root, placedBlockWords(sources)), ...checkTitleTemplate(root), ...checkPlanScripts(root), ...checkFavicon(root, pack), ...checkFontMetrics(root, pack), ...checkReservedSources(root), ...checkStatusKeys(root), ...(loaded ? checkPages(loaded) : []), ...propIssues(sources), ...(loaded ? checkThemeBlocks(pack, sources) : []), ...(loaded ? checkDarkPalette(pack, sources) : []), ...checkThemeReach(pack), ...(loaded ? checkConnectionPaths(pack, sources) : []), ...(loaded ? checkThemeNames(loaded) : []), ...(loaded ? wornThemeFontIssues(loaded).map((d) => ({ severity: d.severity, code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }) as PackIssue) : []), ...fieldIssues, ...(loaded ? checkLook(loaded) : [])]
+  const issues = [...result.issues, ...pinIssues, ...engineIssues, ...checkSeeds(root), ...checkEntities(root), ...checkAccess(root), ...checkMessages(root, placedBlockWords(sources, injectedProps(root))), ...checkTitleTemplate(root), ...checkPlanScripts(root), ...checkFavicon(root, pack), ...checkFontMetrics(root, pack), ...checkReservedSources(root), ...checkStatusKeys(root), ...(loaded ? checkPages(loaded) : []), ...propIssues(sources), ...(loaded ? checkThemeBlocks(pack, sources) : []), ...(loaded ? checkDarkPalette(pack, sources) : []), ...checkThemeReach(pack), ...(loaded ? checkConnectionPaths(pack, sources) : []), ...(loaded ? checkThemeNames(loaded) : []), ...(loaded ? wornThemeFontIssues(loaded).map((d) => ({ severity: d.severity, code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }) as PackIssue) : []), ...fieldIssues, ...(loaded ? checkLook(loaded) : [])]
   return { ...result, issues, ok: !issues.some((i) => i.severity === 'error') }
 }
 
