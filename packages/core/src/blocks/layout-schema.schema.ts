@@ -56,7 +56,8 @@ export const blockLayoutSchema = z.object({
   hidden: responsiveBooleanSchema.optional(),
   hideOn: z.array(breakpointNameSchema).optional(),
   showOn: z.array(breakpointNameSchema).optional(),
-  widthScope: responsiveWidthScopeSchema.optional(),
+  // A bare word is that scope at every width (`'viewport'` = `{ xs: 'viewport' }`).
+  widthScope: z.union([widthScopeSchema, responsiveWidthScopeSchema]).optional(),
 })
 
 // ============================================================
