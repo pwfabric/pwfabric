@@ -470,7 +470,7 @@ const barName = (node: Record<string, unknown>): string => where(node, `the ${ty
 /** Why a bar with no `skipTo` of its own draws no skip link, and what to do. */
 function noSkipFix(b: { node: Record<string, unknown>; name: string }): string {
   if (b.name === 'bottom-bar') return `${barName(b.node)} (bottom-bar) comes before the page in keyboard order; place it after the main landmark, as the bottom-bar frames do, and it needs none`
-  return `${barName(b.node)} (${b.name}) draws no skip link in this foundation; foundation 3.5.0's app rail draws one with skipTo: update the foundation pack, or add a navbar with skipTo`
+  return `${barName(b.node)} (${b.name}) draws no skip link in this foundation; foundation 3.5.0's app rail draws one with skipTo: update the foundation pack, or put a link to "#<main id>" before it (a skip link of the page's own)`
 }
 
 /**
@@ -485,6 +485,12 @@ function noSkipFix(b: { node: Record<string, unknown>; name: string }): string {
  * names a block the page does not have; partial when the bar that carries it
  * is left out on the narrowest screen while a bar with none stands in for it.
  *
+ * A SKIP LINK OF THE PAGE'S OWN counts as well: a block whose `href` is
+ * `#<id>`, drawn before the first bar and before the main landmark — a link
+ * block first in the layout, shown when focused. The runner moves focus to
+ * the element an in-page link names (router `jumpToAnchor`), so it works as
+ * the navbar's does, and an app with no menu needs no link-less navbar.
+ *
  * Main landmark: no block of the page has `landmark: "main"`.
  *
  * Both are judged only on a page that draws a navigation bar (a shell): a
@@ -496,12 +502,16 @@ export function checkLandmarks(drawn: unknown, path: string, ctx: LookContext): 
   const ids = new Set(blocks.map((b) => idOf(b.node)).filter((id): id is string => id !== undefined))
   const skipBars: Record<string, unknown>[] = []
   const otherBars: { node: Record<string, unknown>; name: string }[] = []
+  /** Skip links of the page's own: `href: "#<id>"` before any bar and the main landmark. */
+  const ownSkips: Record<string, unknown>[] = []
   let main = false
   let bars = 0
   for (const { node } of blocks) {
     const type = typeOf(node)
     const manifest = type ? ctx.manifestOf(type) : undefined
     if (propsOf(node)['landmark'] === 'main') main = true
+    const href = propsOf(node)['href']
+    if (!main && bars === 0 && typeof href === 'string' && /^#./.test(href)) ownSkips.push(node)
     if (!manifest) continue
     const name = manifestName(manifest)
     const isBar = declares(manifest, 'skipTo') || (name !== undefined && NO_SKIP_BARS.has(name))
@@ -520,6 +530,13 @@ export function checkLandmarks(drawn: unknown, path: string, ctx: LookContext): 
   // Every bar comes after the page: nothing to skip.
   if (skipBars.length === 0 && otherBars.length === 0) return issues
   const withSkip = skipBars.filter((n) => typeof propsOf(n)['skipTo'] === 'string' && propsOf(n)['skipTo'] !== '')
+  if (withSkip.length === 0 && ownSkips.length > 0) {
+    // The page's own skip link: it goes somewhere the page has, or it is said where it goes wrong.
+    if (ownSkips.some((n) => ids.has((propsOf(n)['href'] as string).slice(1)))) return issues
+    const first = ownSkips[0] as Record<string, unknown>
+    issues.push({ severity: 'warning', code: SKIP_LINK_MISSING, path, message: `${where(first, 'the link')} links to "${propsOf(first)['href'] as string}", which no block of the page has: the skip link goes nowhere; link to the main landmark's id` })
+    return issues
+  }
   if (withSkip.length === 0) {
     const named = [...skipBars.map((n) => `${barName(n)} (${typeOf(n)})`), ...otherBars.map((b) => `${barName(b.node)} (${b.name})`)]
     const fix = skipBars.length > 0 ? `set skipTo on ${barName(skipBars[0] as Record<string, unknown>)} to the id of the main landmark` : otherBars.map(noSkipFix).join('; ')

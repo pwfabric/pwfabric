@@ -235,6 +235,18 @@ describe('SKIP_LINK_MISSING / MAIN_LANDMARK_MISSING', () => {
     expect(before[0]?.message).toContain('after the main landmark')
   })
 
+  it('a link to "#<main id>" before the bars is the page’s own skip link (no link-less navbar needed)', () => {
+    const own = (href: string) => shell([{ id: 'skip', type: 'link', props: { text: 'Skip', href } }, { id: 'rail', type: 'app-rail', props: {} }])
+    expect(checkLandmarks(own('#content'), P, ctx())).toEqual([])
+    const nowhere = checkLandmarks(own('#main'), P, ctx())
+    expect(codes(nowhere)).toEqual(['SKIP_LINK_MISSING'])
+    expect(nowhere[0]?.message).toContain('block "skip" links to "#main", which no block of the page has')
+    // A fragment link AFTER the bar is not a skip link.
+    const late = checkLandmarks(shell([{ id: 'rail', type: 'app-rail', props: {} }, { id: 'skip', type: 'link', props: { href: '#content' } }]), P, ctx())
+    expect(codes(late)).toEqual(['SKIP_LINK_MISSING'])
+    expect(late[0]?.message).toContain('put a link to "#<main id>" before it')
+  })
+
   it('an app rail that draws its own skip link (foundation 3.5.0) is judged like a navbar; an older one is told to update', () => {
     const rail = ctx({ manifestOf: (type) => MANIFESTS[type === 'app-rail' ? 'app-rail-350' : type] })
     expect(checkLandmarks(shell([{ id: 'rail', type: 'app-rail', props: { skipTo: 'content' } }]), P, rail)).toEqual([])

@@ -80,9 +80,10 @@ g and their geometry and paint), its viewBox is not 0 0 24 24, it is
 fill-based or paints a hard colour where the set is stroked in currentColor,
 or it gives no icon (a bad name, unreadable). APP_ICON_UNUSED (info): an app
 icon no page names. SKIP_LINK_MISSING and
-MAIN_LANDMARK_MISSING: on a page that draws a navigation bar, no navbar
-skipTo (a bottom bar or app rail draws no skip link), a skipTo naming no
-block, or no block with landmark "main". HEADING_STRUCTURE: a second h1, or
+MAIN_LANDMARK_MISSING: on a page that draws a navigation bar, no skip link
+(a navbar's skipTo, or a link to "#<main id>" placed before the bar, such as
+a link block first in the layout, shown on focus; a bottom bar or app rail
+draws none), a skip link naming no block, or no block with landmark "main". HEADING_STRUCTURE: a second h1, or
 a skipped level, among heading blocks drawn on every visit. A finding the
 layout gives every page is reported once, at the layout.
 Exit code 1 when there is any error, 0 otherwise.`,
