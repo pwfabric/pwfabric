@@ -129,6 +129,44 @@ describe('applyPattern', () => {
   })
 })
 
+describe('a shell or weave pattern: its main slot takes the page blocks (pattern-format §3.4, §4 step 5)', () => {
+  // Measured: foundation shells declare {{MAIN}} and leave an empty "{{ID}}-main"
+  // node, the catalog lists MAIN as a slot, and `page add --slot MAIN=…`
+  // answered "the pattern has no slot MAIN". The main node is where a layout
+  // made from the same shell holds { "type": "pw:page" }; a page made from
+  // it holds the page's own blocks there.
+  const SHELL = {
+    name: 'shell-none-flow',
+    layoutOnly: true,
+    placeholders: { '{{BRAND}}': 'brand name', '{{MAIN}}': 'main slot: the bands of the page' },
+    snippet: {
+      id: '{{ID}}',
+      type: 'container',
+      children: [
+        { id: '{{ID}}-brand', type: 'text', props: { content: '{{BRAND}}' } },
+        { id: '{{ID}}-content', type: 'container', props: { landmark: 'main' }, children: [{ id: '{{ID}}-main', type: 'container', children: [] }] },
+        { id: '{{ID}}-foot', type: 'container', children: [] },
+      ],
+    },
+  }
+  const mainOf = (blocks: unknown[]) => ((blocks[0] as { children: { children: { id: string; children: unknown[] }[] }[] }).children[1]?.children[0])
+
+  it('MAIN fills the first node with empty children, and only that one', () => {
+    const intro = { id: 'intro', type: 'heading', props: { text: 'Apply' } }
+    const applied = applyPattern(SHELL, 'frame', new Map<string, unknown>([['BRAND', 'Kasa'], ['MAIN', [intro]]]))
+    expect(mainOf(applied.blocks)).toEqual({ id: 'frame-main', type: 'container', children: [intro] })
+    expect((applied.blocks[0] as { children: { children?: unknown[] }[] }).children[2]?.children).toEqual([])
+    // One block given as an object is a list of one.
+    expect(mainOf(applyPattern(SHELL, 'frame', new Map<string, unknown>([['BRAND', 'Kasa'], ['MAIN', intro]])).blocks)?.children).toEqual([intro])
+  })
+
+  it('MAIN left out leaves the main node empty; MAIN that is not blocks, or on a pattern with no main slot, is refused', () => {
+    expect(mainOf(applyPattern(SHELL, 'frame', new Map([['BRAND', 'Kasa']])).blocks)?.children).toEqual([])
+    expect(() => applyPattern(SHELL, 'frame', new Map<string, unknown>([['BRAND', 'Kasa'], ['MAIN', 'hello']]))).toThrow('takes the page')
+    expect(() => applyPattern({ name: 'plain', placeholders: {}, snippet: { id: '{{ID}}', type: 'text' } }, 'p', new Map<string, unknown>([['MAIN', []]]))).toThrow('MAIN is the main slot of a shell or weave; this pattern declares none')
+  })
+})
+
 describe('pwf page add', () => {
   it('writes an empty page, appends it to the order and to the plan that lists pages', async () => {
     const root = await app()
