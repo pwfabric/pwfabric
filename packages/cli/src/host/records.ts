@@ -15,8 +15,19 @@
  *  - A model some rule names is closed: a request passes when a rule whose
  *    subject matches the caller (`public`, `member`, or one of the caller's
  *    roles) grants its verb. `own` limits the grant to the caller's records.
+ *  - A rule's `match` ({ field, equals: $caller.email | $caller.id }) limits
+ *    it to the records whose field holds the caller's value — records staff
+ *    ASSIGNED to the caller (an invoice, a grade), where `own` is only who
+ *    created one. A matched field is written with the caller's own value or
+ *    by a role that may update every record (guardMatchFields); anyone else
+ *    is refused `403`.
  *  - Refused: `401 SIGN_IN_REQUIRED` without a session, `403 FORBIDDEN` with
- *    one; a record outside an `own` grant is `404`.
+ *    one; a record outside an `own` or `match` grant is `404`.
+ *
+ * PAGES. A list answers `limit` rows (default {@link DEFAULT_PAGE}, at most
+ * {@link MAX_PAGE}) after `filter` and `sort`, from `offset`; `meta` states the
+ * `total` that matched, the `limit` and `offset` applied, and `truncated`
+ * when no limit was asked and the default page left rows out.
  *
  * The development user carries every role `access.roles` declares, so the
  * author can try the app as staff; any other e-mail signs in as a plain member.
@@ -43,7 +54,7 @@
 import { randomUUID } from 'node:crypto'
 import { HostError } from './http.js'
 import { prepareRecordWrite } from '@pwfabric/contracts/record-write'
-import { readEntities, readSeed, type AuthDeclaration, type EntityDeclaration } from './definitions.js'
+import { readEntities, readSeed, type AuthDeclaration, type EntityDeclaration, type MatchCaller } from './definitions.js'
 import { aggregate, matches, parseFilter, parseSort, sortRows, type AggregateResult, type Filter, type Row } from './query.js'
 import type { Principal } from './tokens.js'
 
@@ -67,9 +78,6 @@ const VERBS: Readonly<Record<string, readonly Verb[]>> = {
   read: ['list', 'view'],
   write: ['create', 'update', 'delete'],
 }
-const OPEN: Access = { create: 'all', list: 'all', view: 'all', update: 'all', delete: 'all', count: 'all' }
-const CLOSED: Access = { create: 'none', list: 'none', view: 'none', update: 'none', delete: 'none', count: 'none' }
-const RANK: Readonly<Record<Reach, number>> = { none: 0, own: 1, all: 2 }
 
 const norm = (s: string): string => s.toLowerCase().replace(/[\s_-]/g, '')
 
@@ -113,38 +121,181 @@ export function parseRule(rule: string): { verbs: Verb[]; own: boolean; unknown:
   return { verbs: [...verbs], own, unknown }
 }
 
+/** One limited grant: the records the caller created (`own`), whose `match` field holds the caller's value, or both. */
+export interface AccessLimit {
+  readonly own: boolean
+  readonly match?: { readonly field: string; readonly equals: MatchCaller }
+}
+
 /**
- * What `caller` (with `roles`) may do with `entity` under the app's rules.
+ * What one verb allows: every record (`all`), or the records any of `limits`
+ * reaches (rules add up), or — neither — nothing.
+ */
+export interface AccessGrant {
+  readonly all: boolean
+  readonly limits: readonly AccessLimit[]
+}
+
+export type Grants = Readonly<Record<Verb, AccessGrant>>
+
+interface CallerRoles {
+  readonly principal: Principal | undefined
+  readonly roles: readonly string[]
+}
+
+const NONE: AccessGrant = { all: false, limits: [] }
+const ALL: AccessGrant = { all: true, limits: [] }
+const OPEN_GRANTS: Grants = { create: ALL, list: ALL, view: ALL, update: ALL, delete: ALL, count: ALL }
+const CLOSED_GRANTS: Grants = { create: NONE, list: NONE, view: NONE, update: NONE, delete: NONE, count: NONE }
+
+function namesOf(entity: EntityDeclaration): Set<string> {
+  return new Set([norm(entity.typeId), ...(entity.displayName ? [norm(entity.displayName)] : [])])
+}
+
+/** The rules naming `entity` — `undefined` when the app declares no rule at all (open). */
+function rulesOf(entity: EntityDeclaration, auth: AuthDeclaration | undefined): AuthDeclaration['access']['rules'] | undefined {
+  const declared = auth?.access.rules ?? []
+  if (declared.length === 0) return undefined
+  const names = namesOf(entity)
+  return declared.filter((r) => names.has(norm(r.model)))
+}
+
+/**
+ * A rule's `match`, when the entity can honour it: a declared field the
+ * server does not own. Anything else makes the rule grant nothing — a server
+ * never reads a broken limit as no limit.
+ */
+function usableMatch(entity: EntityDeclaration, match: AuthDeclaration['access']['rules'][number]['match']): AccessLimit['match'] | 'unusable' | undefined {
+  if (match === undefined) return undefined
+  if (match === 'invalid') return 'unusable'
+  const field = entity.fields.find((f) => f.name === match.field)
+  if (!field || field.server !== undefined) return 'unusable'
+  return match
+}
+
+/** The caller's value a match compares with, or undefined when they have none (signed out, no e-mail). */
+function callerValue(principal: Principal | undefined, equals: MatchCaller): string | undefined {
+  if (!principal) return undefined
+  if (equals === '$caller.id') return principal.id || undefined
+  const email = principal.email.trim().toLowerCase()
+  return email || undefined
+}
+
+/** Whether a record's field value is the caller's (e-mail trimmed and without case, id exactly). */
+function matchesCaller(value: unknown, principal: Principal | undefined, equals: MatchCaller): boolean {
+  const mine = callerValue(principal, equals)
+  if (mine === undefined || typeof value !== 'string') return false
+  return equals === '$caller.email' ? value.trim().toLowerCase() === mine : value === mine
+}
+
+/**
+ * What `caller` (with `roles`) may do with `entity` under the app's rules,
+ * verb by verb, with the limits (`own`, `match`) that bound each grant.
  *
  * An app that declares no access rule at all leaves every model open. Once it
  * declares one, a model no rule names is closed: nobody listed it, so nobody
  * was granted it (a collection only a receipt reads must be named to be read).
  */
-export function accessOf(
-  entity: EntityDeclaration,
-  auth: AuthDeclaration | undefined,
-  caller: { readonly principal: Principal | undefined; readonly roles: readonly string[] }
-): Access {
-  const names = new Set([norm(entity.typeId), ...(entity.displayName ? [norm(entity.displayName)] : [])])
-  const declared = auth?.access.rules ?? []
-  if (declared.length === 0) return OPEN
-  const rules = declared.filter((r) => names.has(norm(r.model)))
-  if (rules.length === 0) return CLOSED
-  const access: Record<Verb, Reach> = { create: 'none', list: 'none', view: 'none', update: 'none', delete: 'none', count: 'none' }
+export function grantsOf(entity: EntityDeclaration, auth: AuthDeclaration | undefined, caller: CallerRoles): Grants {
+  const rules = rulesOf(entity, auth)
+  if (rules === undefined) return OPEN_GRANTS
+  if (rules.length === 0) return CLOSED_GRANTS
+  const grants: Record<Verb, { all: boolean; limits: AccessLimit[] }> = {
+    create: { all: false, limits: [] },
+    list: { all: false, limits: [] },
+    view: { all: false, limits: [] },
+    update: { all: false, limits: [] },
+    delete: { all: false, limits: [] },
+    count: { all: false, limits: [] },
+  }
   for (const r of rules) {
     const subject = r.subject.trim()
     const applies =
       subject === 'public' || (caller.principal !== undefined && (subject === 'member' || caller.roles.includes(subject)))
     if (!applies) continue
+    const match = usableMatch(entity, r.match)
+    if (match === 'unusable') continue
     const { verbs, own } = parseRule(r.rule)
     for (const verb of verbs) {
-      // A visitor who is not signed in owns no record; `own` never limits create.
-      const reach: Reach = !own || verb === 'create' ? 'all' : caller.principal ? 'own' : 'none'
-      if (RANK[reach] > RANK[access[verb]]) access[verb] = reach
+      const g = grants[verb]
+      // `own` and `match` never limit create: the guard on matched fields
+      // (guardMatchFields) decides what a create may say.
+      if ((!own && !match) || verb === 'create') {
+        g.all = true
+        continue
+      }
+      // A visitor who is not signed in owns no record and matches none.
+      if (own && !caller.principal) continue
+      if (match && callerValue(caller.principal, match.equals) === undefined) continue
+      g.limits.push({ own, ...(match ? { match } : {}) })
     }
   }
-  return access
+  return grants
 }
+
+/** A grant as the three reaches of `Access`: every record, a limited set (`own`, `match`), or none. */
+const reachOf = (g: AccessGrant): Reach => (g.all ? 'all' : g.limits.length > 0 ? 'own' : 'none')
+
+/**
+ * What `caller` (with `roles`) may do with `entity`, verb by verb, as a
+ * reach: `all`, `own` (a limited set — the caller's own records, or those a
+ * `match` assigns them), or `none`. See {@link grantsOf} for the limits.
+ */
+export function accessOf(entity: EntityDeclaration, auth: AuthDeclaration | undefined, caller: CallerRoles): Access {
+  const g = grantsOf(entity, auth, caller)
+  return {
+    create: reachOf(g.create),
+    list: reachOf(g.list),
+    view: reachOf(g.view),
+    update: reachOf(g.update),
+    delete: reachOf(g.delete),
+    count: reachOf(g.count),
+  }
+}
+
+/** Whether `grant` reaches a stored record for `principal`. */
+function reaches(grant: AccessGrant, stored: Stored, principal: Principal | undefined): boolean {
+  if (grant.all) return true
+  return grant.limits.some(
+    (l) =>
+      (!l.own || (principal !== undefined && stored.owner === principal.id)) &&
+      (!l.match || matchesCaller(stored.record[l.match.field], principal, l.match.equals))
+  )
+}
+
+/** The fields some `match` of `entity`'s rules names, with the caller values they are compared with. */
+function matchedFields(entity: EntityDeclaration, auth: AuthDeclaration | undefined): Map<string, Set<MatchCaller>> {
+  const out = new Map<string, Set<MatchCaller>>()
+  for (const r of rulesOf(entity, auth) ?? []) {
+    const m = usableMatch(entity, r.match)
+    if (!m || m === 'unusable') continue
+    const set = out.get(m.field) ?? new Set<MatchCaller>()
+    set.add(m.equals)
+    out.set(m.field, set)
+  }
+  return out
+}
+
+/**
+ * Whether the caller may ASSIGN a record — write a matched field with a
+ * value that is not their own: a declared role (never `public` or `member`)
+ * whose rule grants `update` on the model with neither `own` nor `match`.
+ * Roles are assigned by the app's owner, never registered.
+ */
+function mayAssign(entity: EntityDeclaration, auth: AuthDeclaration | undefined, caller: CallerRoles): boolean {
+  if (!caller.principal) return false
+  return (rulesOf(entity, auth) ?? []).some((r) => {
+    const subject = r.subject.trim()
+    if (subject === 'public' || subject === 'member' || !caller.roles.includes(subject)) return false
+    if (r.match !== undefined) return false
+    const { verbs, own } = parseRule(r.rule)
+    return !own && verbs.includes('update')
+  })
+}
+
+/** The page a list answers when it is not asked for a `limit`, and the most it answers when asked (data-protocol §5.1). */
+export const DEFAULT_PAGE = 100
+export const MAX_PAGE = 500
 
 interface Stored {
   record: Row
@@ -157,7 +308,16 @@ export interface Caller {
 
 export interface ListAnswer {
   readonly data: Row[]
-  readonly meta: { readonly total: number; readonly scope: Scope; readonly timestamp: string }
+  readonly meta: {
+    readonly total: number
+    readonly scope: Scope
+    readonly timestamp: string
+    /** The page size applied: the asked `limit` clamped to 1–{@link MAX_PAGE}, else {@link DEFAULT_PAGE}. */
+    readonly limit: number
+    readonly offset: number
+    /** No `limit` was asked and the default page left rows out. */
+    readonly truncated?: true
+  }
 }
 
 export interface AggregateAnswer {
@@ -254,19 +414,24 @@ export class RecordStore {
     return rows
   }
 
+  /** The roles the caller carries: the development user every declared role, anyone else none. */
+  private rolesOf({ auth, caller }: Target): readonly string[] {
+    return caller.principal?.id === this.devUser.id ? (this.options.devRoles ?? auth?.access.roles ?? []) : []
+  }
+
   /** What the caller may do here; refuses a caller the app does not let in at all. */
-  private access({ entity, auth, caller }: Target): Access {
+  private access(target: Target): Grants {
+    const { entity, auth, caller } = target
     if (auth?.required && !caller.principal) {
       throw new HostError(401, 'SIGN_IN_REQUIRED', 'Sign in to use this app.')
     }
-    const roles = caller.principal?.id === this.devUser.id ? (this.options.devRoles ?? auth?.access.roles ?? []) : []
-    return accessOf(entity, auth, { principal: caller.principal, roles })
+    return grantsOf(entity, auth, { principal: caller.principal, roles: this.rolesOf(target) })
   }
 
-  /** The reach of `verb`, refusing when it is none. */
-  private allow(target: Target, verb: Verb, access = this.access(target)): Reach {
-    const reach = access[verb]
-    if (reach !== 'none') return reach
+  /** The grant of `verb`, refusing when it reaches nothing. */
+  private allow(target: Target, verb: Verb, access = this.access(target)): AccessGrant {
+    const grant = access[verb]
+    if (grant.all || grant.limits.length > 0) return grant
     const name = target.entity.displayName ?? target.entity.typeId
     if (!target.caller.principal) throw new HostError(401, 'SIGN_IN_REQUIRED', `Sign in to use ${name} records.`)
     throw new HostError(403, 'FORBIDDEN', `You may not ${verb} ${name} records.`)
@@ -279,7 +444,7 @@ export class RecordStore {
    * timeline) the moment it was served, and a list's order is the source's
    * `query.sort` to state, not the host's to invent.
    */
-  private rows(target: Target, reach: Reach, params: URLSearchParams): Row[] {
+  private rows(target: Target, grant: AccessGrant, params: URLSearchParams): Row[] {
     let filter: Filter | undefined
     try {
       filter = parseFilter(params.get('filter'))
@@ -287,23 +452,33 @@ export class RecordStore {
       throw new HostError(400, 'INVALID_QUERY', 'filter must be a JSON filter object.')
     }
     const rows = [...this.collection(target.entity).values()]
-      .filter((s) => reach === 'all' || s.owner === target.caller.principal?.id)
+      .filter((s) => reaches(grant, s, target.caller.principal))
       .map((s) => s.record)
     return filter ? rows.filter((r) => matches(r, filter)) : rows
   }
 
   list(target: Target, params: URLSearchParams): ListAnswer {
-    const reach = this.allow(target, 'list')
-    const rows = this.rows(target, reach, params)
+    const grant = this.allow(target, 'list')
+    const rows = this.rows(target, grant, params)
     const sort = parseSort(params.get('sort'))
     const ordered = sort.length > 0 ? sortRows(rows, sort) : rows
-    const limitRaw = Number(params.get('limit') ?? '100')
+    const asked = params.get('limit')
+    const limitRaw = Number(asked ?? DEFAULT_PAGE)
     const offsetRaw = Number(params.get('offset') ?? '0')
-    const limit = Number.isFinite(limitRaw) ? Math.min(500, Math.max(1, Math.trunc(limitRaw))) : 100
+    const limit = asked !== null && Number.isFinite(limitRaw) ? Math.min(MAX_PAGE, Math.max(1, Math.trunc(limitRaw))) : DEFAULT_PAGE
     const offset = Number.isFinite(offsetRaw) ? Math.max(0, Math.trunc(offsetRaw)) : 0
+    const data = ordered.slice(offset, offset + limit)
     return {
-      data: ordered.slice(offset, offset + limit),
-      meta: { total: ordered.length, scope: reach === 'own' ? 'owner' : 'project', timestamp: new Date().toISOString() },
+      data,
+      meta: {
+        total: ordered.length,
+        scope: grant.all ? 'project' : 'owner',
+        timestamp: new Date().toISOString(),
+        limit,
+        offset,
+        // The default page cut rows nobody asked to leave out: say so.
+        ...(asked === null && ordered.length > offset + data.length ? { truncated: true } : {}),
+      },
     }
   }
 
@@ -322,18 +497,18 @@ export class RecordStore {
     if (fn !== 'count' && !field) throw new HostError(400, 'INVALID_QUERY', `${fn} needs a field.`)
     const access = this.access(target)
     const bare = plainCount && params.get('filter') === null
-    const reach = bare && access.count === 'all' ? 'all' : this.allow(target, 'list', access)
-    const rows = this.rows(target, reach, params)
+    const grant = bare && access.count.all ? ALL : this.allow(target, 'list', access)
+    const rows = this.rows(target, grant, params)
     return {
       data: aggregate(rows, fn, field),
-      meta: { scope: reach === 'own' ? 'owner' : 'project', timestamp: new Date().toISOString() },
+      meta: { scope: grant.all ? 'project' : 'owner', timestamp: new Date().toISOString() },
     }
   }
 
   private find(target: Target, verb: Verb, id: string): Stored {
-    const reach = this.allow(target, verb)
+    const grant = this.allow(target, verb)
     const stored = this.collection(target.entity).get(id)
-    if (!stored || (reach === 'own' && stored.owner !== target.caller.principal?.id)) {
+    if (!stored || !reaches(grant, stored, target.caller.principal)) {
       throw new HostError(404, 'NOT_FOUND', `No ${target.entity.typeId} record "${id}".`)
     }
     return stored
@@ -391,10 +566,37 @@ export class RecordStore {
     }
   }
 
+  /**
+   * WHO MAY SET A MATCHED FIELD (definitions, `access` `match`). The field a
+   * `match` names decides who reads the record, so a client may write it only
+   * with its own value (its e-mail, its id) or leave it empty; any other
+   * value assigns the record to someone else, which only a role managing
+   * every record of the model may do. Anyone else is refused 403 — never
+   * silently rewritten — so a visitor cannot hand a record to a stranger or
+   * read another's by claiming their address.
+   */
+  private guardMatchFields(target: Target, body: Record<string, unknown>): void {
+    const fields = matchedFields(target.entity, target.auth)
+    if (fields.size === 0) return
+    let assign: boolean | undefined
+    for (const [field, callers] of fields) {
+      if (!(field in body)) continue
+      const value = body[field]
+      if (value === undefined || value === null || (typeof value === 'string' && value.trim() === '')) continue
+      if ([...callers].some((c) => matchesCaller(value, target.caller.principal, c))) continue
+      assign ??= mayAssign(target.entity, target.auth, { principal: target.caller.principal, roles: this.rolesOf(target) })
+      if (assign) continue
+      const name = target.entity.displayName ?? target.entity.typeId
+      if (!target.caller.principal) throw new HostError(401, 'SIGN_IN_REQUIRED', `${field}: sign in to set this field of ${name} records`)
+      throw new HostError(403, 'FORBIDDEN', `${field}: only staff may assign a ${name} record to someone else`)
+    }
+  }
+
   create(target: Target, body: Record<string, unknown>): Row {
     const { entity, caller } = target
     this.allow(target, 'create')
     this.refuseIfReadOnly()
+    this.guardMatchFields(target, body)
     const now = new Date().toISOString()
     const fields = prepared(entity, body, 'create', caller, now, this.relationReadable(target))
     const id = randomUUID()
@@ -407,6 +609,7 @@ export class RecordStore {
   update(target: Target, id: string, body: Record<string, unknown>): Row {
     const stored = this.find(target, 'update', id)
     this.refuseIfReadOnly()
+    this.guardMatchFields(target, body)
     const now = new Date().toISOString()
     const fields = prepared(target.entity, body, 'update', target.caller, now, this.relationReadable(target))
     this.checkUnique(target.entity, { ...stored.record, ...fields }, stored.owner, id)

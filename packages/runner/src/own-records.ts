@@ -6,7 +6,7 @@
  * knows the app's own API base (`ownApiBaseOf(auth)`, see api-base.ts):
  *
  *   list       → { kind: "rest", method: "GET", endpoint: "<base>/records/<T>",
- *                  authProviderRef: "<base>", returns: "data", query? }
+ *                  authProviderRef: "<base>", returns: "data", serverQuery: true, query? }
  *   aggregate  → the same, at "<base>/records/<T>/count" (a plain count) or
  *                "<base>/records/<T>/aggregate?fn=&field=&filter=", so the
  *                bound value is `{ fn, field?, value, count }` exactly as an
@@ -62,7 +62,17 @@ export function ownRecordsSource(source: unknown, base: string, declared?: Reado
     endpoint = `${collection}/${route}${qs ? `?${qs}` : ''}`
   }
   // An aggregate keeps its `aggregate`: it binds `{ fn, field?, value, count }`, not a list (data-protocol §2.3).
-  return { ...rest, kind: 'rest', method: 'GET', endpoint, authProviderRef: base, returns: 'data', ...(isObject(aggregate) ? { aggregate } : {}) }
+  // A list is read with its query applied by the server (data-protocol §3.1):
+  // the host answers a page of a collection that may hold thousands.
+  return {
+    ...rest,
+    kind: 'rest',
+    method: 'GET',
+    endpoint,
+    authProviderRef: base,
+    returns: 'data',
+    ...(isObject(aggregate) ? { aggregate } : { serverQuery: true }),
+  }
 }
 
 /**

@@ -29,6 +29,7 @@ describe('ownRecordsSource — a connector-less entity source reads the app\'s o
       endpoint: '/_host/records/Product',
       authProviderRef: '/_host',
       returns: 'data',
+      serverQuery: true,
       query: { limit: 5 },
       fallback: [],
     })
@@ -154,6 +155,7 @@ describe('the runner\'s path for a connector-less entity source', () => {
       endpoint: '/_host/records/Product',
       authProviderRef: '/_host',
       returns: 'data',
+      serverQuery: true,
       fallback: [],
     })
     // The named graph-lists source is still served by the facade.

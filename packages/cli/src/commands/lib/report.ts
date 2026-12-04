@@ -268,6 +268,51 @@ export function checkReservedSources(root: string): PackIssue[] {
   return issues
 }
 
+/**
+ * An own-records list source that asks for no `limit` reads the host's
+ * default page — 100 records — and no more (`SOURCE_LIMIT_DEFAULT`, info,
+ * data-protocol §5.1). A tracker or a log outgrows it silently unless the page
+ * says so: ask for a `limit` (at most 500), page with `pagination.page`, and
+ * show `{{__hasMore.<id>}}`.
+ */
+export function checkSourceLimits(root: string): PackIssue[] {
+  let declared: Set<string>
+  try {
+    declared = new Set(readEntities(root).map((e) => e.typeId))
+  } catch {
+    return []
+  }
+  if (declared.size === 0) return []
+  const issues: PackIssue[] = []
+  for (const key of surfaceKeys(root)) {
+    let receipt: unknown
+    try { receipt = readReceipt(root, key) } catch { continue }
+    const caps = (receipt as { capabilities?: unknown } | undefined)?.capabilities
+    for (const cap of Array.isArray(caps) ? caps : []) {
+      const sources = (cap as { config?: { dataSources?: unknown } } | null)?.config?.dataSources
+      for (const source of Array.isArray(sources) ? sources : []) {
+        if (!isObj(source) || source['kind'] !== 'entity' || source['aggregate'] !== undefined) continue
+        if (typeof source['connector'] === 'string' && source['connector']) continue
+        const type = source['entityType']
+        if (typeof type !== 'string' || !declared.has(type)) continue
+        const query = isObj(source['query']) ? source['query'] : undefined
+        const pagination = query && isObj(query['pagination']) ? query['pagination'] : undefined
+        if (pagination && pagination['limit'] !== undefined && pagination['limit'] !== null && pagination['limit'] !== '') continue
+        issues.push({
+          severity: 'info',
+          code: 'SOURCE_LIMIT_DEFAULT',
+          path: `app/surfaces/${key}.receipt.json`,
+          message:
+            `data source "${String(source['id'])}" reads ${type} records with no query.pagination.limit, so the server answers its default page: ` +
+            `the first 100 records and no more. Set a limit (at most 500), page with "pagination": { "limit": 50, "page": "{{state.page}}" }, ` +
+            `and show {{__hasMore.${String(source['id'])}}} when there are more`,
+        })
+      }
+    }
+  }
+  return issues
+}
+
 const normName = (s: string): string => s.toLowerCase().replace(/[\s_-]/g, '')
 
 /**
@@ -720,7 +765,7 @@ export async function validateProject(root: string, pack: PackFolder): Promise<P
   const engineIssues: PackIssue[] = loaded
     ? engineRangeDiagnostics(loaded, engineVersion()).map((d) => ({ severity: 'error', code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }))
     : []
-  const issues = [...result.issues, ...pinIssues, ...engineIssues, ...checkSeeds(root), ...checkEntities(root), ...checkAccess(root), ...checkMessages(root, placedBlockWords(sources, injectedProps(root))), ...checkTitleTemplate(root), ...checkPlanScripts(root), ...checkFavicon(root, pack), ...checkFontMetrics(root, pack), ...checkReservedSources(root), ...checkStatusKeys(root), ...(loaded ? checkPages(loaded) : []), ...propIssues(sources), ...(loaded ? checkThemeBlocks(pack, sources) : []), ...(loaded ? checkDarkPalette(pack, sources) : []), ...checkThemeReach(pack), ...(loaded ? checkConnectionPaths(pack, sources) : []), ...(loaded ? checkThemeNames(loaded) : []), ...(loaded ? wornThemeFontIssues(loaded).map((d) => ({ severity: d.severity, code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }) as PackIssue) : []), ...fieldIssues, ...(loaded ? checkLook(loaded) : [])]
+  const issues = [...result.issues, ...pinIssues, ...engineIssues, ...checkSeeds(root), ...checkEntities(root), ...checkAccess(root), ...checkMessages(root, placedBlockWords(sources, injectedProps(root))), ...checkTitleTemplate(root), ...checkPlanScripts(root), ...checkFavicon(root, pack), ...checkFontMetrics(root, pack), ...checkReservedSources(root), ...checkSourceLimits(root), ...checkStatusKeys(root), ...(loaded ? checkPages(loaded) : []), ...propIssues(sources), ...(loaded ? checkThemeBlocks(pack, sources) : []), ...(loaded ? checkDarkPalette(pack, sources) : []), ...checkThemeReach(pack), ...(loaded ? checkConnectionPaths(pack, sources) : []), ...(loaded ? checkThemeNames(loaded) : []), ...(loaded ? wornThemeFontIssues(loaded).map((d) => ({ severity: d.severity, code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }) as PackIssue) : []), ...fieldIssues, ...(loaded ? checkLook(loaded) : [])]
   return { ...result, issues, ok: !issues.some((i) => i.severity === 'error') }
 }
 

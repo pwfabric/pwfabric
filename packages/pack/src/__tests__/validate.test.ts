@@ -214,6 +214,41 @@ describe('validatePack — app', () => {
     expect(issues([])).toEqual([])
   })
 
+  it("checks an access rule's match, and counts content it assigns as readable", () => {
+    const id = '0b7d1c56-3f7e-4a52-9a0c-1f2e3d4c5b6a'
+    const files = (rules: unknown[]): Record<string, string> => ({
+      'app/definitions/entities.json': JSON.stringify({
+        entities: [{ typeId: 'Invoice', fields: [{ name: 'customerEmail', type: 'email' }, { name: 'by', type: 'text', server: 'owner' }] }],
+      }),
+      'app/definitions/auth.json': JSON.stringify({ topology: 'app', methods: ['password'], access: { rules } }),
+      'app/content/Invoice.json': JSON.stringify({ data: [{ id, customerEmail: 'ali@example.com' }] }),
+    })
+    const issues = (rules: unknown[]): string[] =>
+      withIdentity({ id: 'x', version: '1' }, files(rules)).issues.map((i) => `${i.severity}:${i.code}:${i.message.replace(/^.*?match/, 'match')}`)
+    const rule = (match: unknown) => [{ subject: 'member', model: 'Invoice', rule: 'read', match }]
+    expect(issues(rule({ field: 'customerEmail', equals: '$caller.email' }))).toEqual([])
+    // A broken match grants nothing, so the shipped invoice is readable by nobody.
+    expect(issues(rule({ field: 'customerEmail', equals: '$caller.name' }))).toEqual([
+      expect.stringMatching(/^error:APP_ACCESS_MATCH:match\.equals is "\$caller\.name"/),
+      expect.stringContaining('warning:APP_CONTENT_UNREADABLE'),
+    ])
+    expect(issues(rule({ field: 'nope', equals: '$caller.id' }))[0]).toMatch(/APP_ACCESS_MATCH:match\.field "nope" is not a field/)
+    expect(issues(rule({ field: 'by', equals: '$caller.id' }))[0]).toMatch(/APP_ACCESS_MATCH:match\.field "by" is set by the server/)
+    expect(issues(rule('customerEmail'))[0]).toMatch(/^error:APP_ACCESS_MATCH/)
+  })
+
+  it('warns when a unique key on the owner cannot hold for visitors who may create', () => {
+    const files = (rules: unknown[]): Record<string, string> => ({
+      'app/definitions/entities.json': JSON.stringify({
+        entities: [{ typeId: 'Vote', unique: [['voter', 'entry']], fields: [{ name: 'entry', type: 'text' }, { name: 'voter', type: 'text', server: 'owner' }] }],
+      }),
+      'app/definitions/auth.json': JSON.stringify({ topology: 'app', methods: ['password'], access: { rules } }),
+    })
+    const issues = (rules: unknown[]): string[] => withIdentity({ id: 'x', version: '1' }, files(rules)).issues.map((i) => `${i.severity}:${i.code}`)
+    expect(issues([{ subject: 'public', model: 'Vote', rule: 'create' }])).toEqual(['warning:APP_UNIQUE_UNENFORCED'])
+    expect(issues([{ subject: 'member', model: 'Vote', rule: 'create, read own' }])).toEqual([])
+  })
+
   it('warns on files under app/surfaces that are not receipts', () => {
     const v = withIdentity({ id: 'x', version: '1' }, { 'app/surfaces/notes.md': 'x', 'app/surfaces/a/notes.json': '{}', 'app/surfaces/a/.b.receipt.json': '{}' })
     expect(codes(v)).toEqual(['APP_UNEXPECTED_FILE', 'APP_UNEXPECTED_FILE', 'APP_UNEXPECTED_FILE'])

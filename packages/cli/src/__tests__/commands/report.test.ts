@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { checkAccess, checkEntities, checkMessages, checkReservedSources, checkSeeds, checkFontMetrics, checkPlanScripts, checkStatusKeys, checkTitleTemplate, injectedProps, reachableMessageIds } from '../../commands/lib/report.js'
+import { checkAccess, checkEntities, checkMessages, checkReservedSources, checkSourceLimits, checkSeeds, checkFontMetrics, checkPlanScripts, checkStatusKeys, checkTitleTemplate, injectedProps, reachableMessageIds } from '../../commands/lib/report.js'
 import { tempDir } from './helpers.js'
 
 async function project(files: Record<string, unknown>): Promise<string> {
@@ -267,6 +267,20 @@ describe('MESSAGES_MISSING', () => {
       ['SOURCE_ID_RESERVED', 'app/surfaces/a.receipt.json'],
       ['SOURCE_ID_RESERVED', 'app/surfaces/b.receipt.json'],
     ])
+  })
+
+  it('SOURCE_LIMIT_DEFAULT: an own-records list with no limit reads the default page only (info)', async () => {
+    const source = (extra: Record<string, unknown>) => ({ id: 'logs', kind: 'entity', entityType: 'Log', ...extra })
+    const receipt = (s: unknown) => ({ blocks: [], capabilities: [{ capability: 'platform/persistence', config: { dataSources: [s] } }] })
+    const root = await project({
+      'app/definitions/entities.json': { entities: [{ typeId: 'Log', fields: [{ name: 'n', type: 'number' }] }] },
+      'app/surfaces/a.receipt.json': receipt(source({})),
+      'app/surfaces/b.receipt.json': receipt(source({ query: { pagination: { limit: 50, page: '{{state.page}}' } } })),
+      'app/surfaces/c.receipt.json': receipt(source({ aggregate: { fn: 'count' } })),
+      'app/surfaces/d.receipt.json': receipt(source({ connector: 'shop' })),
+      'app/surfaces/e.receipt.json': receipt(source({ entityType: 'Undeclared' })),
+    })
+    expect(checkSourceLimits(root).map((i) => [i.severity, i.code, i.path])).toEqual([['info', 'SOURCE_LIMIT_DEFAULT', 'app/surfaces/a.receipt.json']])
   })
 
   it('E-4: an app with a page reaches the renderer’s ui.retry (a block that failed to load), never ui.loading', async () => {
