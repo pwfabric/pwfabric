@@ -293,7 +293,7 @@ describe('hash router start()', () => {
   })
 
   it('Back to the shell’s own address (no hash) draws the entry page again', () => {
-    // Measured (lab b1): Back from `#/ekip` to `/` left the team page and its
+    // Before: Back from `#/ekip` to `/` left the team page and its
     // title on screen under the entry's address.
     const { router, onChange } = started('#/people')
     fireHashChange('/index.html')
@@ -799,7 +799,7 @@ describe('follow', () => {
 // ============================================================
 
 describe('an in-page jump moves focus to the element the anchor names', () => {
-  // Measured (lab e4c, e4f, b10, b13): a link block to `#main` scrolled but
+  // Before: a link block to `#main` scrolled but
   // left focus on the link, so the next Tab went through the menu the skip
   // link was there to pass; builders added link-less navbars for `skipTo`.
   function main(id: string): HTMLElement {

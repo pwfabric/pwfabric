@@ -13,8 +13,7 @@
  * properties (`assets/theme.css` defines them for every published app), so it
  * inherits the app's colours without importing anything.
  *
- * It is a page like the app's own, held to the same bar (lab measure, after
- * b3 and b8): its content is the `<main>` landmark; every word is in the
+ * It is a page like the app's own, held to the same bar: its content is the `<main>` landmark; every word is in the
  * theme's own text colour (the brand line and the message were faded with
  * `opacity`, measured at 4.36:1); the way
  * back is at least 44px tall (it was 39–41px) and answers a pointer (it had

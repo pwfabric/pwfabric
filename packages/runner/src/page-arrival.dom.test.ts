@@ -2,8 +2,8 @@
  * @vitest-environment jsdom
  *
  * After client-side navigation focus moves to the new page (WCAG 2.4.3) and
- * its title is said in a polite live region (4.1.3). Measured before (lab,
- * engine 3.11.0): focus stayed on the followed link, or fell to <body>.
+ * its title is said in a polite live region (4.1.3). Before (engine
+ * 3.11.0): focus stayed on the followed link, or fell to <body>.
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { ANNOUNCER_ATTR, announceTitle, arrivalTarget, arrive } from './page-arrival.js'

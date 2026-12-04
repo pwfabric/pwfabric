@@ -248,7 +248,7 @@ describe('pwf font add list flags', () => {
 })
 
 describe('pwf font add --theme and pwf font remove', () => {
-  // Measured (lab e3c, e4c): `font add` wrote only into the theme appearance.json
+  // Before: `font add` wrote only into the theme appearance.json
   // uses, so a second theme (a page's appearance.use) needed a switch; fonts
   // removed by hand left their provenance (MEDIA_PROVENANCE_PATH_MISSING).
   async function twoThemes(): Promise<{ root: string; atom: (id: string) => string }> {

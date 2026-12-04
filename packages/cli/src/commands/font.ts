@@ -459,7 +459,7 @@ async function declaredFontFiles(root: string, appearance: Record<string, unknow
  * theme, the files no other theme declares, their provenance and licence
  * text, and the provenance of its files already deleted by hand — which
  * `pwf validate` reported as MEDIA_PROVENANCE_PATH_MISSING with nothing to
- * run (lab e4c).
+ * run.
  */
 export async function fontRemove(options: { readonly root: string; readonly family: string; readonly theme?: string }): Promise<FontRemoveResult> {
   const family = options.family.trim()

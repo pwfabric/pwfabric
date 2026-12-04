@@ -118,7 +118,7 @@ describe('ICON_UNKNOWN', () => {
 })
 
 describe('PATTERN_INVALID', () => {
-  it('is an error for a pattern the browser drops under the v flag (lab b10), and quiet for a valid or bound one', () => {
+  it('is an error for a pattern the browser drops under the v flag, and quiet for a valid or bound one', () => {
     const field = (pattern: string) => page({ id: 'mail', type: 'input', props: { pattern, patternMessage: 'x' } })
     const bad = checkPatterns(field('[A-Za-z0-9._%+-]+@x'), P, ctx())
     expect(codes(bad)).toEqual(['PATTERN_INVALID'])
@@ -139,7 +139,7 @@ describe('icon names bound to rows', () => {
   })
   const content = ctx({ rowsOf: (s) => (s['kind'] === 'static' ? (s['staticData'] as unknown[]) : s['entityType'] === 'Habit' ? [{ icon: 'home' }, { icon: 'droplet' }, { icon: 'droplet' }] : undefined) })
 
-  it('judges each value of a static or shipped-records field (lab e5g: {{item.icon}} drew empty circles)', () => {
+  it('judges each value of a static or shipped-records field (a bound {{item.icon}} drew empty circles)', () => {
     const fromContent = checkIcons(repeat({ kind: 'entity', entityType: 'Habit' }), P, content)
     expect(codes(fromContent)).toEqual(['ICON_UNKNOWN'])
     expect(fromContent[0]?.message).toContain('field "icon" of source "habits" holds "droplet"')

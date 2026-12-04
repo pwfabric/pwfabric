@@ -41,8 +41,8 @@ export interface WidthScopeChunk {
  *
  * A bare word is that scope at every width: `widthScope: "viewport"` is
  * `{ xs: "viewport" }`. It validated but was read as a breakpoint map with no
- * breakpoints, so the block stayed in the measure (lab e4d, e1j, e2a, e2b:
- * builders "unboxed" the main column instead).
+ * breakpoints, so the block stayed in the measure (authors
+ * "unboxed" the main column instead).
  */
 export function resolveWidthScope(block: Block, viewport: BreakpointName): WidthScope {
   const layout = block.layout ?? DEFAULT_BLOCK_LAYOUT

@@ -346,7 +346,7 @@ function repeatScopes(receipt: unknown): Map<Record<string, unknown>, string | u
  * app ships (a static source, its own records in app/content): each distinct
  * value is judged as a written name would be (ICON_UNKNOWN). Anything else
  * cannot be read here: one ICON_UNCHECKED (info) names the field, so the
- * builder knows the values must be icon names (lab e5g: `{{item.icon}}` drew
+ * author knows the values must be icon names (a bound `{{item.icon}}` drew
  * empty circles nothing reported).
  */
 function boundIconFindings(
@@ -652,7 +652,7 @@ export function checkLandmarks(drawn: unknown, path: string, ctx: LookContext): 
  * that is no regular expression under the `v` flag. HTML compiles a field's
  * pattern as `^(?:<pattern>)$` with `v`; one that does not compile is
  * IGNORED — no error, the field accepts anything, and its `patternMessage`
- * never shows (lab b10). `v` is stricter than `u`: `-`, `(`, `)`, `[`, `{`,
+ * never shows. `v` is stricter than `u`: `-`, `(`, `)`, `[`, `{`,
  * `}`, `/` and `|` inside a class must be escaped (`[\w.+\-]`). An error:
  * the check the author asked for is silently gone.
  */

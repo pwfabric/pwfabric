@@ -3,8 +3,7 @@
  * An own-records aggregate a host rewrote into a `rest` source keeps its
  * `aggregate`; its filter reads `{{state.x}}`. The rewrite baked the filter
  * into the endpoint before any state existed, so the host was asked to count
- * rows equal to the literal text `{{state.kid}}` — always 0 (lab b8, e5a,
- * e5f). The filter is now resolved at fetch time, like `query.filter`, and
+ * rows equal to the literal text `{{state.kid}}` — always 0. The filter is now resolved at fetch time, like `query.filter`, and
  * the source asks again when the state it reads changes.
  *
  * @module @pwfabric/runtime/render/__tests__/rest-aggregate-filter.dom
