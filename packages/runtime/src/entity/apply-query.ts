@@ -257,6 +257,28 @@ export function aggregateEntities(items: readonly Row[], aggregate: EntityAggreg
 }
 
 /**
+ * The page a query's `pagination` asks for, as `{ offset, limit }` (data-
+ * protocol §3): `page` (from 1) stands for `offset = (page - 1) × limit`, a
+ * page below 1 is 1; values a state expression left as numerals count as
+ * numbers; anything unreadable is no value. `undefined` without pagination.
+ */
+export function paginationOf(pagination: unknown): { readonly offset: number; readonly limit?: number } | undefined {
+  if (!pagination || typeof pagination !== 'object') return undefined
+  const p = pagination as Record<string, unknown>
+  const whole = (v: unknown): number | undefined => {
+    if (v === undefined || v === null || v === '') return undefined
+    const n = Number(v)
+    return Number.isFinite(n) ? Math.trunc(n) : undefined
+  }
+  const limitRaw = whole(p.limit)
+  const limit = limitRaw === undefined ? undefined : Math.max(0, limitRaw)
+  const page = whole(p.page)
+  const offset =
+    page !== undefined && limit !== undefined ? (Math.max(1, page) - 1) * limit : Math.max(0, whole(p.offset) ?? 0)
+  return { offset, ...(limit !== undefined ? { limit } : {}) }
+}
+
+/**
  * Apply filter → sort → pagination to an in-memory list and return the
  * paginated envelope. An empty/undefined query returns everything.
  */
@@ -272,8 +294,9 @@ export function applyEntityQuery<T extends Row>(
   const sort = normalizeEntitySort(query?.sort)
   if (sort.length > 0) out = sortEntities(out, sort)
   const total = out.length
-  const offset = Math.max(0, query?.pagination?.offset ?? 0)
-  const limit = query?.pagination?.limit !== undefined ? Math.max(0, query.pagination.limit) : total
-  const page = query?.pagination ? out.slice(offset, offset + limit) : out
+  const cut = paginationOf(query?.pagination)
+  const offset = cut?.offset ?? 0
+  const limit = cut?.limit ?? total
+  const page = cut ? out.slice(offset, offset + limit) : out
   return { items: page, total, offset, limit, hasMore: offset + page.length < total }
 }

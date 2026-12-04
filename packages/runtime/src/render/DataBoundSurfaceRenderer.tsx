@@ -24,7 +24,7 @@ import { SurfaceRenderer } from './renderer.js'
 import { literalPropsOf, resolveBlockExpressions, rowScopeOf, type RowScope } from './resolve-expressions.js'
 import { useDynamicBlocks } from './dynamic-artifact-context.js'
 import { readableUrl, urlSchemeOf, type LinkHref } from './links.js'
-import { endpointMissingPathValue, resolveEndpoint } from './endpoint.js'
+import { endpointMissingPathValue, resolveEndpoint, withAggregateFilter } from './endpoint.js'
 import { queryAsksForNothing, resolveQueryState } from './query-state.js'
 import { dataSourceCacheKey, type SurfaceDataCache } from './data-cache.js'
 import { DataCapabilityProvider, useDataService } from '../data/DataCapabilityProvider.js'
@@ -45,7 +45,7 @@ import type {
   BlockInteractionMode,
 } from './types.js'
 import type { Block } from '@pwfabric/core'
-import type { DataSourceDefinition } from '../data/types.js'
+import type { DataPageInfo, DataSourceDefinition } from '../data/types.js'
 import { createEntityDataSource } from '../entity/entity-datasource.js'
 import { aggregateThrough } from '../entity/aggregate.js'
 import { SurfaceDataContext, SurfaceLinkHrefContext } from './surface-data-context.js'
@@ -349,6 +349,8 @@ interface SourceData {
   readonly status?: number | null
   /** The envelope `returns` unwrapped the list from (`total`, `skip`, `limit` …). */
   readonly meta?: Readonly<Record<string, unknown>> | null
+  /** How many rows matched and whether more exist past the ones bound (data-protocol §3.1). */
+  readonly page?: DataPageInfo | null
   /** Not fetched: a required path value of the endpoint is empty. */
   readonly idle?: boolean
   /** The resolved request `data` answered (see requestKeyOf). */
@@ -358,6 +360,24 @@ interface SourceData {
 // ============================================================
 // SURFACE → RUNTIME SOURCE MAPPING
 // ============================================================
+
+/**
+ * A rest source's address for this state: `{{state.x}}` in the endpoint
+ * resolved (resolveEndpoint), and — for an own-records aggregate a host
+ * rewrote into a rest source — the aggregate's filter resolved the way
+ * `query.filter` is and put in place of the endpoint's `filter` parameter
+ * (withAggregateFilter).
+ */
+function restEndpointOf(
+  source: SurfaceDataSourceDefinition,
+  state: Readonly<Record<string, unknown>>,
+  me?: unknown
+): string {
+  const endpoint = resolveEndpoint(source.endpoint as string, state)
+  const filter = source.aggregate?.filter
+  if (filter === undefined) return endpoint
+  return withAggregateFilter(endpoint, resolveQueryState(filter, state, me))
+}
 
 /**
  * Maps a JSON-safe SurfaceDataSourceDefinition to a runtime DataSourceDefinition.
@@ -387,7 +407,7 @@ function mapSurfaceSourceToDefinition(
       if (!source.endpoint) return null
       // `{{state.x}}` placeholders resolve against current state, each value
       // URL-encoded in a mixed endpoint — see resolveEndpoint for why.
-      const endpoint = resolveEndpoint(source.endpoint, currentState)
+      const endpoint = restEndpointOf(source, currentState, me)
       return {
         id: source.id,
         kind: 'rest' as const,
@@ -402,6 +422,8 @@ function mapSurfaceSourceToDefinition(
         // list is and the definition has to carry it, or `fetchRest` hands the
         // binding context a whole JSON body.
         ...(source.returns !== undefined ? { returns: source.returns } : {}),
+        // The server applies the query (own records): it is sent, not re-applied.
+        ...(source.serverQuery === true ? { serverQuery: true } : {}),
         // The entity branch resolves `{{state.x}}` inside the query and hands
         // it to the facade; a rest source declared the same query and lost it
         // here. Resolved the same way, applied by the data service after the
@@ -439,7 +461,13 @@ interface SurfaceDataResult {
 
 /** What one fetch of one source came to. */
 type FetchOutcome =
-  | { readonly kind: 'ok'; readonly data: unknown; readonly status: number | null; readonly meta: Readonly<Record<string, unknown>> | null }
+  | {
+      readonly kind: 'ok'
+      readonly data: unknown
+      readonly status: number | null
+      readonly meta: Readonly<Record<string, unknown>> | null
+      readonly page?: DataPageInfo
+    }
   | {
       readonly kind: 'error'
       /** The internal detail — for the console, never the page. */
@@ -577,7 +605,7 @@ function requestKeyOf(
     case 'rest': {
       if (!source.endpoint) return def
       const query = source.query ? safeJson(resolveQueryState(source.query, state, me)) : ''
-      return `${def}|${resolveEndpoint(source.endpoint, state)}|${query}`
+      return `${def}|${restEndpointOf(source, state, me)}|${query}`
     }
     case 'entity': {
       const query = source.query ? safeJson(resolveQueryState(source.query, state, me)) : ''
@@ -915,7 +943,15 @@ function useSurfaceData(
                   return fail(agg.error, agg.code)
                 }
                 const res = await engine.query(entityType, (query ?? {}) as EntityQuery)
-                if (res.success) return { kind: 'ok', data: res.result.items, status: null, meta: null }
+                if (res.success) {
+                  return {
+                    kind: 'ok',
+                    data: res.result.items,
+                    status: null,
+                    meta: null,
+                    page: { total: res.result.total, hasMore: res.result.hasMore },
+                  }
+                }
                 return fail(res.error, res.code)
               }
               // A configured connection whose engine could not be built: a
@@ -976,7 +1012,13 @@ function useSurfaceData(
           })
           try {
             const result = await eds.fetch()
-            return { kind: 'ok', data: result.items, status: null, meta: null }
+            return {
+              kind: 'ok',
+              data: result.items,
+              status: null,
+              meta: null,
+              ...(typeof result.total === 'number' ? { page: { total: result.total, hasMore: result.hasMore === true } } : {}),
+            }
           } catch (err) {
             return failed(err)
           }
@@ -997,6 +1039,7 @@ function useSurfaceData(
           data: result.data,
           status: result.metadata.status ?? null,
           meta: result.metadata.envelope ?? null,
+          ...(result.metadata.page ? { page: result.metadata.page } : {}),
         }
       }
       // A refused read (401/403), a 404, a 500 or no answer at all is a REAL
@@ -1074,6 +1117,7 @@ function useSurfaceData(
             error: null,
             status: p?.status ?? null,
             meta: p?.meta ?? null,
+            page: p?.page ?? null,
             ...(p?.key !== undefined ? { key: p.key } : {}),
           }
         }
@@ -1103,7 +1147,15 @@ function useSurfaceData(
           setSourceData((prev) => {
             const next = { ...prev }
             if (outcome.kind === 'ok') {
-              next[source.id] = { data: outcome.data, loading: false, error: null, status: outcome.status, meta: outcome.meta, key }
+              next[source.id] = {
+                data: outcome.data,
+                loading: false,
+                error: null,
+                status: outcome.status,
+                meta: outcome.meta,
+                page: outcome.page ?? null,
+                key,
+              }
             } else {
               // A REAL FAILURE BINDS NO ROWS (source-failure) — none of
               // another request's, and none of this one's from before either:
@@ -1249,6 +1301,11 @@ function useSurfaceData(
     const notFoundMap: Record<string, boolean> = {}
     const idleMap: Record<string, boolean> = {}
     const metaMap: Record<string, Readonly<Record<string, unknown>> | null> = {}
+    // `{{__total.<id>}}` / `{{__hasMore.<id>}}` — how many rows match before
+    // paging, and whether rows exist past the ones bound (data-protocol §3.1):
+    // a pager's "next", a "showing the latest 100" note.
+    const totalMap: Record<string, number | null> = {}
+    const hasMoreMap: Record<string, boolean> = {}
     for (const source of dataSources ?? []) {
       const entry = sourceData[source.id]
       const loading =
@@ -1264,6 +1321,8 @@ function useSurfaceData(
       notFoundMap[source.id] = status === 404
       idleMap[source.id] = entry?.idle === true
       metaMap[source.id] = entry?.meta ?? null
+      totalMap[source.id] = entry?.page?.total ?? null
+      hasMoreMap[source.id] = entry?.page?.hasMore === true
     }
     /**
      * A LIST SOURCE ALWAYS BINDS AS A LIST.
@@ -1303,6 +1362,8 @@ function useSurfaceData(
     ctx['__notFound'] = notFoundMap
     ctx['__idle'] = idleMap
     ctx['__meta'] = metaMap
+    ctx['__total'] = totalMap
+    ctx['__hasMore'] = hasMoreMap
     return ctx
   }, [surfaceState, sourceData, dataSources, writeOnly])
 

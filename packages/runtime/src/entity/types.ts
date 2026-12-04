@@ -156,6 +156,11 @@ export interface EntitySortField {
 export interface EntityPagination {
   readonly offset: number
   readonly limit: number
+  /**
+   * The page, counted from 1: `offset = (page - 1) × limit` (data-protocol
+   * §3). With `page`, `offset` is ignored. Read through `paginationOf`.
+   */
+  readonly page?: number
 }
 
 /** One number over a collection: `count` needs no field, the rest reduce `field`. */

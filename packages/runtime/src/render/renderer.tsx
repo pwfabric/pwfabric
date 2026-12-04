@@ -944,6 +944,7 @@ export function SurfaceRenderer({
   onSelection,
   locale,
   locales,
+  icons,
   alternates,
   linkHref: linkHrefProp,
   consent: consentStore,
@@ -1033,6 +1034,7 @@ export function SurfaceRenderer({
       ...(locale ? { locale } : {}),
       ...(locales ? { locales } : locale ? { locales: [locale] } : {}),
       ...(alternates ? { alternates } : {}),
+      ...(icons ? { icons } : {}),
       appHref,
       consentCategories,
       consent: consentAnswers,
@@ -1040,7 +1042,7 @@ export function SurfaceRenderer({
       colorScheme,
       setColorScheme,
     }),
-    [capabilityMap, basePath, effectiveOnEvent, imageAdapter, viewport, interactionMode, locale, locales, alternates, appHref, consentCategories, consentAnswers, setConsent, colorScheme, setColorScheme]
+    [capabilityMap, basePath, effectiveOnEvent, imageAdapter, viewport, interactionMode, locale, locales, icons, alternates, appHref, consentCategories, consentAnswers, setConsent, colorScheme, setColorScheme]
   )
 
   // Create image component override if adapter is provided

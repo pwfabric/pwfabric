@@ -13,7 +13,7 @@
  */
 import { join } from 'node:path'
 import { checkDarkPalette, checkThemeBlocks, checkThemeReach } from '@pwfabric/pack'
-import { ambiguousBlockTypeMessage, BLOCK_TYPE_AMBIGUOUS, blockPropDescriptors, blockTypeFirstUses, blockTypeNames, checkBlockIds, resolveBlockType, checkReceiptBlockProps, hashPack, publicReservedReason, publicScriptReason, unknownBlockTypeIssue } from '@pwfabric/pack'
+import { appIconsOf, ambiguousBlockTypeMessage, BLOCK_TYPE_AMBIGUOUS, blockPropDescriptors, blockTypeFirstUses, blockTypeNames, checkBlockIds, resolveBlockType, checkReceiptBlockProps, hashPack, publicReservedReason, publicScriptReason, unknownBlockTypeIssue } from '@pwfabric/pack'
 import {
   addressTable,
   catalogueFor,
@@ -47,6 +47,7 @@ import {
   type Page,
 } from './envelope.js'
 import { collectMedia, fillMediaSlots } from './media.js'
+import { appIconFindings } from './app-icons.js'
 import { faviconOf } from './favicon.js'
 import { bodyFontOf, familiesWithoutFiles, fontAssetsOf, fontsOf, unreadableMetricsMessage, withFontFallbacks } from './fonts.js'
 import { declaredRecordFields, withRecordFields } from '../host/record-fields.js'
@@ -994,6 +995,11 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   // The app's words (`plan.json` `messages`), carried as they are: the runner
   // reads every word it draws there first (envelope §2).
   const messages = messagesOf(plan, diagnostics)
+  // The app's own icons (`app/icons/<name>.svg`), sanitised: the blocks draw
+  // them before their pack's set (`context.icons`).
+  const appIcons = appIconsOf(app.folder.files)
+  diagnostics.push(...appIconFindings(appIcons))
+  const icons = Object.keys(appIcons.icons).length > 0 ? appIcons.icons : undefined
   // The app in a sentence (`app/plan.json` `description`): every page's
   // <meta name="description"> that states none of its own.
   const appDescription = textOf(plan, 'description')
@@ -1223,6 +1229,7 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
       }),
       ...(appDescription !== undefined ? { description: appDescription } : {}),
       ...(titleTemplate !== undefined ? { titleTemplate } : {}),
+      ...(icons !== undefined ? { icons } : {}),
       ...(origin !== undefined ? { origin } : {}),
       ...(image !== undefined ? { image: /^https?:\/\//i.test(image) ? image : `pwpack/${image.replace(/^\.?\//, '')}` } : {}),
       // The scripts the runner loads once the visitor consents (envelope §2.2).

@@ -34,6 +34,7 @@
 import type { RouterMode } from './types.js'
 import type { ToHref } from './helpers.js'
 import { strayPageKeyOf } from './helpers.js'
+import { focusJumpTarget } from './page-arrival.js'
 // A subpath, so it is bundled: the runner imports no host specifier at load.
 import { addressedPage, isTableAddress, type AddressTable, type LocaleDeclaration } from '@pwfabric/contracts/app-locales'
 
@@ -93,6 +94,12 @@ export interface RouterHandle {
    */
   applyScroll(): void
   /**
+   * The element the address anchors (`#/faq#prices`, `/faq/#prices`) on the
+   * page drawn, found as `applyScroll` finds it; null when it names none or
+   * the page has no such element (yet).
+   */
+  anchored(): HTMLElement | null
+  /**
    * Register location-change listeners; `onChange` re-renders the route.
    * `queryOnly` says the page stayed the same and only its query changed —
    * the runner then re-renders only if the change reaches page state.
@@ -148,6 +155,11 @@ function elementFor(anchor: string): HTMLElement | null {
   return null
 }
 
+/** The element a (possibly absent) anchor names. */
+function anchoredBy(anchor: string | null): HTMLElement | null {
+  return anchor === null || anchor === '' ? null : elementFor(anchor)
+}
+
 /** `value` safe inside a double-quoted CSS attribute selector. */
 function cssString(value: string): string {
   return value.replace(/["\\]/g, '\\$&')
@@ -195,6 +207,20 @@ function scrollToAnchor(anchor: string | null, behavior: ScrollBehavior = 'auto'
   // someone who is already scrolling away would fight them for three seconds.
   for (const ev of USER_SCROLL_EVENTS) window.addEventListener(ev, stop, { once: true, passive: true })
   window.setTimeout(stop, ANCHOR_WATCH_MS)
+}
+
+/**
+ * A JUMP WITHIN THE PAGE SHOWN — a followed `#anchor` link, in either router
+ * mode: the scroll (smooth unless reduced motion is asked for) and focus on
+ * the element the anchor names (page-arrival `focusJumpTarget`), so the next
+ * Tab goes on from there. A hand-made skip link (a link block to
+ * `#<main id>`) works as the navbar's does. `#` alone goes to the top and
+ * moves no focus.
+ */
+function jumpToAnchor(anchor: string | null): void {
+  scrollToAnchor(anchor, jumpBehaviour())
+  const target = anchoredBy(anchor)
+  if (target) focusJumpTarget(target)
 }
 
 /** Reader input that means "I am driving now" — it ends the anchor watch. */
@@ -369,7 +395,16 @@ function createHashRouter(pages: readonly string[], entry: string, locales?: Rou
     base: location.pathname,
     current() {
       const match = ROUTE_HASH.exec(location.hash)
-      if (!match) return resolved ?? entry
+      if (!match) {
+        // No hash at all is the shell's own address: the entry (in the default
+        // locale). A bare anchor (`#rsvp`) keeps the page shown.
+        if (location.hash !== '' && resolved !== null) return resolved
+        shownRoute = '#/'
+        resolvedQuery = ''
+        if (locales) shownLocale = locales.declaration.defaultLocale
+        resolved = entry
+        return entry
+      }
       noteRoute(match)
       resolvedQuery = match[2] ?? ''
       const key = (match[1] ?? '').replace(/\/+$/, '')
@@ -404,6 +439,7 @@ function createHashRouter(pages: readonly string[], entry: string, locales?: Rou
     applyScroll() {
       scrollToAnchor(hashAnchorOf(location.hash))
     },
+    anchored: () => anchoredBy(hashAnchorOf(location.hash)),
     follow: followAsLink,
     start(onChange) {
       window.addEventListener('hashchange', () => {
@@ -412,12 +448,17 @@ function createHashRouter(pages: readonly string[], entry: string, locales?: Rou
         // It is not a route, so nothing re-renders (that would discard the
         // scroll); the address is rewritten onto the page shown, in place of
         // the entry the browser just made. An EMPTY hash is a step back to the
-        // shell's own address, not an anchor, and is left alone.
+        // shell's own address, not an anchor: the entry page, drawn again
+        // unless it is the page shown (Back from `#/team` to `/` left the team
+        // page on screen under the entry's address).
         if (!ROUTE_HASH.test(location.hash)) {
           const anchor = location.hash.slice(1)
-          if (anchor === '') return
+          if (anchor === '') {
+            if (resolvedId() !== (locales ? pageId(entry, locales.declaration.defaultLocale) : entry)) onChange()
+            return
+          }
           history.replaceState(history.state, '', inPageAddress(anchor))
-          scrollToAnchor(anchor, jumpBehaviour())
+          jumpToAnchor(anchor)
           return
         }
         noteRoute(ROUTE_HASH.exec(location.hash) as RegExpExecArray)
@@ -432,7 +473,7 @@ function createHashRouter(pages: readonly string[], entry: string, locales?: Rou
             onChange({ queryOnly: true })
             return
           }
-          scrollToAnchor(hashAnchorOf(location.hash), jumpBehaviour())
+          jumpToAnchor(hashAnchorOf(location.hash))
           return
         }
         onChange()
@@ -449,7 +490,7 @@ function createHashRouter(pages: readonly string[], entry: string, locales?: Rou
           const address = inPageAddress(anchor)
           if (address === location.hash) history.replaceState(history.state, '', address)
           else history.pushState(null, '', address)
-          scrollToAnchor(anchor, jumpBehaviour())
+          jumpToAnchor(anchor)
           return
         }
         // A root-relative link naming one of our pages (`/people/`) is ours even
@@ -557,6 +598,7 @@ function createPathRouter(
     applyScroll() {
       scrollToAnchor(location.hash.startsWith('#') ? location.hash.slice(1) : null)
     },
+    anchored: () => anchoredBy(location.hash.startsWith('#') ? location.hash.slice(1) : null),
     follow: followAsLink,
     start(onChange) {
       window.addEventListener('popstate', () => onChange())
@@ -579,7 +621,7 @@ function createPathRouter(
         if (written.startsWith('#')) {
           ev.preventDefault()
           history.pushState(null, '', location.pathname + location.search + written)
-          scrollToAnchor(written.slice(1) || null, jumpBehaviour())
+          jumpToAnchor(written.slice(1) || null)
           return
         }
         const url = new URL(anchor.href, location.href)
@@ -598,7 +640,7 @@ function createPathRouter(
           // guard here, a `/people#top` link on `/people` would fetch the
           // receipt again, replace the DOM, and throw the reader to the top.
           if (stray.key === resolved && stray.suffix.startsWith('#')) {
-            scrollToAnchor(stray.suffix.slice(1) || null, jumpBehaviour())
+            jumpToAnchor(stray.suffix.slice(1) || null)
             return
           }
           onChange(stray.key === resolved ? { queryOnly: true } : undefined)
@@ -622,7 +664,7 @@ function createPathRouter(
         // the anchor is ours, and re-rendering would replace the DOM the
         // reader is looking at and send them back to the top.
         if (sameSurface) {
-          scrollToAnchor(url.hash.startsWith('#') ? url.hash.slice(1) : null, jumpBehaviour())
+          jumpToAnchor(url.hash.startsWith('#') ? url.hash.slice(1) : null)
           return
         }
         onChange()

@@ -164,6 +164,8 @@ describe('embed.js, the visitor bundle', () => {
     // (hasDarkPalette), so an app with no dark palette is light only.
     // 3.11.0: 146,307 bytes — a write's onSuccess resolved after the write
     // (form bindings and the write action) and the Turkish search fold.
-    expect(gzipSync(code, { level: 9 }).length).toBeLessThan(147_000)
+    // 3.12.0: 148,797 bytes — server-applied queries (__total / __hasMore), the
+    // date and list helpers, the app's own icons and focus after an in-page link.
+    expect(gzipSync(code, { level: 9 }).length).toBeLessThan(150_000)
   })
 })

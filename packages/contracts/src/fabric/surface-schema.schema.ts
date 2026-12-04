@@ -256,6 +256,12 @@ export const dataSourceSchema = z.object({
    * a block bound to a list cannot take both.
    */
   returns: z.string().optional(),
+  /**
+   * `rest`: the endpoint applies the query itself (data-protocol §3.1) — a
+   * runtime sends `filter`, `sort`, `offset` and `limit` (§5.1) and binds the
+   * rows as answered. The own-records rewrite writes it.
+   */
+  serverQuery: z.boolean().optional(),
   // which connection serves this source (e.g. 'graph-lists'); absent =
   // the app's own records of `entityType` (data-protocol §2.2).
   connector: z.string().optional(),

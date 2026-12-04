@@ -154,6 +154,8 @@ export function withRecordFrameHeld(
   flags('__errors', null)
   flags('__errorCodes', null)
   flags('__meta', null)
+  flags('__total', null)
+  flags('__hasMore', false)
   out['__anyLoading'] = true
   const errors = out['__errors'] as Record<string, unknown>
   out['__anyError'] = Object.values(errors).some((v) => v !== null && v !== undefined)

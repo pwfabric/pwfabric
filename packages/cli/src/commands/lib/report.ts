@@ -26,8 +26,9 @@ import {
   type PageReceipt,
 } from '@pwfabric/pack'
 import { checkDarkPalette, checkThemeBlocks, checkThemeReach } from '@pwfabric/pack'
-import { assemblePage, isTitleTemplate, pluralProblems, PROVIDER_LABEL_METHODS, RENDERER_MESSAGE_IDS, RUNNER_MESSAGE_IDS } from '@pwfabric/runner'
-import { layoutSlotProblems, localesOf, PAGE_SLOT_TYPE } from '@pwfabric/contracts'
+import { isTitleTemplate, pluralProblems, PROVIDER_LABEL_METHODS, RENDERER_MESSAGE_IDS, RUNNER_MESSAGE_IDS } from '@pwfabric/runner'
+import { localesOf, PAGE_SLOT_TYPE } from '@pwfabric/contracts'
+import { checkLook, servedPages } from './look.js'
 import { cacheDir, cacheRelDir, readCachedPack } from './project.js'
 import { engineVersion, pinsOf } from './identity.js'
 import { faviconOf } from '../../dev/favicon.js'
@@ -267,6 +268,51 @@ export function checkReservedSources(root: string): PackIssue[] {
   return issues
 }
 
+/**
+ * An own-records list source that asks for no `limit` reads the host's
+ * default page — 100 records — and no more (`SOURCE_LIMIT_DEFAULT`, info,
+ * data-protocol §5.1). A tracker or a log outgrows it silently unless the page
+ * says so: ask for a `limit` (at most 500), page with `pagination.page`, and
+ * show `{{__hasMore.<id>}}`.
+ */
+export function checkSourceLimits(root: string): PackIssue[] {
+  let declared: Set<string>
+  try {
+    declared = new Set(readEntities(root).map((e) => e.typeId))
+  } catch {
+    return []
+  }
+  if (declared.size === 0) return []
+  const issues: PackIssue[] = []
+  for (const key of surfaceKeys(root)) {
+    let receipt: unknown
+    try { receipt = readReceipt(root, key) } catch { continue }
+    const caps = (receipt as { capabilities?: unknown } | undefined)?.capabilities
+    for (const cap of Array.isArray(caps) ? caps : []) {
+      const sources = (cap as { config?: { dataSources?: unknown } } | null)?.config?.dataSources
+      for (const source of Array.isArray(sources) ? sources : []) {
+        if (!isObj(source) || source['kind'] !== 'entity' || source['aggregate'] !== undefined) continue
+        if (typeof source['connector'] === 'string' && source['connector']) continue
+        const type = source['entityType']
+        if (typeof type !== 'string' || !declared.has(type)) continue
+        const query = isObj(source['query']) ? source['query'] : undefined
+        const pagination = query && isObj(query['pagination']) ? query['pagination'] : undefined
+        if (pagination && pagination['limit'] !== undefined && pagination['limit'] !== null && pagination['limit'] !== '') continue
+        issues.push({
+          severity: 'info',
+          code: 'SOURCE_LIMIT_DEFAULT',
+          path: `app/surfaces/${key}.receipt.json`,
+          message:
+            `data source "${String(source['id'])}" reads ${type} records with no query.pagination.limit, so the server answers its default page: ` +
+            `the first 100 records and no more. Set a limit (at most 500), page with "pagination": { "limit": 50, "page": "{{state.page}}" }, ` +
+            `and show {{__hasMore.${String(source['id'])}}} when there are more`,
+        })
+      }
+    }
+  }
+  return issues
+}
+
 const normName = (s: string): string => s.toLowerCase().replace(/[\s_-]/g, '')
 
 /**
@@ -391,6 +437,31 @@ export function reachableMessageIds(root: string): string[] {
   const pages = isObj(app) && Array.isArray(app['surfaceOrder']) && app['surfaceOrder'].length > 0
   const renderer: string[] = pages ? RENDERER_MESSAGE_IDS.filter((id) => id === 'ui.retry') : []
   return [...RUNNER_MESSAGE_IDS.filter((id) => ids.has(id)), ...renderer]
+}
+
+/**
+ * The block types the runner injects `account` into (session-protocol §6):
+ * `navigation.json` `account.placement` (one type or a list), when the app
+ * has a way in — the same verdict as {@link reachableMessageIds}. A word a
+ * block declares `when: "account"` is then read on every visit
+ * (`placedBlockWords`): the account button's name, which the receipt never
+ * sets because the receipt never sets `account`.
+ */
+export function injectedProps(root: string): (type: string) => readonly string[] {
+  const navigation = readJsonFile(join(root, 'app', 'definitions', 'navigation.json'))
+  const account = isObj(navigation) && isObj(navigation['account']) ? navigation['account'] : undefined
+  if (!account) return () => []
+  let auth: AuthDeclaration | undefined
+  try {
+    auth = readAuth(root)
+  } catch {
+    auth = undefined
+  }
+  const door = auth !== undefined && (auth.topology === 'external' ? auth.issuer !== undefined : auth.methods.length > 0)
+  if (!door) return () => []
+  const placement = account['placement']
+  const types = new Set((Array.isArray(placement) ? placement : [placement]).filter((t): t is string => typeof t === 'string'))
+  return (type) => (types.has(type) ? ['account'] : [])
 }
 
 /**
@@ -661,33 +732,11 @@ function blockSourcesOf(sources: LoadedSources): BlockSource[] {
 export function checkPages(loaded: LoadedSources): PackIssue[] {
   const { app, identity } = loaded
   if (!app || !identity?.app) return []
-  const pages: PageReceipt[] = []
-  for (const key of servedPageKeys(identity.app).keys) {
-    const path = `app/surfaces/${key}.receipt.json`
-    const receipt = jsonOf(app.folder, path)
-    // A missing or unreadable receipt is the pack validation's finding.
-    if (isRecord(receipt) && Array.isArray(receipt['blocks'])) pages.push({ key, path, receipt })
-    // ...and its receipt for each locale that has one (envelope §2.3), judged the same way.
-    for (const lang of localesOf(jsonOf(app.folder, 'app/plan.json'))?.locales ?? []) {
-      const own = `app/surfaces/${key}.${lang}.receipt.json`
-      const doc = jsonOf(app.folder, own)
-      if (isRecord(doc) && Array.isArray(doc['blocks'])) pages.push({ key, path: own, receipt: doc })
-    }
-  }
-  // The layout (receipt §4), when it is one: each page is judged as drawn in it.
-  const layoutPath = 'app/layout.receipt.json'
-  const layoutDoc = jsonOf(app.folder, layoutPath)
-  const layout = isRecord(layoutDoc) && Array.isArray(layoutDoc['blocks']) && layoutSlotProblems(layoutDoc).length === 0 ? layoutDoc : undefined
-  type Receipt = Parameters<typeof assemblePage>[1]
+  const { pages, layout, layoutPath, problems } = servedPages(loaded)
   const issues: PackIssue[] = []
-  for (const page of pages) {
-    const drawn = layout
-      ? assemblePage(layout as unknown as Receipt, page.receipt as unknown as Receipt, { key: page.key, entry: identity.app.entry })
-      : { receipt: page.receipt, problems: [] }
-    issues.push(...checkBlockIds({ path: page.path, receipt: drawn.receipt }))
-    for (const problem of drawn.problems) {
-      if (problem.kind === 'source') issues.push({ severity: 'error', code: 'SOURCE_ID_DUPLICATE', path: page.path, message: `${problem.message} (${layoutPath})` })
-    }
+  for (const page of pages) issues.push(...checkBlockIds({ path: page.path, receipt: page.drawn }))
+  for (const problem of problems) {
+    if (problem.kind === 'source') issues.push({ severity: 'error', code: 'SOURCE_ID_DUPLICATE', path: problem.page.path, message: `${problem.message} (${layoutPath})` })
   }
   const allPacksRead = loaded.packs.length === (identity.packs ?? []).length
   if (allPacksRead) {
@@ -716,7 +765,7 @@ export async function validateProject(root: string, pack: PackFolder): Promise<P
   const engineIssues: PackIssue[] = loaded
     ? engineRangeDiagnostics(loaded, engineVersion()).map((d) => ({ severity: 'error', code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }))
     : []
-  const issues = [...result.issues, ...pinIssues, ...engineIssues, ...checkSeeds(root), ...checkEntities(root), ...checkAccess(root), ...checkMessages(root, placedBlockWords(sources)), ...checkTitleTemplate(root), ...checkPlanScripts(root), ...checkFavicon(root, pack), ...checkFontMetrics(root, pack), ...checkReservedSources(root), ...checkStatusKeys(root), ...(loaded ? checkPages(loaded) : []), ...propIssues(sources), ...(loaded ? checkThemeBlocks(pack, sources) : []), ...(loaded ? checkDarkPalette(pack, sources) : []), ...checkThemeReach(pack), ...(loaded ? checkConnectionPaths(pack, sources) : []), ...(loaded ? checkThemeNames(loaded) : []), ...(loaded ? wornThemeFontIssues(loaded).map((d) => ({ severity: d.severity, code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }) as PackIssue) : []), ...fieldIssues]
+  const issues = [...result.issues, ...pinIssues, ...engineIssues, ...checkSeeds(root), ...checkEntities(root), ...checkAccess(root), ...checkMessages(root, placedBlockWords(sources, injectedProps(root))), ...checkTitleTemplate(root), ...checkPlanScripts(root), ...checkFavicon(root, pack), ...checkFontMetrics(root, pack), ...checkReservedSources(root), ...checkSourceLimits(root), ...checkStatusKeys(root), ...(loaded ? checkPages(loaded) : []), ...propIssues(sources), ...(loaded ? checkThemeBlocks(pack, sources) : []), ...(loaded ? checkDarkPalette(pack, sources) : []), ...checkThemeReach(pack), ...(loaded ? checkConnectionPaths(pack, sources) : []), ...(loaded ? checkThemeNames(loaded) : []), ...(loaded ? wornThemeFontIssues(loaded).map((d) => ({ severity: d.severity, code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }) as PackIssue) : []), ...fieldIssues, ...(loaded ? checkLook(loaded) : [])]
   return { ...result, issues, ok: !issues.some((i) => i.severity === 'error') }
 }
 

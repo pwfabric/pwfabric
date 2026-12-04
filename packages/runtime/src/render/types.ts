@@ -208,6 +208,14 @@ export interface BlockContext {
    */
   readonly locales?: readonly string[]
   /**
+   * The app's own icons (`app/icons/<name>.svg`, sanitised by the build):
+   * name → the drawing's elements, the shape of the packs' icon sets
+   * (`["<path d=\"…\"/>"]`), drawn inside the block's own 24×24 `<svg>`.
+   * A block that takes an icon name reads this first, then its pack's set.
+   * Absent when the app draws none. Engine 3.5.
+   */
+  readonly icons?: Readonly<Record<string, readonly string[]>>
+  /**
    * The current page's address in every locale, from the app's base, as a
    * link to it is written (`{ en: '/pricing/', de: '/de/preise/' }`): what a
    * language switch draws. Only in an app with `locales`; on the not-found
@@ -347,6 +355,8 @@ export interface SurfaceRendererProps {
   readonly locale?: string
   /** The app's languages (envelope §2.3), handed to every block as `context.locales`. */
   readonly locales?: readonly string[]
+  /** The app's own icons (envelope `project.json` `icons`), handed to every block as `context.icons`. */
+  readonly icons?: Readonly<Record<string, readonly string[]>>
   /** The current page in every locale, handed to every block as `context.alternates`. */
   readonly alternates?: Readonly<Record<string, string>>
   /** The visitor's consent (envelope §2.2), handed to every block as `context.consentCategories`, `consent` and `setConsent`. */

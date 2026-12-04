@@ -4,13 +4,14 @@
  * path, an https address or an npm package (a stubbed registry here), never at
  * build time, and idempotent.
  */
-import { mkdir, readFile, writeFile } from 'node:fs/promises'
-import { join } from 'node:path'
+import { existsSync } from 'node:fs'
+import { mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
+import { join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
 import { writeTar } from '@pwfabric/pack'
-import { fontAdd } from '../../commands/font.js'
+import { fontAdd, fontFileIn, fontRemove } from '../../commands/font.js'
 import { main } from '../../index.js'
 import { capture, tempDir } from './helpers.js'
 
@@ -243,5 +244,152 @@ describe('pwf font add list flags', () => {
     const help = capture(root)
     await main(['font', '--help'], help.io)
     expect(help.text()).toContain('[--weight <w>[,<w>]]… [--style <s>[,<s>]]… [--subset <name>[,<name>]|all]…')
+  })
+})
+
+describe('pwf font add --theme and pwf font remove', () => {
+  // Before: `font add` wrote only into the theme appearance.json
+  // uses, so a second theme (a page's appearance.use) needed a switch; fonts
+  // removed by hand left their provenance (MEDIA_PROVENANCE_PATH_MISSING).
+  async function twoThemes(): Promise<{ root: string; atom: (id: string) => string }> {
+    const root = await appFolder()
+    const atom = (id: string) => join(root, 'atoms', 'appearance', id, 'manifest.json')
+    for (const id of ['beton', 'beton-cafe']) {
+      await mkdir(join(atom(id), '..'), { recursive: true })
+      await writeFile(atom(id), JSON.stringify({ id: `theme-${id}`, kind: 'ui-appearance', theme: { colors: { primary: '#123456' } } }))
+    }
+    await writeFile(join(root, 'app', 'definitions', 'appearance.json'), JSON.stringify({ use: 'theme-beton' }))
+    await writeFile(join(root, 'cal.woff2'), await readFile(FONT))
+    await writeFile(join(root, 'LICENSE.txt'), await readFile(LICENCE))
+    return { root, atom }
+  }
+  const familiesIn = async (path: string) => (((await json(path))['theme'] as { fonts?: { family: string }[] }).fonts ?? []).map((f) => f.family)
+
+  it('--theme declares the family in another of the app’s own themes; an unknown one is refused with the app’s themes', async () => {
+    const { root, atom } = await twoThemes()
+    const c = capture(root)
+    expect(await main(['font', 'add', 'Caligraphic', '--from', 'cal.woff2', '--theme', 'beton-cafe'], c.io), c.text()).toBe(0)
+    expect(c.out.join('\n')).toContain('Declared Caligraphic in atoms/appearance/beton-cafe/manifest.json theme.fonts')
+    expect(await familiesIn(atom('beton-cafe'))).toEqual(['Caligraphic'])
+    expect(await familiesIn(atom('beton'))).toEqual([])
+    const bad = capture(root)
+    expect(await main(['font', 'add', 'Caligraphic', '--from', 'cal.woff2', '--theme', 'zinc'], bad.io)).not.toBe(0)
+    expect(bad.text()).toContain('its own: beton, beton-cafe')
+  })
+
+  it('remove takes the family out of the theme, deletes its files, licence and records, and keeps what another theme still declares', async () => {
+    const { root, atom } = await twoThemes()
+    await mkdir(join(root, 'dl'), { recursive: true })
+    await writeFile(join(root, 'dl', 'cal.woff2'), await readFile(FONT))
+    await writeFile(join(root, 'dl', 'LICENSE.txt'), await readFile(LICENCE))
+    expect(await main(['font', 'add', 'Caligraphic', '--from', 'dl'], capture(root).io)).toBe(0)
+    expect(await main(['font', 'add', 'Caligraphic', '--from', 'dl', '--theme', 'beton-cafe'], capture(root).io)).toBe(0)
+    // Out of the default theme: the other still declares the file, so it stays.
+    const first = capture(root)
+    expect(await main(['font', 'remove', 'Caligraphic'], first.io), first.text()).toBe(0)
+    expect(await familiesIn(atom('beton'))).toEqual([])
+    expect(first.out.join('\n')).toContain('kept media/fonts/caligraphic-cal.woff2 (another theme declares it)')
+    expect(existsSync(join(root, 'media', 'fonts', 'caligraphic-cal.woff2'))).toBe(true)
+    // Out of the last theme: files, licence and records go; validate is clean of them.
+    const last = capture(root)
+    expect(await main(['font', 'remove', 'Caligraphic', '--theme', 'beton-cafe'], last.io), last.text()).toBe(0)
+    expect(existsSync(join(root, 'media', 'fonts', 'caligraphic-cal.woff2'))).toBe(false)
+    expect(existsSync(join(root, 'media', 'fonts', 'caligraphic-LICENSE.txt'))).toBe(false)
+    expect((await json(join(root, 'media', 'provenance.json')))['items']).toEqual([])
+  })
+
+  it('remove cleans the records of a font whose files and declaration were taken out by hand', async () => {
+    const { root, atom } = await twoThemes()
+    expect(await main(['font', 'add', 'Caligraphic', '--from', 'cal.woff2'], capture(root).io)).toBe(0)
+    await writeFile(atom('beton'), JSON.stringify({ id: 'theme-beton', kind: 'ui-appearance', theme: { colors: { primary: '#123456' } } }))
+    await rm(join(root, 'media', 'fonts', 'caligraphic-cal.woff2'))
+    const c = capture(root)
+    expect(await main(['font', 'remove', 'Caligraphic'], c.io), c.text()).toBe(0)
+    expect(c.out.join('\n')).toContain('unrecorded media/fonts/caligraphic-cal.woff2')
+    expect((await json(join(root, 'media', 'provenance.json')))['items']).toEqual([])
+    const none = capture(root)
+    expect(await main(['font', 'remove', 'Caligraphic'], none.io)).not.toBe(0)
+    expect(none.text()).toContain('Caligraphic is not declared in atoms/appearance/beton/manifest.json')
+  })
+})
+
+describe('pwf font remove deletes only plain files under media/fonts/', () => {
+  // An app folder may come from someone else (an imported .pwpack, a shared
+  // repo): a theme or provenance src must never reach a file outside it.
+  it('refuses traversal, absolute paths, backslashes, sub-folders and drive prefixes', () => {
+    const root = join('/', 'app')
+    const BS = String.fromCharCode(92)
+    for (const src of [
+      'media/fonts/../../../x',
+      'media/fonts/..',
+      'media/fonts/a/../../b',
+      'media/fonts/sub/x.woff2',
+      `media/fonts/..${BS}..${BS}x`,
+      `media/fonts/${BS}etc${BS}passwd`,
+      'media/fonts//etc/passwd',
+      'media/fonts/C:x',
+      'media/fonts/',
+      '/etc/passwd',
+      'media/other.woff2',
+    ]) {
+      expect(fontFileIn(root, src), src).toBeUndefined()
+    }
+    expect(fontFileIn(root, 'media/fonts/inter-latin-400.woff2')).toBe(resolve(root, 'media', 'fonts', 'inter-latin-400.woff2'))
+  })
+
+  it('a theme naming a file outside the app leaves it alone; a symbolic link is not deleted', async () => {
+    const outer = await tempDir()
+    const root = join(outer, 'app')
+    await mkdir(join(root, 'app', 'definitions'), { recursive: true })
+    await mkdir(join(root, 'media', 'fonts'), { recursive: true })
+    const victim = join(outer, 'victim.txt')
+    await writeFile(victim, 'keep me')
+    await writeFile(join(root, 'media', 'fonts', 'evil-real.woff2'), 'x')
+    await mkdir(join(root, 'media', 'fonts', 'evil-dir.woff2'))
+    let linked = true
+    try {
+      await symlink(victim, join(root, 'media', 'fonts', 'evil-link.woff2'), 'file')
+    } catch {
+      linked = false // no symlink right on this machine (Windows without developer mode)
+    }
+    const files = [
+      { src: 'media/fonts/../../victim.txt', weight: 400 },
+      { src: 'media/fonts/../victim.txt', weight: 400 },
+      { src: `media/fonts/..${String.fromCharCode(92)}..${String.fromCharCode(92)}victim.txt`, weight: 400 },
+      { src: 'media/fonts/evil-link.woff2', weight: 400 },
+      { src: 'media/fonts/evil-dir.woff2', weight: 400 },
+      { src: 'media/fonts/evil-real.woff2', weight: 400 },
+    ]
+    await writeFile(join(root, 'app', 'definitions', 'appearance.json'), JSON.stringify({ theme: { fonts: [{ family: 'Evil', files }] } }))
+    await writeFile(join(root, 'media', 'provenance.json'), JSON.stringify({ items: [{ path: 'media/fonts/../../victim.txt', hash: 'sha256:0', source: 'provided', createdAt: '2026-01-01T00:00:00Z' }] }))
+    const result = await fontRemove({ root, family: 'Evil' })
+    expect(await readFile(victim, 'utf8')).toBe('keep me')
+    expect(result.deleted).toEqual(['media/fonts/evil-real.woff2'])
+    if (linked) expect(existsSync(join(root, 'media', 'fonts', 'evil-link.woff2'))).toBe(true)
+    expect(existsSync(join(root, 'media', 'fonts', 'evil-dir.woff2'))).toBe(true)
+    // A record naming a path outside media/fonts/ is not the font's: it stays for validate to report.
+    expect(result.unrecorded).toEqual([])
+  })
+})
+
+describe('pwf font remove through a linked media/fonts folder', () => {
+  it('deletes nothing when media/fonts (or media) is a symbolic link or junction to a folder outside the app', async () => {
+    const outer = await tempDir()
+    const root = join(outer, 'app')
+    const elsewhere = join(outer, 'elsewhere')
+    await mkdir(elsewhere, { recursive: true })
+    await writeFile(join(elsewhere, 'evil.woff2'), 'keep me')
+    await mkdir(join(root, 'app', 'definitions'), { recursive: true })
+    await mkdir(join(root, 'media'), { recursive: true })
+    try {
+      // A junction needs no special right on Windows; elsewhere this is a directory symlink.
+      await symlink(elsewhere, join(root, 'media', 'fonts'), 'junction')
+    } catch {
+      return // links cannot be made on this machine: nothing to test
+    }
+    await writeFile(join(root, 'app', 'definitions', 'appearance.json'), JSON.stringify({ theme: { fonts: [{ family: 'Evil', files: [{ src: 'media/fonts/evil.woff2', weight: 400 }] }] } }))
+    const result = await fontRemove({ root, family: 'Evil' })
+    expect(result.deleted).toEqual([])
+    expect(await readFile(join(elsewhere, 'evil.woff2'), 'utf8')).toBe('keep me')
   })
 })

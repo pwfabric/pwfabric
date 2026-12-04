@@ -1,5 +1,9 @@
 # @pwfabric/core
 
+## 3.12.0
+
+- Changed: version aligned with the 3.12.0 release; dev dependencies updated.
+
 ## 3.11.0
 
 - No changes; released with the other packages at 3.11.0.

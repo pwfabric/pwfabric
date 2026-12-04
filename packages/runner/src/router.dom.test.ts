@@ -245,6 +245,18 @@ describe('applyScroll — hash mode', () => {
   })
 })
 
+describe('anchored', () => {
+  it('is the element the address anchors, in either mode, and null without an anchor', () => {
+    const target = section('team')
+    goTo('/index.html#/people#team')
+    expect(createRouter('hash', PAGES, 'home').anchored()).toBe(target)
+    goTo('/index.html#/people')
+    expect(createRouter('hash', PAGES, 'home').anchored()).toBeNull()
+    goTo('/people/#team')
+    expect(createRouter('path', PAGES, 'home').anchored()).toBe(target)
+  })
+})
+
 describe('applyScroll — path mode', () => {
   it('the location fragment is the anchor', () => {
     const target = section('pricing')
@@ -278,6 +290,22 @@ describe('hash router start()', () => {
     const { onChange } = started('#/people')
     fireHashChange('#/product')
     expect(onChange).toHaveBeenCalledWith()
+  })
+
+  it('Back to the shell’s own address (no hash) draws the entry page again', () => {
+    // Before: Back from `#/ekip` to `/` left the team page and its
+    // title on screen under the entry's address.
+    const { router, onChange } = started('#/people')
+    fireHashChange('/index.html')
+    expect(onChange).toHaveBeenCalledWith()
+    expect(router.current()).toBe('home')
+    expect(router.query()).toBe('')
+  })
+
+  it('no hash on the entry page already shown is not a change', () => {
+    const { onChange } = started('#/')
+    fireHashChange('/index.html')
+    expect(onChange).not.toHaveBeenCalled()
   })
 
   it('a bare in-page anchor set without a click scrolls, keeps the page and is written onto it', () => {
@@ -763,5 +791,79 @@ describe('follow', () => {
     router.start(vi.fn())
     expect(router.follow('https://example.org/x')).toBe(false)
     expect(router.follow('javascript:alert(1)')).toBe(false)
+  })
+})
+
+// ============================================================
+// AN IN-PAGE JUMP MOVES FOCUS (skip links without a menu)
+// ============================================================
+
+describe('an in-page jump moves focus to the element the anchor names', () => {
+  // Before: a link block to `#main` scrolled but
+  // left focus on the link, so the next Tab went through the menu the skip
+  // link was there to pass; builders added link-less navbars for `skipTo`.
+  function main(id: string): HTMLElement {
+    const el = document.createElement('main')
+    el.id = id
+    document.body.appendChild(el)
+    return el
+  }
+
+  it('hash mode: a link to #main as written', () => {
+    const target = main('content')
+    goTo('/index.html#/people')
+    const router = createRouter('hash', PAGES, 'home')
+    router.current()
+    router.start(vi.fn())
+    click(link('#content'))
+    expect(document.activeElement).toBe(target)
+    expect(target.getAttribute('tabindex')).toBe('-1')
+    expect(location.hash).toBe('#/people#content')
+  })
+
+  it('hash mode: the rewritten #/page#main link, followed by the browser (hashchange)', () => {
+    const target = main('content')
+    goTo('/index.html#/people')
+    const router = createRouter('hash', PAGES, 'home')
+    router.current()
+    router.start(vi.fn())
+    fireHashChange('#/people#content')
+    expect(document.activeElement).toBe(target)
+  })
+
+  it('path mode: a #main link', () => {
+    const target = main('content')
+    goTo('/apps/x/people/')
+    const router = createRouter('path', PAGES, 'home', { basePath: '/apps/x/' })
+    router.current()
+    router.start(vi.fn())
+    click(link('#content'))
+    expect(document.activeElement).toBe(target)
+    expect(location.pathname + location.hash).toBe('/apps/x/people/#content')
+  })
+
+  it('a control is focused as it is, with no tabindex added', () => {
+    const input = document.createElement('input')
+    input.id = 'q'
+    document.body.appendChild(input)
+    goTo('/index.html#/people')
+    const router = createRouter('hash', PAGES, 'home')
+    router.current()
+    router.start(vi.fn())
+    click(link('#q'))
+    expect(document.activeElement).toBe(input)
+    expect(input.hasAttribute('tabindex')).toBe(false)
+    expect(input.hasAttribute('data-pw-arrival')).toBe(false)
+  })
+
+  it('a bare "#" moves no focus', () => {
+    const a = link('#')
+    goTo('/index.html#/people')
+    const router = createRouter('hash', PAGES, 'home')
+    router.current()
+    router.start(vi.fn())
+    a.focus()
+    click(a)
+    expect(document.activeElement).toBe(a)
   })
 })

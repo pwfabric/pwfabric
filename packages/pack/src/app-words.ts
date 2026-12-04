@@ -241,7 +241,16 @@ const SHOWN_RECEIPT = /^app\/(?:surfaces\/[^/]+|layout)\.receipt\.json$/
  * app). A word whose `prop` the placed block sets is the receipt's, not read;
  * a word under `when` is read only while that prop (or its default) is set.
  */
-export function placedBlockWords(sources: readonly BlockSource[]): PlacedBlockWord[] {
+/**
+ * Props the host sets on a placed block of its own accord, by block type: the
+ * runner's `account` on every block of `navigation.account.placement` when
+ * the app has a way in (session-protocol §6). A word whose `when` names such
+ * a prop is read on every visit, so it is required like one the receipt turns
+ * on — a navbar's account button is named by a word the receipt never sets.
+ */
+export type InjectedProps = (type: string) => readonly string[]
+
+export function placedBlockWords(sources: readonly BlockSource[], injected: InjectedProps = () => []): PlacedBlockWord[] {
   const app = sources[0]
   if (!app) return []
   const blocks = namedBlocksOf(sources)
@@ -274,7 +283,7 @@ export function placedBlockWords(sources: readonly BlockSource[]): PlacedBlockWo
       for (const word of found.words) {
         const own = word.prop !== undefined ? props[word.prop] : undefined
         if (typeof own === 'string' && own.trim() !== '') continue
-        if (word.when !== undefined && !isOn(props[word.when] !== undefined ? props[word.when] : found.defaults.get(word.when))) continue
+        if (word.when !== undefined && !injected(type as string).includes(word.when) && !isOn(props[word.when] !== undefined ? props[word.when] : found.defaults.get(word.when))) continue
         out.push({ id: word.id, path, block: where(node, at), atomId: found.atomId })
       }
     })

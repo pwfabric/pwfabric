@@ -130,6 +130,8 @@ export interface EmbedOptions {
   readonly locale?: string
   /** The app's languages (envelope §2.3): `context.locales` of every block. */
   readonly locales?: readonly string[]
+  /** The app's own icons (envelope `project.json` `icons`): `context.icons` of every block. */
+  readonly icons?: Readonly<Record<string, readonly string[]>>
   /** The current page in every locale: `context.alternates` of every block. */
   readonly alternates?: Readonly<Record<string, string>>
   /** The visitor's consent and the categories the app's scripts wait for (envelope §2.2): `context.consent*` of every block. */
@@ -219,6 +221,7 @@ function passthrough(options?: EmbedOptions): Partial<RenderCoreOptions> {
     ...(o.onDescription !== undefined ? { onDescription: o.onDescription } : {}),
     ...(o.locale !== undefined ? { locale: o.locale } : {}),
     ...(o.locales !== undefined ? { locales: o.locales } : {}),
+    ...(o.icons !== undefined ? { icons: o.icons } : {}),
     ...(o.alternates !== undefined ? { alternates: o.alternates } : {}),
     ...(o.consent !== undefined ? { consent: o.consent } : {}),
     ...(o.colorScheme !== undefined ? { colorScheme: o.colorScheme } : {}),

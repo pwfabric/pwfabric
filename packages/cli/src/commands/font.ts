@@ -10,8 +10,8 @@
  */
 import { createHash } from 'node:crypto'
 import { existsSync } from 'node:fs'
-import { mkdir, readdir, readFile, stat, writeFile } from 'node:fs/promises'
-import { basename, join, resolve } from 'node:path'
+import { lstat, mkdir, readdir, readFile, realpath, rm, stat, writeFile } from 'node:fs/promises'
+import { basename, dirname, isAbsolute, join, resolve, sep } from 'node:path'
 import { gunzipSync } from 'node:zlib'
 import { readTar } from '@pwfabric/pack'
 import type { Command, CommandIO, ParsedArgs } from './types.js'
@@ -62,6 +62,8 @@ export interface FontAddOptions {
   /** The subsets an npm package's files are taken in (`latin`, `greek`, …, or `all`); default latin and latin-ext. */
   readonly subsets?: readonly string[]
   readonly fallback?: string
+  /** The app's own theme to declare the family in (its id, as appearance `use` names it); default the one app/definitions/appearance.json uses. */
+  readonly theme?: string
   readonly fetch?: Fetch
   /** The clock provenance records (`createdAt`). */
   readonly now?: () => Date
@@ -243,9 +245,13 @@ async function fromNpm(
  * atom (`atoms/appearance/<theme>/manifest.json`) its appearance.json names
  * by `use`; undefined when there is none (appearance.json itself).
  */
-async function themeHome(root: string, appearance: Record<string, unknown>): Promise<{ path: string; rel: string; doc: Record<string, unknown> } | undefined> {
+async function themeHome(
+  root: string,
+  appearance: Record<string, unknown>,
+  chosen?: string
+): Promise<{ path: string; rel: string; doc: Record<string, unknown> } | undefined> {
   const config = appearance['config'] && typeof appearance['config'] === 'object' ? (appearance['config'] as Record<string, unknown>) : appearance
-  const use = config['use']
+  const use = chosen ?? config['use']
   if (typeof use !== 'string' || !use.trim()) return undefined
   const dir = join(root, 'atoms', 'appearance')
   const themes: ThemeAtom[] = []
@@ -259,6 +265,11 @@ async function themeHome(root: string, appearance: Record<string, unknown>): Pro
     }
   }
   const hit = findTheme(use, themes)
+  // --theme names one of the app's own themes; a stock theme's fonts are the pack's.
+  if (!hit && chosen !== undefined) {
+    const own = themes.map((t) => t.id)
+    throw new UsageError(`--theme ${chosen}: the app has no theme of its own by that name (${own.length > 0 ? `its own: ${own.join(', ')}` : 'it has none under atoms/appearance/'})`)
+  }
   if (!hit) return undefined
   return { path: join(dir, hit.id, 'manifest.json'), rel: `atoms/appearance/${hit.id}/manifest.json`, doc: docs.get(hit.id) as Record<string, unknown> }
 }
@@ -330,7 +341,7 @@ export async function fontAdd(options: FontAddOptions): Promise<FontAddResult> {
   // The theme's fonts: the family once, each file once.
   const appearancePath = join(options.root, 'app', 'definitions', 'appearance.json')
   const appearance = await readJsonFile(appearancePath)
-  const home = await themeHome(options.root, appearance)
+  const home = await themeHome(options.root, appearance, options.theme)
   const holder = home ? home.doc : appearance['config'] && typeof appearance['config'] === 'object' ? (appearance['config'] as Record<string, unknown>) : appearance
   const theme = holder['theme'] && typeof holder['theme'] === 'object' ? { ...(holder['theme'] as Record<string, unknown>) } : {}
   const fonts = Array.isArray(theme['fonts']) ? [...(theme['fonts'] as Record<string, unknown>[])] : []
@@ -366,10 +377,181 @@ export async function fontAdd(options: FontAddOptions): Promise<FontAddResult> {
   return { family, written, kept, declared, declaredIn: home ? home.rel : 'app/definitions/appearance.json', ...(declaredFallback ? { fallback: declaredFallback } : {}) }
 }
 
+/**
+ * A font file's path on disk from an app-written `src` (a theme's
+ * `fonts[].files[].src`, a provenance `path`), or undefined when it is not
+ * a plain name directly under media/fonts/. An app folder may come from
+ * someone else (an imported .pwpack, a shared repo): "media/fonts/../../x"
+ * must never reach `rm`. Refused: "..", a backslash, an absolute path or a
+ * drive prefix, a sub-folder, and anything that resolves outside the folder.
+ */
+export function fontFileIn(root: string, src: string): string | undefined {
+  const prefix = 'media/fonts/'
+  if (!src.startsWith(prefix)) return undefined
+  const name = src.slice(prefix.length)
+  if (name === '' || name.includes('/') || name.includes('\\') || name.includes('..') || name.includes(':') || name.includes('\0') || isAbsolute(name)) return undefined
+  const dir = resolve(root, 'media', 'fonts')
+  const path = resolve(dir, name)
+  return path.startsWith(dir + sep) ? path : undefined
+}
+
+/**
+ * Deletes `path` (a file `fontFileIn` gave) only when it is a regular file
+ * (never a symbolic link or a folder) AND the folders above it are the app's
+ * own: `media` or `media/fonts` may itself be a symbolic link or a Windows
+ * junction pointing outside the app, which a check of the last name alone
+ * does not see. The real media/fonts folder must be exactly
+ * realpath(root)/media/fonts, and so must the real folder the file is in.
+ * Whether it deleted.
+ */
+async function removeFontFile(root: string, path: string): Promise<boolean> {
+  const realRoot = await realpath(root).catch(() => undefined)
+  if (realRoot === undefined) return false
+  for (const dir of [join(root, 'media'), join(root, 'media', 'fonts')]) {
+    const info = await lstat(dir).catch(() => undefined)
+    if (!info || !info.isDirectory() || info.isSymbolicLink()) return false
+  }
+  const expected = join(realRoot, 'media', 'fonts')
+  const realFonts = await realpath(join(root, 'media', 'fonts')).catch(() => undefined)
+  const realParent = await realpath(dirname(path)).catch(() => undefined)
+  if (realFonts !== expected || realParent !== expected) return false
+  const info = await lstat(path).catch(() => undefined)
+  if (!info || !info.isFile() || info.isSymbolicLink()) return false
+  await rm(path)
+  return true
+}
+
+export interface FontRemoveResult {
+  readonly family: string
+  /** Whether the family was declared in the theme (and is no more). */
+  readonly undeclared: boolean
+  readonly declaredIn: string
+  /** media/fonts/… files deleted. */
+  readonly deleted: string[]
+  /** media/fonts/… files kept because another theme of the app declares them. */
+  readonly stillUsed: string[]
+  /** media/provenance.json entries dropped. */
+  readonly unrecorded: string[]
+}
+
+/** The `fonts[].files[].src` every theme of the app declares: its own theme atoms and appearance.json. */
+async function declaredFontFiles(root: string, appearance: Record<string, unknown>): Promise<Set<string>> {
+  const out = new Set<string>()
+  const take = (holder: unknown): void => {
+    const theme = holder && typeof holder === 'object' ? (holder as Record<string, unknown>)['theme'] : undefined
+    const fonts = theme && typeof theme === 'object' ? (theme as Record<string, unknown>)['fonts'] : undefined
+    for (const f of Array.isArray(fonts) ? fonts : []) {
+      const files = f && typeof f === 'object' ? (f as Record<string, unknown>)['files'] : undefined
+      for (const file of Array.isArray(files) ? files : []) {
+        const src = file && typeof file === 'object' ? (file as Record<string, unknown>)['src'] : undefined
+        if (typeof src === 'string') out.add(src)
+      }
+    }
+  }
+  take(appearance['config'] && typeof appearance['config'] === 'object' ? appearance['config'] : appearance)
+  const dir = join(root, 'atoms', 'appearance')
+  for (const name of existsSync(dir) ? (await readdir(dir)).sort() : []) take(await readJsonFile(join(dir, name, 'manifest.json')).catch(() => ({})))
+  return out
+}
+
+/**
+ * Takes a family out of the app (see the usage): its declaration in the
+ * theme, the files no other theme declares, their provenance and licence
+ * text, and the provenance of its files already deleted by hand — which
+ * `pwf validate` reported as MEDIA_PROVENANCE_PATH_MISSING with nothing to
+ * run.
+ */
+export async function fontRemove(options: { readonly root: string; readonly family: string; readonly theme?: string }): Promise<FontRemoveResult> {
+  const family = options.family.trim()
+  if (!family) throw new UsageError('missing <family>')
+  const appearancePath = join(options.root, 'app', 'definitions', 'appearance.json')
+  const appearance = await readJsonFile(appearancePath)
+  const home = await themeHome(options.root, appearance, options.theme)
+  const holder = home ? home.doc : appearance['config'] && typeof appearance['config'] === 'object' ? (appearance['config'] as Record<string, unknown>) : appearance
+  const theme = holder['theme'] && typeof holder['theme'] === 'object' ? { ...(holder['theme'] as Record<string, unknown>) } : {}
+  const fonts = Array.isArray(theme['fonts']) ? [...(theme['fonts'] as Record<string, unknown>[])] : []
+  const at = fonts.findIndex((f) => typeof f?.['family'] === 'string' && (f['family'] as string).toLowerCase() === family.toLowerCase())
+  const declaredIn = home ? home.rel : 'app/definitions/appearance.json'
+  const files: string[] = []
+  if (at >= 0) {
+    const entry = fonts[at] as Record<string, unknown>
+    for (const f of Array.isArray(entry['files']) ? (entry['files'] as Record<string, unknown>[]) : []) {
+      if (typeof f?.['src'] === 'string') files.push(f['src'] as string)
+    }
+    fonts.splice(at, 1)
+    if (fonts.length > 0) theme['fonts'] = fonts
+    else delete theme['fonts']
+    holder['theme'] = theme
+    if (home) await writeFile(home.path, `${JSON.stringify(home.doc, null, 2)}\n`)
+    else await writeFile(appearancePath, `${JSON.stringify(appearance, null, 2)}\n`)
+  }
+  // What another theme still draws stays; the rest goes, with its record.
+  const stillDeclared = await declaredFontFiles(options.root, appearance)
+  const deleted: string[] = []
+  const stillUsed: string[] = []
+  for (const src of files) {
+    const path = fontFileIn(options.root, src)
+    if (path === undefined) continue
+    if (stillDeclared.has(src)) {
+      stillUsed.push(src)
+      continue
+    }
+    if (await removeFontFile(options.root, path)) deleted.push(src)
+  }
+  // The family's licence text, when no file the app still declares carries the family's name
+  // (another theme's copy of it, or a family whose name starts the same: Inter, Inter Tight).
+  const prefix = `${slug(family)}-`
+  const fontsDir = join(options.root, 'media', 'fonts')
+  const namesake = [...stillDeclared].some((src) => src.startsWith(`media/fonts/${prefix}`))
+  if (!namesake && existsSync(fontsDir)) {
+    for (const name of (await readdir(fontsDir)).sort()) {
+      if (name.startsWith(prefix) && name.toLowerCase().endsWith('.txt')) {
+        const path = fontFileIn(options.root, `media/fonts/${name}`)
+        if (path !== undefined && (await removeFontFile(options.root, path))) deleted.push(`media/fonts/${name}`)
+      }
+    }
+  }
+  // Provenance: the files deleted now, and the family's files already gone.
+  const provenancePath = join(options.root, 'media', 'provenance.json')
+  const provenance = await readJsonFile(provenancePath)
+  const items = Array.isArray(provenance['items']) ? (provenance['items'] as Record<string, unknown>[]) : []
+  const unrecorded: string[] = []
+  const kept = items.filter((i) => {
+    const path = typeof i?.['path'] === 'string' ? (i['path'] as string) : ''
+    const ours = files.includes(path) || (path.startsWith(`media/fonts/${prefix}`) && !stillDeclared.has(path))
+    // Only a plain media/fonts/ name is judged: a record naming anything else is not the font's.
+    const onDisk = fontFileIn(options.root, path)
+    const gone = onDisk !== undefined && !existsSync(onDisk)
+    if (onDisk !== undefined && ours && gone) {
+      unrecorded.push(path)
+      return false
+    }
+    return true
+  })
+  if (unrecorded.length > 0) await writeFile(provenancePath, `${JSON.stringify({ ...provenance, items: kept }, null, 2)}\n`)
+  if (at < 0 && deleted.length === 0 && unrecorded.length === 0) {
+    throw new CommandFailure('FONT_NOT_DECLARED', `${family} is not declared in ${declaredIn} theme.fonts and has no files or records under media/fonts/ to remove`)
+  }
+  return { family, undeclared: at >= 0, declaredIn, deleted, stillUsed, unrecorded }
+}
+
 async function runFont(args: ParsedArgs, io: CommandIO): Promise<number> {
   const [sub, family, extra] = args.positionals
-  if (sub !== 'add') throw new UsageError(sub === undefined ? 'missing "add"' : `unknown subcommand "${sub}"`)
+  if (sub !== 'add' && sub !== 'remove') throw new UsageError(sub === undefined ? 'missing "add" or "remove"' : `unknown subcommand "${sub}"`)
   if (!family) throw new UsageError('missing <family>')
+  const theme = stringFlag(args, 'theme')
+  if (sub === 'remove') {
+    if (extra !== undefined) throw new UsageError(`unexpected argument "${extra}" (quote a family name with spaces)`)
+    const result = await fontRemove({ root: resolveFrom(io.cwd, stringFlag(args, 'dir')), family, ...(theme ? { theme } : {}) })
+    io.out(result.undeclared ? `Removed ${result.family} from ${result.declaredIn} theme.fonts` : `${result.family} was not declared in ${result.declaredIn}; its leftovers are cleaned up`)
+    for (const f of result.deleted) io.out(`  deleted ${f}`)
+    for (const f of result.stillUsed) io.out(`  kept ${f} (another theme declares it)`)
+    for (const f of result.unrecorded) io.out(`  unrecorded ${f} (media/provenance.json)`)
+    io.out('')
+    io.out(`Next: take "${result.family}" out of any font stack that names it (theme.typography), then`)
+    io.out('  pwf validate')
+    return 0
+  }
   if (extra !== undefined) {
     // A space-separated list after a list flag (`--subset latin latin-ext`): say how a list is given.
     const list = /^\d/.test(extra) ? 'weight' : /^(?:normal|italic)$/.test(extra) ? 'style' : 'subset'
@@ -390,6 +572,7 @@ async function runFont(args: ParsedArgs, io: CommandIO): Promise<number> {
     styles: stringFlags(args, 'style').flatMap((s) => s.split(',')).map(styleOf),
     subsets: stringFlags(args, 'subset').flatMap((s) => s.split(',')).map((s) => s.trim()).filter(Boolean),
     ...(fallback ? { fallback } : {}),
+    ...(theme ? { theme } : {}),
   })
   for (const f of result.written) io.out(`  wrote ${f}`)
   for (const f of result.kept) io.out(`  kept ${f} (unchanged)`)
@@ -403,7 +586,8 @@ async function runFont(args: ParsedArgs, io: CommandIO): Promise<number> {
 export const fontCommand: Command = {
   name: 'font',
   summary: "Add a font family's woff2 files to the app and declare them in its theme",
-  usage: `pwf font add <family> --from <path|https-url|npm:<package>[@<version>]> [--weight <w>[,<w>]]… [--style <s>[,<s>]]… [--subset <name>[,<name>]|all]… [--fallback <generic>] [--dir <project>]
+  usage: `pwf font add <family> --from <path|https-url|npm:<package>[@<version>]> [--weight <w>[,<w>]]… [--style <s>[,<s>]]… [--subset <name>[,<name>]|all]… [--fallback <generic>] [--theme <id>] [--dir <project>]
+pwf font remove <family> [--theme <id>] [--dir <project>]
 
   <family>          the family name the typography tokens use ("Inter")
   --from <path>     a .woff2 file, or a folder of them (a licence text beside them is copied too)
@@ -419,12 +603,21 @@ export const fontCommand: Command = {
                     Each file keeps its unicode-range: a page fetches only what it draws
   --fallback <g>    the generic family drawn until the file arrives (sans-serif, serif, monospace, …);
                     without it, the package's category when it names one
+  --theme <id>      the app's own theme (atoms/appearance/<id>) to declare it in, when the
+                    app has more than one (a page wears another with appearance.use);
+                    default: the theme app/definitions/appearance.json uses
 
 Copies the files into media/fonts/, records them in media/provenance.json and
 declares them in the theme's fonts (appearance §3.3): in the app's own theme
 atom (atoms/appearance/<theme>/manifest.json) when app/definitions/
 appearance.json uses it, else in appearance.json theme.fonts.
 Nothing is fetched when the app builds: fonts are the app's own files. Running
-the command again changes nothing that is already there.`,
+the command again changes nothing that is already there.
+
+pwf font remove takes the family out of the theme's fonts (the same theme as
+add chooses), deletes its files under media/fonts/ that no other theme of the
+app still declares, with their media/provenance.json entries and the family's
+licence text, and drops provenance entries of its files that are already gone
+(a font removed by hand: MEDIA_PROVENANCE_PATH_MISSING).`,
   run: (args, io) => guard('font', io, () => runFont(args, io)),
 }
