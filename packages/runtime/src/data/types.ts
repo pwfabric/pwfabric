@@ -57,6 +57,23 @@ export interface DataSourceDefinition<T = unknown> {
    * never sent; it is applied here, once, the same way for every kind.
    */
   readonly query?: EntityQuery
+  /**
+   * The endpoint is a collection of record endpoints that applies the query
+   * itself (data-protocol §3.1, §5.1): the query is SENT as `filter`, `sort`,
+   * `offset` and `limit`, and the rows are bound as answered, never
+   * filtered, sorted or cut again. The own-records rewrite sets it.
+   */
+  readonly serverQuery?: boolean
+}
+
+/**
+ * How much there is beside the rows bound (data-protocol §3.1):
+ * `total` rows match before paging (`null` unknown), `hasMore` rows exist
+ * past the ones bound.
+ */
+export interface DataPageInfo {
+  readonly total: number | null
+  readonly hasMore: boolean
 }
 
 /**
@@ -137,6 +154,8 @@ export interface DataFetchMetadata {
   readonly fromCache: boolean
   /** HTTP status of a `rest` / `graphql` answer. */
   readonly status?: number
+  /** For a list: how many rows matched and whether more exist (data-protocol §3.1). */
+  readonly page?: DataPageInfo
   readonly timestamp: number
   /**
    * The rest of the response body when `returns` plucked the list out of it —

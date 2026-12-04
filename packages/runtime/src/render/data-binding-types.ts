@@ -80,6 +80,12 @@ export interface SurfaceDataSourceDefinition {
    * when the body IS the array. Dotted paths allowed for a nested one.
    */
   readonly returns?: string
+  /**
+   * `rest`: the endpoint applies the query itself (data-protocol §3.1) — the
+   * query is sent as the list parameters of §5.1 and the rows are bound as
+   * answered. The own-records rewrite writes it.
+   */
+  readonly serverQuery?: boolean
   /** world auth binding BY NAME — never credential values. */
   readonly authProviderRef?: string
   /**
