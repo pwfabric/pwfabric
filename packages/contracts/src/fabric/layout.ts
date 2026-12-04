@@ -120,8 +120,9 @@ export interface BlockLayout {
    *
    * @example { widthScope: { xs: 'viewport' } } // chrome: edge to edge
    * @example { widthScope: { xs: 'viewport', lg: 'container' } } // fills only when narrow
+   * @example { widthScope: 'viewport' } // shorthand for { xs: 'viewport' }: every width
    */
-  readonly widthScope?: ResponsiveValue<WidthScope>
+  readonly widthScope?: WidthScope | ResponsiveValue<WidthScope>
 }
 
 /**

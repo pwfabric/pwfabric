@@ -1,6 +1,6 @@
 {
   "name": "@pwfabric/runner",
-  "version": "3.11.0",
+  "version": "3.12.0",
   "description": "pwapp runner — browser ES module that runs a pwpack source envelope at RUNTIME (hash/path router, navigation assembly, PKCE auth bridge) on top of the @pwfabric/embed fat-mode renderer",
   "type": "module",
   "license": "BUSL-1.1",
@@ -45,14 +45,13 @@
     "@pwfabric/contracts": "workspace:*",
     "@pwfabric/runtime": "workspace:*"
   },
-  "peerDependencies": {},
   "devDependencies": {
-    "@types/node": "^22.0.0",
-    "@vitest/coverage-v8": "^4.1.12",
+    "@types/node": "^22.20.7",
+    "@vitest/coverage-v8": "^5.1.2",
     "jsdom": "^26.0.0",
     "typescript": "^5.4.0",
     "vite": "^6.4.6",
-    "vitest": "^4.1.12"
+    "vitest": "^5.1.2"
   },
   "publishConfig": {
     "access": "public"

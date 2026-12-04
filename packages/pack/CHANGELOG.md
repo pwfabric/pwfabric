@@ -1,5 +1,9 @@
 # @pwfabric/pack
 
+## 3.12.0
+
+- Added: an app's own icons are read from `app/icons` and sanitised.
+
 ## 3.11.0
 
 - Added: `BLOCK_PROP_WITH_CHILDREN`, a warning once per block, for a prop whose descriptor says `withChildren: false` set on a block that has children (the children are drawn and the prop does nothing). `pwf describe-block` shows such a prop as "only without children".

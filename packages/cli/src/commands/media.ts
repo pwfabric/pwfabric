@@ -209,43 +209,56 @@ function validFrom(value: string | undefined): string | undefined {
 }
 
 export async function runMedia(args: ParsedArgs, io: CommandIO, deps: MediaDeps = {}): Promise<number> {
-  const [verb, source, extra] = args.positionals
+  const [verb, ...sources] = args.positionals
   if (verb !== 'add') throw new UsageError(verb === undefined ? 'missing "add"' : `unknown subcommand "${verb}"`)
-  if (source === undefined) throw new UsageError('missing <file|https-url>')
-  if (extra !== undefined) throw new UsageError(`unexpected argument "${extra}"`)
+  if (sources.length === 0) throw new UsageError('missing <file|https-url>')
   const root = resolveFrom(io.cwd, stringFlag(args, 'dir'))
   const licence = stringFlag(args, 'licence') ?? stringFlag(args, 'license')
   const name = stringFlag(args, 'name')
   const alt = stringFlag(args, 'alt')
+  // Several files at once (the pictures an app drew into media/): one name or one alt cannot fit them all.
+  if (sources.length > 1 && (name !== undefined || alt !== undefined)) {
+    throw new UsageError(`--${name !== undefined ? 'name' : 'alt'} names one image; add the ${sources.length} files one at a time to give each its own`)
+  }
   const from = validFrom(stringFlag(args, 'source'))
-  const added = await addMedia(root, io.cwd, {
-    source,
-    ...(name !== undefined ? { name } : {}),
-    ...(alt !== undefined ? { alt } : {}),
-    ...(from !== undefined ? { from } : {}),
-    ...(licence !== undefined ? { licence } : {}),
-    decorative: boolFlag(args, 'decorative'),
-  }, deps)
+  const all: MediaAdded[] = []
+  for (const source of sources) {
+    all.push(
+      await addMedia(root, io.cwd, {
+        source,
+        ...(name !== undefined ? { name } : {}),
+        ...(alt !== undefined ? { alt } : {}),
+        ...(from !== undefined ? { from } : {}),
+        ...(licence !== undefined ? { licence } : {}),
+        decorative: boolFlag(args, 'decorative'),
+      }, deps)
+    )
+  }
   if (boolFlag(args, 'json')) {
-    io.out(JSON.stringify(added, null, 2))
+    io.out(JSON.stringify(all.length === 1 ? all[0] : all, null, 2))
     return 0
   }
-  const changed = added.wroteFile || added.wroteProvenance || added.declaration?.written === true
-  io.out(`${changed ? 'Added' : 'Unchanged'} ${added.path} (${added.mime}, ${added.bytes} bytes)`)
-  io.out(`  provenance  ${MEDIA_PROVENANCE_FILE}${added.wroteProvenance ? '' : ' (unchanged)'}`)
-  if (added.declaration) io.out(`  declared    ${added.declaration.path}${added.declaration.written ? '' : ' (unchanged)'}`)
-  io.out(`  address     pwpack/media/${added.path.slice('media/'.length)} (what a receipt's image prop names)`)
+  for (const added of all) {
+    const changed = added.wroteFile || added.wroteProvenance || added.declaration?.written === true
+    io.out(`${changed ? 'Added' : 'Unchanged'} ${added.path} (${added.mime}, ${added.bytes} bytes)`)
+    io.out(`  provenance  ${MEDIA_PROVENANCE_FILE}${added.wroteProvenance ? '' : ' (unchanged)'}`)
+    if (added.declaration) io.out(`  declared    ${added.declaration.path}${added.declaration.written ? '' : ' (unchanged)'}`)
+    io.out(`  address     pwpack/media/${added.path.slice('media/'.length)} (what a receipt's image prop names)`)
+  }
   return 0
 }
 
 export const media: Command = {
   name: 'media',
   summary: 'Add an image to media/, with its provenance and (in an app) its declaration',
-  usage: `pwf media add <file|https-url> [--name <file>] [--alt <text>] [--source <url|generated|uploaded|provided>]
+  usage: `pwf media add <file|https-url>... [--name <file>] [--alt <text>] [--source <url|generated|uploaded|provided>]
               [--licence <id>] [--decorative] [--dir <project>] [--json]
 
-  <file>         an image on disk
+  <file>         an image on disk; one already in media/ (a picture the app
+                 drew there) is recorded where it is, not copied
   <https-url>    an image to download (https only; nothing is sent but the GET)
+                 Several may be given (pwf media add media/*.svg --source
+                 generated); --name and --alt then do not apply
   --name <file>  the name under media/ (default: the file's or the URL's own;
                  an extension is added when it has none)
   --alt <text>   what the image shows, written as the declaration's purpose

@@ -1,5 +1,20 @@
 # @pwfabric/cli
 
+## 3.12.0
+
+- Added: an access rule may `match` a record field to the caller (`match: { field, equals: "$caller.email" | "$caller.id" }`); `pwf dev`'s host grants `read` on the records whose field equals the signed-in caller, and states its default page (100 records, at most 500).
+- Added: `pwf build` carries the app's own icons (`app/icons/*.svg`, sanitised); `pwf validate` knows them and warns `APP_ICON_INVALID` / `APP_ICON_UNUSED`, and checks icon names bound to rows the app ships (`ICON_UNKNOWN` names the field otherwise).
+- Added: `pwf validate` reports look and accessibility warnings, a field pattern the browser drops under the `v` flag (`PATTERN_INVALID`), a block word missing under the runner-injected account prop, and counts a link to `#<main id>` before the bars as the page's skip link (`SKIP_LINK_MISSING` judges only bars before the main landmark).
+- Added: `pwf media add` records several files at once, and `MEDIA_UNDECLARED` names the command.
+- Added: `pwf font add --theme` picks the app's theme; `pwf font remove` takes a family out (only plain files under `media/fonts/`, refusing a `media` or `media/fonts` folder that links outside the app).
+- Fixed: `pwf page add` fills a shell's or weave's main slot with the page's blocks.
+- Fixed: app icon findings do not repeat the file path the report already prints.
+
+## Unreleased
+
+- Added: `pwf validate` reports look and accessibility warnings (report mode, never a failure): `THEME_CONTRAST_TEXT`, `THEME_CONTRAST_CONTROL`, `IMAGE_ALT_MISSING`, `ICON_UNKNOWN`, `SKIP_LINK_MISSING`, `MAIN_LANDMARK_MISSING`, `HEADING_STRUCTURE`.
+- Added: app icons. `app/icons/<name>.svg` (24×24, stroked in currentColor, like the bundled set) is sanitised at build and dev time (only path, circle, rect, line, polyline, polygon, ellipse and g with their geometry and paint are kept) and carried in `project.json` `icons`; the runner hands it to every block as `context.icons`, which foundation reads before its own set. `ICON_UNKNOWN` knows app icons; `pwf validate` and `pwf build` warn `APP_ICON_INVALID` (unsafe content removed, a viewBox other than 0 0 24 24, a fill-based or hard-coloured drawing, a file that gives no icon), and `pwf validate` reports `APP_ICON_UNUSED` (info).
+
 ## 3.11.0
 
 - Added: a receipt's `noindex: true` keeps the page out of `sitemap.xml`, `llms.txt` and `llms-full.txt` and writes the robots meta, in every locale; a locale receipt that does not state it inherits the base page's value, and no sitemap entry names a noindex page as its hreflang alternate.

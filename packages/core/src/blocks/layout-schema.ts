@@ -93,8 +93,10 @@ export interface BlockLayout {
    * The engine knows NO words beyond these two. Which region of which shell
    * has which scope is the pack's vocabulary; if the engine memorised it, a
    * second pack could not express itself.
+   *
+   * A bare word is the same at every width: `'viewport'` is `{ xs: 'viewport' }`.
    */
-  readonly widthScope?: ResponsiveValue<WidthScope>
+  readonly widthScope?: WidthScope | ResponsiveValue<WidthScope>
 }
 
 export const DEFAULT_BLOCK_LAYOUT: BlockLayout = {

@@ -1,6 +1,6 @@
 {
   "name": "@pwfabric/pack",
-  "version": "3.11.0",
+  "version": "3.12.0",
   "description": "Read, validate, hash and write the pwpack folder and its deterministic .pwpack archive",
   "type": "module",
   "license": "Apache-2.0",
@@ -47,10 +47,10 @@
     "@pwfabric/contracts": "workspace:*"
   },
   "devDependencies": {
-    "@types/node": "^22.0.0",
-    "@vitest/coverage-v8": "^4.1.12",
+    "@types/node": "^22.20.7",
+    "@vitest/coverage-v8": "^5.1.2",
     "typescript": "^5.4.0",
-    "vitest": "^4.1.12"
+    "vitest": "^5.1.2"
   },
   "publishConfig": {
     "access": "public"

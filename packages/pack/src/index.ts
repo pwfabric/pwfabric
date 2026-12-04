@@ -47,6 +47,17 @@ export type { TarEntry, TarReadLimits } from './tar.js'
 export { hashPack, legacyContentHash, sha256Hex } from './hash.js'
 export { SVG_ELEMENTS, SVG_NAMESPACE, svgUnsafeReason, XLINK_NAMESPACE } from './svg.js'
 export {
+  APP_ICON_ELEMENTS,
+  APP_ICON_MAX_BYTES,
+  APP_ICONS_DIR,
+  appIconsOf,
+  ICON_NAME,
+  sanitizeIconSvg,
+  type AppIconFile,
+  type AppIcons,
+  type SanitizedIcon,
+} from './app-icons.js'
+export {
   deriveAtoms,
   deriveManifest,
   IDENTITY_FILE,
@@ -136,6 +147,7 @@ export {
   blockMessagesOf,
   placedBlockWords,
   type BlockMessage,
+  type InjectedProps,
   type PlacedBlockWord,
 } from './app-words.js'
 export {

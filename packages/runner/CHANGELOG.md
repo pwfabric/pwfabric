@@ -1,5 +1,11 @@
 # @pwfabric/runner
 
+## 3.12.0
+
+- Added: focus moves to the new page and it is announced after client-side navigation; `<html dir>` follows the locale drawn, with `lang`.
+- Fixed: an in-page anchor link moves focus to the element it names.
+- Fixed: the runner's not-found page is a main landmark with full-contrast words and a 44px way back.
+
 ## 3.11.0
 
 - Added: a page whose receipt says `noindex: true` carries `<meta name="robots" content="noindex">`, written or removed on each navigation like the description and canonical.

@@ -109,3 +109,36 @@ export function endpointMissingPathValue(
   }
   return false
 }
+
+/**
+ * AN AGGREGATE'S FILTER IS RESOLVED AT FETCH TIME, NOT AT REWRITE TIME.
+ *
+ * A host that serves the app's own records rewrites an `entity` aggregate
+ * into a `rest` source whose endpoint carries the filter as JSON
+ * (`…/records/<T>/count?filter={…}`), and keeps the `aggregate` beside it.
+ * The rewrite runs once, before any state exists, so a filter reading
+ * `{{state.kid}}` was baked into the address percent-encoded — out of
+ * `resolveEndpoint`'s reach — and the host counted rows whose field equals
+ * the literal text `{{state.kid}}`: always 0.
+ *
+ * Given the source's `aggregate.filter` already resolved against state
+ * (`resolveQueryState`, as `query.filter` is), this puts it in place of the
+ * endpoint's `filter` parameter. A filter that resolves to nothing (`{}`)
+ * drops the parameter: no constraint, as an emptied `query.filter` does.
+ */
+export function withAggregateFilter(endpoint: string, filter: unknown): string {
+  const hashAt = endpoint.indexOf('#')
+  const hash = hashAt >= 0 ? endpoint.slice(hashAt) : ''
+  const beforeHash = hashAt >= 0 ? endpoint.slice(0, hashAt) : endpoint
+  const qAt = beforeHash.indexOf('?')
+  const path = qAt >= 0 ? beforeHash.slice(0, qAt) : beforeHash
+  const params = new URLSearchParams(qAt >= 0 ? beforeHash.slice(qAt + 1) : '')
+  const empty =
+    filter === undefined ||
+    filter === null ||
+    (typeof filter === 'object' && Object.keys(filter as object).length === 0)
+  if (empty) params.delete('filter')
+  else params.set('filter', JSON.stringify(filter))
+  const qs = params.toString()
+  return `${path}${qs ? `?${qs}` : ''}${hash}`
+}

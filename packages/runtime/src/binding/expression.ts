@@ -12,6 +12,10 @@
  * @module @pwfabric/runtime/binding/expression
  */
 
+import { matchesEntityFilter } from '../entity/apply-query.js'
+import type { EntityFilter } from '../entity/types.js'
+import { CALENDAR_HELPERS, namedDateHelpers } from './date-helpers.js'
+
 // ============================================================
 // EXPRESSION CONTEXT
 // ============================================================
@@ -710,13 +714,14 @@ export function evaluateExpression(
         if (name === 'data') return context.data
         if (name === 'state') return context.state
         if (name === 'params') return context.params
-        // A helper named bare (without a call) has always resolved to the
-        // function itself here; kept.
-        if (helpers && Object.prototype.hasOwnProperty.call(helpers, name)) return helpers[name]
         // Shorthand access. Priority: params > state > data (most specific first)
         if (name in context.params) return context.params[name]
         if (name in context.state) return context.state[name]
         if (name in context.data) return context.data[name]
+        // A helper named bare (without a call) has always resolved to the
+        // function itself here; kept, but after the page's own names: a
+        // source or state key called `filter` or `map` is the value.
+        if (helpers && Object.prototype.hasOwnProperty.call(helpers, name)) return helpers[name]
         return undefined
       },
       helper: (name) => (helpers && Object.prototype.hasOwnProperty.call(helpers, name) ? helpers[name] : undefined),
@@ -888,6 +893,7 @@ export function localeHelpers(locale: string | undefined): Record<string, (...ar
   const tag = safeLocale(locale)
   return {
     ...dateHelpers(tag),
+    ...namedDateHelpers(tag),
     currency: (v: unknown, currency?: unknown, explicit?: unknown) => {
       const num = Number(v)
       return new Intl.NumberFormat(explicit !== undefined && explicit !== null ? String(explicit) : tag, {
@@ -914,6 +920,53 @@ function sameKey(a: unknown, b: unknown): boolean {
   if (a === b) return true
   const scalar = (v: unknown): boolean => typeof v === 'string' || typeof v === 'number'
   return scalar(a) && scalar(b) && String(a) === String(b)
+}
+
+/** A field name or dotted path — `price`, `owner.name` — that does not read `item` or `index`. */
+const FIELD_PATH = /^[A-Za-z_$][\w$-]*(\.[\w$-]+)*$/
+
+function readPath(value: unknown, path: string): unknown {
+  return path
+    .split('.')
+    .reduce<unknown>((o, k) => (o !== null && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined), value)
+}
+
+/**
+ * `map(list, f)`: `f` a field path (each element's value there), or an
+ * expression in quotes read with `item` and `index` — `'item.price * item.qty'`.
+ * The expression is parsed by this module's own grammar, never by
+ * JavaScript: it can reach the element, its position and the helpers, and
+ * nothing else of the page.
+ */
+function mapList(list: unknown, f: unknown): unknown[] {
+  if (!Array.isArray(list)) return []
+  const text = typeof f === 'string' ? f.trim() : ''
+  if (text === '') return [...list]
+  const head = text.split('.')[0]
+  if (FIELD_PATH.test(text) && head !== 'item' && head !== 'index') return list.map((el) => readPath(el, text))
+  return list.map((item, index) =>
+    evaluateWithScope(text, {
+      lookup: (name) => (name === 'item' ? item : name === 'index' ? index : undefined),
+      helper: (name) =>
+        Object.prototype.hasOwnProperty.call(DEFAULT_BINDING_HELPERS, name) ? DEFAULT_BINDING_HELPERS[name] : undefined,
+    })
+  )
+}
+
+const FILTER_OPERATORS = new Set(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'in', 'contains', 'startsWith'])
+
+/**
+ * `filter(list, field, op, value)` — a source query's filter node, applied to
+ * a list already bound. No value (`undefined`, `null`, `''`) is no
+ * constraint: the list comes back whole, as an emptied search box widens a
+ * list. An operator the query language does not have keeps nothing.
+ */
+function filterList(list: unknown, field: unknown, op: unknown, value: unknown): unknown[] {
+  if (!Array.isArray(list)) return []
+  if (value === undefined || value === null || value === '') return [...list]
+  if (typeof field !== 'string' || field === '' || typeof op !== 'string' || !FILTER_OPERATORS.has(op)) return []
+  const node = { field, operator: op as EntityFilter['operator'], value }
+  return list.filter((el) => el !== null && typeof el === 'object' && !Array.isArray(el) && matchesEntityFilter(el as Record<string, unknown>, node))
 }
 
 /**
@@ -993,6 +1046,28 @@ export const DEFAULT_BINDING_HELPERS: Record<string, (...args: unknown[]) => unk
   },
 
   /**
+   * Each value of `groupField` → the sum of `sumField` over the elements
+   * carrying it: a budget's total per category, for a chart. Values that are
+   * not numbers are skipped; a missing group is `"unknown"`, as groupCount.
+   */
+  groupSum: (items: unknown, groupField: unknown, sumField: unknown) => {
+    const out: Record<string, number> = {}
+    if (!Array.isArray(items)) return out
+    const g = String(groupField)
+    const f = String(sumField)
+    for (const it of items) {
+      const row = it !== null && typeof it === 'object' ? (it as Record<string, unknown>) : undefined
+      const v = row?.[g]
+      const key = v === null || v === undefined || v === '' ? 'unknown' : String(v)
+      const n = Number(row?.[f])
+      out[key] = (out[key] ?? 0) + (row?.[f] !== null && row?.[f] !== '' && Number.isFinite(n) ? n : 0)
+    }
+    return out
+  },
+  map: mapList,
+  filter: filterList,
+
+  /**
    * The `field` of every element, in order — `join(pluck(state.cart, 'label'), '; ')`
    * writes a basket's lines as one text. An element without the field gives
    * `undefined` (which `join` writes as nothing); `[]` for a non-list.
@@ -1056,6 +1131,11 @@ export const DEFAULT_BINDING_HELPERS: Record<string, (...args: unknown[]) => unk
   // Object helpers
   keys: (obj: unknown) => (typeof obj === 'object' && obj !== null ? Object.keys(obj) : []),
   values: (obj: unknown) => (typeof obj === 'object' && obj !== null ? Object.values(obj) : []),
+  /** `[{ key, value }]` — an object (a groupSum, a groupCount) as the list a chart or a repeat takes. */
+  entries: (obj: unknown) =>
+    typeof obj === 'object' && obj !== null && !Array.isArray(obj)
+      ? Object.entries(obj as Record<string, unknown>).map(([key, value]) => ({ key, value }))
+      : [],
 
   // Formatting helpers
   json: (v: unknown) => JSON.stringify(v),
@@ -1074,6 +1154,7 @@ export const DEFAULT_BINDING_HELPERS: Record<string, (...args: unknown[]) => unk
     const dd = String(d.getDate()).padStart(2, '0')
     return `${d.getFullYear()}-${mm}-${dd}`
   },
+  ...CALENDAR_HELPERS,
   ...localeHelpers(undefined),
   percent: (v: unknown, decimals?: unknown) => {
     const num = Number(v)

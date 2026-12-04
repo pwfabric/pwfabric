@@ -104,6 +104,27 @@ describe('pwf media add', () => {
     expect(textText).toMatch(/--source takes the address/)
   })
 
+  it('records pictures the app drew into media/ where they are, several at once (MEDIA_UNDECLARED names the command)', async () => {
+    const { root } = await app()
+    const svg = (n: number) => new TextEncoder().encode('<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 10 10"><circle cx="5" cy="5" r="' + n + '"/></svg>')
+    await mkdir(join(root, 'media'), { recursive: true })
+    await writeFile(join(root, 'media', 'a.svg'), svg(1))
+    await writeFile(join(root, 'media', 'b.svg'), svg(2))
+    const before = capture(root)
+    await main(['validate'], before.io)
+    expect([...before.out, ...before.err].join('\n')).toContain('MEDIA_UNDECLARED media/a.svg: media/a.svg has no entry in media/provenance.json: record where it came from with pwf media add media/a.svg --source')
+    const c = capture(root)
+    expect(await runMedia(parseArgs(['media', 'add', 'media/a.svg', 'media/b.svg', '--source', 'generated']).args, c.io)).toBe(0)
+    expect(c.out.filter((l) => l.startsWith('Added'))).toEqual(['Added media/a.svg (image/svg+xml, 95 bytes)', 'Added media/b.svg (image/svg+xml, 95 bytes)'])
+    const items = (await json(join(root, 'media', 'provenance.json')))['items'] as Record<string, unknown>[]
+    expect(items.map((i) => [i['path'], i['source']])).toEqual([['media/a.svg', 'generated'], ['media/b.svg', 'generated']])
+    expect(await json(join(root, 'app', 'media', 'b.json'))).toEqual({ kind: 'image', origin: 'generated', file: 'media/b.svg' })
+    const after = capture(root)
+    await main(['validate'], after.io)
+    expect([...after.out, ...after.err].join('\n')).not.toContain('MEDIA_UNDECLARED')
+    await expect(runMedia(parseArgs(['media', 'add', 'media/a.svg', 'media/b.svg', '--alt', 'x']).args, capture(root).io)).rejects.toThrow('--alt names one image')
+  })
+
   it('in a pack writes no declaration, and records --source provided', async () => {
     const cwd = await tempDir()
     const root = join(cwd, 'kit')

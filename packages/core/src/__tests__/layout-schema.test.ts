@@ -26,6 +26,11 @@ describe('widthScope', () => {
     expect(parsed.widthScope).toBeUndefined()
   })
 
+  it('a bare word is accepted as the scope at every width; an unknown word is not', () => {
+    expect(blockLayoutSchema.parse({ span: { xs: 4 }, widthScope: 'viewport' }).widthScope).toBe('viewport')
+    expect(() => blockLayoutSchema.parse({ span: { xs: 4 }, widthScope: 'full' })).toThrow()
+  })
+
   it('bilinmeyen kapsami reddeder', () => {
     expect(() =>
       blockLayoutSchema.parse({ span: { xs: 4 }, widthScope: { xs: 'full' } })

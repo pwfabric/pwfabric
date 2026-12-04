@@ -5,6 +5,8 @@
  * value with its JSON type, a slot inside a longer string takes it as text,
  * an optional slot left out removes the member that is exactly it (and is
  * the empty string inside a longer one), no slot token may be left, and the
+ * the caller's blocks (`MAIN` in a shell, `BANDS` in a weave) become the
+ * children of the main-slot node (§3.4, §4 step 5), and the
  * wiring moves into the page's
  * `platform/persistence` (`dataSources`, `initialState`, `sessionState`, `behaviors`) and
  * `platform/entities` (`formBindings`) configuration.
@@ -113,15 +115,24 @@ export function applyPattern(pattern: JsonObject, id: string, values: ReadonlyMa
       ],
     })
   }
-  const unknown = [...values.keys()].filter((name) => !slots.has(name))
-  if (unknown.length > 0) throw new CommandFailure('PATTERN_SLOT_UNKNOWN', `the pattern "${String(pattern['name'])}" has no slot ${unknown.join(', ')}`)
+  // The main slot (MAIN in a shell, BANDS in a weave) takes blocks, not a value: §4 step 5.
+  const mainName = mainSlotOf(pattern)
+  const mainBlocks = mainName !== undefined && values.has(mainName) ? blocksOf(mainName, values.get(mainName)) : undefined
+  const unknown = [...values.keys()].filter((name) => !slots.has(name) && name !== mainName)
+  if (unknown.length > 0) {
+    const main = unknown.filter((n) => MAIN_SLOTS.has(n))
+    const why = main.length > 0 ? ` (${main.join(', ')} is the main slot of a shell or weave; this pattern declares none)` : ''
+    throw new CommandFailure('PATTERN_SLOT_UNKNOWN', `the pattern "${String(pattern['name'])}" has no slot ${unknown.join(', ')}${why}`)
+  }
   const all = new Map(values)
+  if (mainName !== undefined) all.delete(mainName)
   all.set('ID', id)
   const expand = (member: string): unknown => {
     const out = pattern[member] === undefined ? undefined : substitute(pattern[member], all, leftOut)
     return out === LEFT_OUT ? undefined : out
   }
-  const snippet = expand('snippet')
+  const expanded = expand('snippet')
+  const snippet = mainBlocks === undefined ? expanded : withMainBlocks(expanded, mainBlocks, String(pattern['name']))
   const wiring = { dataSources: expand('dataSources'), initialState: expand('initialState'), sessionState: expand('sessionState'), behaviors: expand('behaviors'), formBindings: expand('formBindings') }
   const left = leftover([snippet, wiring])
   if (left.length > 0) throw new CommandFailure('PATTERN_SLOT_MISSING', `the expanded pattern still holds ${left.map((n) => `{{${n}}}`).join(', ')}`)
@@ -132,6 +143,44 @@ export function applyPattern(pattern: JsonObject, id: string, values: ReadonlyMa
   if (Object.keys(persistence).length > 0) capabilities.push({ capability: 'platform/persistence', config: persistence })
   if (wiring.formBindings !== undefined) capabilities.push({ capability: 'platform/entities', config: { formBindings: wiring.formBindings } })
   return { blocks, capabilities }
+}
+
+/** The main slot a shell (`{{MAIN}}`) or weave (`{{BANDS}}`) declares, if any. */
+function mainSlotOf(pattern: JsonObject): string | undefined {
+  const placeholders = isObject(pattern['placeholders']) ? pattern['placeholders'] : {}
+  return ['MAIN', 'BANDS'].find((name) => `{{${name}}}` in placeholders)
+}
+
+/** The caller's blocks for the main slot: one block node, or a list of them. */
+function blocksOf(name: string, value: unknown): unknown[] {
+  const list = Array.isArray(value) ? value : [value]
+  if (list.length === 0 || !list.every((b) => isObject(b) && typeof b['type'] === 'string')) {
+    throw new CommandFailure('PATTERN_SLOT_INVALID', `--slot ${name}= takes the page's blocks: a block ({"type": …}) or a JSON list of them, placed as the children of the pattern's main node`)
+  }
+  return list
+}
+
+/**
+ * The expanded snippet with `blocks` as the children of its main-slot node:
+ * the FIRST node, depth first in document order, whose `children` is an
+ * empty list (pattern-format §3.4) — the node a layout made from the same
+ * shell holds its `{ "type": "pw:page" }` in.
+ */
+function withMainBlocks(snippet: unknown, blocks: unknown[], name: string): unknown {
+  let placed = false
+  const walk = (node: unknown): unknown => {
+    if (Array.isArray(node)) return node.map(walk)
+    if (!isObject(node) || placed) return node
+    const children = node['children']
+    if (Array.isArray(children) && children.length === 0) {
+      placed = true
+      return { ...node, children: blocks }
+    }
+    return Array.isArray(children) ? { ...node, children: children.map(walk) } : node
+  }
+  const out = walk(snippet)
+  if (!placed) throw new CommandFailure('PATTERN_SLOT_INVALID', `the pattern "${name}" declares a main slot but has no node with empty children to hold it (pattern-format §3.4)`)
+  return out
 }
 
 /** `NAME=value`: JSON when the value parses as a list, an object, a number, a boolean or null; text otherwise. */

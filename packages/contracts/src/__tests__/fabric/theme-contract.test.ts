@@ -203,13 +203,18 @@ describe('wider contrast findings', () => {
     expect(base.every((f) => !('group' in f))).toBe(true)
   })
 
-  it('positive control: a 2.6:1 error colour is reported, a fixed one is not', () => {
-    const failing = themeContrastFindings(full({ colors: { error: '#f87171' } }), { extended: true })
-    const e = failing.find((f) => f.pair[0] === 'error' && f.pair[1] === 'background')
-    expect(e).toMatchObject({ group: 'status', kind: 'text', min: 4.5 })
-    expect(e!.ratio).toBeLessThan(3)
-    const fixed = themeContrastFindings(full({ colors: { error: '#b91c1c' } }), { extended: true })
-    expect(fixed.some((f) => f.pair[0] === 'error')).toBe(false)
+  it('error text is measured as drawn, the pushed error ink, not the raw error colour', () => {
+    // Blocks draw error text with --pw-color-error-ink (foundation 3.5.0); the
+    // raw colour is a fill. A 2.6:1 raw error is no finding once its ink reads.
+    const pale = full({ colors: { error: '#f87171' } })
+    expect(ratio('#f87171', pale.colors!.background!)).toBeLessThan(3)
+    const found = themeContrastFindings(pale, { extended: true })
+    expect(found.some((f) => f.pair[0] === 'error')).toBe(false)
+    expect(found.some((f) => f.pair[0] === 'errorInk')).toBe(false)
+    // Positive control: an ink no lightness can clear on both grounds (a white
+    // page, a dark grey card) is reported, as errorInk.
+    const split = themeContrastFindings(full({ colors: { error: '#f87171', background: '#ffffff', card: '#595959' } }), { extended: true })
+    expect(split.find((f) => f.pair[0] === 'errorInk')).toMatchObject({ group: 'status', kind: 'text', min: 4.5 })
   })
 
   it('status inks and on-status inks pass once the cascade pushes them', () => {

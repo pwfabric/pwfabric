@@ -12,7 +12,7 @@ import { describe, expect, it } from 'vitest'
 import type { Block } from '@pwfabric/core'
 import { chunkByWidthScope, resolveWidthScope } from '../width-scope.js'
 
-const b = (id: string, scope?: Record<string, string>): Block =>
+const b = (id: string, scope?: Record<string, string> | string): Block =>
   ({
     id,
     type: 'section',
@@ -32,6 +32,17 @@ describe('resolveWidthScope', () => {
   it('a larger breakpoint wins with its own value', () => {
     expect(resolveWidthScope(b('x', { xs: 'viewport', lg: 'container' }), 'lg')).toBe('container')
     expect(resolveWidthScope(b('x', { xs: 'viewport', lg: 'container' }), 'xs')).toBe('viewport')
+  })
+})
+
+describe('widthScope as a bare word', () => {
+  it('"viewport" is viewport at every width, like { xs: "viewport" } (it validated and did nothing)', () => {
+    for (const bp of ['xs', 'md', 'lg', '2xl'] as const) expect(resolveWidthScope(b('x', 'viewport'), bp)).toBe('viewport')
+    expect(resolveWidthScope(b('x', 'container'), 'lg')).toBe('container')
+  })
+
+  it('a word that is not a scope is container', () => {
+    expect(resolveWidthScope(b('x', 'full'), 'lg')).toBe('container')
   })
 })
 

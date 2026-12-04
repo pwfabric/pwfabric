@@ -9,8 +9,10 @@
  * @module @pwfabric/runtime/data/manager
  */
 
-import { applyEntityQuery } from '../entity/apply-query.js'
+import { applyEntityQuery, paginationOf } from '../entity/apply-query.js'
+import type { EntityQuery } from '../entity/types.js'
 import type {
+  DataPageInfo,
   DataServiceInterface,
   DataServiceConfig,
   DataSourceDefinition,
@@ -117,8 +119,44 @@ class RestAnswer {
   constructor(
     readonly data: unknown,
     readonly status: number,
-    readonly envelope: Record<string, unknown> | undefined
+    readonly envelope: Record<string, unknown> | undefined,
+    readonly page?: DataPageInfo
   ) {}
+}
+
+/**
+ * The list parameters of data-protocol §5.1 for a query a server applies:
+ * `filter` (JSON), `sort` (`field:dir,…`), `offset` and `limit` (`page`
+ * sent as its offset). Appended to `url`, after any it already carries.
+ */
+function withListParams(url: string, query: EntityQuery | undefined): string {
+  if (!query) return url
+  const params = new URLSearchParams()
+  if (query.filter && typeof query.filter === 'object') params.set('filter', JSON.stringify(query.filter))
+  const sort = Array.isArray(query.sort)
+    ? query.sort
+        .filter((s) => s && typeof s.field === 'string' && s.field)
+        .map((s) => `${s.field}:${s.direction === 'desc' ? 'desc' : 'asc'}`)
+    : []
+  if (sort.length > 0) params.set('sort', sort.join(','))
+  const cut = paginationOf(query.pagination)
+  if (cut) {
+    if (cut.offset > 0) params.set('offset', String(cut.offset))
+    if (cut.limit !== undefined) params.set('limit', String(cut.limit))
+  }
+  const qs = params.toString()
+  return qs ? `${url}${url.includes('?') ? '&' : '?'}${qs}` : url
+}
+
+/** `meta` of a record list answer (data-protocol §5): `{ meta: { total, offset } }`. */
+function listMetaOf(body: unknown): { total?: number; offset?: number } {
+  const meta = body && typeof body === 'object' && !Array.isArray(body) ? (body as { meta?: unknown }).meta : undefined
+  if (!meta || typeof meta !== 'object') return {}
+  const m = meta as Record<string, unknown>
+  return {
+    ...(typeof m.total === 'number' && Number.isFinite(m.total) ? { total: m.total } : {}),
+    ...(typeof m.offset === 'number' && Number.isFinite(m.offset) ? { offset: m.offset } : {}),
+  }
 }
 
 /**
@@ -198,7 +236,11 @@ export class DataService implements DataServiceInterface {
         fromCache: false,
         timestamp: Date.now(),
         ...(fetched instanceof RestAnswer
-          ? { status: fetched.status, ...(fetched.envelope ? { envelope: fetched.envelope } : {}) }
+          ? {
+              status: fetched.status,
+              ...(fetched.envelope ? { envelope: fetched.envelope } : {}),
+              ...(fetched.page ? { page: fetched.page } : {}),
+            }
           : {}),
       }
 
@@ -312,16 +354,22 @@ export class DataService implements DataServiceInterface {
     options?: DataFetchOptions
   ): Promise<unknown> {
     const collection = source.endpoint as string
+    // A write uses the same address with a different verb — the source says
+    // how it is read, the call says what it is doing.
+    const method = options?.method ?? source.method ?? 'GET'
+    // A list read from a server that applies the query (data-protocol §3.1)
+    // sends it; nothing else does.
+    const listRead = options?.recordId === undefined && method === 'GET'
+    const serverQuery = source.serverQuery === true && listRead
     // One record of the collection, when the call names it. The source's
     // address is the collection; `<collection>/<id>` is how the platform (and
     // every REST API worth the name) addresses a row of it.
     const url =
       options?.recordId !== undefined
         ? `${collection.replace(/\/+$/, '')}/${encodeURIComponent(options.recordId)}`
-        : collection
-    // A write uses the same address with a different verb — the source says
-    // how it is read, the call says what it is doing.
-    const method = options?.method ?? source.method ?? 'GET'
+        : serverQuery
+          ? withListParams(collection, source.query)
+          : collection
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
       ...source.headers,
@@ -382,12 +430,32 @@ export class DataService implements DataServiceInterface {
     if (response.status === 204) return new RestAnswer(null, response.status, undefined)
     const body: unknown = await response.json()
     const rows = pluck(body, source.returns)
+    if (serverQuery && Array.isArray(rows)) {
+      // The server filtered, sorted and cut the page: bind it as answered.
+      // Its `meta.total` counts every row that matched (§5.2); without one
+      // the page is all there is.
+      const meta = listMetaOf(body)
+      const offset = meta.offset ?? paginationOf(source.query?.pagination)?.offset ?? 0
+      const total = meta.total ?? null
+      const page: DataPageInfo = { total: total ?? offset + rows.length, hasMore: total !== null && total > offset + rows.length }
+      return new RestAnswer(rows, response.status, envelopeOf(body, source.returns), page)
+    }
     // Filter / sort / pagination are not sent (the endpoint does not speak
     // them), so they are applied here: otherwise a REST source that declared
     // `filter: status eq open` would show every row.
-    const data =
-      source.query && Array.isArray(rows) ? applyEntityQuery(rows as Record<string, unknown>[], source.query).items : rows
-    return new RestAnswer(data, response.status, envelopeOf(body, source.returns))
+    if (source.query && Array.isArray(rows)) {
+      const result = applyEntityQuery(rows as Record<string, unknown>[], source.query)
+      return new RestAnswer(result.items, response.status, envelopeOf(body, source.returns), {
+        total: result.total,
+        hasMore: result.hasMore,
+      })
+    }
+    return new RestAnswer(
+      rows,
+      response.status,
+      envelopeOf(body, source.returns),
+      Array.isArray(rows) && listRead ? { total: rows.length, hasMore: false } : undefined
+    )
   }
 
   private getFromCache<T>(key: string): T | undefined {

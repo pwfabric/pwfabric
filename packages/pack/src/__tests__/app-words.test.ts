@@ -150,6 +150,18 @@ describe('the words placed blocks read of their own', () => {
     expect(from([{ id: 'a', type: 'code', props: { copyButton: '{{state.copy}}', copyLabel: 'Kopyala' } }])).toEqual(['ui.close'])
   })
 
+  it('a word under a prop the host injects (the runner’s account) is read whatever the receipt says', () => {
+    const bar = { definition: { props: [{ name: 'account' }], messages: [{ id: 'ui.account.menu', when: 'account' }] } }
+    const src = (blocks: unknown[]): BlockSource[] => [
+      { folder: packFromRecord({ 'app/layout.receipt.json': JSON.stringify({ blocks }) }), atoms: [] },
+      { folder: packFromRecord({ 'atoms/blocks/layout/navbar/manifest.json': JSON.stringify(bar) }), atoms: [{ kind: 'block', id: 'layout.navbar', relPath: 'atoms/blocks/layout/navbar/component.tsx' }] },
+    ]
+    const placed = [{ id: 'bar', type: 'navbar', props: {} }]
+    expect(placedBlockWords(src(placed)).map((w) => w.id)).toEqual([])
+    expect(placedBlockWords(src(placed), (type) => (type === 'navbar' ? ['account'] : [])).map((w) => w.id)).toEqual(['ui.account.menu'])
+    expect(placedBlockWords(src(placed), (type) => (type === 'app-rail' ? ['account'] : [])).map((w) => w.id)).toEqual([])
+  })
+
   it('reads nothing when no placed block declares a word', () => {
     expect(placedBlockWords(sources({ 'app/surfaces/home.receipt.json': { blocks: [{ id: 't', type: 'title' }] } }))).toEqual([])
     expect(placedBlockWords([])).toEqual([])

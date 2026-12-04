@@ -38,10 +38,18 @@ export interface WidthScopeChunk {
 /**
  * A block's scope at this breakpoint. Without a declaration it is
  * `container`, so a block that declares nothing keeps the default behaviour.
+ *
+ * A bare word is that scope at every width: `widthScope: "viewport"` is
+ * `{ xs: "viewport" }`. It validated but was read as a breakpoint map with no
+ * breakpoints, so the block stayed in the measure (authors
+ * "unboxed" the main column instead).
  */
 export function resolveWidthScope(block: Block, viewport: BreakpointName): WidthScope {
   const layout = block.layout ?? DEFAULT_BLOCK_LAYOUT
-  return resolveResponsiveValue(layout.widthScope, viewport) ?? 'container'
+  const declared: unknown = layout.widthScope
+  if (declared === 'viewport' || declared === 'container') return declared
+  if (typeof declared !== 'object' || declared === null) return 'container'
+  return resolveResponsiveValue(declared as Exclude<typeof layout.widthScope, WidthScope>, viewport) ?? 'container'
 }
 
 /** Groups consecutive blocks of the same scope together; order is kept. */

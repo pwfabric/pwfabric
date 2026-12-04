@@ -65,6 +65,31 @@ STATUS_KEY_UNKNOWN (warning): a statusKeys names a member the runtime never
 writes (2.2's message). ENGINE_RANGE_EXCLUDED (error): the app or a pinned
 pack declares an engines.pwfabric range this engine is not in; \`pwf build\`
 refuses it too.
+Look and accessibility (report mode: all warnings, never a failure):
+THEME_CONTRAST_TEXT / THEME_CONTRAST_CONTROL: a pair of the app's theme or a
+page's own (light and dark, as its mode policy draws them) under its line —
+text 4.5:1; the focus ring, a control edge and a selected fill 3:1 (7 / 4.5
+at high contrast); text and textMuted are measured as written.
+IMAGE_ALT_MISSING: a placed picture (a block declaring src and alt) with no
+alt that app/media declares not decorative (\`pwf media add --decorative\`);
+a {{…}} alt or src is not judged. ICON_UNKNOWN: an icon name neither the
+app's own icons (app/icons/<name>.svg) nor the packs' icon set carry (drawn
+as an empty circle), written or read as {{item.<field>}} from rows the app
+ships (a static source, app/content records); ICON_UNCHECKED (info): an icon
+name bound to data validate cannot read, with the field named. APP_ICON_INVALID: an app icon had unsafe content
+removed (anything but path, circle, rect, line, polyline, polygon, ellipse,
+g and their geometry and paint), its viewBox is not 0 0 24 24, it is
+fill-based or paints a hard colour where the set is stroked in currentColor,
+or it gives no icon (a bad name, unreadable). APP_ICON_UNUSED (info): an app
+icon no page names. SKIP_LINK_MISSING and
+MAIN_LANDMARK_MISSING: on a page that draws a navigation bar, no skip link
+(a navbar's skipTo, or a link to "#<main id>" placed before the bar, such as
+a link block first in the layout, shown on focus; a bottom bar or app rail
+draws none), a skip link naming no block, or no block with landmark "main". HEADING_STRUCTURE: a second h1, or
+a skipped level, among heading blocks drawn on every visit. PATTERN_INVALID
+(an error): a field's written pattern that does not compile with the v flag,
+which the browser then ignores (the field never errs). A finding the
+layout gives every page is reported once, at the layout.
 Exit code 1 when there is any error, 0 otherwise.`,
   run: (args, io) => guard('validate', io, () => runValidate(args, io)),
 }

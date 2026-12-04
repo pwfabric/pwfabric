@@ -7,6 +7,7 @@
  * @module @pwfabric/runtime/entity/http-connector
  */
 
+import { paginationOf } from './apply-query.js'
 import type {
   EntityTypeId,
   EntityInstanceId,
@@ -228,14 +229,15 @@ export class HttpEntityConnector implements EntityConnector {
       }
       const items = mapped.items as Record<string, unknown>[]
       const total = mapped.total ?? items.length
-      const offset = query.pagination?.offset ?? 0
+      const cut = paginationOf(query.pagination)
+      const offset = cut?.offset ?? 0
       return {
         success: true,
         result: {
           items,
           total,
           offset,
-          limit: query.pagination?.limit ?? items.length,
+          limit: cut?.limit ?? items.length,
           hasMore: total > offset + items.length,
         },
       }
@@ -270,8 +272,8 @@ export class HttpEntityConnector implements EntityConnector {
       result: {
         items,
         total,
-        offset: (data.offset as number) ?? query.pagination?.offset ?? 0,
-        limit: (data.limit as number) ?? query.pagination?.limit ?? 50,
+        offset: (data.offset as number) ?? paginationOf(query.pagination)?.offset ?? 0,
+        limit: (data.limit as number) ?? paginationOf(query.pagination)?.limit ?? 50,
         hasMore: total > ((data.offset as number) ?? 0) + items.length,
       },
     }
@@ -334,9 +336,10 @@ export class HttpEntityConnector implements EntityConnector {
       params.set(k, v)
     }
 
-    if (query.pagination) {
-      params.set('offset', String(query.pagination.offset))
-      params.set('limit', String(query.pagination.limit))
+    const cut = paginationOf(query.pagination)
+    if (cut) {
+      params.set('offset', String(cut.offset))
+      if (cut.limit !== undefined) params.set('limit', String(cut.limit))
     }
 
     if (query.sort && query.sort.length > 0) {

@@ -40,6 +40,13 @@ export interface PwappProject {
    */
   readonly messages?: Readonly<Record<string, string>>
   /**
+   * THE APP'S OWN ICONS, from `app/icons/<name>.svg`, sanitised by the build:
+   * name → the drawing's elements, the shape of a pack's icon set. Handed to
+   * every block as `context.icons`; a block that takes an icon name reads
+   * them before its pack's set. Absent when the app draws none.
+   */
+  readonly icons?: Readonly<Record<string, readonly string[]>>
+  /**
    * What the app is, in a sentence, for a visitor's search result or link
    * preview: the document's `<meta name="description">` wherever a page
    * states none of its own (envelope §2).

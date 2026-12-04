@@ -32,8 +32,34 @@ export interface AuthDeclaration {
   }
   readonly access: {
     readonly roles: readonly string[]
-    readonly rules: readonly { readonly subject: string; readonly model: string; readonly rule: string }[]
+    readonly rules: readonly AccessRuleDeclaration[]
   }
+}
+
+/** The caller's value a `match` compares a record's field with (definitions, `access`). */
+export type MatchCaller = '$caller.email' | '$caller.id'
+
+/**
+ * One access rule. `match` limits it to the records whose `field` holds the
+ * caller's value — records assigned to the caller, not created by them. A
+ * `match` that is not `{ field, equals: $caller.email | $caller.id }` is kept
+ * as `invalid`: the rule grants nothing (a server never guesses wider).
+ */
+export interface AccessRuleDeclaration {
+  readonly subject: string
+  readonly model: string
+  readonly rule: string
+  readonly match?: { readonly field: string; readonly equals: MatchCaller } | 'invalid'
+}
+
+const MATCH_CALLERS: ReadonlySet<string> = new Set(['$caller.email', '$caller.id'])
+
+function matchOf(raw: unknown): AccessRuleDeclaration['match'] {
+  if (raw === undefined) return undefined
+  if (!isObject(raw) || typeof raw.field !== 'string' || !raw.field || typeof raw.equals !== 'string' || !MATCH_CALLERS.has(raw.equals)) {
+    return 'invalid'
+  }
+  return { field: raw.field, equals: raw.equals as MatchCaller }
 }
 
 export interface EntityField {
@@ -103,7 +129,10 @@ export function authDeclarationOf(raw: unknown): AuthDeclaration | undefined {
   const access = isObject(raw.access) ? raw.access : {}
   const rules = (Array.isArray(access.rules) ? access.rules : [])
     .filter(isObject)
-    .map((r) => ({ subject: String(r.subject ?? ''), model: String(r.model ?? ''), rule: String(r.rule ?? '') }))
+    .map((r): AccessRuleDeclaration => {
+      const match = matchOf(r.match)
+      return { subject: String(r.subject ?? ''), model: String(r.model ?? ''), rule: String(r.rule ?? ''), ...(match ? { match } : {}) }
+    })
   return {
     required: raw.required === true,
     topology,
