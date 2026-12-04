@@ -51,6 +51,32 @@ export function focusWithoutScroll(el: HTMLElement): void {
   el.focus({ preventScroll: true })
 }
 
+/**
+ * AN IN-PAGE JUMP MOVES FOCUS TOO (WCAG 2.4.1, 2.4.3). Following `#content`
+ * scrolled the page but left focus on the link, so the next Tab went on from
+ * the link — through the menu a skip link exists to pass. The element the
+ * anchor names takes focus, without a second scroll: a control as it is,
+ * anything else (a main landmark, a heading) with `tabindex="-1"` and no
+ * focus ring, as a page arrival focuses its heading.
+ */
+export function focusJumpTarget(el: HTMLElement): void {
+  if (el.matches(FOCUSABLE) && el.getAttribute('tabindex') !== '-1') {
+    el.focus({ preventScroll: true })
+    return
+  }
+  arrivalStyle(el.ownerDocument)
+  focusWithoutScroll(el)
+}
+
+/** The style that keeps a focus ring off what the runner focused (not a control), made once per document. */
+function arrivalStyle(doc: Document): void {
+  if (doc.querySelector(`style[${ARRIVAL_ATTR}]`)) return
+  const style = doc.createElement('style')
+  style.setAttribute(ARRIVAL_ATTR, 'style')
+  style.textContent = `[${ARRIVAL_ATTR}]:focus{outline:none}`
+  doc.head.appendChild(style)
+}
+
 /** The polite live region, made once per document (visually hidden, read by screen readers). */
 export function announcer(doc: Document): HTMLElement {
   let region = doc.querySelector<HTMLElement>(`[${ANNOUNCER_ATTR}]`)
@@ -63,10 +89,7 @@ export function announcer(doc: Document): HTMLElement {
     'position:absolute;width:1px;height:1px;padding:0;margin:-1px;overflow:hidden;clip:rect(0,0,0,0);clip-path:inset(50%);white-space:nowrap;border:0'
   doc.body.appendChild(region)
   // A heading focused by the runner is not a control: no focus ring for it.
-  const style = doc.createElement('style')
-  style.setAttribute(ARRIVAL_ATTR, 'style')
-  style.textContent = `[${ARRIVAL_ATTR}]:focus{outline:none}`
-  doc.head.appendChild(style)
+  arrivalStyle(doc)
   return region
 }
 

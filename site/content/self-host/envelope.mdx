@@ -97,6 +97,13 @@ page. It never falls back to the entry page.
   motion) and the runner writes it onto that page's route, query kept —
   `#/session?id=4#rsvp` — so a reload or a shared link opens the same page at
   the same place. A route may carry a query and an anchor, in that order.
+- **following an in-page anchor moves focus** (both modes): the element the
+  anchor names (an id, or a block id) takes focus, without a second scroll —
+  a control as it is, anything else with `tabindex="-1"` and no focus ring —
+  so the next Tab goes on from there. That makes a skip link of the app's own
+  work without a menu: a link block first in the layout, `href: "#<main id>"`,
+  styled to show only when focused (`states.focus`). `#` alone goes to the
+  top and moves no focus.
 - **path mode**: `<base><key>/` (the entry page is `<base>`), where `<base>` is
   the shell's `<base href>` — the folder of the page's own document, which a
   static host serves as it is. A `#section` link stays on the page
