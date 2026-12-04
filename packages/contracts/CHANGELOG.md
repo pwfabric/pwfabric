@@ -1,5 +1,10 @@
 # @pwfabric/contracts
 
+## 3.12.0
+
+- Added: high contrast moves mid-tone fills until their ink reads at 7:1.
+- Fixed: error text is measured as drawn, with the error ink.
+
 ## 3.11.0
 
 - Added: `foldForSearch(text)` — lowered the Turkish way, accents taken off, `ı` written `i` — the one fold `contains` and `startsWith` compare through.

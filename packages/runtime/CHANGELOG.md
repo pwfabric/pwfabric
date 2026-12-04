@@ -1,5 +1,13 @@
 # @pwfabric/runtime
 
+## 3.12.0
+
+- Added: date helpers `daysBetween`, `addDays`, `weekday`, `startOfWeek`, `isoWeek`, `formatDate`, and list helpers `map`, `filter`, `groupSum`, `entries`.
+- Added: own-records sources send `filter`, `sort` and `pagination` to the server and bind `{{__total.<id>}}` / `{{__hasMore.<id>}}`.
+- Added: the app's own icons reach every block as `context.icons`.
+- Added: `widthScope` takes a bare word as the scope at every width.
+- Fixed: an own-records aggregate's filter is resolved against state at fetch time.
+
 ## 3.11.0
 
 - Added: `sumBy(list, field?, whereField?, whereValue?)` sums only the elements whose `whereField` matches `whereValue` (compared as `find` does); an empty, null or undefined `whereValue` gives 0. A basket counts one variant's units with it.
