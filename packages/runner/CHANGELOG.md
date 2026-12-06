@@ -1,5 +1,9 @@
 # @pwfabric/runner
 
+## 3.13.0
+
+- No changes; released with the other packages at 3.13.0.
+
 ## 3.12.0
 
 - Added: focus moves to the new page and it is announced after client-side navigation; `<html dir>` follows the locale drawn, with `lang`.

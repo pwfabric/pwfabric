@@ -1,5 +1,9 @@
 # @pwfabric/contracts
 
+## 3.13.0
+
+- No changes; released with the other packages at 3.13.0.
+
 ## 3.12.0
 
 - Added: high contrast moves mid-tone fills until their ink reads at 7:1.
