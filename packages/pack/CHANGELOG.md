@@ -1,5 +1,9 @@
 # @pwfabric/pack
 
+## 3.13.0
+
+- No changes; released with the other packages at 3.13.0.
+
 ## 3.12.0
 
 - Added: an app's own icons are read from `app/icons` and sanitised.

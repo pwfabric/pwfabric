@@ -1,6 +1,6 @@
 # @pwfabric/cli
 
-## Unreleased
+## 3.13.0
 
 - Changed: `pwf publish` of a pack folder and `pwf_publish_pack` upload the .pwpack through a PhiWebs upload URL (ask for a URL of the archive's size, PUT the bytes to it, then publish the uploaded key) instead of one multipart POST, and no longer send a manifest (PhiWebs reads pwpack.json from the archive). A pack over 50 MB is refused before anything is sent, and the new refusals read with a fix: `PACK_TOO_LARGE` names the 50 MB limit, `ESBUILD_FAILED` shows its reason and file, an expired or refused upload (`UPLOAD_FAILED`, `KEY_NOT_OWNED`, `UPLOAD_NOT_FOUND`) says to publish again. Needs a PhiWebs API that serves `/api/uploads/request-url` and `/api/marketplace/artifacts/build-publish`.
 
@@ -13,11 +13,6 @@
 - Added: `pwf font add --theme` picks the app's theme; `pwf font remove` takes a family out (only plain files under `media/fonts/`, refusing a `media` or `media/fonts` folder that links outside the app).
 - Fixed: `pwf page add` fills a shell's or weave's main slot with the page's blocks.
 - Fixed: app icon findings do not repeat the file path the report already prints.
-
-## Unreleased
-
-- Added: `pwf validate` reports look and accessibility warnings (report mode, never a failure): `THEME_CONTRAST_TEXT`, `THEME_CONTRAST_CONTROL`, `IMAGE_ALT_MISSING`, `ICON_UNKNOWN`, `SKIP_LINK_MISSING`, `MAIN_LANDMARK_MISSING`, `HEADING_STRUCTURE`.
-- Added: app icons. `app/icons/<name>.svg` (24×24, stroked in currentColor, like the bundled set) is sanitised at build and dev time (only path, circle, rect, line, polyline, polygon, ellipse and g with their geometry and paint are kept) and carried in `project.json` `icons`; the runner hands it to every block as `context.icons`, which foundation reads before its own set. `ICON_UNKNOWN` knows app icons; `pwf validate` and `pwf build` warn `APP_ICON_INVALID` (unsafe content removed, a viewBox other than 0 0 24 24, a fill-based or hard-coloured drawing, a file that gives no icon), and `pwf validate` reports `APP_ICON_UNUSED` (info).
 
 ## 3.11.0
 
