@@ -411,7 +411,7 @@ describe('pwf publish an app', () => {
 })
 
 const PUBLISHER = '/api/marketplace/publishers/me'
-const ARTIFACTS = '/api/marketplace/artifacts/publish'
+const ARTIFACTS = '/api/marketplace/artifacts/build-publish'
 
 async function packFolder(): Promise<string> {
   const dir = join(await tempDir(), 'cards')
@@ -420,7 +420,7 @@ async function packFolder(): Promise<string> {
 }
 
 describe('pwf publish a pack', () => {
-  it('sends the .pwpack and its manifest to the marketplace as the publisher, id unchanged', async () => {
+  it('uploads the .pwpack through an upload URL and publishes it to the marketplace as the publisher, id unchanged', async () => {
     const w = await signedIn()
     w.api.marketplace[PUBLISHER] = { status: 200, body: { data: { id: 'pub-1', handle: 'acme', status: 'approved' } } }
     w.api.marketplace[ARTIFACTS] = {
@@ -433,14 +433,13 @@ describe('pwf publish a pack', () => {
     expect(c.out).toContain('Sent @pwpack/acme/cards@0.1.0 to the PhiWebs marketplace as acme')
     expect(c.out).toContain('  listing  l-1 (pending)')
     expect(c.out).toContain('  NO_README_EXAMPLE: no example')
-    const upload = w.api.marketplaceUploads[0]
-    expect(upload?.fields['scope']).toBe('marketplace')
-    const manifest = JSON.parse(upload?.fields['manifest'] as string)
-    expect(manifest.id).toBe('@pwpack/acme/cards')
-    expect(manifest.version).toBe('0.1.0')
-    expect(manifest.contentHash).toMatch(/^sha256:/)
-    expect(upload?.file?.name).toBe('cards-0.1.0.pwpack')
-    expect(upload?.file?.bytes).toBe((await readFile(join(pack, '.pwf', 'publish', 'cards-0.1.0.pwpack'))).length)
+    const size = (await readFile(join(pack, '.pwf', 'publish', 'cards-0.1.0.pwpack'))).length
+    // 1. a URL for exactly the archive's length,
+    expect(w.api.uploadUrlRequests).toEqual([{ size }])
+    // 2. the bytes PUT to it, without the session's token,
+    expect(w.api.storagePuts).toEqual([{ key: 'incoming/w-1/1.pwpack', contentType: 'application/octet-stream', contentLength: String(size), authorization: undefined, bytes: size }])
+    // 3. the key published to the marketplace; no manifest goes with it.
+    expect(w.api.buildPublishes).toEqual([{ key: 'incoming/w-1/1.pwpack', scope: 'marketplace' }])
     // No studio involved.
     expect(w.studio.requests).toHaveLength(0)
   })
@@ -452,7 +451,7 @@ describe('pwf publish a pack', () => {
     expect(await publish(args(), none.io)).toBe(1)
     expect(none.err[0]).toBe('PUBLISHER_REQUIRED: this workspace is not registered as a publisher')
     expect(none.err[1]).toContain('register_publisher')
-    expect(w.api.marketplaceUploads).toHaveLength(0)
+    expect(w.api.uploadUrlRequests).toHaveLength(0)
 
     w.api.marketplace[PUBLISHER] = { status: 200, body: { data: { id: 'pub-1', handle: 'acme', status: 'pending' } } }
     const pending = capture(pack, w.env)

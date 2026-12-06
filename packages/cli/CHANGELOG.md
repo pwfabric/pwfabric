@@ -1,5 +1,9 @@
 # @pwfabric/cli
 
+## Unreleased
+
+- Changed: `pwf publish` of a pack folder and `pwf_publish_pack` upload the .pwpack through a PhiWebs upload URL (ask for a URL of the archive's size, PUT the bytes to it, then publish the uploaded key) instead of one multipart POST, and no longer send a manifest (PhiWebs reads pwpack.json from the archive). A pack over 50 MB is refused before anything is sent, and the new refusals read with a fix: `PACK_TOO_LARGE` names the 50 MB limit, `ESBUILD_FAILED` shows its reason and file, an expired or refused upload (`UPLOAD_FAILED`, `KEY_NOT_OWNED`, `UPLOAD_NOT_FOUND`) says to publish again. Needs a PhiWebs API that serves `/api/uploads/request-url` and `/api/marketplace/artifacts/build-publish`.
+
 ## 3.12.0
 
 - Added: an access rule may `match` a record field to the caller (`match: { field, equals: "$caller.email" | "$caller.id" }`); `pwf dev`'s host grants `read` on the records whose field equals the signed-in caller, and states its default page (100 records, at most 500).

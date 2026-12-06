@@ -6,7 +6,8 @@
  * two reads `pwf whoami` makes. Resources (RFC 8707) as the PhiWebs API binds
  * them: the grant remembers the resources named at authorize, each token is
  * for one (`aud`), and the API's own routes take API tokens only. Also the
- * marketplace routes pack publishing calls. Listens on 127.0.0.1 only.
+ * routes pack publishing calls (publisher, upload URL, build-publish) and the
+ * storage the upload URL points at. Listens on 127.0.0.1 only.
  */
 import { createHash, randomBytes } from 'node:crypto'
 import { createServer, type IncomingMessage } from 'node:http'
@@ -53,10 +54,20 @@ export interface FakeServer {
   audOf(token: string): string | undefined
   /** The resources named at each authorize. */
   readonly authorizedResources: string[][]
-  /** Answers for /api/marketplace/* (path → status and body); absent paths 404. */
+  /**
+   * Answers for /api/marketplace/* and /api/uploads/* (path → status and
+   * body); absent paths 404, except the upload URL route, which by default
+   * issues a URL into this server's own storage.
+   */
   marketplace: Record<string, { status: number; body: unknown }>
-  /** What the marketplace publish route received. */
-  readonly marketplaceUploads: { fields: Record<string, string>; file?: { name: string; bytes: number; type: string } }[]
+  /** The bodies the upload URL route received. */
+  readonly uploadUrlRequests: Record<string, unknown>[]
+  /** The PUTs the storage received. */
+  readonly storagePuts: { key: string; contentType: string; contentLength: string; authorization: string | undefined; bytes: number }[]
+  /** The status the storage answers a PUT with (default 200). */
+  storageStatus: number
+  /** The bodies the build-publish route received. */
+  readonly buildPublishes: Record<string, unknown>[]
   close(): Promise<void>
 }
 
@@ -94,7 +105,10 @@ export async function startFakeServer(options: FakeServerOptions = {}): Promise<
     audOf: (t) => access.get(t),
     authorizedResources: [],
     marketplace: {},
-    marketplaceUploads: [],
+    uploadUrlRequests: [],
+    storagePuts: [],
+    storageStatus: 200,
+    buildPublishes: [],
     close: async () => {
       server.closeAllConnections()
       await new Promise<void>((r) => server.close(() => r()))
@@ -217,23 +231,41 @@ export async function startFakeServer(options: FakeServerOptions = {}): Promise<
       res.writeHead(200).end()
       return
     }
-    if (url.pathname.startsWith('/api/marketplace/')) {
+    if (url.pathname.startsWith('/storage/') && req.method === 'PUT') {
+      const bytes = await rawBody(req)
+      state.storagePuts.push({
+        key: decodeURIComponent(url.pathname.slice('/storage/'.length)),
+        contentType: req.headers['content-type'] ?? '',
+        contentLength: req.headers['content-length'] ?? '',
+        authorization: req.headers.authorization,
+        bytes: bytes.length,
+      })
+      res.writeHead(state.storageStatus).end()
+      return
+    }
+    if (url.pathname.startsWith('/api/marketplace/') || url.pathname.startsWith('/api/uploads/')) {
       if (!apiToken(bearer)) return json(401, { error: { code: 'UNAUTHORIZED', message: 'Authentication required' } })
-      if (url.pathname === '/api/marketplace/artifacts/publish' && req.method === 'POST') {
-        const form = await new Request('http://fake.invalid/', {
-          method: 'POST',
-          headers: { 'content-type': req.headers['content-type'] ?? '' },
-          body: await rawBody(req),
-        }).formData()
-        const fields: Record<string, string> = {}
-        let file: { name: string; bytes: number; type: string } | undefined
-        for (const [k, v] of form.entries()) {
-          if (typeof v === 'string') fields[k] = v
-          else file = { name: v.name, bytes: v.size, type: v.type }
-        }
-        state.marketplaceUploads.push({ fields, ...(file ? { file } : {}) })
-      }
       const answer = state.marketplace[url.pathname]
+      if (url.pathname === '/api/uploads/request-url' && req.method === 'POST') {
+        const body = JSON.parse((await bodyOf(req)) || '{}') as Record<string, unknown>
+        state.uploadUrlRequests.push(body)
+        if (!answer) {
+          const key = `incoming/w-1/${state.uploadUrlRequests.length}.pwpack`
+          return json(201, {
+            data: {
+              uploadUrl: `${state.url}/storage/${encodeURIComponent(key)}?X-Amz-Signature=fake`,
+              key,
+              method: 'PUT',
+              headers: { 'Content-Type': 'application/octet-stream', 'Content-Length': String(body['size']) },
+              expiresIn: 300,
+              maxBytes: 52428800,
+            },
+          })
+        }
+      }
+      if (url.pathname === '/api/marketplace/artifacts/build-publish' && req.method === 'POST') {
+        state.buildPublishes.push(JSON.parse((await bodyOf(req)) || '{}') as Record<string, unknown>)
+      }
       return answer ? json(answer.status, answer.body) : json(404, { error: { code: 'NOT_FOUND', message: url.pathname } })
     }
     if (url.pathname === '/api/oauth/userinfo') {
