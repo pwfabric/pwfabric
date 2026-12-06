@@ -1,25 +1,38 @@
 /**
- * Publishing a pack to the PhiWebs marketplace from a local folder: the
- * folder's deterministic .pwpack and its derived manifest go to the API's
- * artifact publish route as the signed-in workspace's publisher, and land in
- * review. The pack id is the folder's own: nothing here rewrites it.
+ * Publishing a pack to the PhiWebs marketplace from a local folder. The folder
+ * is validated and packed into its deterministic .pwpack here; the archive
+ * then goes up in three steps, as the signed-in workspace's publisher:
+ *
+ *   1. ask the API for an upload URL for exactly that many bytes;
+ *   2. PUT the bytes to that URL (the URL is the credential: no bearer token);
+ *   3. ask the API to publish the uploaded archive to the marketplace, where
+ *      it lands in review.
+ *
+ * The API reads the pack's identity and manifest from the pwpack.json inside
+ * the archive, so nothing else is sent. The pack id is the folder's own:
+ * nothing here rewrites it.
  */
 import { readFile } from 'node:fs/promises'
-import { basename, join } from 'node:path'
-import { deriveManifest, packContent, type PackIssue } from '@pwfabric/pack'
+import { join } from 'node:path'
+import type { PackIssue } from '@pwfabric/pack'
 import { CommandFailure } from '../commands/lib/failure.js'
 import { readIdentityFile } from '../commands/lib/identity.js'
-import { PWF_DIR, readProject } from '../commands/lib/project.js'
+import { PWF_DIR } from '../commands/lib/project.js'
 import { archiveName, packProject } from '../commands/pack.js'
 import type { Fetch } from './oauth.js'
 
-/** The API routes pack publishing calls (both need `marketplace:publish`). */
+/** The API routes pack publishing calls (each needs `marketplace:publish`). */
 export const MARKETPLACE_PATHS = {
   /** The workspace's publisher registration. */
   publisher: '/api/marketplace/publishers/me',
-  /** multipart: `file` (the .pwpack), `manifest` (its manifest, JSON), `scope`. */
-  publish: '/api/marketplace/artifacts/publish',
+  /** JSON `{ size }` → `{ data: { uploadUrl, key, headers, expiresIn, maxBytes } }`. */
+  requestUploadUrl: '/api/uploads/request-url',
+  /** JSON `{ key, scope }`: publishes the archive uploaded under `key`. */
+  buildPublish: '/api/marketplace/artifacts/build-publish',
 } as const
+
+/** The largest .pwpack PhiWebs accepts: 50 MB. */
+export const MAX_PACK_BYTES = 50 * 1024 * 1024
 
 const TIMEOUT_MS = 5 * 60_000
 
@@ -55,7 +68,34 @@ export function marketplaceFix(code: string): string {
     case 'REQUIRES_UNKNOWN':
       return 'The pack requires a pack the marketplace does not have. Publish that one first, or remove the requirement.'
     case 'API_UNREACHABLE':
+    case 'UPLOAD_URL_UNAVAILABLE':
+    case 'UPLOAD_UNREADABLE':
       return 'Nothing was published. Try again in a moment.'
+    case 'PACK_TOO_LARGE':
+      return `A pack can be at most ${MAX_PACK_BYTES / 1024 / 1024} MB as a .pwpack. Move large media out of the pack (an app carries its own media), then publish again.`
+    case 'UPLOAD_FAILED':
+    case 'UPLOAD_UNREACHABLE':
+    case 'UPLOAD_NOT_FOUND':
+    case 'KEY_NOT_OWNED':
+    case 'NO_KEY':
+      return 'The upload did not reach PhiWebs, or its upload URL expired (it lives about 5 minutes). Publish again: each publish asks for a fresh URL. If it keeps failing, check that the workspace did not change in between (`pwf whoami`).'
+    case 'NO_WORKSPACE':
+      return 'A pack is published from a workspace. Switch to one (switch_workspace, or in your PhiWebs account), then publish again.'
+    case 'PWPACK_JSON_REQUIRED':
+    case 'PWPACK_JSON_INVALID':
+    case 'PWPACK_LICENSE_INVALID':
+    case 'PWPACK_NAME_MISMATCH':
+    case 'PWPACK_VERSION_MISMATCH':
+      return "pwpack.json at the pack root is the pack's identity: it must name the pack's id and version (and a valid licence). Fix it, run `pwf validate`, then publish again."
+    case 'TGZ_EXTRACT_FAILED':
+      return 'PhiWebs could not open the archive. Publish again from the pack folder (pwf packs it afresh); do not edit the .pwpack by hand.'
+    case 'ESBUILD_FAILED':
+      return 'A block or capability imports something PhiWebs cannot compile; the message names the reason and the file. Import only host modules and files inside the pack, then publish again.'
+    case 'NO_ATOMS':
+      return 'The pack declares no blocks, patterns, pages or capabilities. Add one, then publish again.'
+    case 'PACK_ID_INVALID':
+    case 'PACK_ID_NAMESPACE':
+      return 'The pack id must be under your own publisher handle: @pwpack/<handle>/<name> (get_publisher shows the handle). Change "id" in pwpack.json, then publish again.'
     default:
       if (/LIMIT|TOO_LARGE/i.test(code)) return 'The pack is over a size limit; the message says which. Make it smaller and publish again.'
       return 'Read the message, fix what it says, and publish again.'
@@ -66,13 +106,32 @@ export function marketplaceFailure(code: string, message: string): CommandFailur
   return new CommandFailure(code, message, { lines: [`${code}: ${message}`, `fix: ${marketplaceFix(code)}`] })
 }
 
-async function request(options: MarketplaceOptions, method: string, path: string, body?: FormData): Promise<{ status: number; body: Record<string, unknown> }> {
+/**
+ * A refusal's `details` worth showing beside its message: a compile refusal
+ * names its reason, the import and the file (and line) it stopped at.
+ */
+function withDetails(message: string, details: unknown): string {
+  const d = record(details)
+  const parts: string[] = []
+  if (typeof d['reason'] === 'string' && !message.includes(d['reason'])) parts.push(`reason ${d['reason']}`)
+  if (typeof d['specifier'] === 'string' && !message.includes(`'${d['specifier']}'`)) parts.push(`import '${d['specifier']}'`)
+  if (typeof d['file'] === 'string' && !message.includes(d['file'])) parts.push(`in ${d['file']}`)
+  return parts.length ? `${message} (${parts.join(', ')})` : message
+}
+
+const record = (value: unknown): Record<string, unknown> => (value && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : {})
+
+async function request(options: MarketplaceOptions, method: string, path: string, body?: Record<string, unknown>): Promise<{ status: number; body: Record<string, unknown> }> {
   let res: Response
   try {
     res = await (options.fetch ?? fetch)(`${options.server}${path}`, {
       method,
-      headers: { authorization: `Bearer ${options.accessToken}`, accept: 'application/json' },
-      ...(body ? { body } : {}),
+      headers: {
+        authorization: `Bearer ${options.accessToken}`,
+        accept: 'application/json',
+        ...(body ? { 'content-type': 'application/json' } : {}),
+      },
+      ...(body ? { body: JSON.stringify(body) } : {}),
       signal: AbortSignal.timeout(TIMEOUT_MS),
     })
   } catch (e) {
@@ -101,7 +160,29 @@ async function request(options: MarketplaceOptions, method: string, path: string
           : `HTTP_${res.status}`
   const message =
     typeof err['message'] === 'string' ? err['message'] : typeof b['error_description'] === 'string' ? b['error_description'] : `${method} ${path} answered HTTP ${res.status}`
-  throw marketplaceFailure(code, message)
+  throw marketplaceFailure(code, withDetails(message, err['details']))
+}
+
+/**
+ * PUTs the archive to the presigned upload URL. The URL is the credential and
+ * carries the signed length, so no Authorization header goes with it, and the
+ * length sent is the archive's own.
+ */
+async function upload(options: MarketplaceOptions, url: string, bytes: Uint8Array, contentType: string): Promise<void> {
+  let res: Response
+  try {
+    res = await (options.fetch ?? fetch)(url, {
+      method: 'PUT',
+      headers: { 'content-type': contentType, 'content-length': String(bytes.byteLength) },
+      body: bytes,
+      signal: AbortSignal.timeout(TIMEOUT_MS),
+    })
+  } catch (e) {
+    throw marketplaceFailure('UPLOAD_UNREACHABLE', `cannot upload the pack: ${(e as Error).message}`)
+  }
+  // The answer is the storage's, not the API's: drain it and judge the status.
+  await res.text().catch(() => '')
+  if (!res.ok) throw marketplaceFailure('UPLOAD_FAILED', `the upload URL refused the pack (HTTP ${res.status})`)
 }
 
 /** What a marketplace publish answered. */
@@ -156,17 +237,26 @@ export async function publishPackFolder(root: string, options: MarketplaceOption
   const version = String(identity['version'])
   const packed = await packProject(root, join(root, PWF_DIR, 'publish', archiveName(id, version)))
   const bytes = new Uint8Array(await readFile(packed.file))
-  // The manifest describes exactly these bytes; its id is the folder's, as written.
-  const manifest = deriveManifest(packContent(await readProject(root)), { archive: bytes })
-  const form = new FormData()
-  form.set('file', new Blob([bytes], { type: 'application/gzip' }), basename(packed.file))
-  form.set('manifest', JSON.stringify(manifest))
-  form.set('scope', 'marketplace')
-  const res = await request(options, 'POST', MARKETPLACE_PATHS.publish, form)
-  const data = (res.body['data'] && typeof res.body['data'] === 'object' ? res.body['data'] : {}) as Record<string, unknown>
+  if (bytes.byteLength > MAX_PACK_BYTES) {
+    throw marketplaceFailure('PACK_TOO_LARGE', `the packed pack is ${bytes.byteLength} bytes; PhiWebs takes at most ${MAX_PACK_BYTES} (${MAX_PACK_BYTES / 1024 / 1024} MB)`)
+  }
+
+  // 1. An upload URL signed for exactly these bytes.
+  const issued = record((await request(options, 'POST', MARKETPLACE_PATHS.requestUploadUrl, { size: bytes.byteLength })).body['data'])
+  const uploadUrl = issued['uploadUrl']
+  const key = issued['key']
+  if (typeof uploadUrl !== 'string' || !uploadUrl || typeof key !== 'string' || !key) {
+    throw marketplaceFailure('UPLOAD_URL_UNAVAILABLE', `${options.server} issued no upload URL`)
+  }
+  const signedType = record(issued['headers'])['Content-Type']
+  // 2. The bytes, straight to storage.
+  await upload(options, uploadUrl, bytes, typeof signedType === 'string' && signedType ? signedType : 'application/octet-stream')
+  // 3. Publish what was uploaded; the API reads the manifest from its pwpack.json.
+  const res = await request(options, 'POST', MARKETPLACE_PATHS.buildPublish, { key, scope: 'marketplace' })
+  const data = record(res.body['data'])
   return {
-    id: manifest.id,
-    version: typeof data['version'] === 'string' ? data['version'] : manifest.version,
+    id,
+    version: typeof data['version'] === 'string' ? data['version'] : version,
     listingId: typeof data['listingId'] === 'string' ? data['listingId'] : '',
     state: typeof data['state'] === 'string' ? data['state'] : 'staged',
     listingStatus: typeof data['listingStatus'] === 'string' ? data['listingStatus'] : 'pending',
