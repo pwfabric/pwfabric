@@ -647,8 +647,11 @@ again.
 
 **A pack** goes to the PhiWebs marketplace as your workspace's publisher:
 `pwf` checks the publisher registration (`/api/marketplace/publishers/me`),
-packs the folder, and sends the `.pwpack` with its derived manifest to
-`/api/marketplace/artifacts/publish`. The pack keeps its own id — nothing
+packs the folder, asks PhiWebs for an upload URL of the archive's size
+(`/api/uploads/request-url`), uploads the `.pwpack` there, and publishes the
+uploaded file (`/api/marketplace/artifacts/build-publish`); PhiWebs reads the
+pack's `pwpack.json` from the archive. A pack over 50 MB is refused before
+anything is sent. The pack keeps its own id — nothing
 rewrites it — and lands in review; `pwf` prints the listing and its state. A
 workspace without an approved publisher is told how to register.
 
