@@ -90,6 +90,30 @@ describe('static server', () => {
     }
   })
 
+  it('answers a missing page with the NEAREST 404.html: a locale’s own under its prefix, the root’s elsewhere', async () => {
+    const dir = await builtApp()
+    await mkdir(join(dir, 'de'), { recursive: true })
+    await writeFile(join(dir, '404.html'), '<!doctype html><html lang="en"><p>not here</p>')
+    await writeFile(join(dir, 'de', '404.html'), '<!doctype html><html lang="de"><p>nicht hier</p>')
+    const server = await startStaticServer({ source: { dir }, port: 0 })
+    try {
+      for (const [path, words] of [
+        ['de/pw-check-no-such-page', 'nicht hier'],
+        ['de/a/b/', 'nicht hier'],
+        ['pw-check-no-such-page', 'not here'],
+        ['fr/nothing', 'not here'],
+      ] as const) {
+        const res = await fetch(new URL(path, server.url))
+        expect(res.status, path).toBe(404)
+        expect(await res.text(), path).toContain(words)
+      }
+      // The locale's 404 document itself is a file like any other.
+      expect((await fetch(new URL('de/404.html', server.url))).status).toBe(200)
+    } finally {
+      await server.close()
+    }
+  })
+
   it('compresses as a production host does (br, else gzip) and keeps the build’s cache rules', async () => {
     const dir = await builtApp()
     const big = `export const text = ${JSON.stringify('x'.repeat(4000))}\n`

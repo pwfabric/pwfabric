@@ -102,8 +102,13 @@ export const NOT_FOUND_FILE = '404.html'
 
 /**
  * Resolves a request to a file: the path itself, `<path>/index.html`; for a
- * page path nothing answers, the folder's `404.html` (status 404), or
- * `index.html` when the folder has none.
+ * page path nothing answers, the NEAREST `404.html` (status 404) — in the
+ * request's folder, else the one above, up to the folder's own — or
+ * `index.html` when there is none. An app with locales writes
+ * `<prefix>404.html` for each other locale (pwapp-format §1.1), so
+ * `/de/nichts` is answered in German, as a static host that serves the
+ * nearest `404.html` answers it; served the root's, the page painted in the
+ * default locale and the runner drew it again in the address's.
  */
 export async function resolveRequest(
   source: StaticSource,
@@ -115,8 +120,12 @@ export async function resolveRequest(
     if (body) return { path, body, status: 200 }
   }
   if (rel === '' || !isPagePath(rel)) return null
-  const notFound = await load(source, NOT_FOUND_FILE)
-  if (notFound) return { path: NOT_FOUND_FILE, body: notFound, status: 404 }
+  const folders = rel.split('/').slice(0, -1)
+  for (let n = folders.length; n >= 0; n--) {
+    const path = [...folders.slice(0, n), NOT_FOUND_FILE].join('/')
+    const notFound = await load(source, path)
+    if (notFound) return { path, body: notFound, status: 404 }
+  }
   const shell = await load(source, 'index.html')
   return shell ? { path: 'index.html', body: shell, status: 200 } : null
 }
