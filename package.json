@@ -33,6 +33,7 @@
       "baseline-browser-mapping@<2.11.0": "^2.11.37",
       "brace-expansion@<1.1.21": "^1.1.22",
       "brace-expansion@>=4 <5.0.12": "^5.0.13",
+      "cross-spawn@<7.1.1": "^7.1.2",
       "esbuild@>=0.27.3 <0.28.1": "^0.28.2",
       "fast-uri@<3.1.9": "^3.1.9",
       "js-yaml@>=4 <4.3.2": "^4.3.2",
