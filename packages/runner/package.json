@@ -46,7 +46,7 @@
     "@pwfabric/runtime": "workspace:*"
   },
   "devDependencies": {
-    "@types/node": "^22.20.7",
+    "@types/node": "^26.6.11",
     "@vitest/coverage-v8": "^5.1.2",
     "jsdom": "^26.0.0",
     "typescript": "^5.4.0",
