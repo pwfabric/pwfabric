@@ -1,5 +1,9 @@
 # @pwfabric/pack
 
+## 3.14.1
+
+- No changes; released with the other packages at 3.14.1.
+
 ## 3.14.0
 
 - No changes; released with the other packages at 3.14.0.

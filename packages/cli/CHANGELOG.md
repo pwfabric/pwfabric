@@ -1,5 +1,13 @@
 # @pwfabric/cli
 
+## 3.14.1
+
+- Fixed: on the not-found page (and the sign-in screen) a fragment-only link such as the skip link stays `#main`; it was written as `/not-found/#main`, an address the app does not serve, so `pwf check --links` failed on every 404 page.
+- Fixed: `pwf font add` no longer records a local source path as the font's `origin` (local: none; npm: the package's npmjs.com page) and copies the font's licence when the package has one beside the files or one folder up.
+- Fixed: `pwf check --links` reads only real start-tag attributes; addresses inside code samples, comments and script/style text are no longer reported as broken links.
+- Fixed: `llms-full.txt` writes a `pre` as a fenced code block with its language (from `data-lang` or a `language-*`/`lang-*` class) instead of collapsing it onto one line, and no longer reads button or control text such as a copy button's "Copy".
+- Fixed: the static server behind `pwf run`, `pwf dev` and `pwf check --hydration` answers an unknown address with the nearest `404.html` (so `/en/…` gets the English not-found page), as a host does.
+
 ## 3.14.0
 
 - Changed: the page the browser shows after `pwf login` signs in to PhiWebs carries the PhiWebs brand (logo, colours, a dark variant); its wording, status codes and escaping are unchanged, and it loads nothing from outside.
