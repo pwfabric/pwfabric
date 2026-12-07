@@ -1,5 +1,9 @@
 # @pwfabric/runner
 
+## 3.14.2
+
+- No changes; released with the other packages at 3.14.2.
+
 ## 3.14.1
 
 - Fixed: on the not-found page and the sign-in screen, which are not routes, a fragment-only link stays as written (`#main`) in the first frame and after hydration, matching the built page.

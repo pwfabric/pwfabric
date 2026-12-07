@@ -1,5 +1,9 @@
 # @pwfabric/cli
 
+## 3.14.2
+
+- Fixed: the static server behind `pwf run`, `pwf dev` and `pwf check --hydration` matches `_redirects` rules against the path as requested, its trailing slash included. A site with the common rule `/about /about/ 301` no longer redirects `/about/` to itself forever (the browser's "too many redirects"); a rule whose `from` ends with `/` now matches, and a splat carries a trailing slash through to its target. File lookup is unchanged.
+
 ## 3.14.1
 
 - Fixed: on the not-found page (and the sign-in screen) a fragment-only link such as the skip link stays `#main`; it was written as `/not-found/#main`, an address the app does not serve, so `pwf check --links` failed on every 404 page.

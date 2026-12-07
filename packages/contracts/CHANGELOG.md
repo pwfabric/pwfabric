@@ -1,5 +1,9 @@
 # @pwfabric/contracts
 
+## 3.14.2
+
+- No changes; released with the other packages at 3.14.2.
+
 ## 3.14.1
 
 - No changes; released with the other packages at 3.14.1.
