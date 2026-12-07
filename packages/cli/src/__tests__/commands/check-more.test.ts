@@ -31,6 +31,23 @@ describe('documentLinks and mediaLinks', () => {
     expect(documentLinks(`<a href='a/?x=1&amp;y=2'>a</a><img srcset="b.png 1x, , c.png 2x">`)).toEqual(['a/?x=1&y=2', 'b.png', 'c.png'])
   })
 
+  it('read only the attributes of real elements: an address inside a code sample is text, not a link', () => {
+    const html = [
+      '<p>Link the logo:</p>',
+      // A code block as a highlighter writes it: the tag is text, its quotes need no escaping.
+      '<pre data-lang="html"><code>&lt;<span data-tok="tag">img</span> src="./assets/logo.png"&gt;\n&lt;a href="/missing/"&gt;x&lt;/a&gt;</code></pre>',
+      '<p>Or inline: <code>&lt;link href="theme.css"&gt;</code> and <code>srcset="a.png 1x, b.png 2x"</code>.</p>',
+      // A real link inside a code span is still a link.
+      '<p><a href="/cli/"><code>pwf build</code></a></p>',
+      // Script, style, title and comment text are not markup either.
+      `<script>document.write('<img src="from-script.png">')</script><style>a[href="x"]::after{content:'<a href="y">'}</style>`,
+      '<title>An <a href="t"> in a title</title><!-- <img src="commented.png"> --><textarea><a href="typed"></textarea>',
+      '<script type="module" src="./assets/runner.js"></script>',
+      `<img alt="a > b" src="real.png" srcset='r1.png 1x, r2.png 2x'>`,
+    ].join('')
+    expect(documentLinks(html)).toEqual(['/cli/', './assets/runner.js', 'real.png', 'r1.png', 'r2.png'])
+  })
+
   it('say why a video or audio file loads up front, from its own src or its sources', () => {
     expect(mediaLinks(`<video preload><source src='a.mp4'></video><audio preload=auto src="b.mp3"></audio><video autoplay src="c.webm"></video><video preload="none" src="d.mp4"></video>`)).toEqual([
       { url: 'a.mp4', kind: 'video', upfront: 'preload' },
@@ -60,6 +77,13 @@ describe('brokenLinks', () => {
     )
     const r = brokenLinks(await readBuiltOutput(out), 'https://shop.example')
     expect(r.broken.map((b) => `${b.link} — ${b.why}`)).toEqual(["https://shop.example — is outside the app's base /shop/", "/elsewhere/ — is outside the app's base /shop/", '%E0%A4%A — is not a valid address'])
+  })
+
+  it('reports no address written inside a code sample, and still reports a real broken link beside it', async () => {
+    const { out } = await built()
+    await withBody(out, '<pre><code>&lt;script src="./assets/boot.js"&gt;&lt;/script&gt;\n&lt;link href="./assets/theme.css"&gt;</code></pre><a href="nowhere/">real</a>')
+    const r = brokenLinks(await readBuiltOutput(out))
+    expect(r.broken.map((b) => b.link)).toEqual(['nowhere/'])
   })
 
   it('accepts a redirect off-site', async () => {
