@@ -5,7 +5,7 @@ import { fileURLToPath } from 'node:url'
 import { packFromRecord, writePwpack } from '@pwfabric/pack'
 import { main } from '../../index.js'
 import { appFolderOf, parsePort, runRun, untilSignal, DEFAULT_RUN_PORT } from '../../commands/run.js'
-import { contentTypeOf, isPagePath, parseHeadersFile, requestPath, startStaticServer, type StaticServer } from '../../commands/lib/static-server.js'
+import { contentTypeOf, isPagePath, parseHeadersFile, redirectPath, requestPath, startStaticServer, type StaticServer } from '../../commands/lib/static-server.js'
 import { headersFile } from '../../dev/csp.js'
 import { capture, tempDir } from './helpers.js'
 
@@ -257,6 +257,61 @@ describe('static server', () => {
     expect(requestPath('/a%2F..%2Fb')).toBeNull()
     expect(requestPath('/a%5Cb')).toBeNull()
     expect(requestPath('/a%00b')).toBeNull()
+  })
+
+  /** A build with an `about/` page and `_redirects`; `at` fetches without following redirects. */
+  async function redirecting(rules: string, body: (at: (p: string) => Promise<Response>) => Promise<void>): Promise<void> {
+    const dir = await builtApp()
+    await mkdir(join(dir, 'about'), { recursive: true })
+    await writeFile(join(dir, 'about', 'index.html'), '<p>about</p>')
+    await writeFile(join(dir, '_redirects'), rules)
+    const server = await startStaticServer({ source: { dir }, port: 0 })
+    try {
+      await body((p) => fetch(new URL(p, server.url), { redirect: 'manual' }))
+    } finally {
+      await server.close()
+    }
+  }
+
+  it('serves the slashed page a `/about /about/` rule sends the slash-less address to, instead of redirecting it to itself', async () => {
+    await redirecting('/about /about/ 301\n', async (at) => {
+      const page = await at('about/')
+      expect(page.status).toBe(200)
+      expect(await page.text()).toBe('<p>about</p>')
+      const bare = await at('about')
+      expect(bare.status).toBe(301)
+      expect(bare.headers.get('location')).toBe('/about/')
+    })
+  })
+
+  it('matches a rule from a slashed path on that path only', async () => {
+    await redirecting('/a/ /b/ 301\n', async (at) => {
+      const slashed = await at('a/')
+      expect(slashed.status).toBe(301)
+      expect(slashed.headers.get('location')).toBe('/b/')
+      expect((await at('a')).status).toBe(200)
+    })
+  })
+
+  it('fills a splat with the rest of the path as requested, never off the site', async () => {
+    await redirecting('/blog/* /news/:splat 302\n/go/* /:splat 301\n', async (at) => {
+      expect((await at('blog/2026/hello')).headers.get('location')).toBe('/news/2026/hello')
+      expect((await at('blog/2026/hello/')).headers.get('location')).toBe('/news/2026/hello/')
+      expect((await at('go//evil.com/')).headers.get('location')).toBe('/evil.com/')
+      expect((await at('go/%5Cevil.com/')).status).toBe(404)
+    })
+  })
+
+  it('gives the redirect path: the safe path with the trailing slash it was sent with', () => {
+    expect(redirectPath('/')).toBe('/')
+    expect(redirectPath('/about')).toBe('/about')
+    expect(redirectPath('/about/')).toBe('/about/')
+    expect(redirectPath('/about/?q=1#x')).toBe('/about/')
+    expect(redirectPath('/a//b//')).toBe('/a/b/')
+    expect(redirectPath('/a/./b/.')).toBe('/a/b/')
+    expect(redirectPath('/a%2F..%2Fb/')).toBeNull()
+    expect(redirectPath('/a%5Cb/')).toBeNull()
+    expect(redirectPath('/a%00b/')).toBeNull()
   })
 })
 
