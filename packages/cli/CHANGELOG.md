@@ -1,5 +1,9 @@
 # @pwfabric/cli
 
+## 3.14.0
+
+- Changed: the page the browser shows after `pwf login` signs in to PhiWebs carries the PhiWebs brand (logo, colours, a dark variant); its wording, status codes and escaping are unchanged, and it loads nothing from outside.
+
 ## 3.13.0
 
 - Changed: `pwf publish` of a pack folder and `pwf_publish_pack` upload the .pwpack through a PhiWebs upload URL (ask for a URL of the archive's size, PUT the bytes to it, then publish the uploaded key) instead of one multipart POST, and no longer send a manifest (PhiWebs reads pwpack.json from the archive). A pack over 50 MB is refused before anything is sent, and the new refusals read with a fix: `PACK_TOO_LARGE` names the 50 MB limit, `ESBUILD_FAILED` shows its reason and file, an expired or refused upload (`UPLOAD_FAILED`, `KEY_NOT_OWNED`, `UPLOAD_NOT_FOUND`) says to publish again. Needs a PhiWebs API that serves `/api/uploads/request-url` and `/api/marketplace/artifacts/build-publish`.
