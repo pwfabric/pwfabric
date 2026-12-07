@@ -43,7 +43,15 @@ interface FontFace {
 interface FontSource {
   readonly faces: FontFace[]
   readonly licence?: { readonly name: string; readonly bytes: Uint8Array }
-  readonly origin: string
+  /**
+   * Where the files came from, as provenance records it: an `https://`
+   * address, or none. A local path is not an origin — it names a folder on
+   * the machine that ran the command, which nobody reading the app can open
+   * (and a provenance `origin` is a URL).
+   */
+  readonly origin?: string
+  /** How the command names the source in a refusal (the path, the address, the package). */
+  readonly label: string
   readonly license?: string
   /** The family's generic family, from the package's metadata (Fontsource `category`). */
   readonly category?: string
@@ -107,7 +115,24 @@ function styleOf(raw: string): 'normal' | 'italic' {
 /** A licence text by its name: LICENSE, LICENCE, OFL, COPYING (any extension). */
 const LICENCE_NAME = /^(?:licen[cs]e|ofl|copying)(?:[._-].*)?$/i
 
-/** Faces from a local `.woff2` file or a folder of them, with a licence text found beside them. */
+/**
+ * The licence text of a font folder: beside the files, else in the folder
+ * above them — a font package keeps its files in a sub-folder (`files/`,
+ * `fonts/webfonts/`) and its LICENSE / OFL.txt at its root.
+ */
+async function licenceNear(dir: string): Promise<{ name: string; bytes: Uint8Array } | undefined> {
+  for (const at of [dir, dirname(dir)]) {
+    const names = await readdir(at).catch(() => [] as string[])
+    for (const name of names.filter((n) => LICENCE_NAME.test(n)).sort()) {
+      const info = await stat(join(at, name)).catch(() => null)
+      if (info?.isFile()) return { name, bytes: new Uint8Array(await readFile(join(at, name))) }
+    }
+    if (dirname(at) === at) break
+  }
+  return undefined
+}
+
+/** Faces from a local `.woff2` file or a folder of them, with a licence text found beside them or in the folder above. */
 async function fromPath(path: string, family: string, weight: number | string, style: 'normal' | 'italic'): Promise<FontSource> {
   const info = await stat(path).catch(() => null)
   if (!info) throw new CommandFailure('FONT_SOURCE_MISSING', `${path} does not exist`)
@@ -127,12 +152,9 @@ async function fromPath(path: string, family: string, weight: number | string, s
       style: italic ? 'italic' : style,
     })
   }
-  const licenceName = (await readdir(dir)).find((n) => LICENCE_NAME.test(n))
-  return {
-    faces,
-    ...(licenceName ? { licence: { name: licenceName, bytes: new Uint8Array(await readFile(join(dir, licenceName))) } } : {}),
-    origin: path,
-  }
+  const licence = await licenceNear(dir)
+  // No origin: a local path is no address anyone else can open.
+  return { faces, ...(licence ? { licence } : {}), label: path }
 }
 
 /** One face downloaded from an `https://` address. */
@@ -141,7 +163,7 @@ async function fromUrl(url: string, family: string, weight: number | string, sty
   const res = await fetchFn(url)
   if (!res.ok) throw new CommandFailure('FONT_DOWNLOAD_FAILED', `${url} answered ${res.status}`)
   const name = safeName(decodeURIComponent(new URL(url).pathname.split('/').pop() ?? 'font.woff2'))
-  return { faces: [{ name: name.startsWith(slug(family)) ? name : `${slug(family)}-${name}`, bytes: new Uint8Array(await res.arrayBuffer()), weight, style }], origin: url }
+  return { faces: [{ name: name.startsWith(slug(family)) ? name : `${slug(family)}-${name}`, bytes: new Uint8Array(await res.arrayBuffer()), weight, style }], origin: url, label: url }
 }
 
 /** The `unicode-range` of each file a package's CSS declares, by file name. */
@@ -157,6 +179,11 @@ function unicodeRangesOf(files: ReadonlyMap<string, Uint8Array>): Map<string, st
     }
   }
   return out
+}
+
+/** The npm page of a package at one version (`https://www.npmjs.com/package/@fontsource/inter/v/5.1.0`). */
+export function npmPageOf(pkg: string, version: string): string {
+  return `https://www.npmjs.com/package/${pkg}/v/${encodeURIComponent(version)}`
 }
 
 /**
@@ -234,7 +261,9 @@ async function fromNpm(
   return {
     faces,
     ...(licencePath ? { licence: { name: licencePath, bytes: files.get(licencePath) as Uint8Array } } : {}),
-    origin: `npm:${pkg}@${doc.version ?? version}`,
+    // The package's page on npm, the version taken: an address a reader can open.
+    origin: npmPageOf(pkg, doc.version ?? version),
+    label: `npm:${pkg}@${doc.version ?? version}`,
     ...(typeof doc.license === 'string' ? { license: doc.license } : {}),
     ...(category ? { category } : {}),
   }
@@ -297,7 +326,7 @@ export async function fontAdd(options: FontAddOptions): Promise<FontAddResult> {
   else source = await fromPath(resolve(options.root, from), family, weights[0] as number | string, styles[0] as 'normal' | 'italic')
 
   for (const face of source.faces) {
-    if (!isWoff2(face.bytes)) throw new CommandFailure('FONT_FILE_INVALID', `${face.name} from ${source.origin} is not WOFF2 (its bytes do not start with wOF2)`)
+    if (!isWoff2(face.bytes)) throw new CommandFailure('FONT_FILE_INVALID', `${face.name} from ${source.label} is not WOFF2 (its bytes do not start with wOF2)`)
     if (face.bytes.byteLength > FONT_FILE_MAX) throw new CommandFailure('FONT_FILE_INVALID', `${face.name} is ${face.bytes.byteLength} bytes, more than the 500 KB a font file may be`)
   }
 
@@ -329,7 +358,7 @@ export async function fontAdd(options: FontAddOptions): Promise<FontAddResult> {
     const hash = `sha256:${createHash('sha256').update(face.bytes).digest('hex')}`
     const at = items.findIndex((i) => i && i['path'] === path)
     if (at >= 0 && items[at]?.['hash'] === hash) continue
-    const entry = { path, hash, source: 'provided', createdAt, ...(source.license ? { license: source.license } : {}), origin: source.origin }
+    const entry = { path, hash, source: 'provided', createdAt, ...(source.license ? { license: source.license } : {}), ...(source.origin ? { origin: source.origin } : {}) }
     if (at >= 0) items[at] = entry
     else items.push(entry)
     provenanceChanged = true
@@ -590,7 +619,7 @@ export const fontCommand: Command = {
 pwf font remove <family> [--theme <id>] [--dir <project>]
 
   <family>          the family name the typography tokens use ("Inter")
-  --from <path>     a .woff2 file, or a folder of them (a licence text beside them is copied too)
+  --from <path>     a .woff2 file, or a folder of them (a licence text beside them, or in the folder above, is copied too)
   --from <https>    one .woff2 file to download
   --from npm:<pkg>  a font package from the npm registry (a Fontsource package):
                     its files of the subsets, weights and styles asked for
