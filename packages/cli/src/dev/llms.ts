@@ -9,6 +9,11 @@
  * exactly what a reader without scripts reads, never a template and never
  * data the build does not have.
  *
+ * A code block (`pre`) is written as a fenced block, as it is shown: its
+ * lines and spaces kept, its language when it names one. A control (a
+ * button, an element in a control's role) is operated, not read: a copy
+ * button's "Copy" is not the page's words.
+ *
  * CHROME IS LEFT OUT. What the layout draws around the page (its header,
  * its footer, a sidebar beside the slot) and every block that declares itself
  * chrome (the `chrome` trait: a sidebar, a table of contents, a search box, a
@@ -34,13 +39,61 @@ const BLOCK = new Set([
   'tfoot', 'ul', 'label',
 ])
 
+/**
+ * The roles of a control: what the reader operates, not reads. A copy
+ * button's "Copy", a tab's label, a switch's state are the page's furniture,
+ * written once per control and never the page's words.
+ */
+const CONTROL_ROLES = new Set([
+  'button', 'checkbox', 'combobox', 'menuitem', 'menuitemcheckbox', 'menuitemradio', 'option', 'radio', 'scrollbar',
+  'searchbox', 'slider', 'spinbutton', 'switch', 'tab', 'textbox',
+])
+
+/** A form control or an element in a control's role (`role="tab"`): read by nobody but the hand that operates it. */
+function isControl(el: Element): boolean {
+  if (el.tag === 'button') return true
+  const role = el.attrs.get('role')
+  return role !== undefined && role.trim().split(/\s+/).some((r) => CONTROL_ROLES.has(r.toLowerCase()))
+}
+
 function hidden(el: Element): boolean {
-  if (SKIP.has(el.tag) || el.attrs.has('hidden') || el.attrs.get('aria-hidden') === 'true') return true
+  if (SKIP.has(el.tag) || isControl(el) || el.attrs.has('hidden') || el.attrs.get('aria-hidden') === 'true') return true
   const style = parseStyle(el.attrs.get('style'))
   return style.get('display') === 'none' || style.get('visibility') === 'hidden'
 }
 
 const squash = (s: string): string => s.replace(/\s+/g, ' ').trim()
+
+/** A preformatted element's text as it is shown: its spaces and line breaks kept, what it hides left out. */
+function preText(node: Element | string): string {
+  if (typeof node === 'string') return node
+  if (hidden(node)) return ''
+  if (node.tag === 'br') return '\n'
+  return node.content.map(preText).join('')
+}
+
+/** The language a code block names: `data-lang`, or a `language-*` / `lang-*` class, on the `pre` or the `code` in it. */
+function codeLanguageOf(pre: Element): string | undefined {
+  for (const el of [pre, ...pre.children.filter((c) => c.tag === 'code')]) {
+    const named = el.attrs.get('data-lang') ?? /(?:^|\s)lang(?:uage)?-([^\s]+)/.exec(el.attrs.get('class') ?? '')?.[1]
+    if (named && /^[A-Za-z0-9_+#.-]{1,32}$/.test(named)) return named.toLowerCase()
+  }
+  return undefined
+}
+
+/**
+ * A `pre` as a fenced code block: its text as written (the line break the
+ * parser keeps after `<pre>` and the blank lines at its ends dropped),
+ * fenced with more backticks than any run in it, its language when it names
+ * one. Undefined when it holds no text.
+ */
+function fencedCode(pre: Element): string | undefined {
+  const code = preText(pre).replace(/^\r?\n/, '').replace(/^(?:[ \t]*\r?\n)+/, '').replace(/\s+$/, '')
+  if (code.trim() === '') return undefined
+  const longest = Math.max(0, ...[...code.matchAll(/`+/g)].map((m) => m[0].length))
+  const fence = '`'.repeat(Math.max(3, longest + 1))
+  return `${fence}${codeLanguageOf(pre) ?? ''}\n${code}\n${fence}`
+}
 
 /** Resolves a link the frame writes to an absolute address; undefined drops the link and keeps its text. */
 export type LinkResolver = (href: string) => string | undefined
@@ -146,6 +199,14 @@ export function markdownOf(root: Element, link: LinkResolver, chrome: Chrome = N
       const text = squash(inline(node, link))
       const anchor = node.attrs.get('id') || block
       if (text) blocks.push(`${'#'.repeat(Number(heading[1]))} ${text}${anchor ? ` {#${anchor}}` : ''}`)
+      return
+    }
+    if (node.tag === 'pre') {
+      // A code block is kept as it is shown, fenced, never run into the prose
+      // around it or into the next code block.
+      flush()
+      const code = fencedCode(node)
+      if (code) blocks.push(code)
       return
     }
     if (node.tag === 'li') {
