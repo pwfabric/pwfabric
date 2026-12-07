@@ -28,6 +28,7 @@ export {
   fillSharedStyles,
   PAGE_ATTR,
   FIRST_FRAME_USER,
+  anchorPageOf,
   pageBlocksOf,
   pageSurfaceOf,
   firstFrameDoorOf,

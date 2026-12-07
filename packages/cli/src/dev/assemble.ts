@@ -1401,8 +1401,10 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
       at += result.pages.length
       // Under path routing each page is a document of its own: a fragment-only
       // link names a place in THAT page, not in the one `<base href>` names.
-      // Rewritten on the final frame, after the shared rules left it.
-      const framed = byPath ? mine.map((p) => ({ ...p, html: onPageFragmentLinks(p.html, href(p.key)) })) : mine
+      // Rewritten on the final frame, after the shared rules left it. Not on
+      // the not-found page: it has no address (it is served wherever nothing
+      // is), so its `#main` stays `#main`, as the runner draws it.
+      const framed = byPath ? mine.map((p) => (p.key === notFoundPage?.key ? p : { ...p, html: onPageFragmentLinks(p.html, href(p.key)) })) : mine
       const other = lang !== undefined && lang !== locales?.defaultLocale ? editions.get(lang) : undefined
       const frameLang = other ? lang : undefined
       const hints = other ? other.hinted : hinted
