@@ -87,6 +87,27 @@ export function requestPath(rawUrl: string): string | null {
   return parts.join('/')
 }
 
+/**
+ * The request path as `_redirects` rules are matched against it: `/` + the
+ * safe relative path, with the trailing slash the request was sent with
+ * (`/about/` stays `/about/`), or null when {@link requestPath} refuses it.
+ * A static host matches a rule against the path as requested, so the common
+ * `/about /about/ 301` sends `/about` on and leaves `/about/` to its file;
+ * matched without the slash, `/about/` was sent to itself forever.
+ */
+export function redirectPath(rawUrl: string): string | null {
+  const rel = requestPath(rawUrl)
+  if (rel === null) return null
+  if (rel === '') return '/'
+  let slashed = false
+  try {
+    slashed = new URL(rawUrl, 'http://localhost').pathname.endsWith('/')
+  } catch {
+    return null
+  }
+  return `/${rel}${slashed ? '/' : ''}`
+}
+
 async function load(source: StaticSource, rel: string): Promise<Uint8Array | null> {
   if ('files' in source) return source.files.get(rel) ?? null
   const root = resolve(source.dir)
@@ -205,7 +226,8 @@ export function parseRedirectsFile(text: string): RedirectRule[] {
 }
 
 /**
- * Where `path` (`/` + the relative path) is sent, or undefined: the first rule
+ * Where `path` (`/` + the relative path, its trailing slash as requested —
+ * see {@link redirectPath}) is sent, or undefined: the first rule
  * whose `from` matches — exactly, or by a trailing splat (`/blog/*`), whose
  * match fills `:splat` in the target.
  *
@@ -311,9 +333,11 @@ async function handle(
     return
   }
   const rel = requestPath(req.url ?? '/')
-  // The build's redirects, before any file — as a static host applies them.
+  // The build's redirects, before any file — as a static host applies them,
+  // to the path as requested: its trailing slash kept (see redirectPath).
   const redirects = await load(source, REDIRECTS_FILE)
-  const sent = rel !== null && redirects ? redirectFor(parseRedirectsFile(new TextDecoder().decode(redirects)), `/${rel}`) : undefined
+  const asSent = redirects ? redirectPath(req.url ?? '/') : null
+  const sent = asSent !== null && redirects ? redirectFor(parseRedirectsFile(new TextDecoder().decode(redirects)), asSent) : undefined
   if (sent) {
     res.writeHead(sent.status, { location: sent.location, 'cache-control': 'no-cache' }).end()
     return
