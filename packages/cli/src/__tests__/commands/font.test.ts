@@ -6,7 +6,7 @@
  */
 import { existsSync } from 'node:fs'
 import { mkdir, readFile, rm, symlink, writeFile } from 'node:fs/promises'
-import { join, resolve } from 'node:path'
+import { basename, join, resolve } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { gzipSync } from 'node:zlib'
 import { describe, expect, it } from 'vitest'
@@ -59,6 +59,51 @@ describe('pwf font add --from <path>', () => {
     expect(await fontsOf(root)).toHaveLength(1)
   })
 
+  it('records no origin for a local path: a folder on this machine is no address (provenance origin is a URL)', async () => {
+    const root = await appFolder()
+    await writeFile(join(root, 'cal.woff2'), await readFile(FONT))
+    await fontAdd({ root, family: 'Caligraphic', from: 'cal.woff2' })
+    const outside = await tempDir()
+    await writeFile(join(outside, 'cal-700.woff2'), await readFile(FONT))
+    await fontAdd({ root, family: 'Caligraphic', from: join(outside, 'cal-700.woff2'), weights: ['700'] })
+    const items = (await json(join(root, 'media', 'provenance.json')))['items'] as Record<string, unknown>[]
+    expect(items).toHaveLength(2)
+    for (const item of items) {
+      expect(item).not.toHaveProperty('origin')
+      expect(JSON.stringify(item)).not.toContain(basename(outside))
+    }
+  })
+
+  it('copies the licence from the folder above the files, where a font package keeps it (files/ beside LICENSE)', async () => {
+    const root = await appFolder()
+    const pkg = await tempDir()
+    await mkdir(join(pkg, 'files'), { recursive: true })
+    await writeFile(join(pkg, 'files', 'caligraphic-latin-400-normal.woff2'), await readFile(FONT))
+    await writeFile(join(pkg, 'OFL.txt'), await readFile(LICENCE))
+    const r = await fontAdd({ root, family: 'Caligraphic', from: join(pkg, 'files') })
+    expect(r.written.sort()).toEqual(['media/fonts/caligraphic-OFL.txt', 'media/fonts/caligraphic-latin-400-normal.woff2'])
+    expect(await readFile(join(root, 'media', 'fonts', 'caligraphic-OFL.txt'))).toEqual(await readFile(LICENCE))
+    // A single file names its folder the same way.
+    const one = await appFolder()
+    const single = await fontAdd({ root: one, family: 'Caligraphic', from: join(pkg, 'files', 'caligraphic-latin-400-normal.woff2') })
+    expect(single.written).toContain('media/fonts/caligraphic-OFL.txt')
+    // A licence beside the files wins over one above them.
+    await writeFile(join(pkg, 'files', 'LICENSE'), 'beside')
+    const both = await appFolder()
+    await fontAdd({ root: both, family: 'Caligraphic', from: join(pkg, 'files') })
+    expect(await readFile(join(both, 'media', 'fonts', 'caligraphic-LICENSE.txt'), 'utf8')).toBe('beside')
+    expect(existsSync(join(both, 'media', 'fonts', 'caligraphic-OFL.txt'))).toBe(false)
+  })
+
+  it('copies no licence when there is none beside the files or above them', async () => {
+    const root = await appFolder()
+    const pkg = await tempDir()
+    await mkdir(join(pkg, 'files'), { recursive: true })
+    await writeFile(join(pkg, 'files', 'cal.woff2'), await readFile(FONT))
+    const r = await fontAdd({ root, family: 'Caligraphic', from: join(pkg, 'files') })
+    expect(r.written).toEqual(['media/fonts/caligraphic-cal.woff2'])
+  })
+
   it('refuses a file that is not woff2', async () => {
     const root = await appFolder()
     await writeFile(join(root, 'x.woff2'), 'not a font, just text here')
@@ -86,6 +131,8 @@ describe('pwf font add --from <https> and npm:<package>', () => {
     }) as unknown as typeof fetch
     const r = await fontAdd({ root, family: 'Caligraphic', from: 'https://cdn.example.com/fonts/cal.woff2', fetch: fetchStub })
     expect(r.written).toEqual(['media/fonts/caligraphic-cal.woff2'])
+    const items = (await json(join(root, 'media', 'provenance.json')))['items'] as Record<string, unknown>[]
+    expect(items[0]?.['origin']).toBe('https://cdn.example.com/fonts/cal.woff2')
   })
 
   it('takes the asked weights and styles of a Fontsource package, latin and latin-ext only, with their unicode-range and the licence', async () => {
@@ -124,7 +171,7 @@ describe('pwf font add --from <https> and npm:<package>', () => {
       { src: 'media/fonts/inter-latin-ext-400-normal.woff2', weight: 400, unicodeRange: 'U+0100-02BA' },
     ])
     const provenance = (await json(join(root, 'media', 'provenance.json')))['items'] as { license?: string; origin?: string }[]
-    expect(provenance[0]).toMatchObject({ license: 'OFL-1.1', origin: 'npm:@fontsource/inter@5.1.0' })
+    expect(provenance[0]).toMatchObject({ license: 'OFL-1.1', origin: 'https://www.npmjs.com/package/@fontsource/inter/v/5.1.0' })
     expect(asked).toHaveLength(2)
   })
 })

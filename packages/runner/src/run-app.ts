@@ -566,7 +566,17 @@ export async function runApp(opts: RunAppOptions = {}): Promise<void> {
    * host's password door reaches the navbar too.
    */
   function pageContext(user = accountUserFrom({ appSession, bridgeSession: bridge?.session })): Parameters<typeof pageBlocksOf>[2] {
-    return { entry, toHref: router.toHref, navigation, door, user, messages: say, ...(ownSignIn ? { signInSurfaceId: ownSignIn } : {}), session: visitorSession.read() }
+    return {
+      entry,
+      toHref: router.toHref,
+      navigation,
+      door,
+      user,
+      messages: say,
+      ...(ownSignIn ? { signInSurfaceId: ownSignIn } : {}),
+      ...(project.notFoundSurfaceId ? { notFoundSurfaceId: project.notFoundSurfaceId } : {}),
+      session: visitorSession.read(),
+    }
   }
 
   /**

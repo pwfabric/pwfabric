@@ -31,18 +31,34 @@ export interface BrokenLink {
   readonly why: string
 }
 
-/** Every URL a document names: `href`, `src`, `poster`, `action` and each `srcset` candidate. */
+/** Elements whose content is text, never markup: what looks like a tag inside them is not one. */
+const RAW_TEXT = /(<(script|style|textarea|title)\b(?:"[^"]*"|'[^']*'|[^'">])*>)[\s\S]*?(<\/\2\s*>)/gi
+/** A start tag: its name, then its attributes up to the first `>` outside a quoted value. */
+const START_TAG = /<[a-zA-Z][^\s/>]*((?:"[^"]*"|'[^']*'|[^'">])*)>/g
+/** A link attribute inside a start tag. */
+const LINK_ATTR = /(?:^|\s)(href|src|poster|action|srcset)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi
+
+/**
+ * Every URL a document names: `href`, `src`, `poster`, `action` and each
+ * `srcset` candidate — attributes of the document's own elements only. What
+ * a page SHOWS is not a link: a code sample (`<pre>`, `<code>`) writes
+ * `&lt;img src="logo.png"&gt;` as text, whose quotes need no escaping, and
+ * read as markup it was reported as a broken link. Comments and the text of
+ * a script, style, textarea or title are not markup either.
+ */
 export function documentLinks(html: string): string[] {
   const out: string[] = []
-  const body = html.replace(/<script\b[^>]*>[\s\S]*?<\/script>/gi, (m) => (/^<script\b[^>]*\bsrc=/i.test(m) ? m.replace(/>[\s\S]*$/, '>') : ''))
-  for (const m of body.matchAll(/\s(href|src|poster|action|srcset)\s*=\s*(?:"([^"]*)"|'([^']*)')/gi)) {
-    const value = (m[2] ?? m[3] ?? '').replace(/&amp;/g, '&')
-    if ((m[1] as string).toLowerCase() === 'srcset') {
-      for (const part of value.split(',')) {
-        const url = part.trim().split(/\s+/)[0]
-        if (url) out.push(url)
-      }
-    } else out.push(value)
+  const markup = html.replace(/<!--[\s\S]*?-->/g, '').replace(RAW_TEXT, '$1$3')
+  for (const tag of markup.matchAll(START_TAG)) {
+    for (const m of (tag[1] as string).matchAll(LINK_ATTR)) {
+      const value = (m[2] ?? m[3] ?? '').replace(/&amp;/g, '&')
+      if ((m[1] as string).toLowerCase() === 'srcset') {
+        for (const part of value.split(',')) {
+          const url = part.trim().split(/\s+/)[0]
+          if (url) out.push(url)
+        }
+      } else out.push(value)
+    }
   }
   return out
 }

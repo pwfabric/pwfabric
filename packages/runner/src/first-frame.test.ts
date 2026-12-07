@@ -1,5 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import {
+  anchorPageOf,
   FIRST_FRAME_USER,
   firstFrameAuthState,
   firstFrameDoorOf,
@@ -136,5 +137,39 @@ describe('the account control on the app’s own sign-in screen', () => {
     expect(accountOf(pageBlocksOf(receipt.blocks, 'home', withAccount(null, 'signin')))).toMatchObject({ state: 'signed-out' })
     expect(accountOf(pageBlocksOf(receipt.blocks, 'signin', withAccount({ name: 'Ada' }, 'signin')))).toMatchObject({ state: 'signed-in' })
     expect(accountOf(pageBlocksOf(receipt.blocks, 'signin', withAccount(null)))).toMatchObject({ state: 'signed-out' })
+  })
+})
+
+describe('a fragment-only link on a page without an address (envelope §2.3, §3)', () => {
+  const jump = { blocks: [{ id: 'skip', type: 'link', props: { href: '#main', label: 'Skip' } }] } as unknown as SurfaceReceipt
+  const hrefOf = (blocks: SurfaceReceipt['blocks']): unknown => (blocks[0] as { props: { href: unknown } }).props.href
+  const path = (lang?: string) => (k: string) => (lang ? `/${lang}/${k}/` : `/${k}/`)
+  const pathCtx = (toHref: (k: string) => string) => ({ ...ctx(), toHref, notFoundSurfaceId: 'not-found', signInSurfaceId: 'signin' })
+
+  it('a page writes it onto its own address, with and without a locale prefix', () => {
+    expect(hrefOf(pageBlocksOf(jump.blocks, 'pricing', pathCtx(path())))).toBe('/pricing/#main')
+    expect(hrefOf(pageBlocksOf(jump.blocks, 'pricing', pathCtx(path('de'))))).toBe('/de/pricing/#main')
+  })
+
+  it('the not-found page and the sign-in screen keep it a fragment: they are drawn at whatever address asked', () => {
+    for (const toHref of [path(), path('de')]) {
+      expect(hrefOf(pageBlocksOf(jump.blocks, 'not-found', pathCtx(toHref)))).toBe('#main')
+      expect(hrefOf(pageBlocksOf(jump.blocks, 'signin', pathCtx(toHref)))).toBe('#main')
+    }
+  })
+
+  it('the link writer a block draws through (`appHref`) follows the same rule', () => {
+    const own = project({ notFoundSurfaceId: 'not-found' })
+    const linkHref = (pageKey: string) =>
+      firstFrameOptions({ project: own, appearanceRef: undefined, receipt: jump, entry: 'home', toHref: path(), pageKey })['linkHref'] as (h: string) => string
+    expect(linkHref('pricing')('#main')).toBe('/pricing/#main')
+    expect(linkHref('not-found')('#main')).toBe('#main')
+  })
+
+  it('anchorPageOf: the page itself, or none for a page that is no route', () => {
+    expect(anchorPageOf('home', { notFoundSurfaceId: 'not-found' })).toBe('home')
+    expect(anchorPageOf('not-found', { notFoundSurfaceId: 'not-found' })).toBeUndefined()
+    expect(anchorPageOf('signin', { signInSurfaceId: 'signin' })).toBeUndefined()
+    expect(anchorPageOf(undefined, {})).toBeUndefined()
   })
 })

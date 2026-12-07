@@ -83,11 +83,34 @@ export interface PageContext {
    */
   readonly signInSurfaceId?: string
   /**
+   * Key of the app's own not-found page (`project.json` `notFoundSurfaceId`).
+   * It is no route and has no address: a fragment-only link on it stays as
+   * written (see {@link anchorPageOf}).
+   */
+  readonly notFoundSurfaceId?: string
+  /**
    * The visitor's session values for the page's `sessionState` keys (the live
    * runner reads them from the tab). Absent in the first frame, which is the
    * same for every visitor.
    */
   readonly session?: Readonly<Record<string, unknown>>
+}
+
+/**
+ * The page a fragment-only link (`#main`) drawn on page `pageKey` is written
+ * onto: the page itself (`<base>pricing/#main`), or none for a page that is no
+ * route. The not-found page and the sign-in screen have no address of their
+ * own (envelope §2.3): they are drawn at whatever address asked for them, so
+ * the link stays `#main` and names a place in the document shown. Written onto
+ * the page's key it became `<base>not-found/#main`, an address the app does
+ * not serve.
+ */
+export function anchorPageOf(
+  pageKey: string | undefined,
+  pages: { readonly notFoundSurfaceId?: string | undefined; readonly signInSurfaceId?: string | undefined }
+): string | undefined {
+  if (pageKey === undefined) return undefined
+  return pageKey === pages.notFoundSurfaceId || pageKey === pages.signInSurfaceId ? undefined : pageKey
 }
 
 /**
@@ -99,7 +122,7 @@ export function pageBlocksOf(
   pageKey: string,
   ctx: PageContext
 ): SurfaceReceipt['blocks'] {
-  let blocks = rewriteHrefs(raw, ctx.entry, ctx.toHref, pageKey)
+  let blocks = rewriteHrefs(raw, ctx.entry, ctx.toHref, anchorPageOf(pageKey, ctx))
   blocks = assembleNav(blocks, ctx.navigation, ctx.entry, ctx.toHref)
   blocks = assembleFooter(blocks, ctx.navigation, pageKey, ctx.entry, ctx.toHref)
   // The declared slot is drawn only when the app has a door; an app without
@@ -143,7 +166,7 @@ export function pageSurfaceOf(
   return {
     blocks: pageBlocksOf(receipt.blocks, pageKey, ctx),
     appearance: receipt.appearance,
-    capabilities: rewriteHrefs(seeded.capabilities, ctx.entry, ctx.toHref, pageKey) ?? [],
+    capabilities: rewriteHrefs(seeded.capabilities, ctx.entry, ctx.toHref, anchorPageOf(pageKey, ctx)) ?? [],
     ...(typeof receipt.title === 'string' ? { title: receipt.title } : {}),
     ...(typeof receipt.description === 'string' ? { description: receipt.description } : {}),
   }
@@ -223,7 +246,7 @@ export function firstFrameOptions(input: {
   readonly receipt: SurfaceReceipt
   readonly entry: string
   readonly toHref: ToHref
-  /** The page drawn: a fragment-only link is written as its address with the fragment. */
+  /** The page drawn: a fragment-only link is written as its address with the fragment (none on a page without one, {@link anchorPageOf}). */
   readonly pageKey?: string
 }): Record<string, unknown> {
   const { project } = input
@@ -237,7 +260,7 @@ export function firstFrameOptions(input: {
     loadingStrategy: 'immediate',
     // A link whose page is an expression is written for the router once its
     // value is known (rewriteHrefs left it as written).
-    linkHref: linkHrefFor(input.entry, input.toHref, input.pageKey),
+    linkHref: linkHrefFor(input.entry, input.toHref, anchorPageOf(input.pageKey, project)),
     ...(typeof project.locale === 'string' && project.locale ? { locale: project.locale } : {}),
     // ...and its words, for the words a block draws itself (`ui.*`).
     ...(project.messages ? { messages: project.messages } : {}),

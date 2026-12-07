@@ -223,6 +223,8 @@ export async function paintPages(input: StaticPaintInput): Promise<StaticPaintRe
     messages: runnerMessages(project['messages'] as Parameters<typeof runnerMessages>[0], typeof project['locale'] === 'string' ? project['locale'] : undefined),
     // The app's own sign-in screen gets no account control in the first frame either (session-protocol §6).
     ...(typeof project['signInSurfaceId'] === 'string' ? { signInSurfaceId: project['signInSurfaceId'] } : {}),
+    // ...and its not-found page, which has no address of its own (anchorPageOf).
+    ...(typeof project['notFoundSurfaceId'] === 'string' ? { notFoundSurfaceId: project['notFoundSurfaceId'] } : {}),
   }
   // The address a page reads: none.
   const address = { query: () => '', writeQuery: () => undefined, notFound: () => undefined }
@@ -298,7 +300,9 @@ export async function paintPages(input: StaticPaintInput): Promise<StaticPaintRe
  * Before that the browser resolves it against the shell's `<base href>` — the
  * app's root, the ENTRY page's address — so a click in the first frame of any
  * other page loaded the entry page. Under hash routing the one document is
- * every page, and the link stays as written.
+ * every page, and the link stays as written. So does it on the not-found
+ * page (`404.html`): it has no address of its own — the host serves it at
+ * whatever address named nothing — so the build does not call this for it.
  */
 export function onPageFragmentLinks(html: string, pageAddress: string): string {
   const own = escapeHtml(pageAddress.replace(/#.*$/, ''))

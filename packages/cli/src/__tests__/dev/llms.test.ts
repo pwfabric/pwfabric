@@ -126,6 +126,37 @@ describe('the Markdown of a frame', () => {
     ).toEqual(['shown'])
   })
 
+  it('a code block is a fenced block as it is shown, apart from the prose and from the next code block', () => {
+    expect(
+      md(
+        '<p>Install it:</p>' +
+          '<div data-pw-prose-code=""><button type="button" data-pw-prose-copy="0">Copy</button><pre data-lang="bash"><code><span data-tok="function">npm</span> install -g @pwfabric/cli   # puts `pwf` on your PATH\npwf --version</code></pre></div>' +
+          '<div><button type="button">Copy</button><pre><code class="language-html">&lt;div id="root"&gt;&lt;/div&gt;\n\n  &lt;script src="./boot.js"&gt;&lt;/script&gt;</code></pre></div>' +
+          '<pre>\nplain<br>text  kept\n\n</pre><pre>   </pre><p>Then run it.</p>'
+      )
+    ).toEqual([
+      'Install it:',
+      '```bash\nnpm install -g @pwfabric/cli   # puts `pwf` on your PATH\npwf --version\n```',
+      '```html\n<div id="root"></div>\n\n  <script src="./boot.js"></script>\n```',
+      '```\nplain\ntext  kept\n```',
+      'Then run it.',
+    ])
+  })
+
+  it('a code block holding a run of backticks is fenced with a longer one', () => {
+    expect(md('<pre>a ``` b</pre>')).toEqual(['````\na ``` b\n````'])
+  })
+
+  it('reads no control: a button, or an element in a control’s role, is operated, not read', () => {
+    expect(
+      md(
+        '<section><h2>Install <button aria-label="Copy link">#</button></h2><p>Words <button type="button">Copy</button>here.</p>' +
+          '<div role="tablist"><span role="tab">npm</span><span role="tab">pnpm</span></div><a role="button" href="/x/">Open menu</a>' +
+          '<div role="switch">Dark</div><ul><li>Item <button>Remove</button></li></ul><table><tr><td>Cell</td><td><button>Edit</button></td></tr></table></section>'
+      )
+    ).toEqual(['## Install', 'Words here.', '- Item', '| Cell |  |'])
+  })
+
   it('a heading carries its anchor: its own id, else the id of the block it is in', () => {
     expect(md('<h2 id="plans">Plans</h2><div data-block-wrapper="intro"><div><h3>Intro</h3><p>Words</p></div></div><h4>Loose</h4>')).toEqual([
       '## Plans {#plans}',
