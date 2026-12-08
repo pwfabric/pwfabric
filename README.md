@@ -81,14 +81,31 @@ pwf dev          # serves the app and reloads on every change
 pwf build        # writes the static app to .pwf/out/
 ```
 
-An app's blocks and themes come from packs: the foundation and, for the
-occasional blocks, the widgets pack. Both are [PhiWebs](https://phiwebs.com)
-packs, `@pwpack/foundation` and `@pwpack/widgets`, for PhiWebs subscribers and
-commercial licensees: signed in with `pwf login` to a workspace that has them,
-`pwf create --foundation @pwpack/foundation` and `pwf add @pwpack/widgets`
-download them from it. `--foundation` also takes the path of a foundation
-`.pwpack` or folder you are licensed to use. To start a new app, run
-`pwf create`.
+An app's blocks and themes come from packs, and every app stands on a
+foundation pack: a pack that carries the basic blocks, shells and themes.
+`--foundation` takes its `.pwpack` file or its folder, or the PhiWebs pack id
+`@pwpack/foundation`. The Licensor's own packs (`foundation`, and `widgets`
+for the occasional blocks) are not part of this repository and are not open
+source: they are proprietary and available only to PhiWebs subscribers and
+commercial licensees, from the Licensor's service, with a signed-in account
+(`pwf login`). Signed in to a [PhiWebs](https://phiwebs.com) workspace that
+has a subscription or a commercial licence,
+`pwf create my-app --foundation @pwpack/foundation` and
+`pwf add @pwpack/widgets` download them from it. They are not available
+anonymously or under the community grant (see
+[LICENCE.md](./LICENCE.md#packs)). The engine itself stays usable under the
+community grant: a foundation pack you wrote yourself works the same way.
+
+Without `--foundation`, `pwf create` looks for the foundation pack itself:
+signed in, it downloads `@pwpack/foundation` from your PhiWebs workspace;
+otherwise, or when that fails, it takes the highest version found in the packs
+folder of pwf's config folder, where a subscriber or licensee who received the
+pack as a `.pwpack` file puts it:
+
+| System | Folder |
+|---|---|
+| Windows | `%APPDATA%\pwfabric\packs` |
+| macOS, Linux | `$XDG_CONFIG_HOME/pwfabric/packs`, or `~/.config/pwfabric/packs` |
 
 Writing your own block takes one function. Its props are declared once, as
 data (the same list its `manifest.json` carries in `definition.props`); the

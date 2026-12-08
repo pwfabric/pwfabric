@@ -8,9 +8,9 @@
    publish) and the secret `NPM_TOKEN`, an npm automation token with publish
    rights on the `@pwfabric` scope. Only the release job can read it; no pull
    request, from a fork or not, ever does.
-3. **The other repositories:** `pwfabric/spec` checks this repository out in
-   its CI, and this one checks the spec out. It is public, so the default CI
-   token reads it.
+3. **The other repository:** `pwfabric/spec` checks this repository out in
+   its CI, and this one checks the spec out. Both are public, so the default
+   CI token reads them.
 
 ## Cutting a release
 
@@ -62,9 +62,10 @@ over.
 
 ## After the engine release
 
-- **Packs:** foundation and widgets are PhiWebs packs (`@pwpack/foundation`,
-  `@pwpack/widgets`), released by PhiWebs, not from this organisation. A pack
-  that has to follow an engine change gets its own release there.
+- **Packs:** the Licensor's first-party packs (foundation and widgets,
+  `@pwpack/foundation` and `@pwpack/widgets` on PhiWebs) are not in a public
+  repository; they are released by the Licensor, separately from the engine.
+  A pack that has to follow an engine change gets its own release there.
 - **Documentation site:** pwfabric.com lives in its own repository,
   `pwfabric/site`, and is deployed from there; update it there when a release
   changes what the site documents.

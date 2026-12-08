@@ -51,9 +51,25 @@ two-space indentation.
 
 ### `pwf create <name> [--dir <path>] [--foundation <folder|.pwpack>] [--force]`
 
-Creates the folder above. Every app stands on a foundation pack; it is not
-published to a registry yet, so give its folder or `.pwpack` with
-`--foundation`, or set `PWF_FOUNDATION` once. The foundation's pack content
+Creates the folder above. Every app stands on a foundation pack. Give its
+folder or `.pwpack` with `--foundation`, or set `PWF_FOUNDATION` once; a
+foundation pack of your own works the same way.
+
+The Licensor's foundation pack is proprietary and available only to PhiWebs
+subscribers and commercial licensees. Without `--foundation`, `pwf create`
+looks for it in this order:
+
+1. Signed in (`pwf login`): the Licensor's service. This version of `pwf`
+   cannot fetch the pack from there yet, so it goes on to the next step.
+2. The folder for a pack you received as a file: `%APPDATA%\pwfabric\packs`
+   on Windows, `$XDG_CONFIG_HOME/pwfabric/packs` or `~/.config/pwfabric/packs`
+   elsewhere (the `packs` folder next to the files `pwf login` saves). Every
+   `.pwpack` in it is read; of those whose pack id ends in `/foundation`, the
+   highest version is taken. The file is validated like any `--foundation`.
+3. Nothing found: `FOUNDATION_MISSING`, with the folder's path and the two
+   ways above.
+
+The foundation's pack content
 (not its tooling — `package.json`, `scripts/`, tests) is copied into
 `.pwf/packs/` and pinned by its content hash, so later commands work offline.
 `engines.pwfabric` covers the engine version `pwf` was installed with, up to

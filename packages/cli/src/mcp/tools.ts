@@ -61,8 +61,8 @@ const FIXES: Readonly<Record<string, string>> = {
   PATH_OUTSIDE_PROJECT: 'Give a path inside projectDir, or leave it out for the default.',
   NOT_A_PROJECT: 'projectDir must be a pwpack folder (it has pwpack.json). Create one with pwf_create_app or pwf_create_pack.',
   FOUNDATION_MISSING:
-    'Pass foundation: the PhiWebs pack id @pwpack/foundation (the user signs in with `pwf login` to a PhiWebs workspace with a subscription or commercial licence), or the path of a foundation .pwpack or folder the user is licensed to use.',
-  FOUNDATION_INVALID: 'The foundation has the errors listed. Use the PhiWebs pack @pwpack/foundation (needs `pwf login`) or a released foundation .pwpack.',
+    "Pass foundation: the PhiWebs pack id @pwpack/foundation (the user signs in with `pwf login` to a PhiWebs workspace that has a subscription or a commercial licence), or the path of a foundation .pwpack or folder the user has. PWFabric's own foundation pack is available only to PhiWebs subscribers and commercial licensees; ask the user for it or for a foundation pack of their own.",
+  FOUNDATION_INVALID: 'The foundation has the errors listed. Use @pwpack/foundation from PhiWebs (needs `pwf login`) or a released foundation .pwpack, unchanged, or fix the listed errors in a foundation of your own.',
   FOUNDATION_NO_STARTER_BLOCKS: 'This pack is not a foundation (it has no heading, text or button block). Pass a foundation pack.',
   FOLDER_NOT_EMPTY: 'Choose a new or empty projectDir, or pass force: true to write into it (generated files are overwritten, others kept).',
   PACK_INVALID: 'The pack has the errors listed. Fix them in its folder and pack it again, or use a released .pwpack.',

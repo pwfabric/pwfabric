@@ -132,6 +132,22 @@ contains the runner and the renderer (and the compiled blocks of the packs it
 uses); those parts remain the Licensed Work of their licensor, and their
 production use is what the licence governs.
 
+## Packs
+
+A pack is a separate work with a licence of its own; the licences of this
+repository do not cover it. The Licensor's first-party packs, `foundation` and
+`widgets` among them, are proprietary: they are not open source, not
+source-available and not under the Business Source License. They are available
+only to PhiWebs subscribers and to holders of a commercial licence, from the
+Licensor's service, with a signed-in account, under the Licensor's terms. The
+community grant covers the engine, not these packs: an individual who uses the
+engine under the grant writes their own packs or uses packs of others. Versions of
+`foundation` and `widgets` that were released under the Apache License 2.0 stay
+under that licence for everyone who has a copy; they are no longer published.
+Packs you write are yours, under whatever terms you choose. `pwf build` copies
+the `LICENSE` and `NOTICE` of each pack an app uses into the built app's
+`LICENSES/` folder, whatever that licence is.
+
 ## Why two licences
 
 The split follows the shape of the thing. Contracts describe an agreement, and

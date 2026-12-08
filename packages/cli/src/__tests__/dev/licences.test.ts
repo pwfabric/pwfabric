@@ -101,11 +101,11 @@ describe('LICENSES/ for the packs an app pins', () => {
   it('copies each pack LICENSE and NOTICE into a folder of its own and lists them', async () => {
     const engine: EngineLicences = await loadEngineLicences()
     const files = licenceFiles(engine, [
-      pack('@pwpack/foundation', '3.8.0', { LICENSE: 'Business Source License 1.1\n…', NOTICE: 'Lucide (ISC)', 'pwpack.json': '{}', 'atoms/x.ts': 'x' }),
+      pack('@pwpack/foundation', '3.8.0', { LICENSE: 'Proprietary. All rights reserved.\n…', NOTICE: 'Lucide (ISC)', 'pwpack.json': '{}', 'atoms/x.ts': 'x' }),
       pack('@pwpack/acme/cards', '1.0.0', { LICENSE: 'MIT' }),
       pack('@pwpack/bare', '0.1.0', {}),
     ])
-    expect(text(files.get('LICENSES/packs/pwpack-foundation/LICENSE'))).toBe('Business Source License 1.1\n…')
+    expect(text(files.get('LICENSES/packs/pwpack-foundation/LICENSE'))).toBe('Proprietary. All rights reserved.\n…')
     expect(text(files.get('LICENSES/packs/pwpack-foundation/NOTICE'))).toBe('Lucide (ISC)')
     expect(text(files.get('LICENSES/packs/pwpack-acme-cards/LICENSE'))).toBe('MIT')
     // Nothing else of a pack travels, and a pack without a LICENSE gets no folder.
