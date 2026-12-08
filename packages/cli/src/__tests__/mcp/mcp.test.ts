@@ -56,6 +56,11 @@ describe('pwf mcp', () => {
     expect(SERVER_INSTRUCTIONS).toContain('source-available under the Business Source License 1.1')
     expect(SERVER_INSTRUCTIONS).toContain('https://pwfabric.com/licence')
     expect(SERVER_INSTRUCTIONS).not.toMatch(/open engine/i)
+    expect(SERVER_INSTRUCTIONS).not.toMatch(/open packs/i)
+    // The licence never stops the work; a commercial production use is told once what it needs.
+    expect(SERVER_INSTRUCTIONS).toContain('the licence is never a reason to stop that work')
+    expect(SERVER_INSTRUCTIONS).toContain('tell them once that this needs a commercial licence')
+    expect(SERVER_INSTRUCTIONS).not.toMatch(/never refuse/i)
     expect(client.getServerVersion()).toMatchObject({ name: 'pwfabric', version: '0.0.0-test' })
     // Tools only: nothing a client may lack.
     const caps = client.getServerCapabilities() ?? {}

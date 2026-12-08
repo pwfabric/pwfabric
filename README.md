@@ -38,24 +38,32 @@ be free to do so without asking.
 source**: `core`, `runtime`, `runner`, `embed` and `compiler`.
 
 - **Non-production use is open to everyone**, businesses included: read it,
-  change it, develop against it, evaluate it and test with it.
-- **The community grant** covers production use by a natural person for their
-  own non-commercial purposes: personal projects, learning, hobby use.
-- **A commercial licence** is needed for every other production use: any use by
-  or on behalf of a business or other organisation, and any use for a
-  commercial purpose, such as building apps for clients or hosting apps for
-  others. Offering PWFabric itself as a hosted service is not permitted under
-  the grant.
+  change it, redistribute it, build apps with it, evaluate it and test with it.
+- **The community grant** covers production use by an individual acting for
+  themselves, for non-commercial purposes: personal projects, learning, hobby
+  use, a personal site or portfolio that sells nothing.
+- **A commercial licence** is needed for every other production use: running an
+  app for a business or any other organisation (a sole proprietorship, an
+  association, a school or a public body included), for a client or an
+  employer, or for a commercial purpose such as selling, taking paid orders or
+  earning advertising revenue. Offering PWFabric itself as a hosted service is
+  not permitted under the grant.
+
+The person who operates an app makes production use of the engine; a visitor of
+the app, and a provider who only hosts its files, do not.
 
 A built `pwapp` carries the engine (`pwf build` copies the runner into it), and
 `authoring` and `cli` depend on engine packages, so putting an app into
 production is production use of the Business Source License packages even
-though the command line that built it is Apache-2.0.
+though the command line that built it is Apache-2.0. `pwf build` writes the
+licence notice into the app: a header comment on the engine files and a
+`LICENSES/` folder. What you write — pages, content, data, your own blocks —
+is yours.
 
-These terms apply to releases after 3.14.3; a version already published keeps
-the licence it was published with. Four years after each release, that version
-becomes Apache-2.0. The packages carry no licence key and run no licence check:
-keeping to the terms is the user's responsibility. See
+These terms apply from version 3.15.0; a version already published keeps the
+licence it was published with. Four years after each release, that version
+becomes Apache-2.0. The packages carry no licence key and run no licence check;
+that describes the software and is not a waiver of the terms. See
 [LICENCE.md](./LICENCE.md) for the explanation, each package's `LICENSE` for
 the exact terms, and
 [licensing@phimajor.com](mailto:licensing@phimajor.com) for a commercial licence.

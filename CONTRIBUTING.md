@@ -6,7 +6,9 @@ Open an issue for anything larger than a fix. Not for permission — so that
 someone can tell you if the thing you are about to build already exists under
 another name, or is about to be deleted.
 
-Fixes with a failing test attached need no issue. Send them.
+Fixes with a failing test attached need no issue. Send them — for the engine
+packages, as an issue with the failing test (see
+[What happens to your contribution](#what-happens-to-your-contribution)).
 
 ## The one rule that is not negotiable
 
@@ -71,15 +73,19 @@ one branch make both harder to accept.
 Merged contributions are licensed under the licence of the package they land in
 — Apache-2.0 or BSL 1.1, as stated in that package's `LICENSE`.
 
-The BSL packages (`core`, `runtime`, `runner`, `embed`, `compiler`) are
+**Code for the Business Source License packages** (`core`, `runtime`, `runner`,
+`embed`, `compiler`): we do not accept outside code contributions to these
+packages until a contributor licence agreement is in place. They are
 source-available, not open source, and are dual-licensed: the Licensor also
 offers them under commercial licences, and each version becomes Apache-2.0 on
-its Change Date (see [LICENCE.md](./LICENCE.md)). A contribution to one of
-those packages ships under all three, so by contributing to them you also allow
-the Licensor to license your contribution under its commercial licences.
+its Change Date (see [LICENCE.md](./LICENCE.md)). The Licensor can only do that
+with code it holds the rights to, and a pull request is not such an agreement.
+Issues, bug reports with a reproduction, and discussion of a change are
+welcome; a maintainer writes the code.
 
-By opening a pull request you confirm you have the right to contribute the code
-and are content for it to ship under those terms.
+**Code for the Apache-2.0 packages** (`contracts`, `authoring`, `pack`, `cli`):
+pull requests are welcome. By opening one you confirm you have the right to
+contribute the code and are content for it to ship under the Apache License 2.0.
 
 ## Where to ask
 

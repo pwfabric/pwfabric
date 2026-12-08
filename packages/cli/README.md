@@ -312,7 +312,10 @@ are source-available under the Business Source License 1.1 and keep their own
 terms, and `pwf build` copies the runner into every app it builds. Creating,
 developing, validating, building and testing an app with `pwf` is
 non-production use, open to everyone. Putting a built app into production is
-production use of the engine: the community grant covers a natural person's own
-non-commercial use, and any use by or for a business or other organisation, or
-for a commercial purpose, needs a commercial licence. `pwf` runs no licence
-check. See [licensing](https://pwfabric.com/licence).
+production use of the engine: the community grant covers an individual acting
+for themselves, for non-commercial purposes, and production use by or for a
+business or other organisation, for a client or an employer, or for a
+commercial purpose, needs a commercial licence. `pwf build` writes the licence
+notice into the app (a header comment on the engine files and a `LICENSES/`
+folder). `pwf` runs no licence check; the terms apply all the same. See
+[licensing](https://pwfabric.com/licence).
