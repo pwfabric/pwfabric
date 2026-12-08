@@ -20,7 +20,7 @@ const TIMEOUT_MS = 5 * 60_000
 
 /**
  * Any argument that starts with `@pwpack/` is a PhiWebs pack id, with an optional
- * `@<version>`. The id is not split into parts: open packs are `@pwpack/<name>`,
+ * `@<version>`. The id is not split into parts: PhiWebs' own packs are `@pwpack/<name>` (`@pwpack/foundation`),
  * published ones `@pwpack/<handle>/<name>`, and the server's source list is the
  * only judge of which ids exist (matched exactly).
  */

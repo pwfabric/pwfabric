@@ -48,7 +48,8 @@ describe('pwf mcp', () => {
   it('tells every client what it is and lists the tools with their schemas', async () => {
     const client = await connect()
     expect(client.getInstructions()).toBe(SERVER_INSTRUCTIONS)
-    expect(SERVER_INSTRUCTIONS).toContain('https://github.com/pwfabric/packs/releases')
+    expect(SERVER_INSTRUCTIONS).toContain('@pwpack/foundation')
+    expect(SERVER_INSTRUCTIONS).not.toContain('github.com/pwfabric/packs')
     expect(SERVER_INSTRUCTIONS).toContain('writes every word')
     expect(SERVER_INSTRUCTIONS).toContain('pwf dev')
     expect(client.getServerVersion()).toMatchObject({ name: 'pwfabric', version: '0.0.0-test' })

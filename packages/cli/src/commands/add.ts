@@ -16,7 +16,7 @@ import { addBlock } from './lib/scaffold.js'
 import { addConnection } from './lib/connection.js'
 import type { StoreOptions } from '../phiwebs/config.js'
 import type { Fetch } from '../phiwebs/oauth.js'
-import { downloadPackSource, packSourceFailure, parsePackRef } from '../phiwebs/pack-sources.js'
+import { downloadPackSource, packSourceFailure, parsePackRef, type PackRef } from '../phiwebs/pack-sources.js'
 import { readSession, refreshSession } from '../phiwebs/session.js'
 import { SERVER_HELP } from './login.js'
 
@@ -145,6 +145,25 @@ export async function addPackFrom(root: string, base: string, arg: string, deps?
   const ref = existsSync(local) ? null : parsePackRef(arg)
   if (!ref) return addPack(root, local)
   const doc = await readIdentityFile(root)
+  const fetched = await packFromPhiWebs(arg, ref, deps)
+  return installPack(root, doc, fetched.folder, fetched.named, fetched.expected)
+}
+
+/** A pack downloaded from the signed-in PhiWebs workspace, read but not yet validated. */
+export interface PhiWebsPack {
+  readonly folder: PackFolder
+  /** What failures call it: `<id>@<version> from PhiWebs`. */
+  readonly named: string
+  /** The id and version PhiWebs said it is. */
+  readonly expected: { readonly id: string; readonly version: string }
+}
+
+/**
+ * Downloads the pack `ref` names (`arg` as the user wrote it) from the
+ * signed-in PhiWebs workspace, checks it against its sha256 and reads it.
+ * Without `deps` there is no session to read: it fails as signed out.
+ */
+export async function packFromPhiWebs(arg: string, ref: PackRef, deps?: AddPackDeps): Promise<PhiWebsPack> {
   const session = deps ? await readSession(deps) : null
   if (!session) throw packSourceFailure('NOT_SIGNED_IN', `${arg} is a PhiWebs pack id, and pwf is not signed in to PhiWebs`)
   const refresh = async (): Promise<string> => {
@@ -159,10 +178,10 @@ export async function addPackFrom(root: string, base: string, arg: string, deps?
     ...(deps?.fetch ? { fetch: deps.fetch } : {}),
   })
   const name = `${source.id}@${source.version}`
-  const incoming = await readPwpack(source.bytes).catch((e: unknown) => {
+  const folder = await readPwpack(source.bytes).catch((e: unknown) => {
     throw new CommandFailure('PACK_INVALID', `${name} from PhiWebs is not a readable .pwpack: ${(e as Error).message}`)
   })
-  return installPack(root, doc, incoming, `${name} from PhiWebs`, source)
+  return { folder, named: `${name} from PhiWebs`, expected: { id: source.id, version: source.version } }
 }
 
 /** What `pwf add` reaches outside the process for a PhiWebs pack; tests replace each. */
@@ -187,7 +206,7 @@ export const add: Command = {
   name: 'add',
   summary: 'Install a pack (.pwpack, folder, or PhiWebs pack id) into the project and pin it, add a new block, or declare a connection',
   usage: `pwf add <path-to.pwpack|dir> [--dir <project>]
-pwf add @pwpack/<handle>/<name>[@<version>] [--dir <project>] [--server <url>]
+pwf add @pwpack/[<handle>/]<name>[@<version>] [--dir <project>] [--server <url>]
 pwf add block <category>/<type> [--dir <project>]
 pwf add connection <name> --origin <url> --auth <bearer|api-key|basic|none>
     [--header <name>] [--items <path>] [--id <field>]

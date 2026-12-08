@@ -8,10 +8,9 @@
    publish) and the secret `NPM_TOKEN`, an npm automation token with publish
    rights on the `@pwfabric` scope. Only the release job can read it; no pull
    request, from a fork or not, ever does.
-3. **The other repositories:** `pwfabric/spec`,
-   `pwfabric/packs` and `pwfabric/examples` check this
-   repository out in their CI, and this one checks the spec out. All four are
-   public, so the default CI token reads them.
+3. **The other repositories:** `pwfabric/spec` and `pwfabric/examples` check
+   this repository out in their CI, and this one checks the spec out. All
+   three are public, so the default CI token reads them.
 
 ## Cutting a release
 
@@ -59,10 +58,9 @@ over.
 
 ## After the engine release
 
-- **Packs** (`pwfabric/packs`: foundation and widgets): a pack whose content
-  changed gets a new `version` by hand; the tag `<pack>@<version>` releases it,
-  and CI attaches `<pack>-<version>.pwpack` (`foundation-<version>.pwpack`,
-  `widgets-<version>.pwpack`) and its sha256 to the GitHub Release.
+- **Packs:** foundation and widgets are PhiWebs packs (`@pwpack/foundation`,
+  `@pwpack/widgets`), released by PhiWebs, not from this organisation. A pack
+  that has to follow an engine change gets its own release there.
 - **Examples:** each example pins its packs by content hash. If a pack changed
   after the last pin, run `pwf add <pack>-<version>.pwpack` in each example
   that uses it (or `node check.mjs --keep` and copy the pins) and commit.
