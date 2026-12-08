@@ -56,6 +56,6 @@ export const Quote = defineBlock<QuoteProps>({
 
 ## Licence
 
-Apache-2.0 — see `LICENSE`. No additional conditions, patent grant included. See [licensing](https://pwfabric.com/licence).
+Apache-2.0 — see `LICENSE`. No additional conditions, patent grant included. This package depends on `@pwfabric/core` and `@pwfabric/runtime`, which are source-available under the Business Source License 1.1 and keep their own terms: a block you write is yours, and rendering it in production is production use of the engine. See [licensing](https://pwfabric.com/licence).
 
 Part of [PWFabric](https://pwfabric.com) — the engine that renders an app. Source: [github.com/pwfabric/pwfabric](https://github.com/pwfabric/pwfabric).

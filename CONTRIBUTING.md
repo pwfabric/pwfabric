@@ -70,6 +70,14 @@ one branch make both harder to accept.
 
 Merged contributions are licensed under the licence of the package they land in
 — Apache-2.0 or BSL 1.1, as stated in that package's `LICENSE`.
+
+The BSL packages (`core`, `runtime`, `runner`, `embed`, `compiler`) are
+source-available, not open source, and are dual-licensed: the Licensor also
+offers them under commercial licences, and each version becomes Apache-2.0 on
+its Change Date (see [LICENCE.md](./LICENCE.md)). A contribution to one of
+those packages ships under all three, so by contributing to them you also allow
+the Licensor to license your contribution under its commercial licences.
+
 By opening a pull request you confirm you have the right to contribute the code
 and are content for it to ship under those terms.
 

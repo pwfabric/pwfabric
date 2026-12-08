@@ -8,8 +8,9 @@ implement yourself.
 
 An app built on PWFabric is a portable thing. Its source travels as a `pwpack`,
 its runnable form as a `pwapp`, and either can be served from any static host.
-That portability is the reason this repository is open: a promise that your app
-is yours cannot rest on an engine you are not allowed to read.
+That portability is the reason the whole source is public: a promise that your
+app is yours cannot rest on an engine you are not allowed to read. Public source
+is not the same as open source for every package; see [Licence](#licence).
 
 ## Packages
 
@@ -25,16 +26,38 @@ is yours cannot rest on an engine you are not allowed to read.
 | `@pwfabric/pack` | Reads, validates, hashes and writes `pwpack` folders and archives | Apache-2.0 |
 | `@pwfabric/cli` | `pwf` — create, validate, pack, build and run apps from the command line | Apache-2.0 |
 
-The interface is Apache-2.0 on purpose: anything that has to agree with
-PWFabric should be free to do so without asking. The engine itself is under the
-Business Source License: you may read it, change it and try it out, and an
-individual may use it in production for their own non-commercial purposes —
-personal projects, learning, hobby use. Any use by or for a business or other
-organisation, or for a commercial purpose (building apps for clients, hosting
-for others), needs a commercial licence. Offering PWFabric itself as a hosted
-service is not permitted under the grant. These terms apply to releases after
-3.14.3; four years after each release, that version becomes Apache-2.0. See
-[LICENCE.md](./LICENCE.md) for the exact terms and
+## Licence
+
+PWFabric is licensed in two parts.
+
+**The interface and the tools are open source (Apache-2.0)**: `contracts`,
+`authoring`, `pack` and `cli`. Anything that has to agree with PWFabric should
+be free to do so without asking.
+
+**The engine is source-available (Business Source License 1.1), not open
+source**: `core`, `runtime`, `runner`, `embed` and `compiler`.
+
+- **Non-production use is open to everyone**, businesses included: read it,
+  change it, develop against it, evaluate it and test with it.
+- **The community grant** covers production use by a natural person for their
+  own non-commercial purposes: personal projects, learning, hobby use.
+- **A commercial licence** is needed for every other production use: any use by
+  or on behalf of a business or other organisation, and any use for a
+  commercial purpose, such as building apps for clients or hosting apps for
+  others. Offering PWFabric itself as a hosted service is not permitted under
+  the grant.
+
+A built `pwapp` carries the engine (`pwf build` copies the runner into it), and
+`authoring` and `cli` depend on engine packages, so putting an app into
+production is production use of the Business Source License packages even
+though the command line that built it is Apache-2.0.
+
+These terms apply to releases after 3.14.3; a version already published keeps
+the licence it was published with. Four years after each release, that version
+becomes Apache-2.0. The packages carry no licence key and run no licence check:
+keeping to the terms is the user's responsibility. See
+[LICENCE.md](./LICENCE.md) for the explanation, each package's `LICENSE` for
+the exact terms, and
 [licensing@phimajor.com](mailto:licensing@phimajor.com) for a commercial licence.
 
 ## Getting started

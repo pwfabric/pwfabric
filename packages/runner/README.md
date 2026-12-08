@@ -49,6 +49,6 @@ beside a new one. Without `version` the addresses are unchanged.
 
 ## Licence
 
-Business Source License 1.1 — see `LICENSE`. Production use is free only for an individual's own non-commercial purposes (personal projects, learning, hobby); any use by or for a business or organisation, or for a commercial purpose, needs a commercial licence; do not offer PWFabric itself as a service. Each version becomes Apache-2.0 on the Change Date in `LICENSE`. See [licensing](https://pwfabric.com/licence).
+Business Source License 1.1 — see `LICENSE`. Source-available, not open source: anyone may read it, change it and use it outside production (evaluation, development, testing). In production, the community grant covers only a natural person's own non-commercial use (personal projects, learning, hobby); any use by or for a business or other organisation, or for a commercial purpose, needs a commercial licence. Offering PWFabric itself as a service is not permitted under the grant. Each version becomes Apache-2.0 on the Change Date in `LICENSE`. See [licensing](https://pwfabric.com/licence).
 
 Part of [PWFabric](https://pwfabric.com) — the engine that renders an app. Source: [github.com/pwfabric/pwfabric](https://github.com/pwfabric/pwfabric).

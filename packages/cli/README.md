@@ -304,6 +304,15 @@ caller passes `engineVersion` to `createPack`. `@pwfabric/cli/mcp` carries the
 MCP server (`createPwfMcpServer`, `serveStdio`, `TOOLS`); it is the only entry
 that loads the MCP SDK.
 
-## License
+## Licence
 
-Apache-2.0
+Apache-2.0 — see `LICENSE`. That covers the command line itself. It depends on
+the engine packages (`@pwfabric/core`, `compiler`, `embed`, `runner`), which
+are source-available under the Business Source License 1.1 and keep their own
+terms, and `pwf build` copies the runner into every app it builds. Creating,
+developing, validating, building and testing an app with `pwf` is
+non-production use, open to everyone. Putting a built app into production is
+production use of the engine: the community grant covers a natural person's own
+non-commercial use, and any use by or for a business or other organisation, or
+for a commercial purpose, needs a commercial licence. `pwf` runs no licence
+check. See [licensing](https://pwfabric.com/licence).
