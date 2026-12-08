@@ -468,6 +468,25 @@ export function isPlainColour(value: unknown): value is string {
   return typeof value === 'string' && (HEX_COLOUR.test(value.trim()) || FUNCTION_COLOUR.test(value.trim()))
 }
 
+// eslint-disable-next-line no-control-regex -- control characters are what it refuses
+const QUOTED_FAMILY = /^"[^"'\\;{}<>()/*\u0000-\u001f\u007f]+"$|^'[^"'\\;{}<>()/*\u0000-\u001f\u007f]+'$/
+const BARE_FAMILY = /^[A-Za-z0-9 _-]+$/
+
+/**
+ * Whether one part of a font stack is a family a host can write into a page as
+ * it is: a quoted name with no quote, backslash, `;`, `{`, `}`, `<`, `>`, `(`,
+ * `)`, `/`, `*` or control character in it, or a bare name or generic family
+ * of letters, digits, spaces, `_` and `-`.
+ */
+export function isPlainFamily(part: string): boolean {
+  return QUOTED_FAMILY.test(part) || BARE_FAMILY.test(part)
+}
+
+/** Whether a path is a font file as the build serves it: `assets/fonts/<name>.woff2`, relative, nothing above it. */
+export function isServedFontPath(path: string | undefined): path is string {
+  return typeof path === 'string' && /^assets\/fonts\/[A-Za-z0-9_-][A-Za-z0-9._-]*\.woff2$/.test(path) && !path.includes('..')
+}
+
 /** The first plain colour of `maps` for each key. */
 function paletteOf(...maps: readonly Record<string, string>[]): ResolvedPalette {
   const out: Record<string, string> = {}
@@ -502,15 +521,16 @@ export function resolvedThemeOf(config: Record<string, unknown> | undefined, fon
   const light = paletteOf(own.light, own.tokenLight, base.light)
   const dark = own.policy === 'light' ? null : paletteOf(own.dark, base.dark)
   const shipped = themeFontsOf(cfg)
-  const files = [...new Set(shipped.flatMap((f) => f.files.map((file) => fontFiles.get(file.src)).filter((p): p is string => p !== undefined)))].sort()
+  const files = [...new Set(shipped.flatMap((f) => f.files.map((file) => fontFiles.get(file.src)).filter(isServedFontPath)))].sort()
   const standIns = new Set(shipped.map((f) => `"${fallbackFamilyName(f.family)}"`.toLowerCase()))
-  const stack = own.light['--pw-font-family'] ?? base.light['--pw-font-family'] ?? ''
-  const family = stack
+  const defaultStack = base.light['--pw-font-family'] ?? ''
+  const parts = (own.light['--pw-font-family'] ?? defaultStack)
     .split(',')
     .map((p) => p.trim())
     .filter((p) => p && !standIns.has(p.toLowerCase()))
-    .join(', ')
-  const font = files.length === 0 && family === base.light['--pw-font-family'] ? null : { family, files }
+  // A host writes the stack into its own page: one part it cannot write as it is, and the stack is the platform's.
+  const family = parts.length > 0 && parts.every(isPlainFamily) ? parts.join(', ') : defaultStack
+  const font = files.length === 0 && family === defaultStack ? null : { family, files }
   return { version: 1, mode: own.policy, light, dark, font }
 }
 

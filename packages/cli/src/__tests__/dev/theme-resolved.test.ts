@@ -113,6 +113,48 @@ describe('resolvedThemeOf', () => {
     expect(resolvedThemeOf({ theme: { typography: { fontFamily: 'Georgia, serif' } } }).font).toEqual({ family: 'Georgia, serif', files: [] })
   })
 
+  it('a font stack a host could not write into its page as it is: the platform’s stack', () => {
+    const standard = resolvedThemeOf(undefined)
+    const defaultStack = surfaceThemeToCSS(undefined, DEFAULT_APPEARANCE_THEME)['--pw-font-family']
+    expect(standard.font).toBeNull()
+    for (const fontFamily of [
+      'x;}body{background:red',
+      'Inter, "</style><script>alert(1)</script>"',
+      'Inter, url(https://evil.example/x)',
+      'Inter,\nsans-serif;color:red',
+      '"Inter\\"", sans-serif',
+      "'Inter', /* c */ serif",
+      'Inter, expression(alert(1))',
+      '"Inter{}", serif',
+    ]) {
+      const t = resolvedThemeOf({ theme: { typography: { fontFamily } } })
+      expect(t.font, fontFamily).toBeNull()
+      // With font files of its own, the family is still the platform's.
+      const withFiles = resolvedThemeOf(
+        { theme: { typography: { fontFamily }, fonts: [{ family: 'Inter', files: [{ src: 'media/fonts/inter.woff2', weight: 400 }] }] } },
+        new Map([['media/fonts/inter.woff2', 'assets/fonts/inter.12345678.woff2']])
+      )
+      expect(withFiles.font, fontFamily).toEqual({ family: defaultStack, files: ['assets/fonts/inter.12345678.woff2'] })
+    }
+    // Quoted names and bare names that are plain pass as written.
+    expect(resolvedThemeOf({ theme: { typography: { fontFamily: "'Noto Sans', \"Segoe UI\", system-ui, sans-serif" } } }).font?.family).toBe(
+      "'Noto Sans', \"Segoe UI\", system-ui, sans-serif"
+    )
+  })
+
+  it('lists only font files the build serves under assets/fonts/', () => {
+    const config = { theme: { typography: { fontFamily: 'Inter, sans-serif' }, fonts: [{ family: 'Inter', files: ['a', 'b', 'c', 'd', 'e', 'f'].map((n) => ({ src: `media/fonts/${n}.woff2`, weight: 400 })) }] } }
+    const served = new Map([
+      ['media/fonts/a.woff2', 'assets/fonts/a.12345678.woff2'],
+      ['media/fonts/b.woff2', '../assets/fonts/b.woff2'],
+      ['media/fonts/c.woff2', '/assets/fonts/c.woff2'],
+      ['media/fonts/d.woff2', 'https://evil.example/assets/fonts/d.woff2'],
+      ['media/fonts/e.woff2', 'assets/fonts/../../e.woff2'],
+      ['media/fonts/f.woff2', 'assets/fonts/f"onload=x.woff2'],
+    ])
+    expect(resolvedThemeOf(config, served).font).toEqual({ family: 'Inter, sans-serif', files: ['assets/fonts/a.12345678.woff2'] })
+  })
+
   it('the same input gives the same bytes, keys sorted', () => {
     const a = resolvedThemeJson(resolvedThemeOf(configOf({ use: 'sea', theme: { colors: { primary: '#7c3aed' } }, mode: { policy: 'system' } })))
     const b = resolvedThemeJson(resolvedThemeOf(configOf({ mode: { policy: 'system' }, theme: { colors: { primary: '#7c3aed' } }, use: 'sea' })))
