@@ -87,9 +87,8 @@ packs, `@pwpack/foundation` and `@pwpack/widgets`, for PhiWebs subscribers and
 commercial licensees: signed in with `pwf login` to a workspace that has them,
 `pwf create --foundation @pwpack/foundation` and `pwf add @pwpack/widgets`
 download them from it. `--foundation` also takes the path of a foundation
-`.pwpack` or folder you are licensed to use. The
-[examples](https://github.com/pwfabric/examples) are two complete apps to
-start from: `cafe-menu` and `lighting-hub-waitlist`.
+`.pwpack` or folder you are licensed to use. To start a new app, run
+`pwf create`.
 
 Writing your own block takes one function. Its props are declared once, as
 data (the same list its `manifest.json` carries in `definition.props`); the
@@ -137,7 +136,6 @@ pnpm typecheck
 |---|---|
 | [pwfabric/pwfabric](https://github.com/pwfabric/pwfabric) | This one: the engine packages |
 | [pwfabric/spec](https://github.com/pwfabric/spec) | The file formats and protocols, their JSON Schemas and conformance fixtures |
-| [pwfabric/examples](https://github.com/pwfabric/examples) | Two small apps to build and run with `pwf`: `cafe-menu` and `lighting-hub-waitlist` |
 
 Clone the spec into `spec/` to run `pnpm spec:conformance`, the CLI smoke
 (`pnpm smoke:cli`) and the CLI's schema assertions; without it those are

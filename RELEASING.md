@@ -8,9 +8,9 @@
    publish) and the secret `NPM_TOKEN`, an npm automation token with publish
    rights on the `@pwfabric` scope. Only the release job can read it; no pull
    request, from a fork or not, ever does.
-3. **The other repositories:** `pwfabric/spec` and `pwfabric/examples` check
-   this repository out in their CI, and this one checks the spec out. All
-   three are public, so the default CI token reads them.
+3. **The other repositories:** `pwfabric/spec` checks this repository out in
+   its CI, and this one checks the spec out. It is public, so the default CI
+   token reads it.
 
 ## Cutting a release
 
@@ -46,7 +46,7 @@ its release, and no ordinary range (`^1.0.0`) picks one up.
    2.1.0, `@pwfabric/core-2.1.0.tgz` answered 404 for about ten minutes after
    the workflow succeeded, and installs failed. `npm view` shows the version
    before its tarball is served, so before a downstream repository (the
-   packs, the examples, a consumer) installs the release, check the
+   packs, a consumer) installs the release, check the
    tarballs themselves:
 
    ```sh
@@ -65,9 +65,6 @@ over.
 - **Packs:** foundation and widgets are PhiWebs packs (`@pwpack/foundation`,
   `@pwpack/widgets`), released by PhiWebs, not from this organisation. A pack
   that has to follow an engine change gets its own release there.
-- **Examples:** each example pins its packs by content hash. If a pack changed
-  after the last pin, run `pwf add <pack>-<version>.pwpack` in each example
-  that uses it (or `node check.mjs --keep` and copy the pins) and commit.
 - **Documentation site:** pwfabric.com lives in its own repository,
   `pwfabric/site`, and is deployed from there; update it there when a release
   changes what the site documents.
