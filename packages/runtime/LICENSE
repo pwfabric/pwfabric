@@ -5,13 +5,23 @@ Parameters
 Licensor:             PhiMajor Solutions
 Licensed Work:        @pwfabric/runtime 3.14.3
                       The Licensed Work is (c) 2026 PhiMajor Solutions.
-Additional Use Grant: You may make production use of the Licensed Work,
-                      including building applications with it and hosting
-                      those applications for yourself or for your own
-                      customers, provided you do not offer the Licensed Work
+Additional Use Grant: You may make production use of the Licensed Work only
+                      if you are a natural person using it for your own
+                      non-commercial purposes, such as personal projects,
+                      learning and hobby use.
+
+                      Any other production use requires a separate
+                      commercial licence from the Licensor, which may be
+                      included in a Licensor service subscription. This
+                      includes any use by or on behalf of a business or
+                      other organisation, and any use for a commercial
+                      purpose, such as building applications for clients
+                      or hosting applications for others.
+
+                      This grant never permits offering the Licensed Work
                       to third parties as a hosted or managed service where
-                      the service gives them substantially the functionality
-                      of the Licensed Work.
+                      the service gives them substantially the
+                      functionality of the Licensed Work.
 Change Date:          2030-12-08
 Change License:       Apache License, Version 2.0
 

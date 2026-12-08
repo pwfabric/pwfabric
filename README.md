@@ -27,11 +27,15 @@ is yours cannot rest on an engine you are not allowed to read.
 
 The interface is Apache-2.0 on purpose: anything that has to agree with
 PWFabric should be free to do so without asking. The engine itself is under the
-Business Source License — you may use it, change it, and host what you build
-with it, including for your own customers. What you may not do is offer PWFabric
-itself as a competing hosted service. Four years after each release, that
-version becomes Apache-2.0. See [LICENCE.md](./LICENCE.md) for the exact terms
-and [licensing@phimajor.com](mailto:licensing@phimajor.com) for anything else.
+Business Source License: you may read it, change it and try it out, and an
+individual may use it in production for their own non-commercial purposes —
+personal projects, learning, hobby use. Any use by or for a business or other
+organisation, or for a commercial purpose (building apps for clients, hosting
+for others), needs a commercial licence. Offering PWFabric itself as a hosted
+service is not permitted under the grant. These terms apply to releases after
+3.14.3; four years after each release, that version becomes Apache-2.0. See
+[LICENCE.md](./LICENCE.md) for the exact terms and
+[licensing@phimajor.com](mailto:licensing@phimajor.com) for a commercial licence.
 
 ## Getting started
 

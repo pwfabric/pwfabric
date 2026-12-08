@@ -40,6 +40,6 @@ Next.js image adapter.
 
 ## Licence
 
-Business Source License 1.1 — see `LICENSE`. Use it, change it, and host what you build with it, for yourself or your own customers; do not offer PWFabric itself as a service. Each version becomes Apache-2.0 on the Change Date in `LICENSE`. See [licensing](https://pwfabric.com/licence).
+Business Source License 1.1 — see `LICENSE`. Production use is free only for an individual's own non-commercial purposes (personal projects, learning, hobby); any use by or for a business or organisation, or for a commercial purpose, needs a commercial licence; do not offer PWFabric itself as a service. Each version becomes Apache-2.0 on the Change Date in `LICENSE`. See [licensing](https://pwfabric.com/licence).
 
 Part of [PWFabric](https://pwfabric.com) — the engine that renders an app. Source: [github.com/pwfabric/pwfabric](https://github.com/pwfabric/pwfabric).

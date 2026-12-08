@@ -102,4 +102,4 @@ directory and the operating system do not enter the output. esbuild is pinned
 to an exact version for that reason; `compilerVersion` and `esbuildVersion`
 are returned with every result so a caller can record them beside the hash.
 
-Licensed under the Business Source License 1.1 — see [LICENSE](./LICENSE).
+Licensed under the Business Source License 1.1 — see [LICENSE](./LICENSE). Production use is free only for an individual's own non-commercial purposes (personal projects, learning, hobby); any use by or for a business or organisation, or for a commercial purpose, needs a commercial licence; do not offer PWFabric itself as a service.
