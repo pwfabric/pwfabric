@@ -2,28 +2,56 @@ Business Source License 1.1
 
 Parameters
 
-Licensor:             PhiMajor Solutions, the trade name of
-                      FİMAJOR YAZILIM VE BİLİŞİM TEKNOLOJİLERİ SANAYİ TİCARET LİMİTED ŞİRKETİ
-                      (Istanbul, Türkiye)
-Licensed Work:        @pwfabric/runner 3.14.3
-                      The Licensed Work is (c) 2026 PhiMajor Solutions.
-Additional Use Grant: You may make production use of the Licensed Work only
-                      if you are a natural person using it for your own
-                      non-commercial purposes, such as personal projects,
-                      learning and hobby use.
+Licensor:             FİMAJOR YAZILIM VE BİLİŞİM TEKNOLOJİLERİ SANAYİ
+                      TİCARET LİMİTED ŞİRKETİ, a limited liability company
+                      registered in Istanbul, Türkiye, doing business as
+                      "PhiMajor Solutions"
+Licensed Work:        @pwfabric/runner 3.15.0
+                      The Licensed Work is (c) 2026 FİMAJOR YAZILIM VE
+                      BİLİŞİM TEKNOLOJİLERİ SANAYİ TİCARET LİMİTED ŞİRKETİ.
+Additional Use Grant: You may make production use of the Licensed Work if
+                      you are an Individual and that production use is
+                      Non-Commercial.
 
-                      Any other production use requires a separate
-                      commercial licence from the Licensor, which may be
-                      included in a Licensor service subscription. This
-                      includes any use by or on behalf of a business or
-                      other organisation, and any use for a commercial
-                      purpose, such as building applications for clients
-                      or hosting applications for others.
+                      "Individual" means a natural person acting for
+                      themselves, and not for, on behalf of or at the
+                      direction of an Organisation, an employer or a client.
 
-                      This grant never permits offering the Licensed Work
+                      "Organisation" means any company, partnership, sole
+                      proprietorship or other business, and any association,
+                      foundation, school, university, public body or other
+                      legal entity or institution, whether or not it seeks
+                      profit.
+
+                      "Non-Commercial" means not carried out in the course
+                      of a trade, business or profession and not intended
+                      for or directed towards commercial advantage or
+                      monetary compensation. Personal projects, learning,
+                      hobby use and a personal site that sells nothing are
+                      Non-Commercial. So is an Individual's own portfolio or
+                      résumé site through which nothing is sold and no
+                      orders are taken, even though it presents their work.
+                      Selling or advertising goods or services, taking paid
+                      orders, earning advertising or affiliate revenue (on a
+                      personal site as well), and running an application for
+                      a client or an employer are not Non-Commercial.
+                      Voluntary donations that only cover the running costs
+                      of a personal project do not make it commercial.
+
+                      The person who operates an application built with the
+                      Licensed Work makes production use of it. A visitor
+                      who only opens that application, and a provider who
+                      only stores or transmits its files for the operator,
+                      do not.
+
+                      This grant does not permit offering the Licensed Work
                       to third parties as a hosted or managed service where
-                      the service gives them substantially the
-                      functionality of the Licensed Work.
+                      the service gives them substantially the functionality
+                      of the Licensed Work.
+
+                      For any other production use, a commercial licence is
+                      available from the Licensor (licensing@phimajor.com);
+                      it may be included in a Licensor service subscription.
 Change Date:          2030-12-08
 Change License:       Apache License, Version 2.0
 
@@ -31,6 +59,15 @@ For information about alternative licensing arrangements for the Licensed
 Work, please contact licensing@phimajor.com.
 
 Notice
+
+The Business Source License (this document, or the "License") is not an Open
+Source license. However, the Licensed Work will eventually be made available
+under an Open Source License, as stated in this License.
+
+License text copyright (c) 2017 MariaDB Corporation Ab, All Rights Reserved.
+"Business Source License" is a trademark of MariaDB Corporation Ab.
+
+-----------------------------------------------------------------------------
 
 Business Source License 1.1
 

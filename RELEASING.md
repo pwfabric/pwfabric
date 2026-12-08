@@ -25,6 +25,10 @@ its release, and no ordinary range (`^1.0.0`) picks one up.
    `Change Date` four years after the day the release is published;
    `node scripts/check-licences.mjs --release <YYYY-MM-DD>` checks both, and
    the release workflow runs it with the day it publishes.
+   A change to the licence terms themselves (the Additional Use Grant, the
+   Licensor) is made only in the same change as the version bump: a `LICENSE`
+   never names a released version under terms that version was not released
+   with.
 2. Create a GitHub Release with the tag `v<version>` (for example
    `v1.0.0-rc.0`) on that commit and publish it. Tick **Pre-release** for a
    prerelease version, and only then: the workflow refuses a mismatch either

@@ -1,6 +1,6 @@
 {
   "name": "@pwfabric/embed",
-  "version": "3.14.3",
+  "version": "3.15.0",
   "description": "Portable embed runtime — renders a PWFabric CanonicalSurface anywhere (thin or fully-offline fat mode) using the real SurfaceRenderer",
   "type": "module",
   "license": "BUSL-1.1",
@@ -28,6 +28,7 @@
   "files": [
     "dist",
     "LICENSE",
+    "THIRD-PARTY-NOTICES.txt",
     "README.md"
   ],
   "engines": {
