@@ -1,16 +1,24 @@
 name: Release
 
-# Publishes the @pwfabric packages to npm when a GitHub Release is published.
+# Publishes the @pwfabric packages to GitHub Packages
+# (https://npm.pkg.github.com, owner pwfabric) when a GitHub Release is
+# published.
 #
 # Cutting a release is a maintainer action: create the release (tag
 # `v<version>`, the version every package in packages/ carries) on a commit of
 # `main` whose CI is green. This workflow then waits in the `release`
-# environment until a required reviewer approves, and only that job can read
-# the npm token. A pull request — from a fork or not — never reaches it.
+# environment until a required reviewer approves, and only that job can
+# publish. A pull request — from a fork or not — never reaches it.
 #
-# Repository setup (once): an environment named `release` with required
-# reviewers and the secret NPM_TOKEN (an npm automation token with publish
-# rights on the @pwfabric scope).
+# GitHub Packages: the job's own GITHUB_TOKEN publishes (`packages: write`);
+# no secret is needed. Each package is linked to this repository through the
+# `repository` field of its package.json.
+#
+# npmjs: PAUSED (decision of 2026-12-09). The npm publish step is kept, off
+# unless the repository (or `release` environment) variable NPMJS_PUBLISH is
+# `true`. It still needs the secret NPM_TOKEN in the `release` environment (an
+# npm automation token with publish rights on the @pwfabric scope) and
+# publishes with provenance. Nothing has been unpublished from npm.
 
 on:
   release:
@@ -29,8 +37,10 @@ jobs:
     environment: release
     permissions:
       contents: read
-      # npm provenance: the registry records which workflow run built each
-      # tarball, from which commit.
+      # GitHub Packages: the GITHUB_TOKEN publishes the @pwfabric packages.
+      packages: write
+      # npm provenance (paused npmjs path only): the registry records which
+      # workflow run built each tarball, from which commit.
       id-token: write
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
@@ -46,7 +56,8 @@ jobs:
         with:
           node-version: 22
           cache: pnpm
-          registry-url: https://registry.npmjs.org
+          registry-url: https://npm.pkg.github.com
+          scope: '@pwfabric'
 
       - name: The tag names the version every package carries
         id: version
@@ -92,7 +103,7 @@ jobs:
             echo "v$version is a prerelease: mark the GitHub Release as Pre-release"; exit 1
           fi
           echo "dist_tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "Publishing $version to npm (dist-tag: $tag)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Publishing $version to GitHub Packages (dist-tag: $tag)" >> "$GITHUB_STEP_SUMMARY"
 
       - run: pnpm install --frozen-lockfile
 
@@ -105,12 +116,38 @@ jobs:
       # pnpm publishes in dependency order, skips private packages and any
       # version already on the registry, so a re-run after a partial failure
       # finishes the job instead of failing on the packages that made it.
-      - name: Publish to npm
+      # The .npmrc that setup-node wrote sends @pwfabric to GitHub Packages and
+      # authenticates with NODE_AUTH_TOKEN. Provenance is an npmjs feature and
+      # stays off here.
+      - name: Publish to GitHub Packages
         env:
-          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
-          NPM_CONFIG_PROVENANCE: 'true'
+          NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+          NPM_CONFIG_PROVENANCE: 'false'
         run: >-
           pnpm -r --filter "./packages/*" publish
           --access public
           --no-git-checks
           --tag ${{ steps.version.outputs.dist_tag }}
+
+      # npmjs publishing paused, founder decision 2026-12-09. Kept so it can
+      # be turned back on: set the variable NPMJS_PUBLISH to `true` (and keep
+      # NPM_TOKEN in the `release` environment). It writes its own .npmrc so
+      # @pwfabric goes to npmjs for this step only, and skips any version
+      # already on npm, like the step above.
+      - name: Publish to npm (paused unless NPMJS_PUBLISH is true)
+        if: vars.NPMJS_PUBLISH == 'true'
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          NPM_CONFIG_PROVENANCE: 'true'
+          DIST_TAG: ${{ steps.version.outputs.dist_tag }}
+        run: |
+          set -euo pipefail
+          npmrc="$RUNNER_TEMP/npmjs.npmrc"
+          {
+            echo '@pwfabric:registry=https://registry.npmjs.org/'
+            # The literal ${NODE_AUTH_TOKEN} is expanded by npm/pnpm when read.
+            # shellcheck disable=SC2016
+            echo '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}'
+          } > "$npmrc"
+          NPM_CONFIG_USERCONFIG="$npmrc" pnpm -r --filter "./packages/*" publish             --access public             --no-git-checks             --tag "$DIST_TAG"
+          echo "Also published to npm (NPMJS_PUBLISH=true)" >> "$GITHUB_STEP_SUMMARY"
