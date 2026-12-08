@@ -153,6 +153,18 @@ export function servedFontPath(src: string, bytes: Uint8Array): string {
   return `assets/fonts/${base}.${createHash('sha256').update(bytes).digest('hex').slice(0, 8)}.woff2`
 }
 
+/** The font files a configuration ships that the pack has: source path → served path ({@link servedFontPath}), as {@link fontAssetsOf} serves them. */
+export function servedFontFiles(config: Record<string, unknown> | undefined, pack: ReadonlyMap<string, Uint8Array>): Map<string, string> {
+  const out = new Map<string, string>()
+  for (const font of themeFontsOf(config)) {
+    for (const file of font.files) {
+      const bytes = pack.get(file.src)
+      if (bytes && !out.has(file.src)) out.set(file.src, servedFontPath(file.src, bytes))
+    }
+  }
+  return out
+}
+
 const cssString = (s: string): string => `"${s.replace(/["\\]/g, '')}"`
 
 /** What the build serves for the app's fonts. */

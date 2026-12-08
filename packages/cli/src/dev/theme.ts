@@ -4,7 +4,7 @@
  * links so the page has its identity before any script runs.
  */
 import { mergeColorLayers, mergeThemeBlocks } from '@pwfabric/contracts'
-import { THEME_PRESETS } from '@pwfabric/runner'
+import { projectAppearanceRef, THEME_PRESETS } from '@pwfabric/runner'
 import {
   DEFAULT_APPEARANCE_THEME,
   mergeSurfaceThemes,
@@ -14,7 +14,7 @@ import {
   extraColorVars,
   type SurfaceTheme,
 } from '@pwfabric/contracts'
-import { withFontFallbacks } from './fonts.js'
+import { fallbackFamilyName, themeFontsOf, withFontFallbacks } from './fonts.js'
 import type { AssembleDiagnostic } from './diagnostics.js'
 import { isRecord } from './sources.js'
 
@@ -331,12 +331,24 @@ ${dark}
 }`
 }
 
-/** One configuration's palette (light, and dark per its mode policy) under `scope`. */
-function paletteCss(config: Record<string, unknown> | undefined, scope: PaletteScope, resets: readonly string[] = []): string {
+/** One configuration's custom properties: the light map (its `styleVariables` over the tokens), the dark map, and the mode policy. */
+interface PaletteVars {
+  readonly policy: 'light' | 'dark' | 'system'
+  /** The light map as the tokens give it, before `styleVariables`. */
+  readonly tokenLight: Record<string, string>
+  readonly light: Record<string, string>
+  readonly dark: Record<string, string>
+  /** The full light theme (the platform default under the configuration's). */
+  readonly lightTheme: SurfaceTheme
+}
+
+/** The custom properties one configuration writes: the one computation {@link paletteCss} and {@link resolvedThemeOf} share. */
+function paletteVarsOf(config: Record<string, unknown> | undefined): PaletteVars {
   const cfg = config as { theme?: SurfaceTheme; darkTheme?: SurfaceTheme; styleVariables?: Record<string, unknown> } | undefined
   const { policy, contrast } = resolveAppearanceMode(cfg)
   const options = { contrast }
-  const lightVars = surfaceThemeToCSS(cfg?.theme, DEFAULT_APPEARANCE_THEME, undefined, options)
+  const tokenLight = surfaceThemeToCSS(cfg?.theme, DEFAULT_APPEARANCE_THEME, undefined, options)
+  const lightVars = { ...tokenLight }
   if (isRecord(cfg?.styleVariables)) {
     for (const [key, value] of Object.entries(cfg.styleVariables)) {
       if (typeof value !== 'string') continue
@@ -345,6 +357,12 @@ function paletteCss(config: Record<string, unknown> | undefined, scope: PaletteS
   }
   const light = mergeSurfaceThemes(DEFAULT_APPEARANCE_THEME, cfg?.theme)
   const darkVars = surfaceThemeToCSS(resolveDarkTheme(light, cfg?.darkTheme), undefined, undefined, options)
+  return { policy, tokenLight, light: lightVars, dark: darkVars, lightTheme: light }
+}
+
+/** One configuration's palette (light, and dark per its mode policy) under `scope`. */
+function paletteCss(config: Record<string, unknown> | undefined, scope: PaletteScope, resets: readonly string[] = []): string {
+  const { policy, light: lightVars, dark: darkVars, lightTheme: light } = paletteVarsOf(config)
   // A block colour the app sets and this page does not is reset, so the app's
   // value (chosen for its ground) does not reach the page's own (appearance §3.1).
   for (const name of resets) {
@@ -398,3 +416,127 @@ code, pre, kbd {
 `
 }
 
+
+// ============================================================
+// pwpack/theme.resolved.json (pwapp-format §2.7)
+// ============================================================
+
+/** Where the build writes the app's resolved theme. */
+export const RESOLVED_THEME_FILE = 'pwpack/theme.resolved.json'
+
+/** The eight colours a host brands its own pages with. */
+export interface ResolvedPalette {
+  readonly primary: string
+  readonly onPrimary: string
+  readonly background: string
+  readonly surface: string
+  readonly text: string
+  readonly muted: string
+  readonly border: string
+  readonly error: string
+}
+
+/** `pwpack/theme.resolved.json`: the app's theme, resolved, for hosts to brand host-owned pages. The runtime does not read it. */
+export interface ResolvedTheme {
+  readonly version: 1
+  readonly mode: 'light' | 'dark' | 'system'
+  readonly light: ResolvedPalette
+  readonly dark: ResolvedPalette | null
+  readonly font: { readonly family: string; readonly files: readonly string[] } | null
+}
+
+/**
+ * Each key and the custom property the page wears it from: the same values
+ * `assets/theme.css` writes (light and dark maps of `paletteVarsOf`).
+ */
+export const RESOLVED_THEME_KEYS: Readonly<Record<keyof ResolvedPalette, string>> = {
+  primary: '--pw-color-primary',
+  onPrimary: '--pw-color-text-on-primary',
+  background: '--pw-color-background',
+  surface: '--pw-color-card',
+  text: '--pw-color-text',
+  muted: '--pw-color-text-muted',
+  border: '--pw-color-border',
+  error: '--pw-color-error',
+}
+
+const HEX_COLOUR = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i
+const FUNCTION_COLOUR = /^(?:rgba?|hsla?)\(\s*[0-9.,%\s/+-]*(?:deg|grad|rad|turn)?[0-9.,%\s/+-]*\)$/i
+
+/** Whether a value is a colour a host can use as it is: hex, `rgb()`/`rgba()`, `hsl()`/`hsla()`. */
+export function isPlainColour(value: unknown): value is string {
+  return typeof value === 'string' && (HEX_COLOUR.test(value.trim()) || FUNCTION_COLOUR.test(value.trim()))
+}
+
+// eslint-disable-next-line no-control-regex -- control characters are what it refuses
+const QUOTED_FAMILY = /^"[^"'\\;{}<>()/*\u0000-\u001f\u007f]+"$|^'[^"'\\;{}<>()/*\u0000-\u001f\u007f]+'$/
+const BARE_FAMILY = /^[A-Za-z0-9 _-]+$/
+
+/**
+ * Whether one part of a font stack is a family a host can write into a page as
+ * it is: a quoted name with no quote, backslash, `;`, `{`, `}`, `<`, `>`, `(`,
+ * `)`, `/`, `*` or control character in it, or a bare name or generic family
+ * of letters, digits, spaces, `_` and `-`.
+ */
+export function isPlainFamily(part: string): boolean {
+  return QUOTED_FAMILY.test(part) || BARE_FAMILY.test(part)
+}
+
+/** Whether a path is a font file as the build serves it: `assets/fonts/<name>.woff2`, relative, nothing above it. */
+export function isServedFontPath(path: string | undefined): path is string {
+  return typeof path === 'string' && /^assets\/fonts\/[A-Za-z0-9_-][A-Za-z0-9._-]*\.woff2$/.test(path) && !path.includes('..')
+}
+
+/** The first plain colour of `maps` for each key. */
+function paletteOf(...maps: readonly Record<string, string>[]): ResolvedPalette {
+  const out: Record<string, string> = {}
+  for (const [key, name] of Object.entries(RESOLVED_THEME_KEYS)) {
+    const hit = maps.map((m) => m[name]).find(isPlainColour)
+    // The platform default is last in every chain and sets every key.
+    out[key] = (hit ?? '').trim()
+  }
+  return out as unknown as ResolvedPalette
+}
+
+/**
+ * The app's resolved theme (pwapp-format §2.7), from the same custom
+ * properties `assets/theme.css` writes for it: the theme named by `use`
+ * resolved and the app's own tokens over it, `styleVariables` over those,
+ * the dark map derived and overridden as the renderer does. A theme only the
+ * runner carries (its presets) is laid underneath as the runner lays it.
+ *
+ * A colour a host cannot use as it is (a `var()`, `color-mix()`, a named or
+ * `oklch()` colour) gives way to the tokens' value, then the platform
+ * default's. `dark` is null under the `light` policy (the app never wears
+ * dark). `font` is the body family the app wears and the files the build
+ * serves for the app's own families (`assets/fonts/…`); null when the app
+ * ships no font and wears the platform's system stack.
+ *
+ * @param fontFiles the font files the build serves: the source path in the pack → the served path.
+ */
+export function resolvedThemeOf(config: Record<string, unknown> | undefined, fontFiles: ReadonlyMap<string, string> = new Map()): ResolvedTheme {
+  const cfg = config && Object.hasOwn(config, 'use') ? (projectAppearanceRef(config)?.config ?? config) : config
+  const own = paletteVarsOf(cfg)
+  const base = paletteVarsOf(undefined)
+  const light = paletteOf(own.light, own.tokenLight, base.light)
+  const dark = own.policy === 'light' ? null : paletteOf(own.dark, base.dark)
+  const shipped = themeFontsOf(cfg)
+  const files = [...new Set(shipped.flatMap((f) => f.files.map((file) => fontFiles.get(file.src)).filter(isServedFontPath)))].sort()
+  const standIns = new Set(shipped.map((f) => `"${fallbackFamilyName(f.family)}"`.toLowerCase()))
+  const defaultStack = base.light['--pw-font-family'] ?? ''
+  const parts = (own.light['--pw-font-family'] ?? defaultStack)
+    .split(',')
+    .map((p) => p.trim())
+    .filter((p) => p && !standIns.has(p.toLowerCase()))
+  // A host writes the stack into its own page: one part it cannot write as it is, and the stack is the platform's.
+  const family = parts.length > 0 && parts.every(isPlainFamily) ? parts.join(', ') : defaultStack
+  const font = files.length === 0 && family === defaultStack ? null : { family, files }
+  return { version: 1, mode: own.policy, light, dark, font }
+}
+
+/** `value` as JSON, every object's keys sorted, two-space indented, with a final newline: the same input gives the same bytes. */
+export function resolvedThemeJson(theme: ResolvedTheme): string {
+  const sorted = (v: unknown): unknown =>
+    Array.isArray(v) ? v.map(sorted) : isRecord(v) ? Object.fromEntries(Object.keys(v).sort().map((k) => [k, sorted(v[k])])) : v
+  return `${JSON.stringify(sorted(theme), null, 2)}\n`
+}

@@ -23,6 +23,7 @@
     "pwpack/surfaces/missing.receipt.json": "5a07990bb79ebaf3fe0f3495efd14adc0b9d15118642e7e1a8217222485bf6e3",
     "pwpack/surfaces/pricing.html": "68bfa17d118e31baeab1f010b57a9386277c1cb52e6f2b1361dc2de3c8dae0c2",
     "pwpack/surfaces/pricing.receipt.json": "02adc68d475c7648a3fbacb3c253304d33ce450e447a3e23edc40e0ad138b55c",
+    "pwpack/theme.resolved.json": "9b1d505f4948ae2023f0f9773793989cfaca2a9f606d0824eff671dab0f73f05",
     "robots.txt": "73af6cc1fdb193899761f7123625594367260b88fc2c68abe1ffb09b3cdf028a",
     "sitemap.xml": "2273565a95a24524996999c6cf8aa4e1184e04af88b3505502ddc2be8e2d5115"
   },
@@ -55,6 +56,7 @@
     "pwpack/surfaces/missing.receipt.json": "5a07990bb79ebaf3fe0f3495efd14adc0b9d15118642e7e1a8217222485bf6e3",
     "pwpack/surfaces/pricing.html": "68bfa17d118e31baeab1f010b57a9386277c1cb52e6f2b1361dc2de3c8dae0c2",
     "pwpack/surfaces/pricing.receipt.json": "02adc68d475c7648a3fbacb3c253304d33ce450e447a3e23edc40e0ad138b55c",
+    "pwpack/theme.resolved.json": "9b1d505f4948ae2023f0f9773793989cfaca2a9f606d0824eff671dab0f73f05",
     "robots.txt": "73af6cc1fdb193899761f7123625594367260b88fc2c68abe1ffb09b3cdf028a",
     "sitemap.xml": "634e3635633d99cd544e9cd363e04be7d620661734d354bb7643c0d079f9e8a8"
   }
