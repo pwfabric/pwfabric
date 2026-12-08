@@ -26,7 +26,8 @@ its release, and no ordinary range (`^1.0.0`) picks one up.
 1. Every package in `packages/` carries the version being released (the
    `version` field), on a commit of `main` whose `ci` is green.
    Each BSL package's `LICENSE` names that version (`Licensed Work`) and a
-   `Change Date` four years after the day the release is published;
+   `Change Date` four years after the day the release is published (the UTC day,
+   or the next day, since the Licensor's local day may already be ahead of UTC);
    `node scripts/check-licences.mjs --release <YYYY-MM-DD>` checks both, and
    the release workflow runs it with the day it publishes.
    A change to the licence terms themselves (the Additional Use Grant, the
