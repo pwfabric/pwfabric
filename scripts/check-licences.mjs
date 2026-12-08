@@ -56,10 +56,17 @@ for (const dir of readdirSync(join(ROOT, 'packages'))) {
   if (!change || Number.isNaN(Date.parse(change[1]))) {
     problems.push(`${dir}/LICENSE has no valid Change Date`)
   } else if (release) {
+    // The workflow passes the publication day in UTC. The Licensor works in
+    // Istanbul (UTC+3), whose calendar day can already be the next one, so a
+    // Change Date one day later than UTC-day + 4 years is accepted too: it only
+    // keeps the Licensed Work under the BSL one day longer, never shorter.
     const due = new Date(release)
     due.setUTCFullYear(due.getUTCFullYear() + 4)
-    if (change[1] !== due.toISOString().slice(0, 10)) {
-      problems.push(`${dir}/LICENSE Change Date is ${change[1]}; four years after ${release} is ${due.toISOString().slice(0, 10)}`)
+    const next = new Date(due)
+    next.setUTCDate(next.getUTCDate() + 1)
+    const ok = [due, next].map((d) => d.toISOString().slice(0, 10))
+    if (!ok.includes(change[1])) {
+      problems.push(`${dir}/LICENSE Change Date is ${change[1]}; four years after ${release} (UTC) is ${ok[0]} (or ${ok[1]})`)
     }
   }
 }
