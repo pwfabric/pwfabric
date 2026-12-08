@@ -18,10 +18,10 @@ import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError } fr
 import { z } from 'zod'
 import { SERVER_INSTRUCTIONS } from './instructions.js'
 import { PhiwebsTools, publishPackTool, SIGN_IN_TOOL, type PhiwebsToolsOptions } from './phiwebs.js'
-import { ADD_PACK_TOOL, addPackTool, TOOLS, type ToolAnswer, type ToolDefinition } from './tools.js'
+import { ADD_PACK_TOOL, addPackTool, CREATE_APP_TOOL, createAppTool, TOOLS, type ToolAnswer, type ToolDefinition } from './tools.js'
 
 export { SERVER_INSTRUCTIONS } from './instructions.js'
-export { addPackTool, TOOLS, failureAnswer, type ToolAnswer, type ToolDefinition } from './tools.js'
+export { addPackTool, createAppTool, TOOLS, failureAnswer, type ToolAnswer, type ToolDefinition } from './tools.js'
 export { PhiwebsTools, publishPackTool, SIGN_IN_TOOL, type PhiwebsToolsOptions, type RemoteTool } from './phiwebs.js'
 
 export interface PwfMcpServerOptions {
@@ -76,9 +76,11 @@ async function runLocal(tool: ToolDefinition, args: unknown): Promise<ToolAnswer
 
 /** A server with the pwf tools (and, given `phiwebs`, PhiWebs'), not yet connected to a transport. */
 export function createPwfMcpServer(options: PwfMcpServerOptions): Server {
-  // With a PhiWebs session, pwf_add_pack also takes a PhiWebs pack id.
+  // With a PhiWebs session, pwf_add_pack and pwf_create_app also take a PhiWebs pack id.
   const phiwebsOptions = options.phiwebs
-  const base = (options.tools ?? TOOLS).map((t) => (phiwebsOptions && t.name === ADD_PACK_TOOL ? addPackTool(phiwebsOptions) : t))
+  const base = (options.tools ?? TOOLS).map((t) =>
+    !phiwebsOptions ? t : t.name === ADD_PACK_TOOL ? addPackTool(phiwebsOptions) : t.name === CREATE_APP_TOOL ? createAppTool(phiwebsOptions) : t
+  )
   const tools = [...base, ...(phiwebsOptions ? [publishPackTool(phiwebsOptions)] : [])]
   const local = new Map(tools.map((t) => [t.name, t]))
   const phiwebs = options.phiwebs && !options.localOnly ? new PhiwebsTools(options.phiwebs, new Set(local.keys())) : null

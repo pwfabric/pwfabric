@@ -23,7 +23,7 @@ import {
 import { z } from 'zod'
 import { addPackFrom } from '../commands/add.js'
 import { buildProject, buildRouting, buildSummary, routingLine } from '../commands/build.js'
-import { createApp } from '../commands/create.js'
+import { createApp, foundationArg } from '../commands/create.js'
 import { packProject } from '../commands/pack.js'
 import { CommandFailure } from '../commands/lib/failure.js'
 import { UsageError } from '../commands/lib/flags.js'
@@ -61,8 +61,8 @@ const FIXES: Readonly<Record<string, string>> = {
   PATH_OUTSIDE_PROJECT: 'Give a path inside projectDir, or leave it out for the default.',
   NOT_A_PROJECT: 'projectDir must be a pwpack folder (it has pwpack.json). Create one with pwf_create_app or pwf_create_pack.',
   FOUNDATION_MISSING:
-    'Pass foundation: the path of a foundation .pwpack (from https://github.com/pwfabric/packs/releases) or of its folder.',
-  FOUNDATION_INVALID: 'The foundation has the errors listed. Use a released foundation .pwpack from https://github.com/pwfabric/packs/releases.',
+    'Pass foundation: the PhiWebs pack id @pwpack/foundation (the user signs in with `pwf login` to a PhiWebs workspace with a subscription or commercial licence), or the path of a foundation .pwpack or folder the user is licensed to use.',
+  FOUNDATION_INVALID: 'The foundation has the errors listed. Use the PhiWebs pack @pwpack/foundation (needs `pwf login`) or a released foundation .pwpack.',
   FOUNDATION_NO_STARTER_BLOCKS: 'This pack is not a foundation (it has no heading, text or button block). Pass a foundation pack.',
   FOLDER_NOT_EMPTY: 'Choose a new or empty projectDir, or pass force: true to write into it (generated files are overwritten, others kept).',
   PACK_INVALID: 'The pack has the errors listed. Fix them in its folder and pack it again, or use a released .pwpack.',
@@ -252,12 +252,12 @@ export function addPackTool(phiwebs?: PhiwebsToolsOptions): ToolDefinition {
     name: ADD_PACK_TOOL,
     title: 'Add a pack to a project',
     description:
-      'Install a pack into an app or pack folder: its content is copied to .pwf/packs/<id>@<version>/, pinned in pwpack.json by content hash and required at ^<major>.0.0. The pack is a local .pwpack or pack folder (released open packs: https://github.com/pwfabric/packs/releases), or the id @pwpack/<handle>/<name>[@<version>] of a pack installed in the signed-in PhiWebs workspace (needs `pwf login`): downloaded, checked against its sha256, and installed the same way.',
+      'Install a pack into an app or pack folder: its content is copied to .pwf/packs/<id>@<version>/, pinned in pwpack.json by content hash and required at ^<major>.0.0. The pack is a local .pwpack or pack folder, or the id @pwpack/[<handle>/]<name>[@<version>] of a pack installed in the signed-in PhiWebs workspace (foundation and widgets are @pwpack/foundation and @pwpack/widgets) (needs `pwf login`): downloaded, checked against its sha256, and installed the same way.',
     inputSchema: {
       projectDir,
       pack: z
         .string()
-        .describe('A .pwpack file or a pack folder (absolute, or relative to projectDir), or a PhiWebs pack id @pwpack/<handle>/<name>[@<version>].'),
+        .describe('A .pwpack file or a pack folder (absolute, or relative to projectDir), or a PhiWebs pack id @pwpack/[<handle>/]<name>[@<version>].'),
     },
     readOnly: false,
     run: (input) =>
@@ -273,42 +273,57 @@ export function addPackTool(phiwebs?: PhiwebsToolsOptions): ToolDefinition {
   }
 }
 
-export const TOOLS: readonly ToolDefinition[] = [
-  {
+/**
+ * pwf_create_app. `phiwebs` is where the PhiWebs session lives, for a
+ * foundation named by its id; without it a pack id finds no session, as when
+ * the user is not signed in.
+ */
+export const CREATE_APP_TOOL = 'pwf_create_app'
+
+export function createAppTool(phiwebs?: PhiwebsToolsOptions): ToolDefinition {
+  return {
     name: 'pwf_create_app',
-    title: 'Create an app',
-    description:
-      'Create a new PWFabric app folder standing on a foundation pack: pwpack.json, a plan, appearance and navigation, and a home page placing a heading, a text and a button from the foundation. The foundation is copied into the folder and pinned by content hash, so everything after works offline. Get a foundation .pwpack from https://github.com/pwfabric/packs/releases.',
-    inputSchema: {
-      projectDir: projectDir.describe('The new app folder, as an absolute path (created if missing).'),
-      foundation: z.string().describe('The foundation pack: a .pwpack file or a pack folder (absolute, or relative to projectDir).'),
-      name: z
-        .string()
-        .optional()
-        .describe('Lower-case letters, digits and hyphens; the app id becomes @pwpack/local/<name>. Default: the folder name.'),
-      force: z.boolean().optional().describe('Write into a folder that is not empty.'),
-    },
-    readOnly: false,
-    run: (input) =>
-      answer(async () => {
-        const dir = projectDirOf(input['projectDir'] as string)
-        const created = await createApp({
-          name: (input['name'] as string | undefined) ?? basename(dir),
-          dir,
-          foundation: readSource(dir, input['foundation'] as string),
-          force: input['force'] === true,
-        })
-        return ok(
-          [
-            `Created ${created.id} in ${created.dir}`,
-            `Foundation ${created.foundation.id}@${created.foundation.version}, pinned ${created.foundation.hash}`,
-            `Home page (app/surfaces/home.receipt.json): ${created.homeBlocks.join(', ')}${created.theme ? `; theme ${created.theme}` : ''}`,
-          ],
-          'call pwf_describe_project to see the blocks the foundation offers, write the pages in app/surfaces/ and the messages in app/plan.json (the app writes every word), then pwf_validate. To preview, the user runs `pwf dev` in a terminal in the folder.',
-          { ...created }
-        )
-      }),
+  title: 'Create an app',
+  description:
+    'Create a new PWFabric app folder standing on a foundation pack: pwpack.json, a plan, appearance and navigation, and a home page placing a heading, a text and a button from the foundation. The foundation is copied into the folder and pinned by content hash, so everything after works offline. Foundation is a PhiWebs pack, for PhiWebs subscribers and commercial licensees: with the user signed in (`pwf login`) to a workspace that has it, pass its id @pwpack/foundation (optionally @<version>) and it is downloaded from that workspace; or pass the path of a copy the user is licensed to use.',
+  inputSchema: {
+    projectDir: projectDir.describe('The new app folder, as an absolute path (created if missing).'),
+    foundation: z
+      .string()
+      .describe('The foundation pack: the PhiWebs pack id @pwpack/foundation[@<version>] (needs `pwf login`), or a .pwpack file or pack folder (absolute, or relative to projectDir).'),
+    name: z
+      .string()
+      .optional()
+      .describe('Lower-case letters, digits and hyphens; the app id becomes @pwpack/local/<name>. Default: the folder name.'),
+    force: z.boolean().optional().describe('Write into a folder that is not empty.'),
   },
+  readOnly: false,
+  run: (input) =>
+    answer(async () => {
+      const dir = projectDirOf(input['projectDir'] as string)
+      const created = await createApp({
+        name: (input['name'] as string | undefined) ?? basename(dir),
+        dir,
+        foundation: foundationArg(dir, input['foundation'] as string),
+        ...(phiwebs ? { phiwebs } : {}),
+        force: input['force'] === true,
+      })
+      return ok(
+        [
+          `Created ${created.id} in ${created.dir}`,
+          `Foundation ${created.foundation.id}@${created.foundation.version}, pinned ${created.foundation.hash}`,
+          `Home page (app/surfaces/home.receipt.json): ${created.homeBlocks.join(', ')}${created.theme ? `; theme ${created.theme}` : ''}`,
+        ],
+        'call pwf_describe_project to see the blocks the foundation offers, write the pages in app/surfaces/ and the messages in app/plan.json (the app writes every word), then pwf_validate. To preview, the user runs `pwf dev` in a terminal in the folder.',
+        { ...created }
+      )
+    }),
+
+  }
+}
+
+export const TOOLS: readonly ToolDefinition[] = [
+  createAppTool(),
   {
     name: 'pwf_create_pack',
     title: 'Create a pack',

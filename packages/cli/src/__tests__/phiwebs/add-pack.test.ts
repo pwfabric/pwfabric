@@ -183,7 +183,7 @@ describe('pwf add <PhiWebs pack id>', () => {
 
     expect(parsePackRef(ID)).toEqual({ id: ID })
     expect(parsePackRef(`${ID}@1.2.0-rc.1`)).toEqual({ id: ID, version: '1.2.0-rc.1' })
-    // The open packs' two-part id, as list_pack_sources gives it.
+    // PhiWebs' own packs' two-part id (@pwpack/foundation), as list_pack_sources gives it.
     expect(parsePackRef('@pwpack/foundation')).toEqual({ id: '@pwpack/foundation' })
     expect(parsePackRef('@pwpack/foundation@1.2.0')).toEqual({ id: '@pwpack/foundation', version: '1.2.0' })
     expect(parsePackRef('@pwpack/acme/booking')).toEqual({ id: '@pwpack/acme/booking' })

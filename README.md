@@ -39,18 +39,20 @@ The shortest way to an app is the command line. It needs Node 22.
 
 ```bash
 npm install -g @pwfabric/cli
-pwf create my-app --foundation /path/to/foundation-1.0.0.pwpack
+pwf login        # sign in to PhiWebs (subscription or commercial licence)
+pwf create my-app --foundation @pwpack/foundation
 cd my-app
 pwf dev          # serves the app and reloads on every change
 pwf build        # writes the static app to .pwf/out/
 ```
 
-An app's blocks and themes come from packs: the
-[foundation](https://github.com/pwfabric/packs) and, for the occasional
-blocks, the widgets pack. Both are released as `.pwpack` files
-(`foundation-<version>.pwpack`, `widgets-<version>.pwpack`) on the
-[releases of pwfabric/packs](https://github.com/pwfabric/packs/releases);
-`--foundation` takes the foundation's. The
+An app's blocks and themes come from packs: the foundation and, for the
+occasional blocks, the widgets pack. Both are [PhiWebs](https://phiwebs.com)
+packs, `@pwpack/foundation` and `@pwpack/widgets`, for PhiWebs subscribers and
+commercial licensees: signed in with `pwf login` to a workspace that has them,
+`pwf create --foundation @pwpack/foundation` and `pwf add @pwpack/widgets`
+download them from it. `--foundation` also takes the path of a foundation
+`.pwpack` or folder you are licensed to use. The
 [examples](https://github.com/pwfabric/examples) are two complete apps to
 start from: `cafe-menu` and `lighting-hub-waitlist`.
 
@@ -100,7 +102,6 @@ pnpm typecheck
 |---|---|
 | [pwfabric/pwfabric](https://github.com/pwfabric/pwfabric) | This one: the engine packages |
 | [pwfabric/spec](https://github.com/pwfabric/spec) | The file formats and protocols, their JSON Schemas and conformance fixtures |
-| [pwfabric/packs](https://github.com/pwfabric/packs) | The open packs: `foundation` (core blocks, shells, six themes, capabilities) and `widgets` (the occasional blocks), released as `.pwpack` files |
 | [pwfabric/examples](https://github.com/pwfabric/examples) | Two small apps to build and run with `pwf`: `cafe-menu` and `lighting-hub-waitlist` |
 
 Clone the spec into `spec/` to run `pnpm spec:conformance`, the CLI smoke
