@@ -52,7 +52,7 @@ import {
   runnerMessages,
 } from '@pwfabric/runner'
 import type { AssembleDiagnostic } from './diagnostics.js'
-import { escapeHtml } from './shell.js'
+import { escapeHtml, hintHref } from './shell.js'
 import { WIDE_BREAKPOINTS, staticLayoutOf } from './static-layout.js'
 
 const require = createRequire(import.meta.url)
@@ -307,6 +307,26 @@ export async function paintPages(input: StaticPaintInput): Promise<StaticPaintRe
 export function onPageFragmentLinks(html: string, pageAddress: string): string {
   const own = escapeHtml(pageAddress.replace(/#.*$/, ''))
   return html.replace(/(<a\b[^>]*?\shref=")#/g, `$1${own}#`)
+}
+
+/**
+ * A painted frame's preload hints resolved against the app's base, for a
+ * document under path routing. React writes one for a picture the frame
+ * shows first (`<link rel="preload" as="image" href="pwpack/media/logo.svg">`),
+ * with the address as the block wrote it, relative; a host that copies hints
+ * into a `Link` header resolves that against the page's address, not
+ * `<base href>` (see hintHref). The picture itself keeps its address.
+ */
+export function framePreloadsAgainstBase(html: string, base: string): string {
+  const at = escapeHtml(hintHref('', base))
+  return html.replace(/<link\b[^>]*>/g, (tag) =>
+    /\srel="(?:preload|modulepreload)"/.test(tag)
+      ? tag.replace(/(\shref=")([^"]*)"/, (all, attr: string, href: string) =>
+          // An address of its own (a scheme, root-relative, a fragment) is kept.
+          href === '' || /^(?:[a-z][a-z0-9+.-]*:|\/|#)/i.test(href) ? all : `${attr}${at}${href.replace(/^\.\//, '')}"`
+        )
+      : tag
+  )
 }
 
 /** A page's first frame as a document's body holds it: `#pw-root` naming the page, the frame inside. */

@@ -510,6 +510,24 @@ export function servedHref(href: string): string {
   return /^https?:\/\//i.test(href) ? href : `./${href.replace(/^\.?\//, '')}`
 }
 
+/**
+ * An app file as a preload hint addresses it: under path routing (`base`
+ * given) resolved against the app's base (`/assets/…`, `/myapp/assets/…`),
+ * else as the shell addresses it (`./…`).
+ *
+ * A host may copy a page's hints into a `Link` response header (Cloudflare
+ * Pages does, for Early Hints), and a `Link` header's relative address
+ * resolves against the page's address (RFC 8288), not `<base href>`: on
+ * `/pricing/`, `./assets/runner.js` became `/pricing/assets/runner.js`, a
+ * 404. Resolved against the base, the hint names the file the document
+ * loads. Under hash routing the one document is at the app's root, where
+ * `./` is that root either way.
+ */
+export function hintHref(href: string, base: string | undefined): string {
+  if (base === undefined || /^https?:\/\//i.test(href)) return servedHref(href)
+  return `${base.endsWith('/') ? base : `${base}/`}${href.replace(/^\.?\//, '')}`
+}
+
 /** The props a block names its picture by. */
 const IMAGE_PROPS = ['src', 'image', 'imageSrc', 'backgroundImage'] as const
 
@@ -610,14 +628,19 @@ export function htmlLangOf(locale: string | undefined): string {
  * gate never downloads it.
  *
  * Every address is relative, so the folder works at a host root, under a
- * sub-path, or from disk behind any static server.
+ * sub-path, or from disk behind any static server; under path routing the
+ * preload hints name the app's base instead (see hintHref).
  */
 export function buildShellHtml(options: ShellOptions): string {
   const assets = options.assets ?? PLAIN_ASSETS
+  const router = options.router ?? 'hash'
+  // The preload hints, resolved against the base under path routing (see hintHref).
+  const hintBase = router === 'hash' ? undefined : (options.base ?? '/')
+  const hint = (file: string): string => escapeHtml(hintHref(file, hintBase))
   // The body text's file, preloaded: the app's own, never another origin's.
   const fonts = options.fontPreload
     ? `
-    <link rel="preload" as="font" type="font/woff2" href="./${escapeHtml(options.fontPreload)}" crossorigin />`
+    <link rel="preload" as="font" type="font/woff2" href="${hint(options.fontPreload)}" crossorigin />`
     : ''
   const csp = options.csp
     ? `
@@ -660,16 +683,15 @@ export function buildShellHtml(options: ShellOptions): string {
   // first block module is imported.
   const shims = [...new Set(Object.values(importMap().imports))]
     .map((f) => `
-    <link rel="modulepreload" href="${escapeHtml(f)}" />`)
+    <link rel="modulepreload" href="${hint(f)}" />`)
     .join('')
   const boot = (options.bootFiles ?? BOOT_FILES)
     .map((f) => `
-    <link rel="preload" as="fetch" href="./${escapeHtml(f)}" crossorigin />`)
+    <link rel="preload" as="fetch" href="${hint(f)}" crossorigin />`)
     .join('')
   const lang = htmlLangOf(options.lang)
   // Path routing: the app's base, so the relative addresses below resolve on
   // a nested path too; `auto` also needs the host's fallback declared.
-  const router = options.router ?? 'hash'
   const base =
     router === 'hash'
       ? ''
@@ -706,7 +728,7 @@ export function buildShellHtml(options: ShellOptions): string {
     <script>${options.colorSchemeScript}</script>` : ''}
     ${options.themeCss !== undefined ? `<style>${options.themeCss.replace(/<\//g, '<\\/')}</style>` : `<link rel="stylesheet" href="./${escapeHtml(assets.theme)}" />`}${frameCss}${layout}${fonts}
     <script type="importmap">${importMapText()}</script>
-    <link rel="modulepreload" href="./${escapeHtml(assets.runner)}" />${renderer}${shims}${boot}${hints}
+    <link rel="modulepreload" href="${hint(assets.runner)}" />${renderer}${shims}${boot}${hints}
   </head>
   <body>
     <div id="root">${options.firstPaint?.rootHtml ?? ''}</div>${firstPaint}

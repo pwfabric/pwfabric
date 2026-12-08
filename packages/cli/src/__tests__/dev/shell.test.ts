@@ -7,6 +7,7 @@ import {
   bootScript,
   buildShellHtml,
   hashedName,
+  hintHref,
   importMapText,
   buildShims,
   escapeHtml,
@@ -106,6 +107,40 @@ describe('shims', () => {
 })
 
 describe('shell', () => {
+  it('writes its preload hints resolved against the base under path routing, as a Link header resolves them against the page address', () => {
+    const hintsOf = (html: string): string[] =>
+      [...html.matchAll(/<link rel="(?:preload|modulepreload)"[^>]*\shref="([^"]*)"/g)].map((m) => m[1] as string)
+    const font = { fontPreload: 'assets/fonts/inter.1a2b3c4d.woff2' }
+    for (const [base, prefix] of [[undefined, '/'], ['/', '/'], ['/myapp/', '/myapp/'], ['/myapp', '/myapp/']] as const) {
+      const html = buildShellHtml({ title: 'x', router: 'path', ...(base !== undefined ? { base } : {}), ...font })
+      const hints = hintsOf(html)
+      // The runner, every shim, every boot file and the font: all of them, all on the base.
+      expect(hints).toHaveLength(1 + new Set(Object.values(importMap().imports)).size + BOOT_FILES.length + 1)
+      for (const h of hints) expect(h.startsWith(prefix) && !h.startsWith(`${prefix}.`), h).toBe(true)
+      expect(hints).toContain(`${prefix}assets/runner.js`)
+      expect(hints).toContain(`${prefix}shims/react.mjs`)
+      expect(hints).toContain(`${prefix}pwpack/project.json`)
+      expect(hints).toContain(`${prefix}assets/fonts/inter.1a2b3c4d.woff2`)
+      // What the document loads stays relative to <base href>: the import map, the scripts, the stylesheet.
+      expect(html).toContain(`<script type="importmap">${importMapText()}</script>`)
+      expect(html).toContain('<script type="module" src="./assets/boot.js">')
+      expect(html).toContain('<link rel="stylesheet" href="./assets/theme.css" />')
+    }
+    expect(hintsOf(buildShellHtml({ title: 'x', router: 'auto', base: '/shop/' })).every((h) => h.startsWith('/shop/'))).toBe(true)
+    // Hash routing: the one document is at the app's root, where ./ is that root.
+    const hash = hintsOf(buildShellHtml({ title: 'x', ...font }))
+    expect(hash.length).toBeGreaterThan(0)
+    for (const h of hash) expect(h.startsWith('./'), h).toBe(true)
+  })
+
+  it('resolves a hint against the base, an address of another origin as written', () => {
+    expect(hintHref('assets/runner.js', '/')).toBe('/assets/runner.js')
+    expect(hintHref('./shims/react.mjs', '/myapp/')).toBe('/myapp/shims/react.mjs')
+    expect(hintHref('/pwpack/x.json', '/myapp')).toBe('/myapp/pwpack/x.json')
+    expect(hintHref('assets/runner.js', undefined)).toBe('./assets/runner.js')
+    expect(hintHref('https://cdn.example.com/a.js', '/')).toBe('https://cdn.example.com/a.js')
+  })
+
   it('declares the import map, starts what the first page needs at once, and boots; nothing holds the first paint', () => {
     const html = buildShellHtml({ title: 'A <b>', description: 'A "café".', bodyExtra: '<!--dev-->', fontPreload: 'assets/fonts/inter.1a2b3c4d.woff2' })
     const map = html.indexOf('type="importmap"')
