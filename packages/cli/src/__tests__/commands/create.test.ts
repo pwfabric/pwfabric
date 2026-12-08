@@ -194,8 +194,9 @@ describe('pwf create', () => {
   })
 
   it('finds the drop folder next to the saved session on every platform', () => {
-    expect(packDropDir({ env: { APPDATA: 'C:\\Users\\a\\AppData\\Roaming' }, platform: 'win32', home: 'C:\\Users\\a' })).toBe(join('C:\\Users\\a\\AppData\\Roaming', 'pwfabric', 'packs'))
-    expect(packDropDir({ env: {}, platform: 'linux', home: '/home/a' })).toBe(join('/home/a', '.config', 'pwfabric', 'packs'))
+    const home = join('home', 'a')
+    expect(packDropDir({ env: {}, platform: 'win32', home })).toBe(join(home, 'AppData', 'Roaming', 'pwfabric', 'packs'))
+    expect(packDropDir({ env: {}, platform: 'linux', home })).toBe(join(home, '.config', 'pwfabric', 'packs'))
   })
 
   it('refuses a non-empty target without --force and writes into it with --force', async () => {
