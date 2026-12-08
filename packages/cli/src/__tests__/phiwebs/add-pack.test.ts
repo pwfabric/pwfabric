@@ -136,6 +136,10 @@ describe('pwf add <PhiWebs pack id>', () => {
     const patterns = await run({ skipped: [{ id: ID, version: '2.1.0', reason: 'pattern_pack' }] })
     expect(patterns).toContain('PACK_PATTERNS_ONLY')
     expect(patterns).toContain('studio')
+    // A base pack (foundation, widgets) for a workspace with neither a subscription nor a commercial licence.
+    const notEntitled = await run({ skipped: [{ id: ID, version: '2.1.0', reason: 'not_entitled' }] })
+    expect(notEntitled).toContain(`PACK_NOT_ENTITLED: ${ID}@2.1.0 cannot be used locally: it is available only to PhiWebs subscribers and commercial licensees`)
+    expect(notEntitled).toContain('https://pwfabric.com/licence')
     for (const [reason, code] of [
       ['source_not_stored', 'PACK_SOURCE_NOT_STORED'],
       ['listing_missing', 'PACK_LISTING_MISSING'],

@@ -88,7 +88,7 @@ Licensor service subscription. Write to
 parties as a hosted or managed service that gives them substantially the
 functionality of PWFabric.
 
-**Which versions.** These terms apply from version 3.15.0. A version already
+**Which versions.** These terms apply to release 3.15.0 and every later release. A version already
 published keeps the licence it was published with: 3.14.3 and every earlier
 release stay under the Business Source License 1.1 with the broader grant
 written in their own `LICENSE` files. Each `LICENSE` names the one version it

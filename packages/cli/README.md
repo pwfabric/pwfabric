@@ -49,24 +49,29 @@ two-space indentation.
 
 ## Commands
 
-### `pwf create <name> [--dir <path>] [--foundation <folder|.pwpack>] [--force]`
+### `pwf create <name> [--dir <path>] [--foundation <folder|.pwpack|pack id>] [--server <url>] [--force]`
 
 Creates the folder above. Every app stands on a foundation pack. Give its
-folder or `.pwpack` with `--foundation`, or set `PWF_FOUNDATION` once; a
-foundation pack of your own works the same way.
+folder or `.pwpack` with `--foundation`, or the PhiWebs pack id
+`@pwpack/foundation[@<version>]` (downloaded from your signed-in workspace and
+checked against its sha256, as `pwf add` does), or set `PWF_FOUNDATION` once;
+a foundation pack of your own works the same way.
 
 The Licensor's foundation pack is proprietary and available only to PhiWebs
 subscribers and commercial licensees. Without `--foundation`, `pwf create`
 looks for it in this order:
 
-1. Signed in (`pwf login`): the Licensor's service. This version of `pwf`
-   cannot fetch the pack from there yet, so it goes on to the next step.
+1. Signed in (`pwf login`): `@pwpack/foundation` from your PhiWebs workspace.
+   A workspace with neither a subscription nor a commercial licence is
+   refused (`PACK_NOT_ENTITLED`); then, as after any other failed download,
+   the next step is tried.
 2. The folder for a pack you received as a file: `%APPDATA%\pwfabric\packs`
    on Windows, `$XDG_CONFIG_HOME/pwfabric/packs` or `~/.config/pwfabric/packs`
    elsewhere (the `packs` folder next to the files `pwf login` saves). Every
    `.pwpack` in it is read; of those whose pack id ends in `/foundation`, the
    highest version is taken. The file is validated like any `--foundation`.
-3. Nothing found: `FOUNDATION_MISSING`, with the folder's path and the two
+3. Nothing found: the download's failure (such as `PACK_NOT_ENTITLED`) when
+   signed in, else `FOUNDATION_MISSING`, with the folder's path and the two
    ways above.
 
 The foundation's pack content

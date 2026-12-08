@@ -83,6 +83,11 @@ const SKIPPED: Readonly<Record<string, { code: string; why: string; fix: string 
     why: 'its marketplace listing is gone',
     fix: 'Install a pack that is listed in the PhiWebs marketplace instead.',
   },
+  not_entitled: {
+    code: 'PACK_NOT_ENTITLED',
+    why: 'it is available only to PhiWebs subscribers and commercial licensees, and this workspace has neither an active subscription nor a commercial licence',
+    fix: 'Subscribe to PhiWebs (https://phiwebs.com) or get a commercial licence (https://pwfabric.com/licence), then try again.',
+  },
   hash_changed: {
     code: 'PACK_SOURCE_CHANGED',
     why: 'the stored source no longer matches the version the workspace installed',
@@ -203,6 +208,9 @@ async function download(url: string, name: string, options: PackSourceOptions): 
     res = await get(token)
   }
   if (!res.ok) {
+    if (own && res.status === 403 && (await errorCode(res)) === 'NOT_ENTITLED') {
+      throw packSourceFailure('PACK_NOT_ENTITLED', `${name} cannot be used locally: ${SKIPPED['not_entitled']?.why ?? ''}`)
+    }
     if (own && (res.status === 401 || res.status === 403)) throw packSourceFailure('SESSION_REFUSED', `${options.server} refused the download of ${name} with the saved session`)
     if (res.status === 404) throw packSourceFailure('PACK_NOT_INSTALLED', `the download of ${name} was not found in your PhiWebs workspace`)
     throw packSourceFailure('PACK_DOWNLOAD_FAILED', `the download of ${name} answered HTTP ${res.status}`)
@@ -211,6 +219,16 @@ async function download(url: string, name: string, options: PackSourceOptions): 
     return new Uint8Array(await res.arrayBuffer())
   } catch {
     throw packSourceFailure('PACK_DOWNLOAD_FAILED', `the download of ${name} did not complete`)
+  }
+}
+
+/** The `error.code` of an API error body, or undefined. */
+async function errorCode(res: Response): Promise<string | undefined> {
+  try {
+    const body = (await res.json()) as { error?: { code?: unknown } }
+    return typeof body.error?.code === 'string' ? body.error.code : undefined
+  } catch {
+    return undefined
   }
 }
 

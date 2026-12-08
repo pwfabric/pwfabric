@@ -60,7 +60,7 @@ licence notice into the app: a header comment on the engine files and a
 `LICENSES/` folder. What you write — pages, content, data, your own blocks —
 is yours.
 
-These terms apply from version 3.15.0; a version already published keeps the
+These terms apply to release 3.15.0 and every later release; a version already published keeps the
 licence it was published with. Four years after each release, that version
 becomes Apache-2.0. The packages carry no licence key and run no licence check;
 that describes the software and is not a waiver of the terms. See

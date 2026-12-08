@@ -6,11 +6,11 @@
  * a local one is; without a session the id is refused with `pwf login` as the
  * fix. No network beyond 127.0.0.1.
  */
-import { readFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { Client } from '@modelcontextprotocol/sdk/client/index.js'
 import { InMemoryTransport } from '@modelcontextprotocol/sdk/inMemory.js'
-import { hashPack, packContent, readFolder, sha256Hex, writePwpack } from '@pwfabric/pack'
+import { hashPack, packContent, readFolder, sha256Hex, writePwpack, type PackFolder } from '@pwfabric/pack'
 import { afterEach, describe, expect, it } from 'vitest'
 import { main } from '../../index.js'
 import { runCreate as createBody, type CreateDeps } from '../../commands/create.js'
@@ -108,5 +108,83 @@ describe('pwf create --foundation <PhiWebs pack id>', () => {
     }
     expect(r.isError, r.content.map((x) => x.text).join('\n')).toBeFalsy()
     expect(r.structuredContent?.['foundation']).toMatchObject({ id: ID, version: VERSION, hash: archive.hash })
+  })
+})
+
+/** The fixture foundation under another id and version, as PhiWebs serves `@pwpack/foundation`. */
+async function renamedFoundation(id: string, version: string): Promise<{ bytes: Uint8Array; hash: string }> {
+  const base = await readFolder(FIXTURE_FOUNDATION)
+  const files = new Map(base.files)
+  const identity = JSON.parse(new TextDecoder().decode(files.get('pwpack.json') as Uint8Array))
+  files.set('pwpack.json', new TextEncoder().encode(JSON.stringify({ ...identity, id, version })))
+  const pack = packContent({ ...base, files } as PackFolder)
+  return { bytes: await writePwpack(pack), hash: hashPack(pack) }
+}
+
+/** The pack sources route answering `answer`; the presigned download, `bytes`; the API's own file route, 403 NOT_ENTITLED. */
+function sourcesFetch(api: FakeServer, answer: { packs?: unknown[]; skipped?: unknown[] }, bytes = new Uint8Array()): Fetch {
+  return (async (input: string | URL | Request, init?: RequestInit) => {
+    const url = input instanceof Request ? input.url : String(input)
+    if (url === `${api.url}${PACK_SOURCES_PATH}`) return Response.json({ data: { packs: answer.packs ?? [], skipped: answer.skipped ?? [] } })
+    if (url === DOWNLOAD) return new Response(bytes, { headers: { 'content-type': 'application/gzip' } })
+    if (url.startsWith(`${api.url}${PACK_SOURCES_PATH}/file`)) {
+      return Response.json({ error: { code: 'NOT_ENTITLED', message: 'This pack needs an active PhiWebs subscription or a commercial licence.' } }, { status: 403 })
+    }
+    return fetch(input, init)
+  }) as Fetch
+}
+
+describe('pwf create without --foundation, signed in', () => {
+  const FOUNDATION = '@pwpack/foundation'
+
+  it('downloads @pwpack/foundation from the workspace', async () => {
+    const { api, env } = await signedIn()
+    const archive = await renamedFoundation(FOUNDATION, '3.8.0')
+    const cwd = await tempDir()
+    const c = capture(cwd, env)
+    const answer = { packs: [{ id: FOUNDATION, version: '3.8.0', sha256: sha256Hex(archive.bytes), downloadUrl: DOWNLOAD }] }
+    expect(await create(args(['demo']), c.io, { fetch: sourcesFetch(api, answer, archive.bytes) }), c.text()).toBe(0)
+    expect(c.text()).toContain(`foundation ${FOUNDATION}@3.8.0 (${archive.hash})`)
+    expect(c.text()).toContain('taken from your PhiWebs workspace')
+    expect(c.text()).not.toContain('very-secret')
+    const doc = JSON.parse(await readFile(join(cwd, 'demo', 'pwpack.json'), 'utf8'))
+    expect(doc.packs).toEqual([{ id: FOUNDATION, version: '3.8.0', hash: archive.hash }])
+  })
+
+  it('a workspace without a subscription or licence: PACK_NOT_ENTITLED, says who it is for, and names the packs folder', async () => {
+    const { api, env } = await signedIn()
+    const cwd = await tempDir()
+    const c = capture(cwd, env)
+    const answer = { skipped: [{ id: FOUNDATION, version: '3.8.0', reason: 'not_entitled' }] }
+    expect(await create(args(['demo']), c.io, { fetch: sourcesFetch(api, answer) })).toBe(1)
+    const text = c.err.join('\n')
+    expect(text).toContain(`PACK_NOT_ENTITLED: ${FOUNDATION}@3.8.0 cannot be used locally: it is available only to PhiWebs subscribers and commercial licensees`)
+    expect(text).toContain('https://pwfabric.com/licence')
+    expect(text).toContain(join(env['APPDATA'] as string, 'pwfabric', 'packs'))
+    expect(c.text()).not.toContain('Created')
+  })
+
+  it('the file route refusing with 403 NOT_ENTITLED is PACK_NOT_ENTITLED, also for a named id', async () => {
+    const { api, env } = await signedIn()
+    const cwd = await tempDir()
+    const c = capture(cwd, env)
+    const answer = { packs: [{ id: FOUNDATION, version: '3.8.0', sha256: 'a'.repeat(64), downloadUrl: `${api.url}${PACK_SOURCES_PATH}/file?id=foundation` }] }
+    expect(await create(args(['demo'], { foundation: FOUNDATION }), c.io, { fetch: sourcesFetch(api, answer) })).toBe(1)
+    expect(c.err.join('\n')).toContain(`PACK_NOT_ENTITLED: ${FOUNDATION}@3.8.0 cannot be used locally: it is available only to PhiWebs subscribers and commercial licensees`)
+  })
+
+  it('takes the packs folder when the workspace does not give the foundation', async () => {
+    const { api, env } = await signedIn()
+    const dropDir = join(env['APPDATA'] as string, 'pwfabric', 'packs')
+    await mkdir(dropDir, { recursive: true })
+    const dropped = await renamedFoundation(FOUNDATION, '3.7.0')
+    await writeFile(join(dropDir, 'foundation.pwpack'), dropped.bytes)
+    const cwd = await tempDir()
+    const c = capture(cwd, env)
+    const answer = { skipped: [{ id: FOUNDATION, version: '3.8.0', reason: 'not_entitled' }] }
+    expect(await create(args(['demo']), c.io, { fetch: sourcesFetch(api, answer) }), c.text()).toBe(0)
+    expect(c.text()).toContain(`foundation ${FOUNDATION}@3.7.0 (${dropped.hash})`)
+    expect(c.text()).toContain(`taken from ${join(dropDir, 'foundation.pwpack')}`)
+    expect(c.err.join('\n')).toContain('PACK_NOT_ENTITLED')
   })
 })
