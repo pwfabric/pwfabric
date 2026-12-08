@@ -1,5 +1,10 @@
 # @pwfabric/cli
 
+## 3.15.0
+
+- Changed: `pwf build` (and `pwf dev`, `pwf_build`) writes the licence notice into the app. `assets/runner.<hash>.js` and `assets/embed.<hash>.js` begin with a comment that names the package, its version, the Business Source License 1.1 and the Licensor (a `/*!` comment, which minifiers keep), and the new folder `LICENSES/` holds the `LICENSE` of each engine package in the app, the notices of the third-party code in the renderer, the `LICENSE` and `NOTICE` of each pinned pack that carries one, and a `README.txt` that says which file is under which licence. A notice only: no licence key, no check, nothing sent anywhere. The hashed names of the two files change with it. A `public/LICENSES/…` file that would replace one of these is refused (`APP_PUBLIC_RESERVED`).
+- Changed: the MCP server instructions state the licence as it is from this version: building and testing is open to everyone and is never a reason to stop work; when the user says the app will run in production for a business, an organisation, a client, an employer or a commercial purpose, the client tells them once that a commercial licence is needed. The first-party packs are no longer called "open packs". `pwf build --help` says the same.
+
 ## 3.14.3
 
 - Fixed: under path routing the shell writes its preload hints (the runner and shim modulepreloads, the font preload, the boot data preloads, and the image preloads of the first frame) resolved against the base (`/assets/…`, or `/myapp/assets/…` with `--base /myapp/`) instead of `./…`. A host that copies the hints into a `Link` header (Cloudflare Pages Early Hints) resolved `./` against the page address, so every page below the root asked for nine missing files. Hash routing keeps `./`.

@@ -26,6 +26,8 @@ let code: string
 let seeded: Record<string, unknown>
 /** Every module bundled into embed.js, as `<package>/<path in the package>` (no extension). */
 let bundled: string[]
+/** Every third-party package bundled into embed.js, by name. */
+let thirdParty: string[]
 
 beforeAll(async () => {
   out = await mkdtemp(join(tmpdir(), 'pw-embed-'))
@@ -55,6 +57,14 @@ beforeAll(async () => {
     const m = p.replace(/\\/g, '/').match(/(?:^|\/)(runtime|core|contracts|authoring|embed)\/(?:dist|src)\/(.+)\.[cm]?[jt]sx?$/)
     return m ? [`${m[1]}/${m[2]}`] : []
   })
+  thirdParty = [
+    ...new Set(
+      Object.keys(meta.inputs).flatMap((p) => {
+        const name = p.replace(/\\/g, '/').match(/.*\/node_modules\/((?:@[^/]+\/)?[^/]+)\//)?.[1]
+        return name && !name.startsWith('@pwfabric/') ? [name] : []
+      })
+    ),
+  ].sort()
   const sandbox: Record<string, unknown> = { console, setTimeout, clearTimeout, queueMicrotask }
   sandbox['globalThis'] = sandbox
   sandbox['self'] = sandbox
@@ -86,6 +96,14 @@ describe('embed.js, the visitor bundle', () => {
     expect(filter?.test('zodiac')).toBe(false)
     const refused = resolve?.({ path: 'zod', importer: 'x.ts' }).errors?.[0]?.text
     expect(refused).toContain('zod is not in embed.js')
+  })
+
+  it('names every third-party package it carries in THIRD-PARTY-NOTICES.txt, which a built app passes on', async () => {
+    // Positive control: the bundle does carry React.
+    expect(thirdParty).toContain('react')
+    const notices = await readFile(join(ROOT, 'THIRD-PARTY-NOTICES.txt'), 'utf8')
+    const named = /^-{10,}\n(.+)\n-{10,}$/m.exec(notices)?.[1]?.split(', ').sort()
+    expect(named).toEqual(thirdParty)
   })
 
   it('does not carry next/image', () => {

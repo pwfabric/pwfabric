@@ -3,8 +3,9 @@
  * several languages: every file of the build, byte for byte, under hash and
  * path routing. The snapshot holds each file's SHA-256, taken from the build
  * before locales existed; the runtime's own scripts (`assets/*.js`, the
- * shims) are left out, and their content-hashed names normalised, because
- * they change with every engine release.
+ * shims) and its licence texts (`LICENSES/`, which name the version) are left
+ * out, and the scripts' content-hashed names normalised, because they change
+ * with every engine release.
  *
  * Write the snapshot again (only when an intended change of the output is
  * made) with `PWF_WRITE_SNAPSHOT=1`.
@@ -63,12 +64,12 @@ async function example(): Promise<string> {
   return root
 }
 
-/** Each file's SHA-256, without the runtime's own scripts and with their hashed names normalised. */
+/** Each file's SHA-256, without the runtime's own scripts and licence texts, and with the scripts' hashed names normalised. */
 function fingerprint(files: ReadonlyMap<string, Uint8Array>): Record<string, string> {
   const runtimeName = /assets\/(embed|runner|boot|static)\.[0-9a-f]{8}\.js/g
   const out: Record<string, string> = {}
   for (const [path, bytes] of [...files].sort((x, y) => (x[0] < y[0] ? -1 : 1))) {
-    if (/^assets\/.*\.js$/.test(path) || path.startsWith('shims/')) continue
+    if (/^assets\/.*\.js$/.test(path) || path.startsWith('shims/') || path.startsWith('LICENSES/')) continue
     const text = new TextDecoder().decode(bytes)
     const body = /\.(html|json|txt|xml|css|js|mjs)$/.test(path) || path === '_headers' ? text.replace(runtimeName, 'assets/$1.HASH.js') : text
     out[path] = createHash('sha256').update(body).digest('hex')
