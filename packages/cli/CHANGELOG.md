@@ -1,5 +1,9 @@
 # @pwfabric/cli
 
+## 3.14.3
+
+- Fixed: under path routing the shell writes its preload hints (the runner and shim modulepreloads, the font preload, the boot data preloads, and the image preloads of the first frame) resolved against the base (`/assets/…`, or `/myapp/assets/…` with `--base /myapp/`) instead of `./…`. A host that copies the hints into a `Link` header (Cloudflare Pages Early Hints) resolved `./` against the page address, so every page below the root asked for nine missing files. Hash routing keeps `./`.
+
 ## 3.14.2
 
 - Fixed: the static server behind `pwf run`, `pwf dev` and `pwf check --hydration` matches `_redirects` rules against the path as requested, its trailing slash included. A site with the common rule `/about /about/ 301` no longer redirects `/about/` to itself forever (the browser's "too many redirects"); a rule whose `from` ends with `/` now matches, and a splat carries a trailing slash through to its target. File lookup is unchanged.
