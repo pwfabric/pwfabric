@@ -35,6 +35,7 @@ import {
   STATIC_LAYOUT_ID,
   STATIC_PAGE_ATTR,
   STATIC_VIEWPORT,
+  fetchSharedStyles,
   fillSharedStyles,
   firstFrameAuthState,
   firstFrameDoorOf,
@@ -926,7 +927,7 @@ export async function runApp(opts: RunAppOptions = {}): Promise<void> {
     // the first page drawn can have a frame to hydrate).
     const sharedFilled = staticTaken
       ? Promise.resolve(true)
-      : fillSharedStyles(container, document, (href) => fetch(href).then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status))))))
+      : fillSharedStyles(container, document, (href) => fetchSharedStyles(href))
     await fabric.loadBlocks(surface.blocks, blockManifest)
     const frameWhole = await sharedFilled
     if (seq !== routeSeq) return

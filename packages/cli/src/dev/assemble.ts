@@ -57,7 +57,7 @@ import { deriveCsp, engineCachePaths, headersFile } from './csp.js'
 import { documentHead, isRecordPage, pageDocuments, wordedText, publicOriginOf, robotsTxt, SERVED_FOLDERS, sitemapXml, sitemapXmlLocales, type PageDocument } from './documents.js'
 import { CHROME_TRAIT, chromeOf, llmsFullTxt, llmsFullTxtLocales, llmsTxt, llmsTxtLocales, type LlmsPage } from './llms.js'
 import { planHeadersOf, planRedirectsOf, planScriptOrigins, planScriptsOf, redirectsFile } from './plan-site.js'
-import { firstPaintData, onPageFragmentLinks, paintPages, shareFrameStyles, staticPageFile, staticPageFragment, staticRootHtml, type PaintedPage } from './static-paint.js'
+import { firstPaintData, framePreloadsAgainstBase, onPageFragmentLinks, paintPages, shareFrameStyles, staticPageFile, staticPageFragment, staticRootHtml, type PaintedPage } from './static-paint.js'
 import { assemblePage, RENDERER_MESSAGE_IDS, RUNNER_MESSAGE_IDS, canonicalOf, colorSchemeScript, hashHref, isTitleTemplate, pathHref, pluralProblems } from '@pwfabric/runner'
 import {
   BOOT_FILES,
@@ -1403,8 +1403,15 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
       // link names a place in THAT page, not in the one `<base href>` names.
       // Rewritten on the final frame, after the shared rules left it. Not on
       // the not-found page: it has no address (it is served wherever nothing
-      // is), so its `#main` stays `#main`, as the runner draws it.
-      const framed = byPath ? mine.map((p) => (p.key === notFoundPage?.key ? p : { ...p, html: onPageFragmentLinks(p.html, href(p.key)) })) : mine
+      // is), so its `#main` stays `#main`, as the runner draws it. Every
+      // frame's preload hints name the base (static-paint.ts
+      // framePreloadsAgainstBase), the not-found page's too.
+      const framed = byPath
+        ? mine.map((p) => {
+            const html = framePreloadsAgainstBase(p.html, base)
+            return { ...p, html: p.key === notFoundPage?.key ? html : onPageFragmentLinks(html, href(p.key)) }
+          })
+        : mine
       const other = lang !== undefined && lang !== locales?.defaultLocale ? editions.get(lang) : undefined
       const frameLang = other ? lang : undefined
       const hints = other ? other.hinted : hinted

@@ -6,7 +6,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 vi.setConfig({ testTimeout: 60_000 })
 import { assemblePwapp } from '../../dev/assemble.js'
 import { FIRST_PAINT_SCRIPT, PAGE_HINTS_SCRIPT } from '../../dev/shell.js'
-import { firstPaintData } from '../../dev/static-paint.js'
+import { firstPaintData, framePreloadsAgainstBase } from '../../dev/static-paint.js'
 import { visibleText } from '../../dev/static-layout.js'
 import { PACK_REL, makeApp, text } from './helpers.js'
 
@@ -358,6 +358,38 @@ export default function Jump(p: { props?: { href?: string; homeHref?: string } }
     expect(text(r.files.get('index.html'))).toContain('href="/docs/#a"')
     // A page link is the router's, untouched.
     expect(guide).toContain('href="/docs/guide/"')
+  })
+
+  it("a frame's preload hint (React's for its first picture) names the base under path routing; the picture keeps its address", () => {
+    const frame =
+      '<link rel="preload" as="image" href="pwpack/media/logo.svg"/><a href="/x/"><img src="pwpack/media/logo.svg" alt=""/></a>' +
+      '<link rel="preload" as="image" href="./pwpack/media/b.webp?w=1&amp;h=2"/>' +
+      '<link rel="preload" as="image" href="https://cdn.example.com/c.png"/><link rel="preload" as="image" href="/already/d.png"/>' +
+      '<link rel="stylesheet" href="pwpack/media/e.css"/>'
+    for (const [base, at] of [['/', '/'], ['/myapp/', '/myapp/']] as const) {
+      const out = framePreloadsAgainstBase(frame, base)
+      expect(out).toContain(`<link rel="preload" as="image" href="${at}pwpack/media/logo.svg"/>`)
+      expect(out).toContain(`<link rel="preload" as="image" href="${at}pwpack/media/b.webp?w=1&amp;h=2"/>`)
+      expect(out).toContain('<img src="pwpack/media/logo.svg" alt=""/>')
+      expect(out).toContain('href="https://cdn.example.com/c.png"')
+      expect(out).toContain('href="/already/d.png"')
+      expect(out).toContain('<link rel="stylesheet" href="pwpack/media/e.css"/>')
+    }
+  })
+
+  it('a path build writes every preload hint on the base, a hash build relative to its one document', async () => {
+    const hintsOf = (html: string): string[] =>
+      [...html.matchAll(/<link rel="(?:preload|modulepreload)"[^>]*\shref="([^"]*)"/g)].map((m) => m[1] as string)
+    const path = await assemblePwapp(await linkedApp(), { cacheDir: null, router: 'path', base: '/myapp/' })
+    expect(path.ok, codes(path).join()).toBe(true)
+    for (const file of ['index.html', 'guide/index.html', '404.html']) {
+      const hints = hintsOf(text(path.files.get(file)))
+      expect(hints.length, file).toBeGreaterThan(0)
+      for (const h of hints) expect(h.startsWith('/myapp/'), `${file}: ${h}`).toBe(true)
+    }
+    const hash = await assemblePwapp(await linkedApp(), { cacheDir: null })
+    expect(hash.ok, codes(hash).join()).toBe(true)
+    for (const h of hintsOf(text(hash.files.get('index.html')))) expect(h.startsWith('./'), h).toBe(true)
   })
 
   it("under hash routing a fragment-only link is written on its page's route, as the browser writes it (envelope §3)", async () => {

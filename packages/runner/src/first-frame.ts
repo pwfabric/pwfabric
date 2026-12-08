@@ -295,6 +295,20 @@ export function sharedStyleTexts(css: string): Map<number, string> {
 }
 
 /**
+ * The shared frame stylesheet's text, read as the browser already has it.
+ *
+ * The document links the stylesheet (render-blocking, so it is in before the
+ * runner runs); the runner reads its text again for the markers the CSSOM
+ * drops. Its name carries its content's hash, so the copy in the HTTP cache
+ * is the file: `force-cache` takes it without asking the host again, where a
+ * host that answers `no-cache` or `max-age=0` would have been asked a second
+ * time for the same file on every page load.
+ */
+export function fetchSharedStyles(href: string, fetchImpl: typeof fetch = fetch): Promise<string> {
+  return fetchImpl(href, { cache: 'force-cache' }).then((r) => (r.ok ? r.text() : Promise.reject(new Error(String(r.status)))))
+}
+
+/**
  * Puts each shared text back into the frame under `root`, from the stylesheet
  * the document links. True when the frame is whole (nothing to fill, or all
  * filled); false when a text could not be had — the frame is then not the
