@@ -1,5 +1,9 @@
 # @pwfabric/runner
 
+## 3.14.3
+
+- Fixed: the runner reads the shared stylesheet it needs for its markers from the browser cache (`fetch(…, { cache: 'force-cache' })`) instead of downloading it a second time; the file name carries its content hash.
+
 ## 3.14.2
 
 - No changes; released with the other packages at 3.14.2.
