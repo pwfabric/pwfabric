@@ -12,9 +12,10 @@ import { cacheDir, cacheRelDir, readPackSource, resolveFrom, writePackFolder, AT
 import { caretRange, engineRange, engineVersion, formatIdentity, formatJson } from './lib/identity.js'
 import { CommandFailure } from './lib/failure.js'
 import { createPack } from './lib/scaffold.js'
-import { packFromPhiWebs, type AddPackDeps } from './add.js'
+import { packFromPhiWebs, type AddPackDeps, type PhiWebsPack } from './add.js'
 import { parsePackRef } from '../phiwebs/pack-sources.js'
 import { SERVER_HELP } from './login.js'
+import { FOUNDATION_ID, fetchFoundationFromService, packDropDir, scanDropFolder } from './lib/foundation-source.js'
 import {
   ATOMS_README_TEXT,
   catalogOf,
@@ -33,19 +34,37 @@ export const FOUNDATION_ENV = 'PWF_FOUNDATION'
 
 const NAME = /^[a-z0-9][a-z0-9-]*$/
 
-/** The foundation pack's id on PhiWebs. */
-export const FOUNDATION_ID = '@pwpack/foundation'
+export { FOUNDATION_ID }
 
-const NO_FOUNDATION = [
-  'pwf create: no foundation pack given.',
-  'Every app stands on a foundation pack (its blocks, themes and shells).',
-  'Foundation is a PhiWebs pack, for PhiWebs subscribers and commercial',
-  'licensees: sign in with `pwf login` to a workspace that has it, then',
-  `  pwf create <name> --foundation ${FOUNDATION_ID}`,
-  'or point pwf at a copy you are licensed to use:',
-  '  pwf create <name> --foundation <folder or .pwpack>',
-  `or set ${FOUNDATION_ENV} to either once for every create.`,
-]
+/** Where the licensor's foundation pack comes from, and for whom. */
+const FOUNDATION_ACCESS = "PWFabric's own foundation pack is proprietary and available only to PhiWebs subscribers and commercial licensees."
+
+/**
+ * What to do when no foundation pack was named and none was found.
+ * `dropDir` is the folder for a pack received as a file; `unreadable` lists
+ * the files in the folder that are not packs.
+ */
+export function noFoundationLines(dropDir: string | undefined, unreadable: readonly { readonly file: string; readonly reason: string }[] = []): string[] {
+  const lines = ['pwf create: no foundation pack found.', 'Every app stands on a foundation pack (its blocks, themes and shells).', FOUNDATION_ACCESS]
+  if (dropDir === undefined) {
+    lines.push(
+      'Sign in with `pwf login` to a PhiWebs workspace that has a subscription or a commercial licence, then',
+      `  pwf create <name> --foundation ${FOUNDATION_ID}`,
+      "or pass a foundation pack, the licensor's or one of your own:"
+    )
+  } else {
+    lines.push(
+      'Sign in with `pwf login` to a PhiWebs workspace that has a subscription or a commercial licence',
+      'and pwf create downloads it from there, or put the foundation .pwpack you received into',
+      `  ${dropDir}`,
+      "or pass a foundation pack, the licensor's or one of your own:"
+    )
+  }
+  lines.push('  pwf create <name> --foundation <folder or .pwpack>', `(or set ${FOUNDATION_ENV} to that path, or to ${FOUNDATION_ID}, once for every create).`)
+  for (const u of unreadable) lines.push(`Not used: ${u.file} in that folder is not a readable pack (${u.reason}).`)
+  lines.push('See https://pwfabric.com/licence.')
+  return lines
+}
 
 /**
  * What a `--foundation` argument names, for {@link createApp}: a path that
@@ -65,6 +84,9 @@ async function isNonEmptyDir(dir: string): Promise<boolean> {
 export interface CreateOptions {
   /** Engine version to declare a range for; defaults to the installed contracts version. */
   readonly engineVersion?: string
+  /** For the config folder (the saved session and the pack drop folder); default: this machine's. */
+  readonly platform?: NodeJS.Platform
+  readonly home?: string
 }
 
 function shownPath(cwd: string, target: string): string {
@@ -111,11 +133,12 @@ export interface CreateAppOptions {
   /** The folder to write (absolute). */
   readonly dir: string
   /**
-   * The foundation pack: a folder or `.pwpack` (absolute), or a PhiWebs pack id
+   * The foundation pack: a folder or `.pwpack` (absolute), a PhiWebs pack id
    * (`@pwpack/foundation[@<version>]`) downloaded from the signed-in workspace
-   * through `phiwebs`; undefined fails with FOUNDATION_MISSING.
+   * through `phiwebs`, or a pack already downloaded from there; undefined
+   * fails with FOUNDATION_MISSING.
    */
-  readonly foundation: string | undefined
+  readonly foundation: string | PhiWebsPack | undefined
   /** Where the PhiWebs session lives, for a foundation named by its id. */
   readonly phiwebs?: AddPackDeps
   /** Write into a folder that is not empty. */
@@ -145,16 +168,17 @@ export async function createApp(options: CreateAppOptions): Promise<CreatedApp> 
   const { name, dir: target } = options
   if (!NAME.test(name)) throw new UsageError(`"${name}" is not a valid name: use lower-case letters, digits and hyphens`)
   if (!options.foundation) {
-    throw new CommandFailure('FOUNDATION_MISSING', 'no foundation pack given', { lines: NO_FOUNDATION })
+    throw new CommandFailure('FOUNDATION_MISSING', 'no foundation pack given', { lines: noFoundationLines(undefined) })
   }
   if (!options.force && (await isNonEmptyDir(target))) {
     throw new CommandFailure('FOLDER_NOT_EMPTY', `${target} is not empty; choose another --dir or pass --force to write into it`)
   }
 
-  const ref = parsePackRef(options.foundation)
-  const fetched = ref ? await packFromPhiWebs(options.foundation, ref, options.phiwebs) : null
-  const named = fetched ? fetched.named : `the foundation pack at ${options.foundation}`
-  const foundation = fetched ? fetched.folder : await readPackSource(options.foundation)
+  const given = options.foundation
+  const ref = typeof given === 'string' ? parsePackRef(given) : null
+  const fetched = typeof given !== 'string' ? given : ref ? await packFromPhiWebs(given, ref, options.phiwebs) : null
+  const named = fetched ? fetched.named : `the foundation pack at ${given as string}`
+  const foundation = fetched ? fetched.folder : await readPackSource(given as string)
   const checked = validatePack(foundation)
   if (!checked.ok || !checked.identity) {
     throw new CommandFailure('FOUNDATION_INVALID', `${named} is not valid`, {
@@ -219,8 +243,38 @@ export async function createApp(options: CreateAppOptions): Promise<CreatedApp> 
   }
 }
 
-/** What `pwf create` reaches outside the process for a foundation named by its PhiWebs id; tests replace each. */
+/** What `pwf create` reaches outside the process for a foundation from PhiWebs; tests replace each. */
 export type CreateDeps = Omit<AddPackDeps, 'env' | 'server'>
+
+/**
+ * The foundation pack when none is named: signed in, the one in the PhiWebs
+ * workspace ({@link FOUNDATION_ID}); else, or when that download fails, the
+ * highest version in the drop folder. With neither, the download's failure is
+ * thrown (PACK_NOT_ENTITLED for a workspace without a subscription or
+ * licence), or FOUNDATION_MISSING when not signed in.
+ */
+async function locateFoundation(io: CommandIO, phiwebs: AddPackDeps): Promise<{ readonly foundation: string | PhiWebsPack; readonly from: string }> {
+  let failure: CommandFailure | undefined
+  try {
+    const fetched = await fetchFoundationFromService(phiwebs)
+    if (fetched) return { foundation: fetched, from: 'your PhiWebs workspace' }
+  } catch (e) {
+    if (!(e instanceof CommandFailure)) throw e
+    failure = e
+  }
+  const dropDir = packDropDir(phiwebs)
+  const scan = await scanDropFolder(dropDir)
+  if (scan.found) {
+    if (failure) io.err(`pwf create: not from your PhiWebs workspace (${failure.code}: ${failure.message}); using the pack in ${dropDir}`)
+    return { foundation: scan.found.path, from: scan.found.path }
+  }
+  if (failure) {
+    throw new CommandFailure(failure.code, failure.message, {
+      lines: [...(failure.lines ?? [`${failure.code}: ${failure.message}`]), `No foundation .pwpack was found in ${dropDir} either.`],
+    })
+  }
+  throw new CommandFailure('FOUNDATION_MISSING', 'no foundation pack found', { lines: noFoundationLines(dropDir, scan.unreadable) })
+}
 
 export async function runCreate(args: ParsedArgs, io: CommandIO, options: CreateOptions = {}, deps: CreateDeps = {}): Promise<number> {
   if (args.flags['pack'] !== undefined) return runCreatePack(args, io, options)
@@ -228,13 +282,23 @@ export async function runCreate(args: ParsedArgs, io: CommandIO, options: Create
   if (name === undefined) throw new UsageError('missing <name>')
   if (!NAME.test(name)) throw new UsageError(`"${name}" is not a valid name: use lower-case letters, digits and hyphens`)
   const target = resolveFrom(io.cwd, stringFlag(args, 'dir') ?? name)
-  const foundation = stringFlag(args, 'foundation') ?? io.env[FOUNDATION_ENV]
+  const named = stringFlag(args, 'foundation') ?? io.env[FOUNDATION_ENV]
   const server = stringFlag(args, 'server')
+  const phiwebs: AddPackDeps = {
+    ...deps,
+    env: io.env,
+    ...(server ? { server } : {}),
+    ...(options.platform ? { platform: options.platform } : {}),
+    ...(options.home ? { home: options.home } : {}),
+  }
+  const located: { readonly foundation: string | PhiWebsPack; readonly from?: string } = named
+    ? { foundation: foundationArg(io.cwd, named) }
+    : await locateFoundation(io, phiwebs)
   const created = await createApp({
     name,
     dir: target,
-    foundation: foundation ? foundationArg(io.cwd, foundation) : undefined,
-    phiwebs: { ...deps, env: io.env, ...(server ? { server } : {}) },
+    foundation: located.foundation,
+    phiwebs,
     force: boolFlag(args, 'force'),
     ...(options.engineVersion !== undefined ? { engineVersion: options.engineVersion } : {}),
   })
@@ -242,6 +306,7 @@ export async function runCreate(args: ParsedArgs, io: CommandIO, options: Create
   const shown = shownPath(io.cwd, target)
   io.out(`Created ${created.id} in ${target}`)
   io.out(`  foundation ${created.foundation.id}@${created.foundation.version} (${created.foundation.hash})`)
+  if (located.from) io.out(`  taken from ${located.from}`)
   io.out(`  cached in  ${created.foundation.cachedIn}`)
   io.out(`  home page  ${created.homeBlocks.join(', ')}${created.theme ? `; theme ${created.theme}` : ''}`)
   io.out('')
@@ -270,6 +335,16 @@ ${SERVER_HELP}
 
 The foundation is copied into .pwf/packs/<id>@<version>/ and pinned in
 pwpack.json by content hash, so dev and run work offline.
+
+PWFabric's own foundation pack is proprietary and available only to PhiWebs
+subscribers and commercial licensees. Without --foundation, pwf create looks
+for it: signed in (\`pwf login\`), it downloads ${FOUNDATION_ID} from your
+PhiWebs workspace; else, or when that fails, it takes the highest version of
+a .pwpack whose id ends in /foundation from the folder for a pack you
+received as a file:
+  %APPDATA%\\pwfabric\\packs                 (Windows)
+  $XDG_CONFIG_HOME/pwfabric/packs or ~/.config/pwfabric/packs
+A foundation pack of your own is named with --foundation.
 
 With --pack, writes an empty pack instead: pwpack.json (id @pwpack/<name>
 unless --id is given, version 0.1.0, engines.pwfabric this engine's major),

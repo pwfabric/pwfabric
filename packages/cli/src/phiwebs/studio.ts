@@ -54,7 +54,7 @@ export function studioFix(code: string, extra: Readonly<Record<string, unknown>>
     case 'INSUFFICIENT_SCOPE':
       return `Run \`pwf login\` again and approve ${typeof extra['scope'] === 'string' ? extra['scope'] : 'every permission it asks for'}.`
     case 'PACK_NOT_AVAILABLE':
-      return `Install ${packs || 'the packs named above'} in your PhiWebs workspace (its marketplace), or pin only packs it has, then publish again.`
+      return `Install ${packs || 'the packs named above'} in your PhiWebs workspace (its marketplace), then publish again.`
     case 'PROJECT_NOT_FOUND':
     case 'NOT_FOUND':
     case 'FORBIDDEN':

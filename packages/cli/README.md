@@ -49,11 +49,32 @@ two-space indentation.
 
 ## Commands
 
-### `pwf create <name> [--dir <path>] [--foundation <folder|.pwpack>] [--force]`
+### `pwf create <name> [--dir <path>] [--foundation <folder|.pwpack|pack id>] [--server <url>] [--force]`
 
-Creates the folder above. Every app stands on a foundation pack; it is not
-published to a registry yet, so give its folder or `.pwpack` with
-`--foundation`, or set `PWF_FOUNDATION` once. The foundation's pack content
+Creates the folder above. Every app stands on a foundation pack. Give its
+folder or `.pwpack` with `--foundation`, or the PhiWebs pack id
+`@pwpack/foundation[@<version>]` (downloaded from your signed-in workspace and
+checked against its sha256, as `pwf add` does), or set `PWF_FOUNDATION` once;
+a foundation pack of your own works the same way.
+
+The Licensor's foundation pack is proprietary and available only to PhiWebs
+subscribers and commercial licensees. Without `--foundation`, `pwf create`
+looks for it in this order:
+
+1. Signed in (`pwf login`): `@pwpack/foundation` from your PhiWebs workspace.
+   A workspace with neither a subscription nor a commercial licence is
+   refused (`PACK_NOT_ENTITLED`); then, as after any other failed download,
+   the next step is tried.
+2. The folder for a pack you received as a file: `%APPDATA%\pwfabric\packs`
+   on Windows, `$XDG_CONFIG_HOME/pwfabric/packs` or `~/.config/pwfabric/packs`
+   elsewhere (the `packs` folder next to the files `pwf login` saves). Every
+   `.pwpack` in it is read; of those whose pack id ends in `/foundation`, the
+   highest version is taken. The file is validated like any `--foundation`.
+3. Nothing found: the download's failure (such as `PACK_NOT_ENTITLED`) when
+   signed in, else `FOUNDATION_MISSING`, with the folder's path and the two
+   ways above.
+
+The foundation's pack content
 (not its tooling — `package.json`, `scripts/`, tests) is copied into
 `.pwf/packs/` and pinned by its content hash, so later commands work offline.
 `engines.pwfabric` covers the engine version `pwf` was installed with, up to
@@ -304,6 +325,18 @@ caller passes `engineVersion` to `createPack`. `@pwfabric/cli/mcp` carries the
 MCP server (`createPwfMcpServer`, `serveStdio`, `TOOLS`); it is the only entry
 that loads the MCP SDK.
 
-## License
+## Licence
 
-Apache-2.0
+Apache-2.0 — see `LICENSE`. That covers the command line itself. It depends on
+the engine packages (`@pwfabric/core`, `compiler`, `embed`, `runner`), which
+are source-available under the Business Source License 1.1 and keep their own
+terms, and `pwf build` copies the runner into every app it builds. Creating,
+developing, validating, building and testing an app with `pwf` is
+non-production use, open to everyone. Putting a built app into production is
+production use of the engine: the community grant covers an individual acting
+for themselves, for non-commercial purposes, and production use by or for a
+business or other organisation, for a client or an employer, or for a
+commercial purpose, needs a commercial licence. `pwf build` writes the licence
+notice into the app (a header comment on the engine files and a `LICENSES/`
+folder). `pwf` runs no licence check; the terms apply all the same. See
+[licensing](https://pwfabric.com/licence).

@@ -10,6 +10,11 @@
  * version other than the one in its package.json, or a Change Date that is
  * not a valid date at least four years after today's release.
  *
+ * The licence text itself is one text: apart from the "Licensed Work" line,
+ * every BSL package's LICENSE must be the same file, and it must carry the
+ * notice of the official Business Source License 1.1 (the licence may be used
+ * under that name only with its text unchanged).
+ *
  * Usage: node scripts/check-licences.mjs [--release YYYY-MM-DD]
  *   --release  the publication date to check the Change Date against
  *              (the release workflow passes the tag's date); without it,
@@ -23,6 +28,15 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const at = process.argv.indexOf('--release')
 const release = at > 0 ? process.argv[at + 1] : undefined
 const problems = []
+/** Each BSL LICENSE with its "Licensed Work" line taken out, by package folder. */
+const bodies = new Map()
+/** Sentences of the official text that a LICENSE must carry, whatever its line breaks. */
+const OFFICIAL = [
+  'The Business Source License (this document, or the "License") is not an Open Source license. However, the Licensed Work will eventually be made available under an Open Source License, as stated in this License.',
+  'License text copyright (c) 2017 MariaDB Corporation Ab, All Rights Reserved. "Business Source License" is a trademark of MariaDB Corporation Ab.',
+  '4. Not to modify this License in any other way.',
+]
+const flat = (s) => s.replace(/\s+/g, ' ')
 
 for (const dir of readdirSync(join(ROOT, 'packages'))) {
   const licence = join(ROOT, 'packages', dir, 'LICENSE')
@@ -35,6 +49,10 @@ for (const dir of readdirSync(join(ROOT, 'packages'))) {
   if (!work || work[1] !== name || work[2] !== version) {
     problems.push(`${dir}/LICENSE names "${work ? `${work[1]} ${work[2]}` : '?'}", package.json is ${name} ${version}`)
   }
+  bodies.set(dir, text.replace(/^Licensed Work:.*$/m, 'Licensed Work:'))
+  for (const part of OFFICIAL) {
+    if (!flat(text).includes(part)) problems.push(`${dir}/LICENSE lacks official Business Source License text: "${part.slice(0, 60)}…"`)
+  }
   if (!change || Number.isNaN(Date.parse(change[1]))) {
     problems.push(`${dir}/LICENSE has no valid Change Date`)
   } else if (release) {
@@ -46,9 +64,14 @@ for (const dir of readdirSync(join(ROOT, 'packages'))) {
   }
 }
 
+const [first, ...rest] = [...bodies]
+for (const [dir, body] of rest) {
+  if (body !== first[1]) problems.push(`${dir}/LICENSE differs from ${first[0]}/LICENSE beyond the "Licensed Work" line`)
+}
+
 if (problems.length) {
   console.error('check-licences:')
   for (const p of problems) console.error('  x ' + p)
   process.exit(1)
 }
-console.log('check-licences: every BSL LICENSE names its package version')
+console.log(`check-licences: ${bodies.size} BSL LICENSE files name their package version and carry one text`)

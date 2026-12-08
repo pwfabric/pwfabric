@@ -102,4 +102,4 @@ directory and the operating system do not enter the output. esbuild is pinned
 to an exact version for that reason; `compilerVersion` and `esbuildVersion`
 are returned with every result so a caller can record them beside the hash.
 
-Licensed under the Business Source License 1.1 — see [LICENSE](./LICENSE).
+Licensed under the Business Source License 1.1 — see [LICENSE](./LICENSE). Source-available, not open source: anyone may read it, change it, redistribute it and use it outside production (evaluation, development, testing). In production, the community grant covers an individual acting for themselves, for non-commercial purposes (personal projects, learning, hobby); production use by or for a business or other organisation, for a client or an employer, or for a commercial purpose, needs a commercial licence. Offering PWFabric itself as a service is not permitted under the grant. Each version becomes Apache-2.0 on the Change Date in `LICENSE`. See [licensing](https://pwfabric.com/licence).

@@ -8,8 +8,9 @@ implement yourself.
 
 An app built on PWFabric is a portable thing. Its source travels as a `pwpack`,
 its runnable form as a `pwapp`, and either can be served from any static host.
-That portability is the reason this repository is open: a promise that your app
-is yours cannot rest on an engine you are not allowed to read.
+That portability is the reason the whole source is public: a promise that your
+app is yours cannot rest on an engine you are not allowed to read. Public source
+is not the same as open source for every package; see [Licence](#licence).
 
 ## Packages
 
@@ -25,13 +26,47 @@ is yours cannot rest on an engine you are not allowed to read.
 | `@pwfabric/pack` | Reads, validates, hashes and writes `pwpack` folders and archives | Apache-2.0 |
 | `@pwfabric/cli` | `pwf` — create, validate, pack, build and run apps from the command line | Apache-2.0 |
 
-The interface is Apache-2.0 on purpose: anything that has to agree with
-PWFabric should be free to do so without asking. The engine itself is under the
-Business Source License — you may use it, change it, and host what you build
-with it, including for your own customers. What you may not do is offer PWFabric
-itself as a competing hosted service. Four years after each release, that
-version becomes Apache-2.0. See [LICENCE.md](./LICENCE.md) for the exact terms
-and [licensing@phimajor.com](mailto:licensing@phimajor.com) for anything else.
+## Licence
+
+PWFabric is licensed in two parts.
+
+**The interface and the tools are open source (Apache-2.0)**: `contracts`,
+`authoring`, `pack` and `cli`. Anything that has to agree with PWFabric should
+be free to do so without asking.
+
+**The engine is source-available (Business Source License 1.1), not open
+source**: `core`, `runtime`, `runner`, `embed` and `compiler`.
+
+- **Non-production use is open to everyone**, businesses included: read it,
+  change it, redistribute it, build apps with it, evaluate it and test with it.
+- **The community grant** covers production use by an individual acting for
+  themselves, for non-commercial purposes: personal projects, learning, hobby
+  use, a personal site or portfolio that sells nothing.
+- **A commercial licence** is needed for every other production use: running an
+  app for a business or any other organisation (a sole proprietorship, an
+  association, a school or a public body included), for a client or an
+  employer, or for a commercial purpose such as selling, taking paid orders or
+  earning advertising revenue. Offering PWFabric itself as a hosted service is
+  not permitted under the grant.
+
+The person who operates an app makes production use of the engine; a visitor of
+the app, and a provider who only hosts its files, do not.
+
+A built `pwapp` carries the engine (`pwf build` copies the runner into it), and
+`authoring` and `cli` depend on engine packages, so putting an app into
+production is production use of the Business Source License packages even
+though the command line that built it is Apache-2.0. `pwf build` writes the
+licence notice into the app: a header comment on the engine files and a
+`LICENSES/` folder. What you write — pages, content, data, your own blocks —
+is yours.
+
+These terms apply to release 3.15.0 and every later release; a version already published keeps the
+licence it was published with. Four years after each release, that version
+becomes Apache-2.0. The packages carry no licence key and run no licence check;
+that describes the software and is not a waiver of the terms. See
+[LICENCE.md](./LICENCE.md) for the explanation, each package's `LICENSE` for
+the exact terms, and
+[licensing@phimajor.com](mailto:licensing@phimajor.com) for a commercial licence.
 
 ## Getting started
 
@@ -48,15 +83,31 @@ pwf dev          # serves the app and reloads on every change
 pwf build        # writes the static app to .pwf/out/
 ```
 
-An app's blocks and themes come from packs: the foundation and, for the
-occasional blocks, the widgets pack. Both are [PhiWebs](https://phiwebs.com)
-packs, `@pwpack/foundation` and `@pwpack/widgets`, for PhiWebs subscribers and
-commercial licensees: signed in with `pwf login` to a workspace that has them,
-`pwf create --foundation @pwpack/foundation` and `pwf add @pwpack/widgets`
-download them from it. `--foundation` also takes the path of a foundation
-`.pwpack` or folder you are licensed to use. The
-[examples](https://github.com/pwfabric/examples) are two complete apps to
-start from: `cafe-menu` and `lighting-hub-waitlist`.
+An app's blocks and themes come from packs, and every app stands on a
+foundation pack: a pack that carries the basic blocks, shells and themes.
+`--foundation` takes its `.pwpack` file or its folder, or the PhiWebs pack id
+`@pwpack/foundation`. The Licensor's own packs (`foundation`, and `widgets`
+for the occasional blocks) are not part of this repository and are not open
+source: they are proprietary and available only to PhiWebs subscribers and
+commercial licensees, from the Licensor's service, with a signed-in account
+(`pwf login`). Signed in to a [PhiWebs](https://phiwebs.com) workspace that
+has a subscription or a commercial licence,
+`pwf create my-app --foundation @pwpack/foundation` and
+`pwf add @pwpack/widgets` download them from it. They are not available
+anonymously or under the community grant (see
+[LICENCE.md](./LICENCE.md#packs)). The engine itself stays usable under the
+community grant: a foundation pack you wrote yourself works the same way.
+
+Without `--foundation`, `pwf create` looks for the foundation pack itself:
+signed in, it downloads `@pwpack/foundation` from your PhiWebs workspace;
+otherwise, or when that fails, it takes the highest version found in the packs
+folder of pwf's config folder, where a subscriber or licensee who received the
+pack as a `.pwpack` file puts it:
+
+| System | Folder |
+|---|---|
+| Windows | `%APPDATA%\pwfabric\packs` |
+| macOS, Linux | `$XDG_CONFIG_HOME/pwfabric/packs`, or `~/.config/pwfabric/packs` |
 
 Writing your own block takes one function. Its props are declared once, as
 data (the same list its `manifest.json` carries in `definition.props`); the
@@ -127,7 +178,6 @@ pnpm typecheck
 |---|---|
 | [pwfabric/pwfabric](https://github.com/pwfabric/pwfabric) | This one: the engine packages |
 | [pwfabric/spec](https://github.com/pwfabric/spec) | The file formats and protocols, their JSON Schemas and conformance fixtures |
-| [pwfabric/examples](https://github.com/pwfabric/examples) | Two small apps to build and run with `pwf`: `cafe-menu` and `lighting-hub-waitlist` |
 
 Clone the spec into `spec/` to run `pnpm spec:conformance`, the CLI smoke
 (`pnpm smoke:cli`) and the CLI's schema assertions; without it those are

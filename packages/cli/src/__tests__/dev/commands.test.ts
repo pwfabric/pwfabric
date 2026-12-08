@@ -61,7 +61,7 @@ describe('pwf build', () => {
     const c = capture(root)
     expect(await main(['build'], c.io)).toBe(0)
     const out = join(root, '.pwf', 'out')
-    expect((await readdir(out)).sort()).toEqual(['_headers', 'assets', 'blocks', 'engines', 'index.html', 'publish.json', 'pwpack', 'robots.txt', 'shims'])
+    expect((await readdir(out)).sort()).toEqual(['LICENSES', '_headers', 'assets', 'blocks', 'engines', 'index.html', 'publish.json', 'pwpack', 'robots.txt', 'shims'])
     expect(c.out.at(-2)).toMatch(/^built 1 page, 2 block types, 2 engines — 4\/5 atoms compiled/)
     expect(c.out.at(-1)?.startsWith('wrote ')).toBe(true)
     expect(c.out.at(-1)?.endsWith(` files to ${join('.pwf', 'out')}`)).toBe(true)

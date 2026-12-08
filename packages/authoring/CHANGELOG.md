@@ -1,5 +1,9 @@
 # @pwfabric/authoring
 
+## 3.15.0
+
+- No changes; released with the other packages at 3.15.0.
+
 ## 3.14.3
 
 - No changes; released with the other packages at 3.14.3.

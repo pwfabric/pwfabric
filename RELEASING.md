@@ -12,9 +12,9 @@ but kept in the workflow; see [Registries](#registries).
    publish) and the secret `NPM_TOKEN`, an npm automation token with publish
    rights on the `@pwfabric` scope. Only the release job can read it; no pull
    request, from a fork or not, ever does.
-3. **The other repositories:** `pwfabric/spec` and `pwfabric/examples` check
-   this repository out in their CI, and this one checks the spec out. All
-   three are public, so the default CI token reads them.
+3. **The other repository:** `pwfabric/spec` checks this repository out in
+   its CI, and this one checks the spec out. Both are public, so the default
+   CI token reads them.
 
 ## Cutting a release
 
@@ -29,6 +29,10 @@ its release, and no ordinary range (`^1.0.0`) picks one up.
    `Change Date` four years after the day the release is published;
    `node scripts/check-licences.mjs --release <YYYY-MM-DD>` checks both, and
    the release workflow runs it with the day it publishes.
+   A change to the licence terms themselves (the Additional Use Grant, the
+   Licensor) is made only in the same change as the version bump: a `LICENSE`
+   never names a released version under terms that version was not released
+   with.
 2. Create a GitHub Release with the tag `v<version>` (for example
    `v1.0.0-rc.0`) on that commit and publish it. Tick **Pre-release** for a
    prerelease version, and only then: the workflow refuses a mismatch either
@@ -49,7 +53,7 @@ its release, and no ordinary range (`^1.0.0`) picks one up.
    2.1.0, npm answered 404 for `@pwfabric/core-2.1.0.tgz` for ten minutes
    after the run went green and installs failed. `npm view` shows the version
    before its tarball is served, so before a downstream repository (the
-   packs, the examples, a consumer) installs the release, check the
+   packs, a consumer) installs the release, check the
    tarballs themselves:
 
    ```sh
@@ -69,12 +73,10 @@ over.
 
 ## After the engine release
 
-- **Packs:** foundation and widgets are PhiWebs packs (`@pwpack/foundation`,
-  `@pwpack/widgets`), released by PhiWebs, not from this organisation. A pack
-  that has to follow an engine change gets its own release there.
-- **Examples:** each example pins its packs by content hash. If a pack changed
-  after the last pin, run `pwf add <pack>-<version>.pwpack` in each example
-  that uses it (or `node check.mjs --keep` and copy the pins) and commit.
+- **Packs:** the Licensor's first-party packs (foundation and widgets,
+  `@pwpack/foundation` and `@pwpack/widgets` on PhiWebs) are not in a public
+  repository; they are released by the Licensor, separately from the engine.
+  A pack that has to follow an engine change gets its own release there.
 - **Documentation site:** pwfabric.com lives in its own repository,
   `pwfabric/site`, and is deployed from there; update it there when a release
   changes what the site documents.

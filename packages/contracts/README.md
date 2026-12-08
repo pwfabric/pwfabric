@@ -34,6 +34,6 @@ ESM only: import it from an ES module (`"type": "module"` or `.mjs`). Node 22+. 
 
 ## Licence
 
-Apache-2.0 — see `LICENSE`. No additional conditions, patent grant included. See [licensing](https://pwfabric.com/licence).
+Apache-2.0 — see `LICENSE`. See [licensing](https://pwfabric.com/licence).
 
 Part of [PWFabric](https://pwfabric.com) — the engine that renders an app. Source: [github.com/pwfabric/pwfabric](https://github.com/pwfabric/pwfabric).

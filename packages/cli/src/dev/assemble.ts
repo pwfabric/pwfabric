@@ -80,6 +80,7 @@ import {
 } from './shell.js'
 import { engineRangeDiagnostics, isRecord, jsonOf, loadSources, PWF_DIR, type LoadedSources, type PackMemo, type SourcePack } from './sources.js'
 import { engineVersion } from '../commands/lib/identity.js'
+import { licenceFiles, loadEngineLicences, withLicenceBanner, type EngineLicences } from './licences.js'
 import {
   appearanceConfigOf,
   buildThemeCss,
@@ -106,6 +107,8 @@ export interface AssembleOptions {
   readonly publishedAt?: string
   /** Runner and renderer bundles; default: the installed engine packages. */
   readonly runtime?: RuntimeAssets
+  /** The licence texts of the engine packages the app carries; default: the installed engine packages'. */
+  readonly licences?: EngineLicences
   /** Pack builds read by an earlier build of the same session. */
   readonly packMemo?: PackMemo
   /** The engine version the folder is judged against (ENGINE_RANGE_EXCLUDED); default: this CLI's. */
@@ -989,6 +992,15 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
 
   // ── the served folder ────────────────────────────────────────────
   const runtime = options.runtime ?? (await loadRuntimeAssets())
+  // The two engine files as they are served: each under a comment that names
+  // its licence (licences.ts). What the build itself evaluates stays as read.
+  const licences = options.licences ?? (await loadEngineLicences())
+  const bannered = (js: string, name: string): string => {
+    const pkg = licences.packages.find((p) => p.name === name)
+    return pkg ? withLicenceBanner(js, name, pkg.version, pkg.spdx) : js
+  }
+  const runnerJs = bannered(runtime.runnerJs, '@pwfabric/runner')
+  const embedJs = bannered(runtime.embedJs, '@pwfabric/embed')
   const title = titleOf(plan)
   const titleTemplate = titleTemplateOf(plan, diagnostics)
   const locale = isRecord(plan) && typeof plan['locale'] === 'string' ? plan['locale'] : undefined
@@ -1050,8 +1062,8 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   }
   const themeCss = enc.encode(buildThemeCss(config, pageThemes, fontAssets.css))
   const assets0 = {
-    embed: hashedName('assets/embed.js', runtime.embedJs),
-    runner: hashedName('assets/runner.js', runtime.runnerJs),
+    embed: hashedName('assets/embed.js', embedJs),
+    runner: hashedName('assets/runner.js', runnerJs),
     theme: hashedName('assets/theme.css', themeCss),
   }
   // ── what each page needs first (shell and boot hints) ──
@@ -1200,8 +1212,9 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
     )
   }
   files.set(assets.boot, enc.encode(bootJs))
-  files.set(assets.runner, enc.encode(runtime.runnerJs))
-  files.set(assets.embed, enc.encode(runtime.embedJs))
+  files.set(assets.runner, enc.encode(runnerJs))
+  files.set(assets.embed, enc.encode(embedJs))
+  for (const [path, bytes] of licenceFiles(licences, sources.packs)) files.set(path, bytes)
   files.set(assets.theme, themeCss)
   for (const [path, bytes] of fontAssets.files) files.set(path, bytes)
   for (const [name, source] of await shimsFor(runtime.embedJs)) files.set(`shims/${name}`, enc.encode(source))
