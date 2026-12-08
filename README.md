@@ -35,7 +35,9 @@ and [licensing@phimajor.com](mailto:licensing@phimajor.com) for anything else.
 
 ## Getting started
 
-The shortest way to an app is the command line. It needs Node 22.
+The shortest way to an app is the command line. It needs Node 22 and, once,
+the registry setup in [Installing](#installing): new versions of the packages
+are published on GitHub Packages.
 
 ```bash
 npm install -g @pwfabric/cli
@@ -77,11 +79,34 @@ export const priceTag = defineBlock<PriceTagProps>({
 })
 ```
 
-These packages are at **3.9.0**, published on npm
-(`npm install @pwfabric/authoring`). Coming from 2.x? See
-[Upgrading to 3.0](https://pwfabric.com/upgrading-to-3). They are ES
+Coming from 2.x? See
+[Upgrading to 3.0](https://pwfabric.com/upgrading-to-3). The packages are ES
 modules only: a project that imports them sets `"type": "module"`. A block
 needs no validation library, and a block that imports `zod` is refused.
+
+### Installing
+
+Every `@pwfabric` version released after 3.14.3 is published on
+[GitHub Packages](https://github.com/orgs/pwfabric/packages)
+(`https://npm.pkg.github.com`). Publishing to the npm public registry is
+paused: the versions up to 3.14.3 stay there, newer ones do not go there.
+
+GitHub Packages asks for a token to install any package, public ones
+included. Create a personal access token (classic) with the `read:packages`
+scope, then add the scope's registry and the token to your `~/.npmrc` (or the
+project's `.npmrc`, with the token in an environment variable rather than in
+the file):
+
+```ini
+@pwfabric:registry=https://npm.pkg.github.com
+//npm.pkg.github.com/:_authToken=${GITHUB_TOKEN}
+```
+
+After that, `npm install -g @pwfabric/cli`, `npx @pwfabric/cli` and
+`pnpm add @pwfabric/authoring` resolve from GitHub Packages. In GitHub Actions,
+a workflow's own `GITHUB_TOKEN` can install them only if its repository has
+been granted read access to the package; otherwise use a token with
+`read:packages`.
 
 Full documentation is at [pwfabric.com](https://pwfabric.com).
 
