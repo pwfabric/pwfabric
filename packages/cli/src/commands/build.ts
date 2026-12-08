@@ -159,6 +159,12 @@ Each page's document carries its first frame as visible HTML, its title and
 description, and — when app/plan.json declares the app's public "origin" — its
 canonical address and Open Graph tags; sitemap.xml then lists every page and
 robots.txt names it, and a path-routed build writes llms.txt (every page, with
-its title and description) and llms-full.txt (every page's words as text).`,
+its title and description) and llms-full.txt (every page's words as text).
+
+The pwapp carries the PWFabric runner, which is under the Business Source
+License 1.1. Building and testing is open to everyone; in production it is free
+only for a natural person's own non-commercial use, and any business,
+organisation or commercial use needs a commercial licence:
+https://pwfabric.com/licence. pwf makes no licence check.`,
   run: runBuild,
 }

@@ -52,6 +52,10 @@ describe('pwf mcp', () => {
     expect(SERVER_INSTRUCTIONS).not.toContain('github.com/pwfabric/packs')
     expect(SERVER_INSTRUCTIONS).toContain('writes every word')
     expect(SERVER_INSTRUCTIONS).toContain('pwf dev')
+    // The licence as it is: Apache-2.0 tools, a source-available engine, no check made here.
+    expect(SERVER_INSTRUCTIONS).toContain('source-available under the Business Source License 1.1')
+    expect(SERVER_INSTRUCTIONS).toContain('https://pwfabric.com/licence')
+    expect(SERVER_INSTRUCTIONS).not.toMatch(/open engine/i)
     expect(client.getServerVersion()).toMatchObject({ name: 'pwfabric', version: '0.0.0-test' })
     // Tools only: nothing a client may lack.
     const caps = client.getServerCapabilities() ?? {}
