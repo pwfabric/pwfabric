@@ -49,7 +49,7 @@ import {
 import { collectMedia, fillMediaSlots } from './media.js'
 import { appIconFindings } from './app-icons.js'
 import { faviconOf } from './favicon.js'
-import { bodyFontOf, familiesWithoutFiles, fontAssetsOf, fontsOf, unreadableMetricsMessage, withFontFallbacks } from './fonts.js'
+import { bodyFontOf, familiesWithoutFiles, fontAssetsOf, fontsOf, servedFontFiles, unreadableMetricsMessage, withFontFallbacks } from './fonts.js'
 import { declaredRecordFields, withRecordFields } from '../host/record-fields.js'
 import { withSessionSources } from '../host/session-sources.js'
 import { authDeclarationOf, entityDeclarationsOf } from '../host/definitions.js'
@@ -83,6 +83,9 @@ import { engineVersion } from '../commands/lib/identity.js'
 import {
   appearanceConfigOf,
   buildThemeCss,
+  RESOLVED_THEME_FILE,
+  resolvedThemeJson,
+  resolvedThemeOf,
   namedThemeOf,
   resolveAppearance,
   resolvePageAppearance,
@@ -1277,6 +1280,8 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   }
   files.set('pwpack/navigation.json', json(isRecord(navigationDoc) ? navigationDoc : deriveNavigation(routes, entry)))
   if (appearance) files.set('pwpack/appearance.json', json(appearance))
+  // The app's theme resolved, for a host to brand the pages it draws itself (pwapp-format §2.7).
+  files.set(RESOLVED_THEME_FILE, enc.encode(resolvedThemeJson(resolvedThemeOf(config, servedFontFiles(config, app.folder.files)))))
   // Always written: the runner asks for it on every boot, and an app that
   // declares no connection should not cost the visitor a 404 in the console.
   files.set('pwpack/connections.json', json(connections ?? { connections: [] }))
