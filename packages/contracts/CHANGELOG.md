@@ -1,5 +1,10 @@
 # @pwfabric/contracts
 
+## Unreleased
+
+- Added: `DEPRECATED_IDENTITY_METHODS` (`['phiwebs']`), the identity methods that still validate but are on their way out.
+- Deprecated: the `phiwebs` identity method. It stays in `IDENTITY_METHODS` and the schema for 3.x; 4.0.0 removes it.
+
 ## 3.15.0
 
 - No changes; released with the other packages at 3.15.0.

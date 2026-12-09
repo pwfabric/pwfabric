@@ -59,6 +59,12 @@ of their own (each block manifest's definition.messages, unless the receipt
 sets the prop that replaces the word, or turns off the part that reads it): an error, as the engine writes no
 words of its own (the visitor would read nothing there). BLOCK_DEFAULT_COPY (warning): a placed block
 shows its manifest's default for a copy prop the receipt does not set.
+Sign-in (app/definitions/auth.json, warnings): AUTH_NO_WAY_IN, sign-in is
+required or an access rule grants records to a signed-in visitor (member, a
+role, own, a match on the caller) but "methods" names no way to sign in;
+REGISTRATION_UNSTATED, a password door that leaves "registration" to its
+default (open when sign-in is optional); IDENTITY_METHOD_DEPRECATED, the
+"phiwebs" method, which 4.0.0 removes.
 ERROR_BOUND_AS_TEXT (warning): a receipt shows {{__errors.*}} or a
 statusKeys.reason/detail value as text instead of branching on it.
 STATUS_KEY_UNKNOWN (warning): a statusKeys names a member the runtime never
