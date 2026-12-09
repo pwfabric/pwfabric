@@ -1,5 +1,12 @@
 # @pwfabric/cli
 
+## Unreleased
+
+- Added: `pwf validate` warns `AUTH_NO_WAY_IN` when an app requires sign-in, or an access rule in `app/definitions/auth.json` grants records to a signed-in visitor (`member`, a role, an `own` rule, a `match` on the caller), but the `app` topology names no `methods`: no visitor can sign in, so those records reach nobody. The message names the rules and the fix (`"methods": ["password"]` with `registration`, a provider, or `"topology": "external"` with an issuer).
+- Added: `pwf validate` warns `REGISTRATION_UNSTATED` when a password door does not state `registration`. The default is unchanged (`closed` when sign-in is required, else `open`); the message names the one the app gets, and with `open` that every `member` rule is open to whoever registers.
+- Deprecated: the `phiwebs` sign-in method (a PhiWebs account). `pwf validate` warns `IDENTITY_METHOD_DEPRECATED` for an `auth.json` that names it. It still validates and works as before; 4.0.0 removes it, and an `auth.json` that names it will no longer validate. Use `password` (the app's own accounts), a provider, or `topology: "external"` with your own issuer.
+- Changed: `MESSAGES_MISSING` also asks for `gate.noProvider` in an app whose door is providers alone (no `password`): the runner's sign-in screen draws that line on a host that runs none of its providers.
+
 ## 3.15.0
 
 - Changed: `pwf build` (and `pwf dev`, `pwf_build`) writes the licence notice into the app. `assets/runner.<hash>.js` and `assets/embed.<hash>.js` begin with a comment that names the package, its version, the Business Source License 1.1 and the Licensor (a `/*!` comment, which minifiers keep), and the new folder `LICENSES/` holds the `LICENSE` of each engine package in the app, the notices of the third-party code in the renderer, the `LICENSE` and `NOTICE` of each pinned pack that carries one, and a `README.txt` that says which file is under which licence. A notice only: no licence key, no check, nothing sent anywhere. The hashed names of the two files change with it. A `public/LICENSES/…` file that would replace one of these is refused (`APP_PUBLIC_RESERVED`).

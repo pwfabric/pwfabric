@@ -323,7 +323,10 @@ export interface PwappAuth {
   readonly apiBase?: string
 }
 
-/** One social sign-in button: `phiwebs` (a PhiWebs account) or a provider. */
+/**
+ * One social sign-in button: a provider, or `phiwebs` (a PhiWebs account;
+ * deprecated in 3.16.0, removed in 4.0.0).
+ */
 export interface PwappProviderButton {
   readonly method: 'phiwebs' | SocialMethod
 }

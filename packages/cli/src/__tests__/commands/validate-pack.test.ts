@@ -496,3 +496,21 @@ describe('pwf validate: the words placed blocks read', () => {
     expect(after.text()).not.toContain('MESSAGES_MISSING')
   })
 })
+
+describe('pwf validate: the app’s sign-in', () => {
+  it('warns AUTH_NO_WAY_IN for member rules without methods, and IDENTITY_METHOD_DEPRECATED for phiwebs, without failing', async () => {
+    const { root } = await created()
+    const authPath = join(root, 'app', 'definitions', 'auth.json')
+    await mkdir(join(root, 'app', 'definitions'), { recursive: true })
+    await writeFile(authPath, JSON.stringify({ access: { rules: [{ subject: 'member', model: 'Note', rule: 'read' }] } }))
+    const c = capture(root)
+    expect(await main(['validate'], c.io)).toBe(0)
+    expect(c.text()).toContain('AUTH_NO_WAY_IN app/definitions/auth.json')
+
+    await writeFile(authPath, JSON.stringify({ methods: ['phiwebs'], access: { rules: [{ subject: 'member', model: 'Note', rule: 'read' }] } }))
+    const after = capture(root)
+    await main(['validate'], after.io)
+    expect(after.text()).toContain('IDENTITY_METHOD_DEPRECATED app/definitions/auth.json')
+    expect(after.text()).not.toContain('AUTH_NO_WAY_IN')
+  })
+})

@@ -21,8 +21,9 @@
  *
  *  - `app` — the app keeps its own accounts, and the host brokers the sign-in.
  *    `methods` is the list of login buttons the visitor sees: an email and a
- *    password, a PhiWebs account (`phiwebs`, membership on the PhiWebs
- *    platform), or a social provider.
+ *    password, or a social provider. (`phiwebs`, a PhiWebs account, is
+ *    deprecated and will be removed in 4.0.0: see
+ *    {@link DEPRECATED_IDENTITY_METHODS}.)
  *    The code exchange always happens on the server; the browser never spends
  *    a code. Each social method may name a `connection` — the host's shared
  *    registration (the default) or the project's own OAuth client, whose
@@ -67,6 +68,18 @@ export type IdentityTopology = (typeof IDENTITY_TOPOLOGIES)[number]
 export const IDENTITY_METHODS = ['password', 'phiwebs', 'google', 'github', 'microsoft'] as const
 
 export type IdentityMethod = (typeof IDENTITY_METHODS)[number]
+
+/**
+ * The methods that still validate but are on their way out.
+ *
+ * `phiwebs` (a PhiWebs account) is deprecated in 3.16.0 and will be removed
+ * in 4.0.0. It only ever worked on one host, so an app that names it has no
+ * way in wherever else it runs. An app signs its visitors in with its own
+ * accounts (`password`), a provider, or its own issuer
+ * (`topology: "external"`). `pwf validate` warns
+ * `IDENTITY_METHOD_DEPRECATED` for each one an app declares.
+ */
+export const DEPRECATED_IDENTITY_METHODS: readonly IdentityMethod[] = ['phiwebs']
 
 /**
  * The methods that run at a third-party provider — the ones a CONNECTION can

@@ -12,7 +12,7 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import { registrationOf, ANONYMOUS_IDENTITY, IDENTITY_METHODS, IDENTITY_TOPOLOGIES, SOCIAL_METHODS, discoveryUrlOf } from '../../fabric/project-identity.js'
+import { registrationOf, ANONYMOUS_IDENTITY, DEPRECATED_IDENTITY_METHODS, IDENTITY_METHODS, IDENTITY_TOPOLOGIES, SOCIAL_METHODS, discoveryUrlOf } from '../../fabric/project-identity.js'
 import { ProjectIdentitySchema, IdentityConnectionSchema, IdentityMethodSchema } from '../../fabric/project-identity.schema.js'
 
 describe('ProjectIdentitySchema', () => {
@@ -213,5 +213,13 @@ describe('registration — who may make an account', () => {
   it('the identity schema takes it, and only the three values', () => {
     expect(ProjectIdentitySchema.safeParse({ methods: ['password'], registration: 'invite' }).success).toBe(true)
     expect(ProjectIdentitySchema.safeParse({ methods: ['password'], registration: 'anyone' }).success).toBe(false)
+  })
+})
+
+describe('DEPRECATED_IDENTITY_METHODS', () => {
+  it('phiwebs is deprecated, and still a method that validates until 4.0.0', () => {
+    expect(DEPRECATED_IDENTITY_METHODS).toEqual(['phiwebs'])
+    for (const m of DEPRECATED_IDENTITY_METHODS) expect(IDENTITY_METHODS).toContain(m)
+    expect(ProjectIdentitySchema.safeParse({ methods: ['phiwebs'] }).success).toBe(true)
   })
 })
