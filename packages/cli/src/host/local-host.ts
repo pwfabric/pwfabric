@@ -37,6 +37,7 @@
  */
 
 import type { IncomingMessage, ServerResponse } from 'node:http'
+import { callbackFailure } from '@pwfabric/contracts/identity-provider-flow'
 import {
   HostError,
   cookiesOf,
@@ -75,17 +76,15 @@ export const SESSION_COOKIE = 'pwf_dev_session'
 const SESSION_TTL_MS = 8 * 3600_000
 const TRANSACTION_TTL_MS = 5 * 60_000
 
-/** The provider buttons a session server can name (envelope `auth.json` `providers[].method`). */
-const PROVIDER_METHODS = new Set(['google', 'github'])
-
 function normalisePrefix(prefix: string): string {
   const trimmed = prefix.replace(/^\/+|\/+$/g, '')
   if (!trimmed) throw new Error('createLocalHost: prefix must name a path, e.g. "/_host"')
   return `/${trimmed}`
 }
 
-function providersOf(auth: AuthDeclaration): string[] {
-  return auth.methods.filter((m) => PROVIDER_METHODS.has(m))
+/** The provider buttons a session server can name: the declared providers (envelope `auth.json` `providers[].method`). */
+function providersOf(auth: AuthDeclaration): readonly NonNullable<AuthDeclaration['providers']>[number][] {
+  return auth.providers ?? []
 }
 
 /**
@@ -133,7 +132,7 @@ export function authAddresses(
   const providers = providersOf(auth)
   if (providers.length > 0) {
     door.provider = door.provider ?? 'platform'
-    door.providers = providers.map((method) => ({ method }))
+    door.providers = providers.map((p) => ({ method: p.id, ...(p.label ? { label: p.label } : {}), ...(p.labelKey ? { labelKey: p.labelKey } : {}) }))
     door.startUrl = `${base}/_auth/start`
     door.gatewaySessionUrl = `${base}/_auth/session`
     door.gatewayLogoutUrl = `${base}/_auth/logout`
@@ -145,7 +144,7 @@ export function authAddresses(
   // `pwf dev` are not the host's). The host answers both under its base.
   door.gatewaySessionUrl ??= `${base}/_auth/session`
   door.gatewayLogoutUrl ??= `${base}/_auth/logout`
-  door.methods = [...auth.methods]
+  door.methods = [...auth.methods, ...providers.map((p) => p.id)]
   // Stated, not left for the runner to infer: every door reaches the same
   // records, and the runner sends the visitor's session to this base only.
   door.apiBase = base
@@ -307,7 +306,7 @@ export const createLocalHost: CreateLocalHost = (options: LocalHostOptions): Loc
       if (action === 'start') {
         const returnTo = safeReturnTo(url.searchParams.get('returnTo'))
         const auth = readAuth(root)
-        if (!auth || auth.topology !== 'app' || !providersOf(auth).includes(method)) {
+        if (!auth || auth.topology !== 'app' || !providersOf(auth).some((p) => p.id === method)) {
           redirect(res, withAuthError(returnTo, 'method_unavailable'))
           return
         }
@@ -320,6 +319,15 @@ export const createLocalHost: CreateLocalHost = (options: LocalHostOptions): Loc
       const tx = transactions.take(url.searchParams.get('tx') ?? undefined)
       if (!tx || tx.method !== method) {
         redirect(res, withAuthError('/', 'invalid_state'))
+        return
+      }
+      // The provider's redirect back may carry a refusal instead of a code
+      // (RFC 6749 §4.1.2.1): a declined consent returns to the app with a
+      // reason the visitor can be told, and no session. `?error=` is how a
+      // test plays it: `/_auth/callback/<id>?tx=…&error=access_denied`.
+      const failure = url.searchParams.has('error') ? callbackFailure(url.searchParams) : null
+      if (failure) {
+        redirect(res, withAuthError(tx.returnTo, failure.code))
         return
       }
       const session = startSession()

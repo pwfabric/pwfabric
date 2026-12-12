@@ -49,10 +49,9 @@ export interface SignInGateOptions {
   readonly auth?: PwappAuth | null | undefined
   /**
    * The app's words (`gate.*`, `session.*`); every word the gate draws is
-   * read here. A provider a visitor recognises ("Google", not `google`) is
-   * `gate.provider.<method>`; an unknown method is named as itself rather
-   * than hidden — a door we cannot label is still a door. Default: the
-   * neutral fallbacks.
+   * read here. A declared provider's button is worded by the app's message
+   * under its `labelKey`, else by its `label`; one with neither is named as
+   * itself rather than hidden — a door we cannot label is still a door.
    */
   readonly messages?: RunnerMessages | undefined
   /**
@@ -85,24 +84,6 @@ export interface SignInGateOptions {
   readonly initialMode?: 'login' | 'register' | undefined
 }
 
-/**
- * The order the buttons stand in, whatever order the export wrote them.
- * The providers most visitors hold first. Unknown
- * methods keep their relative order at the end.
- */
-const PROVIDER_ORDER: readonly string[] = ['google', 'github']
-
-function byProviderOrder<T extends { readonly method: string }>(providers: readonly T[]): T[] {
-  const rank = (m: string): number => {
-    const i = PROVIDER_ORDER.indexOf(m)
-    return i === -1 ? PROVIDER_ORDER.length : i
-  }
-  return providers
-    .map((p, index) => ({ p, index }))
-    .sort((a, b) => rank(a.p.method) - rank(b.p.method) || a.index - b.index)
-    .map(({ p }) => p)
-}
-
 const FOCUSABLE = 'input:not([disabled]), button:not([disabled]), a[href], [tabindex]:not([tabindex="-1"])'
 
 let gateSeq = 0
@@ -123,7 +104,8 @@ export function mountSignInGate(
   const usesPassword = Boolean(loginUrl) && project.identity?.topology !== 'external'
   const onDemand = options.onDemand === true
   const say = options.messages ?? NO_MESSAGES
-  const providers = byProviderOrder(options.auth?.providers ?? [])
+  // The buttons stand in the order the app declared them.
+  const providers = options.auth?.providers ?? []
   const offersProviders = providers.length > 0 && Boolean(options.onProviderSignIn)
   const ids = `pwapp-gate-${++gateSeq}`
   // The export declares `registerUrl` only when the door takes new accounts.
@@ -338,7 +320,7 @@ export function mountSignInGate(
     // ── SOCIAL BUTTONS ─────────────────────────────────────────────────
     //
     // Drawn under whichever door came first, because they are an ADDITION to
-    // it rather than an alternative: an app may offer a password and Google,
+    // it rather than an alternative: an app may offer a password and a provider,
     // and a visitor picks. Absent when the package carries none, which is what
     // a password-only door — or a deployment without provider credentials —
     // ships.
@@ -356,7 +338,7 @@ export function mountSignInGate(
         b.type = 'button'
         b.className = 'pwapp-gate-secondary'
         b.setAttribute('data-gate-provider', provider.method)
-        labelWith(b, providerLabel(say, provider.method), `gate.provider.${provider.method}`)
+        labelWith(b, providerLabel(say, provider.method, provider), provider.labelKey ?? `gate.provider.${provider.method}`)
         b.addEventListener('click', () => options.onProviderSignIn?.(provider.method))
         panel.append(b)
       }

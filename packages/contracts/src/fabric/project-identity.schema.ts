@@ -3,7 +3,8 @@
  * The package root is zod-free, so the visitor bundle never loads zod.
  */
 import { z } from 'zod'
-import { IDENTITY_METHODS, IDENTITY_REGISTRATIONS, IDENTITY_TOPOLOGIES, IdentityConnection, SOCIAL_METHODS, SocialMethod } from './project-identity.js'
+import { IDENTITY_METHODS, IDENTITY_REGISTRATIONS, IDENTITY_TOPOLOGIES } from './project-identity.js'
+import { IdentityProviderSchema } from './identity-provider.schema.js'
 
 export const IdentityTopologySchema = z.enum(IDENTITY_TOPOLOGIES)
 
@@ -12,17 +13,9 @@ export const IdentityTopologySchema = z.enum(IDENTITY_TOPOLOGIES)
 
 export const IdentityMethodSchema = z.enum(IDENTITY_METHODS)
 
-export const SocialMethodSchema = z.enum(SOCIAL_METHODS)
-
 // ============================================================
-// CONNECTIONS (which OAuth registration a social method uses)
+// PROVIDERS (third-party sign-in; see identity-provider.schema.ts)
 
-export const IdentityConnectionSchema = z
-  .object({
-    owner: z.enum(['shared', 'own']).default('shared'),
-    clientId: z.string().min(1).max(200).optional(),
-  })
-  .strict()
 
 export const ProjectIdentityIssuerSchema = z
   .object({
@@ -68,25 +61,18 @@ export const ProjectIdentitySchema = z
     topology: IdentityTopologySchema.default('app'),
     methods: z.array(IdentityMethodSchema).default([]),
     registration: IdentityRegistrationSchema.optional(),
-    // Keyed by SOCIAL method: a `password` key fails here.
-    // Partial: a project connects only the methods it uses (zod 4's
-    // z.record with an enum key would require every one).
-    connections: z.partialRecord(SocialMethodSchema, IdentityConnectionSchema).default({}),
+    providers: z.array(IdentityProviderSchema).default([]),
     issuer: ProjectIdentityIssuerSchema.optional(),
     claims: ProjectIdentityClaimsSchema.default({ subject: 'sub', email: 'email', name: 'name' }),
   })
   .strict()
   .superRefine((value, ctx) => {
-    const connectionEntries = Object.entries(value.connections) as [
-      SocialMethod,
-      IdentityConnection | undefined,
-    ][]
     if (value.topology === 'external') {
-      if (connectionEntries.length > 0) {
+      if (value.providers.length > 0) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
-          path: ['connections'],
-          message: 'connections belong to the app door; an external issuer runs its own',
+          path: ['providers'],
+          message: 'providers belong to the app door; an external issuer runs its own',
         })
       }
       if (!value.issuer) {
@@ -112,25 +98,13 @@ export const ProjectIdentitySchema = z
         message: 'app identity is brokered here; naming an issuer means topology "external"',
       })
     }
-    for (const [method, connection] of connectionEntries) {
-      // A connection for a button nobody sees is a leftover, and a leftover
-      // own-client is a credential the author believes is unused.
-      if (!value.methods.includes(method)) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['connections', method],
-          message: `connection declared for "${method}", which is not a declared method`,
-        })
-        continue
+    const seen = new Set<string>()
+    value.providers.forEach((provider, i) => {
+      if (seen.has(provider.id)) {
+        ctx.addIssue({ code: z.ZodIssueCode.custom, path: ['providers', i, 'id'], message: `provider id "${provider.id}" is declared twice` })
       }
-      if (connection?.owner === 'own' && !connection.clientId) {
-        ctx.addIssue({
-          code: z.ZodIssueCode.custom,
-          path: ['connections', method, 'clientId'],
-          message: 'an own connection must name its client id',
-        })
-      }
-    }
+      seen.add(provider.id)
+    })
     // `required` with no method is NOT refused here, and that is deliberate.
     //
     // It was, for one day, and it broke the thing this contract exists to

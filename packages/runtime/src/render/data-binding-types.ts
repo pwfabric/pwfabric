@@ -182,7 +182,7 @@ export interface SurfaceAuthState {
   readonly user: SurfaceAuthUser | null
   /**
    * The ways in this app offers, in the host's order: `password`, a provider
-   * method (`google`, `github`, …), `issuer` for an external issuer.
+   * method (a declared provider's id, …), `issuer` for an external issuer.
    * Empty: the app has no door, and `auth:*` actions do nothing.
    */
   readonly methods: readonly string[]

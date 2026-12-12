@@ -1,5 +1,44 @@
 # @pwfabric/contracts
 
+## Unreleased
+
+Targets the next minor or major release; the version is decided when it is cut (nothing is bumped here).
+
+### Breaking changes
+
+- `IDENTITY_METHODS` is `['password']`: the `google` and `github` methods are removed (`IdentityMethod` is `'password'`), and `SOCIAL_METHODS`, `SocialMethod`, `IdentityConnection`, `IdentityConnections`, `IdentityConnectionSchema` and `SocialMethodSchema` are removed. `ProjectIdentity.connections` is removed (the strict schema refuses it); `ProjectIdentity.providers` replaces it. Sign-in at a third-party provider is declared by configuration (below); the engine names no provider. The atom classifier follows `IDENTITY_METHODS` (only `auth/password.knowledge.json` is a method atom).
+- Migration, `google` (an OpenID Connect issuer): replace `"methods": ["password", "google"]` with `"methods": ["password"]` and declare the provider. The issuer address and the client id come from the provider's own registration; `https://id.example` stands for it:
+  ```json
+  "providers": [
+    { "id": "google", "label": "Google", "kind": "oidc", "issuer": "https://id.example",
+      "clientId": "<client id>", "scopes": ["openid", "email", "profile"], "clientType": "confidential" }
+  ]
+  ```
+  `clientType: "confidential"` when the registration has a secret (it is stored on the host, never in the file); `"public"` (the default) when it has none, and the code is redeemed with PKCE. The button's `method` is the provider `id`, so `gate.provider.google` becomes the app's own message (`labelKey`) or the `label`. The `connections` member is gone: `connections.google.clientId` is `clientId`, and `owner: "shared"` means the host holds the registration under that provider `id`.
+- Migration, `github` (plain OAuth 2.0, no discovery, no PKCE, a secret, a second request for the e-mail): replace `"github"` in `methods` with:
+  ```json
+  "providers": [
+    { "id": "github", "label": "GitHub", "kind": "oauth2", "clientType": "confidential",
+      "clientId": "<client id>",
+      "authorizeUrl": "https://id.example/authorize", "tokenUrl": "https://id.example/token", "userinfoUrl": "https://id.example/user",
+      "scopes": ["read:user", "user:email"], "scopeSeparator": ",", "pkce": false,
+      "profile": { "subject": "id", "email": "email", "name": "login" },
+      "emailLookup": { "url": "https://id.example/user/emails", "list": "", "address": "email", "primary": "primary", "verified": "verified" } }
+  ]
+  ```
+  with the provider's own addresses in place of `https://id.example`. `profile` maps fields of the userinfo response by dotted or indexed path (`data.id`, `emails[0].value`); `emailLookup` is asked only when the profile has no e-mail, and takes the primary verified entry of the list.
+
+### Changes
+
+- Added: generic sign-in providers. `ProjectIdentity.providers` (`topology: "app"`) lists `IdentityProvider`s (`IdentityProviderSchema`, `@pwfabric/contracts/schemas`):
+  - `id` (the button's `method`; lower-case, not `password`), `label`, optional `labelKey` (the app's message id, wins over `label`);
+  - `kind: "oidc"` (`issuer`, endpoints discovered at `{issuer}/.well-known/openid-configuration` unless `authorizeUrl`, `tokenUrl`, `userinfoUrl` are stated) or `kind: "oauth2"` (`authorizeUrl`, `tokenUrl`, `userinfoUrl` required, no issuer);
+  - `clientId`, `clientType` (`public` default, or `confidential`), `scopes`, `scopeSeparator` (`" "` default, or `","`), `pkce` (default `true`; refused `false` for a public client), `authorizeParams` (extra authorize parameters; the flow's own are refused), `clientAuth` (`body` default, or `basic`, for a confidential client), `refresh` (default `true`: keep an issued refresh token);
+  - `profile` (`subject`, `email`, `name`: paths into the profile response, defaults `sub`, `email`, `name`) and, for `oauth2`, `emailLookup` (`url`, `list`, `address`, `primary`, `verified`).
+  There is no secret field: a confidential client's secret is stored on the host and `.strict()` refuses one in the declaration. Provider ids are unique; providers on `topology: "external"` are refused.
+- Added: the authorization-code flow as pure steps for any host that brokers a provider (`@pwfabric/contracts/identity-provider-flow`, a subpath so the visitor bundle does not carry it): `buildAuthorizeUrl` (always `state`, PKCE S256, the declared scope separator and extra parameters), `callbackFailure` (a refused consent is `access_denied`), `newCodeVerifier` / `codeChallengeOf`, `providerEndpoints`, `parseTokenResponse` / `parseBody` (JSON or form-encoded; an `error` in a 200 fails), `readProviderPath`, `pickEmail`, and `completeProviderSignIn` (token request with `Accept: application/json`, secret in the body or HTTP Basic, userinfo with the access token, the optional e-mail lookup, `ProviderSignInError` codes `access_denied`, `invalid_request`, `invalid_state`, `expired`, `email_missing`, `provider_error`, `server_error`). The code is redeemed by the host only, public or confidential; the browser never spends a code.
+- Guard: `generic-engine.test.ts` bans a quoted `google` or `github` (the old methods); nothing is allowed.
+
 ## 4.0.0
 
 ### Breaking changes

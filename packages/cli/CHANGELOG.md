@@ -1,5 +1,39 @@
 # @pwfabric/cli
 
+## Unreleased
+
+Targets the next minor or major release; the version is decided when it is cut (nothing is bumped here).
+
+### Breaking changes
+
+- `pwf dev`'s local host no longer knows `google` and `github` as sign-in methods (follows `IDENTITY_METHODS`); `auth.json` `methods` lists `password` only, and the third-party sign-ins are `providers`. The local fixtures `l-social` and `l-shop` declare providers. `pwf validate` no longer suggests a provider by name.
+- Migration, `google` (an OpenID Connect issuer): replace `"methods": ["password", "google"]` with `"methods": ["password"]` and declare the provider. The issuer address and the client id come from the provider's own registration; `https://id.example` stands for it:
+  ```json
+  "providers": [
+    { "id": "google", "label": "Google", "kind": "oidc", "issuer": "https://id.example",
+      "clientId": "<client id>", "scopes": ["openid", "email", "profile"], "clientType": "confidential" }
+  ]
+  ```
+  `clientType: "confidential"` when the registration has a secret (it is stored on the host, never in the file); `"public"` (the default) when it has none, and the code is redeemed with PKCE. The button's `method` is the provider `id`, so `gate.provider.google` becomes the app's own message (`labelKey`) or the `label`. The `connections` member is gone: `connections.google.clientId` is `clientId`, and `owner: "shared"` means the host holds the registration under that provider `id`.
+- Migration, `github` (plain OAuth 2.0, no discovery, no PKCE, a secret, a second request for the e-mail): replace `"github"` in `methods` with:
+  ```json
+  "providers": [
+    { "id": "github", "label": "GitHub", "kind": "oauth2", "clientType": "confidential",
+      "clientId": "<client id>",
+      "authorizeUrl": "https://id.example/authorize", "tokenUrl": "https://id.example/token", "userinfoUrl": "https://id.example/user",
+      "scopes": ["read:user", "user:email"], "scopeSeparator": ",", "pkce": false,
+      "profile": { "subject": "id", "email": "email", "name": "login" },
+      "emailLookup": { "url": "https://id.example/user/emails", "list": "", "address": "email", "primary": "primary", "verified": "verified" } }
+  ]
+  ```
+  with the provider's own addresses in place of `https://id.example`. `profile` maps fields of the userinfo response by dotted or indexed path (`data.id`, `emails[0].value`); `emailLookup` is asked only when the profile has no e-mail, and takes the primary verified entry of the list.
+
+### Changes
+
+- Added: the local host's provider stand-in plays every declared provider of either kind (`oidc`, `oauth2`) as a button of the app door: `{startUrl}/{id}` opens a transaction (the `state`), the callback redeems it once and leaves the HttpOnly session cookie, and a callback carrying `error=access_denied` (a declined consent) or another provider error returns to the app with `?auth_error=` and no session. The envelope `auth.json` carries `providers: [{ method, label, labelKey }]` and lists the provider ids in `methods`. The stand-in makes no network call to a provider; the token, userinfo and e-mail steps are `completeProviderSignIn` in contracts, tested against a fake provider.
+- Added: `pwf validate` reports `PROVIDER_INVALID` (error) for a `providers` entry that is not a valid declaration (a missing address, a public client without PKCE, a secret written into the file, a duplicate id), and counts a provider as a way in (`AUTH_NO_WAY_IN`).
+- Added: `AuthDeclaration.providers` (optional) and `AuthProviderDeclaration`.
+
 ## 4.0.0
 
 ### Breaking changes

@@ -32,6 +32,11 @@
       "import": "./dist/fabric/record-write.js",
       "default": "./dist/fabric/record-write.js"
     },
+    "./identity-provider-flow": {
+      "types": "./dist/fabric/identity-provider-flow.d.ts",
+      "import": "./dist/fabric/identity-provider-flow.js",
+      "default": "./dist/fabric/identity-provider-flow.js"
+    },
     "./edit-policy": {
       "types": "./dist/fabric/edit-policy.d.ts",
       "import": "./dist/fabric/edit-policy.js",

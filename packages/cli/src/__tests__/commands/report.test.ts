@@ -276,15 +276,15 @@ describe('MESSAGES_MISSING', () => {
   it('a password app with an account slot reaches the gate, the door, the account control and the auth errors', async () => {
     const root = await project({
       'app/plan.json': plan(),
-      'app/definitions/auth.json': { required: true, methods: ['password', 'google'] },
+      'app/definitions/auth.json': { required: true, methods: ['password'], providers: [ALPHA] },
       'app/definitions/navigation.json': { account: { placement: 'navbar' } },
     })
     const ids = reachableMessageIds(root)
-    for (const id of ['gate.email', 'gate.or', 'gate.provider.google', 'session.refused', 'account.greeting', 'auth.error.expired', 'auth.error.unknown']) {
+    for (const id of ['gate.email', 'gate.or', 'session.refused', 'account.greeting', 'auth.error.expired', 'auth.error.unknown']) {
       expect(ids).toContain(id)
     }
     // The plan has a title, the slot replaces the pill, no issuer, no profile link.
-    for (const id of ['gate.title', 'pill.signIn', 'bridge.exchangeFailed', 'account.profile', 'gate.provider.github']) {
+    for (const id of ['gate.title', 'pill.signIn', 'bridge.exchangeFailed', 'account.profile']) {
       expect(ids).not.toContain(id)
     }
   })
@@ -292,7 +292,7 @@ describe('MESSAGES_MISSING', () => {
   it('the runner injects account into the placement’s block types only when the app has a way in', async () => {
     const withDoor = await project({
       'app/plan.json': plan(),
-      'app/definitions/auth.json': { methods: ['google'] },
+      'app/definitions/auth.json': { providers: [ALPHA] },
       'app/definitions/navigation.json': { account: { placement: ['navbar', 'app-rail'] } },
     })
     expect(injectedProps(withDoor)('navbar')).toEqual(['account'])
@@ -524,6 +524,8 @@ describe('FONT_METRICS_UNREADABLE', () => {
   })
 })
 
+const ALPHA = { id: 'alpha', label: 'Alpha', kind: 'oidc', clientId: 'c', issuer: 'https://id.example' }
+
 describe('checkSignIn', () => {
   const auth = async (body: Record<string, unknown>) => checkSignIn(await project({ 'app/definitions/auth.json': body }))
   const member = { subject: 'member', model: 'Chore', rule: 'read' }
@@ -532,7 +534,7 @@ describe('checkSignIn', () => {
     expect(checkSignIn(await project({}))).toEqual([])
     expect(await auth({ access: { rules: [{ subject: 'public', model: 'Menu', rule: 'read' }] } })).toEqual([])
     expect(await auth({ methods: ['password'], registration: 'invite', access: { rules: [member] } })).toEqual([])
-    expect(await auth({ methods: ['google'], access: { rules: [member] } })).toEqual([])
+    expect(await auth({ providers: [ALPHA], access: { rules: [member] } })).toEqual([])
     expect(
       await auth({ topology: 'external', issuer: { issuer: 'https://login.example', clientId: 'c' }, access: { rules: [member] } })
     ).toEqual([])
@@ -567,7 +569,32 @@ describe('checkSignIn', () => {
     expect(required[0]?.message).toContain('"closed" by default')
     for (const registration of ['open', 'invite', 'closed']) expect(await auth({ methods: ['password'], registration })).toEqual([])
     // No password door, no account form: registration is not asked for.
-    expect(await auth({ methods: ['github'] })).toEqual([])
+    expect(await auth({ providers: [ALPHA] })).toEqual([])
+  })
+})
+
+describe('PROVIDER_INVALID', () => {
+  const auth = async (body: Record<string, unknown>) => checkSignIn(await project({ 'app/definitions/auth.json': body }))
+
+  it('accepts a valid oidc provider and a valid oauth2 one', async () => {
+    const oauth2 = { id: 'beta', label: 'Beta', kind: 'oauth2', clientId: 'c', authorizeUrl: 'https://id.example/a', tokenUrl: 'https://id.example/t', userinfoUrl: 'https://id.example/u' }
+    expect(await auth({ providers: [ALPHA, oauth2] })).toEqual([])
+  })
+
+  it('names what is wrong: a secret in the file, a public client without PKCE, a missing address, a duplicate id', async () => {
+    const issues = await auth({
+      providers: [
+        { ...ALPHA, clientSecret: 'x' },
+        { ...ALPHA, id: 'b', pkce: false },
+        { id: 'c', label: 'C', kind: 'oauth2', clientId: 'c' },
+        ALPHA,
+      ],
+    })
+    expect(issues.map((i) => [i.code, i.severity])).toEqual([['PROVIDER_INVALID', 'error'], ['PROVIDER_INVALID', 'error'], ['PROVIDER_INVALID', 'error'], ['PROVIDER_INVALID', 'error']])
+    expect(issues[0]?.message).toContain('providers[0]')
+    expect(issues[1]?.message).toContain('must use PKCE')
+    expect(issues[2]?.message).toContain('authorizeUrl')
+    expect(issues[3]?.message).toContain('declared twice')
   })
 })
 
@@ -576,8 +603,8 @@ describe('MESSAGES_MISSING: gate.noProvider', () => {
     reachableMessageIds(await project({ 'app/plan.json': { title: 'Ev', locale: 'tr-TR' }, 'app/definitions/auth.json': body }))
 
   it('a door of providers alone reaches the gate’s "no way in yet" line; a password door does not', async () => {
-    expect(await ids({ methods: ['google'] })).toContain('gate.noProvider')
-    expect(await ids({ methods: ['password', 'google'], registration: 'open' })).not.toContain('gate.noProvider')
+    expect(await ids({ providers: [ALPHA] })).toContain('gate.noProvider')
+    expect(await ids({ methods: ['password'], providers: [ALPHA], registration: 'open' })).not.toContain('gate.noProvider')
     expect(await ids({ topology: 'external', issuer: { issuer: 'https://login.example', clientId: 'c' } })).not.toContain('gate.noProvider')
   })
 
@@ -585,7 +612,7 @@ describe('MESSAGES_MISSING: gate.noProvider', () => {
     const root = await project({
       'pwpack.json': APP,
       'app/plan.json': { title: 'Ev', locale: 'tr-TR', messages: {} },
-      'app/definitions/auth.json': { methods: ['google'] },
+      'app/definitions/auth.json': { providers: [ALPHA] },
     })
     const [issue] = checkMessages(root).filter((i) => i.code === 'MESSAGES_MISSING')
     expect(issue?.message).toContain('gate.noProvider')

@@ -222,34 +222,34 @@ describe('startSocialSignIn', () => {
 
   it('leaves for the gateway start address with the method and the way back', () => {
     const assign = stubLocation()
-    startSocialSignIn({}, 'google', '/program/?week=2')
-    expect(assign).toHaveBeenCalledWith('/_auth/start/google?returnTo=%2Fprogram%2F%3Fweek%3D2')
+    startSocialSignIn({}, 'alpha', '/program/?week=2')
+    expect(assign).toHaveBeenCalledWith('/_auth/start/alpha?returnTo=%2Fprogram%2F%3Fweek%3D2')
   })
 
   it('keeps the hash, so a hash-router app comes back to the same page', () => {
     const assign = stubLocation()
-    startSocialSignIn({}, 'google', '/?tab=1#/program')
+    startSocialSignIn({}, 'alpha', '/?tab=1#/program')
     expect(assign).toHaveBeenCalledWith(
-      `/_auth/start/google?returnTo=${encodeURIComponent('/?tab=1#/program')}`
+      `/_auth/start/alpha?returnTo=${encodeURIComponent('/?tab=1#/program')}`
     )
   })
 
   it('still refuses a foreign address that only looks like a hash route', () => {
     const assign = stubLocation()
-    startSocialSignIn({}, 'google', '//evil.example/#/program')
-    expect(assign).toHaveBeenCalledWith('/_auth/start/google?returnTo=%2F')
+    startSocialSignIn({}, 'alpha', '//evil.example/#/program')
+    expect(assign).toHaveBeenCalledWith('/_auth/start/alpha?returnTo=%2F')
   })
 
   it('uses the declared start address, without doubling a trailing slash', () => {
     const assign = stubLocation()
-    startSocialSignIn({ startUrl: '/base/_auth/start/' }, 'google', '/')
-    expect(assign).toHaveBeenCalledWith('/base/_auth/start/google?returnTo=%2F')
+    startSocialSignIn({ startUrl: '/base/_auth/start/' }, 'alpha', '/')
+    expect(assign).toHaveBeenCalledWith('/base/_auth/start/alpha?returnTo=%2F')
   })
 
   it('works with no auth declaration at all, on the default address', () => {
     const assign = stubLocation()
-    startSocialSignIn(null, 'github', '/x')
-    expect(assign).toHaveBeenCalledWith('/_auth/start/github?returnTo=%2Fx')
+    startSocialSignIn(null, 'beta', '/x')
+    expect(assign).toHaveBeenCalledWith('/_auth/start/beta?returnTo=%2Fx')
   })
 
   it.each([
@@ -260,8 +260,8 @@ describe('startSocialSignIn', () => {
     ['an empty string', ''],
   ])('refuses %s as the way back and returns home instead', (_label, returnTo) => {
     const assign = stubLocation()
-    startSocialSignIn({}, 'google', returnTo)
-    expect(assign).toHaveBeenCalledWith('/_auth/start/google?returnTo=%2F')
+    startSocialSignIn({}, 'alpha', returnTo)
+    expect(assign).toHaveBeenCalledWith('/_auth/start/alpha?returnTo=%2F')
   })
 
   it('escapes the method so it cannot rewrite the path', () => {

@@ -14,6 +14,10 @@ const BANNED = new RegExp(
   [
     'microsoft', 'sharepoint', '\\bentra\\b', '\\bazure\\b', 'office ?365', '\\bm365\\b', 'spfx', 'mexeda', 'intranet', 'msal', 'aadsts',
     'onedrive', 'drive ?item', 'siteHostname', 'sitePath', '\\bgraph\\b', 'phiwebs',
+    // Sign-in providers are declared (`providers`), never named: the two vendor-named methods were removed. A quoted
+    // method-like word (`'google'`, `"github"`) is the old method; words inside a URL, a file name or a comment about
+    // analytics, site verification or a repository are not sign-in and are not matched.
+    '([\'"`])(google|github)\\1',
   ].join('|'),
   'i'
 )

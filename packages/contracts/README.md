@@ -64,6 +64,27 @@ names an API. Besides `host`, `path`, `auth` and `read`, a declaration may state
   tokens for); the runner keeps one access token per resource.
 - The surface action `download` (`connection`, `path`, `filename`, `loadingKey`, `errorKey`) saves a file
   a connection serves, fetched with the visitor's token.
+- `ProjectIdentity.providers` (an app door, `auth.json` `providers`) declares third-party sign-in by
+  configuration, OpenID Connect (`kind: "oidc"`, discovery from `issuer`) or plain OAuth 2.0
+  (`kind: "oauth2"`: `authorizeUrl`, `tokenUrl`, `userinfoUrl`). The authorization-code flow always has
+  `state`; PKCE (S256) is on by default and required of a `public` client. A `confidential` client's secret
+  lives on the host, never in a file. `scopes` are joined by `scopeSeparator` (space or comma);
+  `authorizeParams` adds parameters. `profile` maps `subject`, `email` and `name` from the userinfo
+  response (paths such as `data.id` or `emails[0].value`); `emailLookup` asks a second request for a list of
+  addresses when the profile has none and takes the primary verified one. Token bodies may be JSON or
+  form-encoded. The host runs the exchange with `completeProviderSignIn` (`@pwfabric/contracts/identity-provider-flow`); the browser only starts the flow:
+
+  ```json
+  { "methods": ["password"],
+    "providers": [
+      { "id": "alpha", "label": "Alpha", "kind": "oidc", "issuer": "https://id.example", "clientId": "app-1",
+        "scopes": ["openid", "email", "profile"] },
+      { "id": "beta", "label": "Beta", "kind": "oauth2", "clientType": "confidential", "clientId": "app-2",
+        "authorizeUrl": "https://id.example/authorize", "tokenUrl": "https://id.example/token",
+        "userinfoUrl": "https://id.example/me", "scopes": ["profile", "email"], "scopeSeparator": ",",
+        "pkce": false, "profile": { "subject": "id", "email": "email", "name": "name" },
+        "emailLookup": { "url": "https://id.example/me/emails" } } ] }
+  ```
 
 ## Entry points
 

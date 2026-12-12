@@ -91,7 +91,7 @@ const SIGNED_IN: SurfaceAuthState = {
   error: null,
 }
 
-function host(state: SurfaceAuthState = { signedIn: false, user: null, methods: ['password', 'google'], registration: 'open', error: null }) {
+function host(state: SurfaceAuthState = { signedIn: false, user: null, methods: ['password', 'alpha'], registration: 'open', error: null }) {
   const onAction = vi.fn()
   const auth: SurfaceAuthHost = { state, onAction }
   return { auth, onAction }
@@ -103,16 +103,16 @@ describe('I1 — a chip or a button can start sign-in', () => {
     const surface = {
       id: 's',
       blocks: [
-        { id: 'google', type: 'chip', layout: L, props: { label: 'Google', action: { type: 'auth:signIn', method: 'google' } } },
+        { id: 'alpha', type: 'chip', layout: L, props: { label: 'Alpha', action: { type: 'auth:signIn', method: 'alpha' } } },
         { id: 'in', type: 'button', layout: L, props: { label: 'Sign in', action: { type: 'auth:signIn' } } },
       ],
     } as never
     render(<DataBoundSurfaceRenderer surface={surface} components={components} interactionMode="live" identity={auth} />)
-    await waitFor(() => expect(screen.queryByTestId('google')).not.toBeNull())
-    await act(async () => screen.getByTestId('google').click())
+    await waitFor(() => expect(screen.queryByTestId('alpha')).not.toBeNull())
+    await act(async () => screen.getByTestId('alpha').click())
     await act(async () => screen.getByTestId('in').click())
     expect(onAction.mock.calls).toEqual([
-      [{ type: 'auth:signIn', method: 'google' }, {}],
+      [{ type: 'auth:signIn', method: 'alpha' }, {}],
       [{ type: 'auth:signIn' }, {}],
     ])
   })

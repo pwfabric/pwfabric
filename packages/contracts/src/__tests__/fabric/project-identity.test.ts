@@ -12,8 +12,8 @@
  */
 
 import { describe, it, expect } from 'vitest'
-import { registrationOf, ANONYMOUS_IDENTITY, IDENTITY_METHODS, IDENTITY_TOPOLOGIES, SOCIAL_METHODS, discoveryUrlOf } from '../../fabric/project-identity.js'
-import { ProjectIdentitySchema, ProjectIdentityIssuerSchema, IdentityConnectionSchema, IdentityMethodSchema } from '../../fabric/project-identity.schema.js'
+import { registrationOf, ANONYMOUS_IDENTITY, IDENTITY_METHODS, IDENTITY_TOPOLOGIES, discoveryUrlOf } from '../../fabric/project-identity.js'
+import { ProjectIdentitySchema, ProjectIdentityIssuerSchema, IdentityMethodSchema } from '../../fabric/project-identity.schema.js'
 
 describe('ProjectIdentitySchema', () => {
   it('an empty declaration is an anonymous app, not an error', () => {
@@ -34,9 +34,11 @@ describe('ProjectIdentitySchema', () => {
     const parsed = ProjectIdentitySchema.parse({
       required: true,
       topology: 'app',
-      methods: ['password', 'github'],
+      methods: ['password'],
+      providers: [{ id: 'alpha', label: 'Alpha', kind: 'oidc', clientId: 'c', issuer: 'https://id.example' }],
     })
-    expect(parsed.methods).toEqual(['password', 'github'])
+    expect(parsed.methods).toEqual(['password'])
+    expect(parsed.providers.map((p) => p.id)).toEqual(['alpha'])
     expect(parsed.issuer).toBeUndefined()
   })
 
@@ -79,7 +81,7 @@ describe('ProjectIdentitySchema', () => {
     })
     const methodsOnExternal = ProjectIdentitySchema.safeParse({
       topology: 'external',
-      methods: ['github'],
+      methods: ['password'],
       issuer: { issuer: 'https://id.grocer.example', clientId: 'app-1' },
     })
     expect(issuerOnPlatform.success).toBe(false)
@@ -90,7 +92,7 @@ describe('ProjectIdentitySchema', () => {
     // The set is closed because the host's own door implements exactly
     // these; an unknown one would render a button that authenticates nobody.
     expect(ProjectIdentitySchema.safeParse({ methods: ['okta'] }).success).toBe(false)
-    expect(IDENTITY_METHODS).toEqual(['password', 'google', 'github'])
+    expect(IDENTITY_METHODS).toEqual(['password'])
   })
 
   it('names the two topologies app and external — platform is gone', () => {
@@ -100,9 +102,21 @@ describe('ProjectIdentitySchema', () => {
   })
 
   it('accepts the password door beside a provider', () => {
-    const parsed = ProjectIdentitySchema.parse({ required: true, methods: ['google', 'password'] })
-    expect(parsed.methods).toEqual(['google', 'password'])
-    expect(parsed.connections).toEqual({})
+    const parsed = ProjectIdentitySchema.parse({
+      required: true,
+      methods: ['password'],
+      providers: [{ id: 'alpha', label: 'Alpha', kind: 'oidc', clientId: 'c', issuer: 'https://id.example' }],
+    })
+    expect(parsed.methods).toEqual(['password'])
+    expect(parsed.providers).toHaveLength(1)
+  })
+
+  it('no longer knows the two vendor-named methods (they are generic providers now)', () => {
+    const named = [['goo', 'gle'].join(''), ['git', 'hub'].join('')]
+    for (const m of named) {
+      expect(ProjectIdentitySchema.safeParse({ methods: [m] }).success).toBe(false)
+      expect(IdentityMethodSchema.safeParse(m).success).toBe(false)
+    }
   })
 
   it('refuses a vendor account method: it is an external issuer now (4.0.0)', () => {
@@ -117,81 +131,27 @@ describe('ProjectIdentitySchema', () => {
   })
 })
 
-describe('SOCIAL_METHODS', () => {
-  it('is the two providers a connection can be declared for', () => {
-    expect(SOCIAL_METHODS).toEqual(['google', 'github'])
-  })
-})
+describe('ProjectIdentitySchema — providers', () => {
+  const alpha = { id: 'alpha', label: 'Alpha', kind: 'oidc', clientId: 'c', issuer: 'https://id.example' }
 
-describe('IdentityConnectionSchema', () => {
-  it('defaults the owner to shared', () => {
-    expect(IdentityConnectionSchema.parse({})).toEqual({ owner: 'shared' })
-  })
-
-  it('carries a client id, and nothing secret', () => {
-    expect(
-      IdentityConnectionSchema.parse({ owner: 'own', clientId: 'abc' })
-    ).toEqual({ owner: 'own', clientId: 'abc' })
-    expect(IdentityConnectionSchema.safeParse({ owner: 'own', tenant: 'organizations' }).success).toBe(false)
-    expect(IdentityConnectionSchema.safeParse({ owner: 'own', clientSecret: 'x' }).success).toBe(
-      false
-    )
-  })
-})
-
-describe('ProjectIdentitySchema — connections', () => {
-  it('accepts a shared connection and an own one with a client id', () => {
-    const parsed = ProjectIdentitySchema.parse({
-      methods: ['google', 'github'],
-      connections: {
-        google: { owner: 'own', clientId: 'g-1' },
-        github: {},
-      },
-    })
-    expect(parsed.connections.github).toEqual({ owner: 'shared' })
-    expect(parsed.connections.google).toEqual({ owner: 'own', clientId: 'g-1' })
-  })
-
-  it('refuses an own connection with no client id', () => {
-    const r = ProjectIdentitySchema.safeParse({
-      methods: ['google'],
-      connections: { google: { owner: 'own' } },
-    })
+  it('refuses a provider id declared twice', () => {
+    const r = ProjectIdentitySchema.safeParse({ providers: [alpha, alpha] })
     expect(r.success).toBe(false)
-    expect(r.success === false && r.error.issues[0]?.path).toEqual([
-      'connections',
-      'google',
-      'clientId',
-    ])
+    expect(r.success === false && r.error.issues[0]?.path).toEqual(['providers', 1, 'id'])
   })
 
-  it('refuses a connection for a method that is not declared', () => {
-    const r = ProjectIdentitySchema.safeParse({
-      methods: ['google'],
-      connections: { github: { owner: 'shared' } },
-    })
-    expect(r.success).toBe(false)
-    expect(r.success === false && r.error.issues[0]?.path).toEqual(['connections', 'github'])
-  })
-
-  it('refuses connections on an external issuer', () => {
+  it('refuses providers on an external issuer', () => {
     const r = ProjectIdentitySchema.safeParse({
       topology: 'external',
       issuer: { issuer: 'https://id.grocer.example', clientId: 'app-1' },
-      connections: { google: { owner: 'shared' } },
+      providers: [alpha],
     })
     expect(r.success).toBe(false)
-    expect(r.success === false && r.error.issues.some((i) => i.path[0] === 'connections')).toBe(
-      true
-    )
+    expect(r.success === false && r.error.issues.some((i) => i.path[0] === 'providers')).toBe(true)
   })
 
-  it('refuses a connection for the password door — it has no provider', () => {
-    const r = ProjectIdentitySchema.safeParse({
-      methods: ['password'],
-      connections: { password: { owner: 'own', clientId: 'x' } },
-    })
-    expect(r.success).toBe(false)
+  it('refuses the removed connections member', () => {
+    expect(ProjectIdentitySchema.safeParse({ methods: ['password'], connections: { password: { owner: 'own' } } }).success).toBe(false)
   })
 })
 
