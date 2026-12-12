@@ -17,6 +17,7 @@ import type { Command, CommandIO, ParsedArgs } from './types.js'
 import { boolFlag, guard, stringFlag, UsageError } from './lib/flags.js'
 import { resolveFrom } from './lib/project.js'
 import { documentAddress, pageDocuments, readBuiltOutput, resolveServed, type BuiltOutput } from './lib/built-output.js'
+import { mapLimit } from '../dev/compile.js'
 import { checkPage, launchLocal, loadPlaywright, PLAYWRIGHT_MISSING, recordPageInfo, type PlaywrightLoader } from './lib/hydration.js'
 import { startStaticServer } from './lib/static-server.js'
 import { appFolderOf, isAppFolder, openRunSource, readOnlyHostFor } from './run.js'
@@ -264,6 +265,9 @@ export async function appForBuild(target: string, cwd: string, explicit?: string
   return { app: null }
 }
 
+/** How many pages the hydration check has open at once. */
+const HYDRATION_PAGES_AT_ONCE = 4
+
 /** What --hydration says when the build's app folder is not known. */
 const NO_APP_NOTE =
   'records: this build is not inside an app folder, so a page that reads records or signs in is served none: pass --app <dir> (the app it was built from)'
@@ -297,15 +301,19 @@ async function runHydration(io: CommandIO, target: string, out: BuiltOutput, wid
         }
       }
     } else for (const key of Object.keys(first.pages)) visits.push({ key, lang: '', address: `/#/${key}` })
-    for (const { key, lang, address } of visits) {
+    // Each page at each width has a context of its own and a fixed wait (checkPage), so a few run at once; the lines
+    // keep the order of the visits.
+    const tasks = visits.flatMap(({ key, lang, address }) => {
       const info = { ...recordPageInfo(out.label, key, app), ...(first.notFound ? { notFoundKey: first.notFound } : {}) }
-      for (const width of widths) {
-        const { problems, skipped } = await checkPage(browser, origin, key, info, width, address)
-        if (problems.length > 0) ok = false
-        lines.push(`${problems.length > 0 ? 'FAIL' : skipped ? 'skip' : 'ok  '} ${address}${info.query}${lang ? ` [${lang}]` : ''} @${width}${skipped ? ` (${skipped})` : ''}${problems.map((p) => `
+      return widths.map((width) => ({ key, lang, address, info, width }))
+    })
+    const results = await mapLimit(tasks, HYDRATION_PAGES_AT_ONCE, (t) => checkPage(browser, origin, t.key, t.info, t.width, t.address))
+    tasks.forEach(({ lang, address, info, width }, i) => {
+      const { problems, skipped } = results[i] as { problems: string[]; skipped?: string }
+      if (problems.length > 0) ok = false
+      lines.push(`${problems.length > 0 ? 'FAIL' : skipped ? 'skip' : 'ok  '} ${address}${info.query}${lang ? ` [${lang}]` : ''} @${width}${skipped ? ` (${skipped})` : ''}${problems.map((p) => `
        ${p}`).join('')}`)
-      }
-    }
+    })
   } finally {
     await browser.close()
     await server.close()
