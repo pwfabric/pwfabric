@@ -22,25 +22,10 @@ import { CommandFailure } from './lib/failure.js'
 import { cacheDir, readCachedPack, readPackSource, resolveFrom } from './lib/project.js'
 import { engineVersion, pinsOf, readIdentityFile, type PackPin } from './lib/identity.js'
 import { addPack } from './add.js'
+import { compareVersions, parseVersion } from './lib/semver.js'
 import { isObject, receiptRel, surfaceOrderOf, readJsonObject } from './lib/app-files.js'
 
-/** `[major, minor, patch, prerelease]` of a semver version, or undefined. */
-function parseVersion(v: string): [number, number, number, string] | undefined {
-  const m = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+.*)?$/.exec(v)
-  return m ? [Number(m[1]), Number(m[2]), Number(m[3]), m[4] ?? ''] : undefined
-}
-
-/** Semver order of two versions (a prerelease before its release); NaN when either is not one. */
-export function compareVersions(a: string, b: string): number {
-  const x = parseVersion(a)
-  const y = parseVersion(b)
-  if (!x || !y) return NaN
-  for (let i = 0; i < 3; i++) if (x[i] !== y[i]) return (x[i] as number) - (y[i] as number)
-  if (x[3] === y[3]) return 0
-  if (!x[3]) return 1
-  if (!y[3]) return -1
-  return x[3] < y[3] ? -1 : 1
-}
+export { compareVersions }
 
 const releaseOf = (version: string): string => version.replace(/-.*$/, '')
 
@@ -244,24 +229,11 @@ function parseTo(value: string | undefined): UpgradeOptions['to'] {
   return { id: value.slice(0, at), version: value.slice(at + 1) }
 }
 
-export async function runUpgrade(args: ParsedArgs, io: CommandIO): Promise<number> {
-  if (args.positionals.length > 0) throw new UsageError(`unexpected argument "${args.positionals[0]}"`)
-  const root = resolveFrom(io.cwd, stringFlag(args, 'dir'))
-  const from = stringFlags(args, 'from').map((p) => resolveFrom(io.cwd, p))
-  const check = boolFlag(args, 'check')
-  const to = parseTo(stringFlag(args, 'to'))
-  const results = await upgradePacks(root, { from, check, ...(to ? { to } : {}) })
-  if (boolFlag(args, 'json')) {
-    io.out(JSON.stringify({ check, packs: results }, null, 2))
-    return results.some((r) => r.note && to) ? 1 : 0
-  }
-  if (from.length === 0) {
-    io.out('pwf keeps no registry of pack versions: name the newer builds with --from <.pwpack|folder>.')
-    io.out('A pack from your PhiWebs workspace is moved to the version installed there with `pwf add <pack id>`.')
-  }
+/** Prints what {@link upgradePacks} found, pack by pack; `where` says where newer builds were looked for. */
+export function printUpgrades(io: CommandIO, results: readonly PackUpgrade[], where: string): void {
   for (const r of results) {
     io.out(`${r.id}@${r.pinned}`)
-    if (r.candidates.length === 0) io.out(`  no newer build${from.length ? ' under --from' : ''}`)
+    if (r.candidates.length === 0) io.out(`  no newer build${where}`)
     for (const c of r.candidates) {
       io.out(`  ${c.version}${c.major ? ' (new major: expect breaking changes)' : ''}${c.runsOnThisEngine ? '' : ` — excludes this engine (engines.pwfabric "${c.engines}")`}`)
       if (!r.compared) io.out(`    the pinned build is not cached, so nothing was compared (pwf add ${r.id}@${r.pinned})`)
@@ -275,6 +247,24 @@ export async function runUpgrade(args: ParsedArgs, io: CommandIO): Promise<numbe
     if (r.note) io.err(`  ${r.note}`)
     if (r.chosen) io.out(r.repinned ? `  re-pinned to ${r.chosen}` : `  would re-pin to ${r.chosen} (run without --check)`)
   }
+}
+
+export async function runUpgrade(args: ParsedArgs, io: CommandIO): Promise<number> {
+  if (args.positionals.length > 0) throw new UsageError(`unexpected argument "${args.positionals[0]}"`)
+  const root = resolveFrom(io.cwd, stringFlag(args, 'dir'))
+  const from = stringFlags(args, 'from').map((p) => resolveFrom(io.cwd, p))
+  const check = boolFlag(args, 'check')
+  const to = parseTo(stringFlag(args, 'to'))
+  const results = await upgradePacks(root, { from, check, ...(to ? { to } : {}) })
+  if (boolFlag(args, 'json')) {
+    io.out(JSON.stringify({ check, packs: results }, null, 2))
+    return results.some((r) => r.note && to) ? 1 : 0
+  }
+  if (from.length === 0) {
+    io.out('pwf upgrade moves packs to builds you have: name the newer builds with --from <.pwpack|folder>.')
+    io.out('Packs of the PhiWebs market are checked and moved with `pwf outdated` and `pwf update`.')
+  }
+  printUpgrades(io, results, from.length ? ' under --from' : '')
   if (results.length === 0) io.out(to ? `the app pins no ${to.id}` : 'the app pins no packs')
   return results.some((r) => r.note && to) ? 1 : 0
 }
@@ -290,9 +280,9 @@ export const upgrade: Command = {
   --check        report only; change nothing
   --dir <path>   the app folder (default: the current folder)
 
-pwf keeps no registry of pack versions, so the newer builds are the ones
---from names; a pack of your PhiWebs workspace is moved to the version
-installed there with \`pwf add <pack id>\`. For each pinned pack with a newer
+pwf upgrade looks at no registry: the newer builds are the ones --from
+names. Packs of the PhiWebs market are checked with \`pwf outdated\` and
+moved (with these same checks) by \`pwf update\`. For each pinned pack with a newer
 build: whether its engines.pwfabric admits this engine, whether its major
 changed, the blocks, props (definition.props) and patterns the pinned build
 has and the newer one does not, with the receipts that still use them (e.g.

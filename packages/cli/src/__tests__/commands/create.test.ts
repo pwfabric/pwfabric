@@ -18,7 +18,7 @@ describe('pwf create', () => {
     const root = join(cwd, 'my-shop')
     const identity = await readJson(join(root, 'pwpack.json'))
     const foundationHash = hashPack(await readFolder(FIXTURE_FOUNDATION))
-    expect(Object.keys(identity)).toEqual(['id', 'version', 'formatVersion', 'engines', 'requires', 'license', 'app', 'packs'])
+    expect(Object.keys(identity)).toEqual(['id', 'projectId', 'version', 'formatVersion', 'engines', 'requires', 'license', 'app', 'packs'])
     expect(identity).toMatchObject({
       id: '@pwpack/local/my-shop',
       version: '0.1.0',
@@ -134,7 +134,7 @@ describe('pwf create', () => {
     expect(await main(['create', 'demo'], c.io)).toBe(1)
     const text = c.err.join('\n')
     expect(text).toContain('proprietary and available only to PhiWebs subscribers and commercial licensees')
-    expect(text).toContain('Sign in with `pwf login` to a PhiWebs workspace that has a subscription or a commercial licence')
+    expect(text).toContain('Sign in with `pwf login` to a PhiWebs organisation that has a subscription or a commercial licence')
     expect(text).toContain('@pwpack/foundation')
     expect(text).toContain('or put the foundation .pwpack you received into')
     expect(text).toContain(dropDir)

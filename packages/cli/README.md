@@ -2,10 +2,11 @@
 
 The PWFabric command line. It creates, checks, packs and serves PWFabric apps
 using only the engine's own packages, with no account and no network. `pwf mcp`
-serves the same work to AI coding tools over MCP. `pwf publish` puts an app
-online (or a pack in the marketplace) on [PhiWebs](https://phiwebs.com), the
-platform PWFabric was built for, once `pwf login` has signed in; every other
-command needs no account.
+serves the same work to AI coding tools over MCP. `pwf add @pwpack/<name>`,
+`pwf outdated` and `pwf update` list and download packs from
+[PhiWebs](https://phiwebs.com), the platform PWFabric was built for, with your
+organisation's licence, once `pwf login` has signed in; `pwf licence verify`
+checks a signed licence file offline. Every other command needs no account.
 
 ```sh
 pwf create my-shop --foundation ./foundation   # a new app folder
@@ -19,7 +20,10 @@ pwf add connection shop --origin https://api.example.com --auth bearer  # an out
 pwf run ./dist-app                             # serve a built pwapp
 pwf mcp                                        # MCP server for AI coding tools (stdio)
 pwf login                                      # sign in to PhiWebs (whoami, logout)
-pwf publish                                    # publish the app on PhiWebs, print its address
+pwf add @pwpack/widgets                        # a pack your licence covers
+pwf outdated                                   # pinned, newest, newest licensed
+pwf update                                     # move to the newest licensed versions
+pwf licence verify licence.json                # check a signed licence file
 ```
 
 Every command prints `--help`. Exit codes: `0` success, `1` failure (invalid
@@ -49,28 +53,27 @@ two-space indentation.
 
 ## Commands
 
-### `pwf create <name> [--dir <path>] [--foundation <folder|.pwpack|pack id>] [--server <url>] [--force]`
+### `pwf create <name> [--dir <path>] [--foundation <folder|.pwpack|pack id>] [--auth-url <url>] [--api-url <url>] [--force]`
 
 Creates the folder above. Every app stands on a foundation pack. Give its
 folder or `.pwpack` with `--foundation`, or the PhiWebs pack id
-`@pwpack/foundation[@<version>]` (downloaded from your signed-in workspace and
-checked against its sha256, as `pwf add` does), or set `PWF_FOUNDATION` once;
+`@pwpack/foundation[@<version>]` (downloaded from the PhiWebs market with your
+organisation's licence and checked against its sha256, as `pwf add` does), or set `PWF_FOUNDATION` once;
 a foundation pack of your own works the same way.
 
 The Licensor's foundation pack is proprietary and available only to PhiWebs
 subscribers and commercial licensees. Without `--foundation`, `pwf create`
 looks for it in this order:
 
-1. Signed in (`pwf login`): `@pwpack/foundation` from your PhiWebs workspace.
-   A workspace with neither a subscription nor a commercial licence is
-   refused (`PACK_NOT_ENTITLED`); then, as after any other failed download,
+1. Signed in (`pwf login`): `@pwpack/foundation` from the PhiWebs market.
+   An organisation with no licence for it is refused (`NOT_ENTITLED`); then, as after any other failed download,
    the next step is tried.
 2. The folder for a pack you received as a file: `%APPDATA%\pwfabric\packs`
    on Windows, `$XDG_CONFIG_HOME/pwfabric/packs` or `~/.config/pwfabric/packs`
    elsewhere (the `packs` folder next to the files `pwf login` saves). Every
    `.pwpack` in it is read; of those whose pack id ends in `/foundation`, the
    highest version is taken. The file is validated like any `--foundation`.
-3. Nothing found: the download's failure (such as `PACK_NOT_ENTITLED`) when
+3. Nothing found: the download's failure (such as `NOT_ENTITLED`) when
    signed in, else `FOUNDATION_MISSING`, with the folder's path and the two
    ways above.
 
@@ -217,39 +220,45 @@ Code, Gemini CLI, …): `npx -y @pwfabric/cli mcp` as the server command. Tools:
 the same functions as the commands. Every tool takes `projectDir`, an absolute
 path, and writes only inside it; answers end with the next step, failures carry
 a code and the fix. No account, no network, no dev server (run `pwf dev`).
-Signed in (`pwf login`), it also lists the PhiWebs studio's tools and forwards
-their calls; signed out, `phiwebs_sign_in` explains how to sign in.
-`pwf_publish_pack` publishes a pack folder to the marketplace (signed in).
-`--local-only` serves the local tools only. Client configuration: see the CLI page on [pwfabric.com](https://pwfabric.com/cli#pwf-mcp).
+Only a PhiWebs pack id (`pwf_add_pack`, `pwf_create_app`) reaches the network,
+with the session of `pwf login`. Client configuration: see the CLI page on [pwfabric.com](https://pwfabric.com/cli#pwf-mcp).
 
-### `pwf publish [dir] [--project <id>] [--new]`
+### `pwf login [--auth-url <url>] [--no-browser]`, `pwf logout`, `pwf whoami`
 
-An app: packs it, imports the `.pwpack` into a PhiWebs studio project (new,
-or the one remembered in `.pwf/phiwebs.json`), publishes it and prints the
-address. When the studio holds the publish for a person's approval (`202`,
-`awaiting_approval`), it prints the address to approve it instead and exits
-`0`; nothing is online until it is approved. A pack: sends it to the PhiWebs marketplace for review as the
-workspace's publisher, under its own id. Findings and refusals carry their
-codes and fixes. Needs `pwf login`.
+Sign in to PhiWebs with OIDC: the endpoints are discovered from the auth
+service (`https://auth.phiwebs.com`, or `--auth-url`, or `PWF_AUTH_URL`), then
+authorization code with PKCE S256 as the client `pwf-cli`, a loopback redirect
+on a random port of `127.0.0.1`, `resource=urn:phiwebs:market` and a checked
+`state`. It asks for `openid email packs:read licences:read downloads:read`,
+and `offline_access` where the server offers it. Every login first revokes and
+deletes the session it replaces (a failed revocation does not stop it). Tokens
+live in `%APPDATA%\pwfabric` (Windows) or `$XDG_CONFIG_HOME/pwfabric` /
+`~/.config/pwfabric`, readable by the user only, and the access token is
+refreshed when it expires (the refresh token rotates). `logout` revokes both
+tokens and deletes them; `whoami` prints the e-mail and organisation from the
+token, or exits 1 when not signed in.
 
-### `pwf login [--server <url>] [--studio <url>] [--studio-url <url>] [--no-browser]`, `pwf logout`, `pwf whoami`
+### `pwf add @pwpack/[<handle>/]<name>[@<version>]`, `pwf outdated`, `pwf update [<pack id>]`
 
-Sign in to PhiWebs with OAuth 2.1 (authorization code + PKCE, a loopback
-redirect on `127.0.0.1`, dynamic client registration), for two resources: the
-API and the studio, each with its own token. The server is
-`https://api.phiwebs.com` unless `--server` or `PWF_PHIWEBS_URL` names
-another; the studio resource (token audience, `<resource>/mcp`) is `--studio`,
-`PWF_PHIWEBS_STUDIO_URL`, the one the API names, or `https://mcp.phiwebs.com`;
-the studio's web address (`/s/*`, what `pwf publish` calls) is `--studio-url`,
-`PWF_PHIWEBS_STUDIO_WEB`, the one the API names (`studio_url`), or
-`https://studio.phiwebs.com` (another resource: its own address). Every
-login registers a new client and first revokes and deletes the session it
-replaces (a failed revocation does not stop it). A session from an earlier `pwf` gains
-its studio token by signing in again. Tokens live in `%APPDATA%\pwfabric` (Windows) or
-`$XDG_CONFIG_HOME/pwfabric` / `~/.config/pwfabric`, readable by the user only,
-and are refreshed when they expire. `logout` revokes (when the server can) and
-deletes them; `whoami` prints the account and workspace, or exits 1 when not
-signed in.
+The market is `https://api.phiwebs.com` (`--api-url`, `PWF_API_URL`). `add`
+lists the pack's versions, takes the one given or the newest your licence
+covers, asks for a signed download address (sending the project id as
+`X-Project-Id`), fetches it, checks the sha256 and installs and pins it as a
+local file is. The project id is a UUID made once and kept in `pwpack.json` as
+`projectId`. The market's refusals are reported with the fix: `NOT_ENTITLED`,
+`VERSION_OUTSIDE_WINDOW`, `DOWNLOADS_SUSPENDED`, and not being signed in.
+`outdated` prints, for each pinned market pack, the pinned, the newest and the
+newest licensed version. `update` downloads the newest licensed build of each
+pack that is behind and moves the pin with the checks of `pwf upgrade`
+(engine range, removed blocks and props, the changelog); `--check` only
+reports.
+
+### `pwf licence verify <file> [--key <pem file>]`
+
+Verifies a signed `phiwebs-licence/1` file (Ed25519 over the canonical JSON of
+its `licence`) and shows its organisation, grants and `coversUntil`. The public
+key is fetched once from `<api>/.well-known/licence-public-key` and kept in the
+config folder, or given with `--key` for a check with no network at all.
 
 ### `pwf media add <file|https-url> [--name <file>] [--alt <text>] [--source <url|generated|uploaded|provided>] [--licence <id>]`
 
@@ -321,19 +330,13 @@ CSV, a formula-like text cell guarded with a leading `'`.
 The pwf, engine and Node versions; the folder's engine range and each pinned
 pack (cached, matching its pin, made for this engine) with the fix for
 `PIN_NOT_CACHED` and `ENGINE_RANGE_EXCLUDED`; an app's routing, languages and
-font files; the saved PhiWebs session, read without the network (`--online`
+font files; whether pwf is signed in to PhiWebs, read without the network (`--online`
 asks who it belongs to).
 
 ### `pwf shoot [out] [--path <address>]... [--widths 390,1440] [--theme light,dark] [--locale <lang>] [--out <dir>]`
 
 Serves the build as `pwf run` does and writes a full-page PNG per page, width
 and colour scheme (default `<app>/.pwf/shots/`). Needs Playwright.
-
-### `pwf publish --status [dir] [--project <id>]`
-
-Shows where the folder's studio project stands: waiting for approval (with
-the address to approve it), online (with its address), or not published.
-Publishes nothing.
 
 ## Programmatic use
 

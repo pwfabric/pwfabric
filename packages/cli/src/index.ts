@@ -4,9 +4,10 @@
  * Creates, develops, validates, packs and runs PWFabric applications with
  * nothing but the engine's own packages, with no account and no network.
  * `pwf mcp` serves the same work over MCP. `pwf login`, `logout` and `whoami`
- * sign in to PhiWebs, the platform PWFabric was built for, and `pwf publish`
- * publishes there; they (and the PhiWebs tools of `pwf mcp`, when signed in)
- * are the only parts that talk to a hosted service.
+ * sign in to PhiWebs, the platform PWFabric was built for; with that session
+ * `pwf add`, `outdated` and `update` list, download and update PhiWebs packs,
+ * and `pwf licence verify` checks a signed licence file. They are the only
+ * parts that talk to a hosted service, and only on the user's command.
  */
 
 import { parseArgs } from './args.js'

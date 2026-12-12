@@ -2,8 +2,8 @@
 
 `pwf` is the PWFabric command line. It uses only the engine's packages
 (`pwfabric-pack`, `pwfabric-compiler`, `pwfabric-contracts`, and the runner
-and runtime bundles it serves). Only `login`, `logout` and `whoami` call a
-hosted service (PhiWebs, at the address they are given).
+and runtime bundles it serves). Only `login`, `logout`, `whoami`, `add <pack id>`,
+`outdated`, `update` and `licence verify` (its key, once) call a hosted service (PhiWebs, at the addresses they are given).
 
 | Folder | Owns | Writes to the registry |
 | --- | --- | --- |
@@ -11,7 +11,7 @@ hosted service (PhiWebs, at the address they are given).
 | `src/dev/` | `pwf dev`: watcher, compile loop, envelope builder, HTTP server; implements `StartDevServer` from `dev/types.ts` | no (the `dev` command file in `commands/` calls it) |
 | `src/host/` | local host for data and sign-in; implements `CreateLocalHost` from `host/types.ts` | no |
 | `src/mcp/` | `pwf mcp`: the MCP server and its tools, wrapping the command functions; the only importer of the MCP SDK, loaded on demand | no (the `mcp` command imports it lazily) |
-| `src/phiwebs/` | signing in to PhiWebs: config folder and token store, OAuth (discovery, registration, PKCE, loopback), the session reader later PhiWebs tools use | no (`login.ts` in `commands/` calls it) |
+| `src/phiwebs/` | signing in to PhiWebs and its market: config folder and token store, OIDC (discovery, PKCE, loopback), the session reader, the market client (versions, signed download), licence file verification | no (`login.ts` in `commands/` calls it) |
 | `src/args.ts`, `src/index.ts`, `src/bin.ts` | argument parsing and dispatch | — |
 
 Rules:

@@ -11,6 +11,7 @@ import { CommandFailure } from './failure.js'
 /** The order `pwpack.json` members are written in. Members not listed follow, in their original order. */
 export const IDENTITY_KEY_ORDER = [
   'id',
+  'projectId',
   'version',
   'formatVersion',
   'name',

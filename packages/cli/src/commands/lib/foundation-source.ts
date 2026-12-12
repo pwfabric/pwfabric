@@ -3,7 +3,7 @@
  * `--foundation` or `PWF_FOUNDATION`:
  *
  *   1. signed in (`pwf login`): `@pwpack/foundation` from the PhiWebs
- *      workspace ({@link fetchFoundationFromService}), as `pwf add` downloads a pack;
+ *      market ({@link fetchFoundationFromService}), as `pwf add` downloads a pack;
  *   2. the drop folder ({@link packDropDir}): the `.pwpack` a subscriber or
  *      licensee received and put there by hand; the highest version wins.
  *
@@ -35,15 +35,15 @@ export function packDropDir(store: StoreOptions): string {
 }
 
 /**
- * The foundation pack of the signed-in PhiWebs workspace ({@link FOUNDATION_ID},
- * its latest version there), downloaded and checked against its sha256 by
- * the same code as `pwf add @pwpack/<name>`; null when pwf is not signed in.
- * A refusal is thrown with its code: PACK_NOT_ENTITLED for a workspace that
- * has neither a subscription nor a commercial licence.
+ * The foundation pack of the signed-in organisation ({@link FOUNDATION_ID}, the
+ * newest version its licence covers), downloaded and checked against its
+ * sha256 by the same code as `pwf add @pwpack/<name>`; null when pwf is not
+ * signed in. A refusal is thrown with its code: NOT_ENTITLED for an
+ * organisation without a licence.
  */
-export async function fetchFoundationFromService(deps: AddPackDeps): Promise<PhiWebsPack | null> {
+export async function fetchFoundationFromService(deps: AddPackDeps, projectId: string): Promise<PhiWebsPack | null> {
   if (!(await readSession(deps))) return null
-  return packFromPhiWebs(FOUNDATION_ID, { id: FOUNDATION_ID }, deps)
+  return packFromPhiWebs(FOUNDATION_ID, { id: FOUNDATION_ID }, deps, projectId)
 }
 
 export interface DroppedFoundation {

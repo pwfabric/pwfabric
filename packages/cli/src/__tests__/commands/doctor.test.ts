@@ -30,7 +30,7 @@ describe('pwf doctor', () => {
       expect(text).toMatch(/pin @pwpack\/fixture\/foundation@1\.2\.0: cached, matches its pin/)
       expect(text).toMatch(/routing: not built yet; origin none; 0 redirects/)
       expect(text).toMatch(/languages: en/)
-      expect(text).toMatch(/PhiWebs \(https:\/\/api\.phiwebs\.com\): not signed in/)
+      expect(text).toMatch(/PhiWebs \(https:\/\/auth\.phiwebs\.com\): not signed in/)
     } finally {
       globalThis.fetch = fetchless
     }
@@ -57,13 +57,13 @@ describe('pwf doctor', () => {
 
   it('reads the saved session, the languages and the font files', async () => {
     const { root, env } = await app()
-    await saveTokens('https://api.phiwebs.com', { accessToken: 'a', refreshToken: 'r', clientId: 'c', tokenEndpoint: 'https://api.phiwebs.com/token', studio: { resource: 'https://mcp.phiwebs.com', accessToken: 's' } }, { env, ...deps })
+    await saveTokens('https://auth.phiwebs.com', { accessToken: 'a', refreshToken: 'r', clientId: 'pwf-cli', resource: 'urn:phiwebs:market', tokenEndpoint: 'https://auth.phiwebs.com/token' }, { env, ...deps })
     expect(await main(['locale', 'add', 'de'], capture(root).io)).toBe(0)
     await mkdir(join(root, 'media', 'fonts'), { recursive: true })
     await writeFile(join(root, 'media', 'fonts', 'inter.woff2'), new Uint8Array(2048))
     const c = capture(root, env)
     expect(await runDoctor(parseArgs(['doctor']).args, c.io, deps)).toBe(0)
-    expect(c.text()).toMatch(/signed in, with the studio/)
+    expect(c.text()).toMatch(/PhiWebs \(https:\/\/auth\.phiwebs\.com\): signed in/)
     expect(c.text()).toMatch(/languages: en, de \(default en\)/)
     expect(c.text()).toMatch(/fonts: 1 file in media\/fonts \(2\.0 KB\)/)
   })

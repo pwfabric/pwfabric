@@ -52,7 +52,8 @@ describe('pwf upgrade', () => {
     const { root } = await app()
     const c = capture(root)
     expect(await main(['upgrade'], c.io)).toBe(0)
-    expect(c.out[0]).toMatch(/keeps no registry/)
+    expect(c.out[0]).toMatch(/name the newer builds with --from/)
+    expect(c.text()).toMatch(/pwf outdated/)
     expect(c.text()).toMatch(/no newer build/)
   })
 
