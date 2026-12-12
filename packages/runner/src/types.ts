@@ -338,6 +338,15 @@ export interface PwappConnection {
   readonly name: string
   readonly connector?: string
   readonly config?: Record<string, unknown>
+  /**
+   * The resource indicator (RFC 8707) or audience this connection's API
+   * verifies access tokens for. The runner obtains one token per resource
+   * (refresh grant with `resource=`) and sends the right one with this
+   * connection's requests; a host token seam receives it. Absent: the app's own
+   * `auth.json` `resource`, as before. A resource that is an absolute address
+   * also authorises a `rest` source under it (no `authProviderRef` needed).
+   */
+  readonly resource?: string
 }
 
 /** `connections.json` — connector engine bindings for this tenant. */

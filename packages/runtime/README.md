@@ -34,6 +34,15 @@ development warning) where it does not; pictures are fetched with the
 connection's token and bound as `blob:` URLs; files and picture columns are
 uploaded as declared; 429 and 503 answers are retried after `Retry-After`.
 
+A declaration reads **one object** with `read.item` (an endpoint such as `/me`
+answers an object, not a list), and the connector it builds can **download a
+file** (`download(path)`: `GET` on the declared host with the connection's
+bearer token, kept as a blob and named by `Content-Disposition`; a path that
+leaves the declared host is refused before any request). The renderer's
+`download` action calls it and saves the blob. Two connections may serve one
+entity type: a source names its connection, and the second connection to bind a
+type holds `<connection>::<type>` (`entityKeyFor`).
+
 ## Entry points
 
 | Import | Contents |

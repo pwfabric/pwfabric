@@ -385,8 +385,9 @@ export class DataService implements DataServiceInterface {
     // sends the request WITHOUT the header — the server's own 401 is a truer
     // error than a client-side guess, and it is what a panel's `errorWhen`
     // already renders.
-    if (source.authProviderRef && this.config.getAccessToken) {
-      const token = await this.config.getAccessToken(source.authProviderRef)
+    const authRef = source.authProviderRef ?? this.config.refForUrl?.(url)
+    if (authRef && this.config.getAccessToken) {
+      const token = await this.config.getAccessToken(authRef)
       if (token) headers['Authorization'] = `Bearer ${token}`
     }
 

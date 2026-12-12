@@ -261,12 +261,26 @@ describe('pwf check --hydration', () => {
     expect(report.hydration.lines.join('\n')).toMatch(/FAIL \/#\/pricing @390\n {7}the painted root was not hydrated/)
   })
 
-  it('has nothing to check in a build with no first paint', async () => {
+  it('a build with no first paint is "skipped", not a pass, in the text and in --json; a hydrated build is "passed", a failed one "failed"', async () => {
     const { root, out } = await built('path')
     const index = join(out, 'index.html')
     await writeFile(index, (await readFile(index, 'utf8')).replace(/<script type="application\/json" id="pw-first-paint">[\s\S]*?<\/script>/, ''))
     const c = capture(root)
     expect(await runCheck(parseArgs(['check', out, '--hydration']).args, c.io, { loadPlaywright: async () => chromium([]) as never })).toBe(0)
-    expect(c.out.join('\n')).toContain('hydration: no static first paint')
+    expect(c.out.join('\n')).toMatch(/hydration: SKIPPED, not checked: the app requires sign-in/)
+    expect(c.out.join('\n')).not.toMatch(/\bok {3}/)
+    const j = capture(root)
+    expect(await runCheck(parseArgs(['check', out, '--hydration', '--json']).args, j.io, { loadPlaywright: async () => chromium([]) as never })).toBe(0)
+    const skipped = JSON.parse(j.out.join('\n')).hydration
+    expect(skipped).toMatchObject({ ok: true, status: 'skipped' })
+    expect(skipped.reason).toMatch(/requires sign-in/)
+    // Positive controls: a page that hydrates passes, one that does not fails, with a status each.
+    const withPaint = await built('path')
+    const p = capture(withPaint.root)
+    await runCheck(parseArgs(['check', withPaint.out, '--hydration', '--json']).args, p.io, { loadPlaywright: async () => chromium([]) as never })
+    expect(JSON.parse(p.out.join('\n')).hydration.status).toBe('passed')
+    const f = capture(withPaint.root)
+    await runCheck(parseArgs(['check', withPaint.out, '--hydration', '--json']).args, f.io, { loadPlaywright: async () => chromium([], { hydrated: false }) as never })
+    expect(JSON.parse(f.out.join('\n')).hydration.status).toBe('failed')
   })
 })

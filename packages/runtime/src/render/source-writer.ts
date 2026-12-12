@@ -23,6 +23,7 @@ import type { DataServiceInterface } from '../data/types.js'
 import type { EntityConnector } from '../entity/connector.js'
 import type { EntityFacade } from '../entity/facade.js'
 import type { EntityMutationResult } from '../entity/types.js'
+import { entityKeyFor } from '../entity/entity-key.js'
 import { toFormWriteError } from '../forms/form-write-target.js'
 import type { SurfaceDataSourceDefinition } from './data-binding-types.js'
 
@@ -170,7 +171,7 @@ export function createSourceWriter(deps: {
       }
     }
     if (source?.kind === 'entity' && source.entityType && entityFacade) {
-      const entityType = source.entityType as never
+      const entityType = (entityFacade.registry ? entityKeyFor(entityFacade.registry, source.entityType, source.connector) : source.entityType) as never
       if (write.op === 'create') return entityFacade.store.create(entityType, values)
       if (write.op === 'update') return entityFacade.store.update(entityType, write.id as never, values)
       return entityFacade.store.delete(entityType, write.id as never)

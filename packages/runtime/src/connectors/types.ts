@@ -123,6 +123,11 @@ export interface ConnectorConnectionBinding {
   readonly config?: Readonly<Record<string, unknown>>
   /** Auth binding BY NAME — resolved by the token resolver. */
   readonly authProviderRef?: string
+  /**
+   * The resource indicator (RFC 8707) this connection's API verifies tokens
+   * for. The token resolver asks for a token for it; absent, the app's own.
+   */
+  readonly resource?: string
 }
 
 /**

@@ -300,8 +300,16 @@ export const engineDeclarationSchema = z
     auth: z.object({ type: z.enum(['bearer', 'api-key', 'basic', 'none']) }).strict(),
     read: z
       .object({
-        /** Path to the array in the response body, e.g. `value`. */
-        items: z.string().min(1),
+        /** Path to the array in the response body, e.g. `value`. Exactly one of `items` and `item`. */
+        items: z.string().min(1).optional(),
+        /**
+         * Path to ONE object in the response body, e.g. `user`; `$` is the
+         * response itself. The read answers that object as a single record
+         * (an endpoint such as `/me` that answers one object, not a list).
+         * A path holding nothing is no record; one holding a list is an error.
+         */
+        item: z.string().min(1).optional(),
+        /** Path to a record's id. A single object (`item`) that has none is the record `id: "item"`. */
         id: z.string().min(1),
         /** A nested bag whose keys are lifted to the row, e.g. `fields`. */
         flatten: z.string().min(1).optional(),
@@ -313,7 +321,10 @@ export const engineDeclarationSchema = z
          */
         rename: z.record(z.string().min(1), z.array(z.string().min(1)).min(1)).optional(),
       })
-      .strict(),
+      .strict()
+      .refine((r) => (r.items === undefined) !== (r.item === undefined), {
+        message: 'a read names where its records are with exactly one of "items" (a list) and "item" (one object)',
+      }),
     /** Write shape — e.g. an API that wants the row under `fields`. */
     write: z
       .object({

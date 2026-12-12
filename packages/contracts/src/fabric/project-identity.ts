@@ -119,6 +119,21 @@ export interface ProjectIdentityIssuer {
   readonly scopes: readonly string[]
   /** Expected `aud`. Absent, `clientId` is expected. */
   readonly audience?: string | undefined
+  /** The scope the app's door token is redeemed for at the token endpoint (see the runner's `PwappAuth.doorScope`). */
+  readonly doorScope?: string | undefined
+  /**
+   * The resource indicator (RFC 8707) the app's own access token is for. The
+   * runner sends it on the authorize and code requests, and a connection that
+   * names no `resource` of its own takes it.
+   */
+  readonly resource?: string | undefined
+  /**
+   * The base address of the app's API. A `rest` source whose address is under
+   * it carries the visitor's access token, with no `authProviderRef` written.
+   */
+  readonly apiBase?: string | undefined
+  /** `false`: do not add `offline_access` to `scopes` (no refresh token is asked for). Default: refresh is wanted. */
+  readonly refresh?: boolean | undefined
   readonly authorizeUrl?: string | undefined
   readonly tokenUrl?: string | undefined
   readonly jwksUri?: string | undefined

@@ -53,7 +53,7 @@ import { faviconOf } from './favicon.js'
 import { bodyFontOf, familiesWithoutFiles, fontAssetsOf, fontsOf, servedFontFiles, unreadableMetricsMessage, withFontFallbacks } from './fonts.js'
 import { declaredRecordFields, withRecordFields } from '../host/record-fields.js'
 import { withSessionSources } from '../host/session-sources.js'
-import { authDeclarationOf, entityDeclarationsOf } from '../host/definitions.js'
+import { authDeclarationOf, entityDeclarationsOf, externalAuthEnvelope } from '../host/definitions.js'
 import { deriveCsp, engineCachePaths, headersFile } from './csp.js'
 import { documentHead, isRecordPage, pageDocuments, wordedText, publicOriginOf, robotsTxt, SERVED_FOLDERS, sitemapXml, sitemapXmlLocales, type PageDocument } from './documents.js'
 import { CHROME_TRAIT, chromeOf, llmsFullTxt, llmsFullTxtLocales, llmsTxt, llmsTxtLocales, type LlmsPage } from './llms.js'
@@ -1311,6 +1311,14 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   files.set('pwpack/connections.json', json(connections ?? { connections: [] }))
   for (const [file, bytes] of media.files) files.set(`pwpack/${file}`, bytes)
   mergeEnvelopeEntries(files, options.envelopeEntries, diagnostics)
+  // AN EXTERNAL ISSUER IS THE APP'S OWN DECLARATION: with no host entry, the
+  // build writes the door itself (provider, issuer, client, scopes,
+  // `doorScope`, `resource`, `apiBase`), so the sign-in button works on a
+  // static host. A host's `auth.json` (merged above) or a publisher's replaces it.
+  if (!files.has('pwpack/auth.json')) {
+    const door = externalAuthEnvelope(authDeclaration)
+    if (door) files.set('pwpack/auth.json', json(door))
+  }
   // An identity without an `auth.json` has no door: say so, so the runner
   // does not ask for a file that is not there (session-protocol §2).
   if (!files.has('pwpack/auth.json')) {

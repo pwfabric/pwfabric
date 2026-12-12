@@ -725,6 +725,18 @@ describe('AtomFileManifest.engine — a declaration, not code', () => {
     if (!result.success) expect(result.error.issues[0]?.path.join('.')).toContain('read')
   })
 
+  it('read names its records with exactly one of items (a list) and item (one object)', () => {
+    const parse = (read: Record<string, unknown>) => AtomFileManifestSchema.safeParse({ ...connectorManifest, engine: { ...GRAPH_LISTS, read } })
+    expect(parse({ item: 'user', id: 'id', flatten: '*' }).success).toBe(true)
+    expect(parse({ item: '$', id: 'id' }).success).toBe(true)
+    expect(parse({ items: 'value', id: 'id' }).success).toBe(true)
+    const both = parse({ items: 'value', item: 'user', id: 'id' })
+    expect(both.success).toBe(false)
+    if (!both.success) expect(both.error.issues[0]?.message).toMatch(/exactly one of "items" .* and "item"/)
+    expect(parse({ id: 'id' }).success).toBe(false)
+    expect(parse({ item: '', id: 'id' }).success).toBe(false)
+  })
+
   it('refuses anything executable — a transform must be a NAME, never a function', () => {
     const engine = { ...GRAPH_LISTS, transforms: [{ field: 'Icon', use: () => 'x' }] }
     expect(AtomFileManifestSchema.safeParse({ ...connectorManifest, engine }).success).toBe(false)

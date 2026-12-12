@@ -34,6 +34,7 @@ import type {
   SurfaceAction,
   RuntimeBehavior,
   WriteAction,
+  DownloadAction,
   AuthAction,
   SurfaceAuthHost,
   SurfaceAuthState,
@@ -47,6 +48,8 @@ import type {
 import type { Block } from '@pwfabric/core'
 import type { DataPageInfo, DataSourceDefinition } from '../data/types.js'
 import { createEntityDataSource } from '../entity/entity-datasource.js'
+import { entityKeyFor } from '../entity/entity-key.js'
+import { isFileDownloader, safeFileName, saveBlob } from '../connectors/file-download.js'
 import { aggregateThrough } from '../entity/aggregate.js'
 import { SurfaceDataContext, SurfaceLinkHrefContext } from './surface-data-context.js'
 import { createSourceWriter } from './source-writer.js'
@@ -996,6 +999,10 @@ function useSurfaceData(
           ? (resolveQueryState(source.aggregate, state, meRef.current) as unknown as EntityAggregate)
           : undefined
         const entityType = source.entityType as EntityTypeId
+        // The id the FACADE holds this source's records under: two connections
+        // serving one type each have their own (entity-key.ts).
+        const facadeType = (): EntityTypeId =>
+          entityFacadeRef.current?.registry ? (entityKeyFor(entityFacadeRef.current.registry, source.entityType as string, source.connector) as EntityTypeId) : entityType
         // A REAL failure binds no rows, whatever `fallback` says
         // (source-failure). The code travels with the detail.
         const fail = (message: string, code?: SourceFailureCode): FetchOutcome => ({
@@ -1072,7 +1079,7 @@ function useSurfaceData(
               // A count that cannot be served is an error, not a 0: bind
               // `fallback` and report it, same as a failed list.
               try {
-                const agg = await facade.resolveAggregate(entityType, aggregate)
+                const agg = await facade.resolveAggregate(facadeType(), aggregate)
                 return { kind: 'ok', data: agg, status: null, meta: null }
               } catch (err) {
                 return failed(err)
@@ -1082,7 +1089,7 @@ function useSurfaceData(
             // returns are reduced here, same as a list-only engine.
             const viaList = await aggregateThrough(
               { query: async (t, q) => ({ success: true, result: await facade.resolveBinding(t, q) }) },
-              entityType,
+              facadeType(),
               aggregate
             )
             if (!viaList.success) return fail(viaList.error, viaList.code)
@@ -1090,7 +1097,7 @@ function useSurfaceData(
           }
           const eds = createEntityDataSource(facade, {
             id: source.id,
-            entityType: source.entityType as EntityTypeId,
+            entityType: facadeType(),
             ...(query ? { query } : {}),
           })
           try {
@@ -1557,6 +1564,7 @@ export function isSurfaceAction(value: unknown): value is SurfaceAction {
     obj.type === 'showBlock' ||
     obj.type === 'hideBlock' ||
     obj.type === 'navigate' ||
+    obj.type === 'download' ||
     obj.type === 'write' ||
     isAuthAction(value)
   )
@@ -1894,6 +1902,37 @@ function DataBoundInner({
   )
   runWriteRef.current = runWrite
 
+  // A FILE THROUGH A CONNECTION (`download`): fetched with the visitor's token
+  // by the connection that serves it, saved from a blob under the name the
+  // server gave it. A failure is never silent: the page's `errorKey` and the
+  // console say why.
+  const connectionsLive = React.useRef(connections)
+  connectionsLive.current = connections
+  const runDownload = React.useCallback(
+    async (action: DownloadAction) => {
+      if (action.loadingKey) setStateValue(action.loadingKey, true)
+      if (action.errorKey) setStateValue(action.errorKey, '')
+      const fail = (reason: string): void => {
+        if (action.errorKey) setStateValue(action.errorKey, reason)
+        console.warn(`[surface] download "${action.path}" through "${action.connection}" failed: ${reason}`)
+      }
+      try {
+        const engines = connectionsLive.current?.engines
+        const engine = engines && engines.getStatus(action.connection).state !== 'unregistered' ? await engines.resolve(action.connection) : null
+        if (!engine) return fail(`the connection "${action.connection}" is not connected`)
+        if (!isFileDownloader(engine)) return fail(`the connection "${action.connection}" cannot download files`)
+        const file = await engine.download(action.path)
+        if (!file.success) return fail(file.error)
+        saveBlob(file.blob, file.filename ?? (action.filename ? safeFileName(action.filename) : undefined) ?? 'download')
+      } catch (err) {
+        fail(err instanceof Error ? err.message : String(err))
+      } finally {
+        if (action.loadingKey) setStateValue(action.loadingKey, false)
+      }
+    },
+    [setStateValue]
+  )
+
   // The page's address (render/address.ts): its declared `urlState` keys are
   // written back there, and a record source that finds nothing says so.
   const ownAddress = React.useMemo(() => hostAddress ?? documentAddress(), [hostAddress])
@@ -1990,6 +2029,9 @@ function DataBoundInner({
         case 'write':
           void runWrite(action)
           break
+        case 'download':
+          void runDownload(action)
+          break
         case 'auth:signIn':
         case 'auth:register':
         case 'auth:signOut':
@@ -1997,7 +2039,7 @@ function DataBoundInner({
           break
       }
     },
-    [persistNow, setStateValue, addToStateList, removeFromStateList, refreshSource, fetchAllSources, onNavigateAction, runWrite, auth]
+    [persistNow, setStateValue, addToStateList, removeFromStateList, refreshSource, fetchAllSources, onNavigateAction, runWrite, runDownload, auth]
   )
   dispatchRef.current = dispatchAction
 

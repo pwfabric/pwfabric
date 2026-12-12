@@ -35,6 +35,7 @@ import type { EntityInstanceId, EntityQuery, EntityTypeId } from '../entity/type
 import { applyEntityQuery, paginationOf } from '../entity/apply-query.js'
 import { expandRows } from '../entity/expand.js'
 import { registerLazyMedia } from './lazy-media.js'
+import { fileNameFromDisposition, fileNameFromPath, type DownloadedFile, type FileDownloader } from './file-download.js'
 import { planDeclaredQuery, type DeclaredQueryPlan } from './declared-query.js'
 
 // ============================================================
@@ -252,7 +253,7 @@ export interface DeclaredConnectorOptions {
   readonly getAccessToken: () => Promise<string | null>
 }
 
-export function createDeclaredConnector(options: DeclaredConnectorOptions): EntityConnector {
+export function createDeclaredConnector(options: DeclaredConnectorOptions): EntityConnector & FileDownloader {
   const { name, declaration: d, config, getAccessToken } = options
 
   // Fail at construction, not at the first read: a declaration naming a
@@ -296,7 +297,9 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
    * `fill` on a string carrying no `{name}` returns that string, so a
    * declaration without templates behaves as a literal one; a test says so.
    */
-  const readItems = fill(d.read.items, stringConfig)
+  const itemsPath = d.read.items === undefined ? undefined : fill(d.read.items, stringConfig)
+  // ONE OBJECT, NOT A LIST: `read.item` is where the response holds the record.
+  const readItem = d.read.item === undefined ? undefined : fill(d.read.item, stringConfig)
   const readId = fill(d.read.id, stringConfig)
   const readFlatten = d.read.flatten === undefined ? undefined : fill(d.read.flatten, stringConfig)
 
@@ -344,7 +347,8 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
 
   function mapRow(raw: unknown): Record<string, unknown> {
     const item = (raw ?? {}) as Record<string, unknown>
-    const row: Record<string, unknown> = { id: readPath(item, readId) }
+    // A single object that carries no id is still a record, with a fixed one.
+    const row: Record<string, unknown> = { id: readPath(item, readId) ?? (readItem !== undefined ? 'item' : undefined) }
     for (const key of d.read.lift ?? []) {
       const v = readPath(item, key)
       if (v !== undefined) row[key] = v
@@ -393,6 +397,20 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
    * wrong records location. It surfaces as the query's `{ success: false, error }`.
    */
   function readList(raw: unknown): unknown[] {
+    // ONE OBJECT (`read.item`): the object at the path is the only row. A path
+    // that holds nothing is no row; a list there is the wrong declaration, said
+    // with its fix (a silent first row would hide the mistake).
+    if (readItem !== undefined) {
+      const at = readItem.startsWith('$.') ? readItem.slice(2) : readItem
+      const one = at === '$' ? raw : readPath(raw, at)
+      if (one === undefined || one === null) return []
+      if (Array.isArray(one)) {
+        throw new Error(`engine "${name}": record location "${readItem}" holds a list, not one object; declare it as read.items`)
+      }
+      if (typeof one !== 'object') throw new Error(`engine "${name}": record location "${readItem}" holds a ${typeof one}, not an object`)
+      return [one]
+    }
+    const readItems = itemsPath as string
     // "$" is the response itself; "$.data" the same as "data" (JSONPath's root).
     const path = readItems.startsWith('$.') ? readItems.slice(2) : readItems
     const items = path === '$' ? raw : readPath(raw, path)
@@ -1121,5 +1139,57 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
         return { success: false, error: err instanceof Error ? err.message : 'engine delete failed' }
       }
     },
-  } as EntityConnector
+
+    /**
+     * A FILE through this connection (the `download` action): `GET` of `path` on
+     * the declared host, with the connection's own bearer token, answered as a
+     * blob and the name `Content-Disposition` gives it (else the path's last
+     * segment). `path` is an address on the declared host and nowhere else: it
+     * starts with one `/`, has no `.`/`..` segment, no backslash or control
+     * character, and the token never leaves the host. A connection that needs
+     * no credential (`auth.type: none`) sends none.
+     */
+    async download(path: string, downloadOptions?: { readonly signal?: AbortSignal }): Promise<DownloadedFile> {
+      // eslint-disable-next-line no-control-regex
+      if (typeof path !== 'string' || !path.startsWith('/') || path.startsWith('//') || /[\\\u0000-\u001f]/.test(path)) {
+        return { success: false, error: `a download path is an address on the connection's host, starting with one "/" (got "${String(path)}")` }
+      }
+      const bare = path.split(/[?#]/)[0] ?? ''
+      const unsafe = bare.split('/').some((seg) => {
+        try {
+          const t = decodeURIComponent(seg)
+          // eslint-disable-next-line no-control-regex
+          return t === '.' || t === '..' || /[\\/\u0000-\u001f]/.test(t)
+        } catch {
+          return true
+        }
+      })
+      if (unsafe) return { success: false, error: `the download path "${path}" has a segment that leaves the connection's host path` }
+      const url = origin.replace(/\/+$/, '') + path
+      try {
+        const home = new URL(origin)
+        const target = new URL(url)
+        if (target.origin !== home.origin || !target.pathname.startsWith(home.pathname.replace(/\/+$/, '') + '/')) {
+          return { success: false, error: `the download path "${path}" is not under the connection's host` }
+        }
+      } catch {
+        return { success: false, error: `the download address "${url}" is not valid` }
+      }
+      try {
+        const res = await fetch(url, {
+          method: 'GET',
+          headers: { ...(await authHeaders()) },
+          // The token is the credential; no cookie rides along to an API that did not ask for one.
+          credentials: 'omit',
+          ...(downloadOptions?.signal ? { signal: downloadOptions.signal } : {}),
+        })
+        if (!res.ok) return { success: false, error: `the download answered ${res.status}`, code: res.status }
+        const blob = await res.blob()
+        const filename = fileNameFromDisposition(res.headers.get('Content-Disposition')) ?? fileNameFromPath(path)
+        return { success: true, blob, ...(filename ? { filename } : {}) }
+      } catch (err) {
+        return { success: false, error: err instanceof Error ? err.message : 'the download failed' }
+      }
+    },
+  } as EntityConnector & FileDownloader
 }

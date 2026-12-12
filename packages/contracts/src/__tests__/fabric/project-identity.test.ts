@@ -13,7 +13,7 @@
 
 import { describe, it, expect } from 'vitest'
 import { registrationOf, ANONYMOUS_IDENTITY, IDENTITY_METHODS, IDENTITY_TOPOLOGIES, SOCIAL_METHODS, discoveryUrlOf } from '../../fabric/project-identity.js'
-import { ProjectIdentitySchema, IdentityConnectionSchema, IdentityMethodSchema } from '../../fabric/project-identity.schema.js'
+import { ProjectIdentitySchema, ProjectIdentityIssuerSchema, IdentityConnectionSchema, IdentityMethodSchema } from '../../fabric/project-identity.schema.js'
 
 describe('ProjectIdentitySchema', () => {
   it('an empty declaration is an anonymous app, not an error', () => {
@@ -213,5 +213,26 @@ describe('registration — who may make an account', () => {
   it('the identity schema takes it, and only the three values', () => {
     expect(ProjectIdentitySchema.safeParse({ methods: ['password'], registration: 'invite' }).success).toBe(true)
     expect(ProjectIdentitySchema.safeParse({ methods: ['password'], registration: 'anyone' }).success).toBe(false)
+  })
+})
+
+describe('ProjectIdentityIssuerSchema — what an app declares for an external issuer', () => {
+  const base = { issuer: 'https://id.example', clientId: 'spa' }
+
+  it('keeps the door scope, the resource indicator, the API base and the refresh choice', () => {
+    const parsed = ProjectIdentityIssuerSchema.parse({
+      ...base,
+      doorScope: 'door.use',
+      resource: 'https://api.example.com',
+      apiBase: 'https://api.example.com/v1',
+      refresh: false,
+    })
+    expect(parsed).toMatchObject({ doorScope: 'door.use', resource: 'https://api.example.com', apiBase: 'https://api.example.com/v1', refresh: false })
+  })
+
+  it('all of them are optional, and a base that is not an address is refused', () => {
+    expect(ProjectIdentityIssuerSchema.parse(base)).toMatchObject({ scopes: ['openid', 'profile', 'email'] })
+    expect(ProjectIdentityIssuerSchema.safeParse({ ...base, apiBase: 'not an address' }).success).toBe(false)
+    expect(ProjectIdentityIssuerSchema.safeParse({ ...base, resource: '' }).success).toBe(false)
   })
 })

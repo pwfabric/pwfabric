@@ -175,6 +175,44 @@ describe('envelopeEntries', () => {
     expect(plain['auth.json']).not.toHaveProperty('audience')
   })
 
+  it('carries the declared resource, and with --issuer declared the declared issuer, endpoints and API base', () => {
+    const external = {
+      required: true,
+      topology: 'external' as const,
+      methods: [] as string[],
+      registration: 'open' as const,
+      access: { roles: [], rules: [] },
+      issuer: {
+        issuer: 'https://id.example',
+        clientId: 'spa',
+        scopes: ['openid'],
+        resource: 'https://api.example.com',
+        apiBase: 'https://api.example.com/v1',
+        tokenUrl: 'https://id.example/token',
+        authorizeUrl: 'https://id.example/authorize',
+      },
+    } as never
+    // the stand-in answers for the issuer (and the host for the base); the stated endpoints belong to the declared issuer
+    expect(authAddresses(external, 'http://x/h')).toEqual({
+      provider: 'oauth2-pkce',
+      issuer: 'http://x/h/oidc',
+      clientId: 'spa',
+      scopes: ['openid', 'offline_access'],
+      resource: 'https://api.example.com',
+      apiBase: 'http://x/h',
+    })
+    expect(authAddresses(external, 'http://x/h', 'declared')).toEqual({
+      provider: 'oauth2-pkce',
+      issuer: 'https://id.example',
+      clientId: 'spa',
+      scopes: ['openid', 'offline_access'],
+      authorizeUrl: 'https://id.example/authorize',
+      tokenUrl: 'https://id.example/token',
+      resource: 'https://api.example.com',
+      apiBase: 'https://api.example.com/v1',
+    })
+  })
+
   it('writes no auth.json when the app has no way in', () => {
     expect(createLocalHost({ root: fixture('l-badseed'), prefix: '/h' }).envelopeEntries('http://x')).toEqual({})
     expect(authAddresses(undefined, 'b')).toBeUndefined()

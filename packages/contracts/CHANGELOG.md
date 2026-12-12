@@ -9,6 +9,9 @@
 
 ### Changes
 
+- Added: an engine declaration's `read` names its records with exactly one of `items` (a list, as before) and `item` (one object: `read.item: "user"`, or `"$"` for the whole response); a single object that carries no id is the record `id: "item"`. The schema refuses a read with both or neither.
+- Added: the surface action `download` (`connection`, `path`, optional `filename`, `loadingKey`, `errorKey`): a file fetched through a connection with the visitor's bearer token and saved (runtime: `DownloadAction`; also accepted in a write's `onSuccess`).
+- Added: `ProjectIdentityIssuer` (and its schema) states `doorScope`, `resource` (RFC 8707), `apiBase` and `refresh` (`false`: no `offline_access` added).
 - Added: the engine declaration (`engineDeclarationSchema`) can state, as data, everything one API needs, so the engine names no API:
   - `write.update` (`method` PATCH or PUT, a `path` below the collection naming `{id}`, its own `bodyWrap`);
   - `query`: how a filter (dialect `odata` or `params`; `operators`, `booleans`, `numeric`, `maxIn`), a sort, a limit, an offset and a search are put to the API; `field`/`fieldMap` naming, `select`, fixed `headers`, `nonIndexed` (columns the host has no index on; their reads carry the headers), `recordKey` (a filter on the record's address reads that one record), and a next-page link followed up to `maxPages`;

@@ -56,6 +56,7 @@ import {
   surfaceKeys,
   type AuthDeclaration,
   type EntityDeclaration,
+  externalAuthEnvelope,
 } from './definitions.js'
 import { RecordStore, type Target } from './records.js'
 import { IssuerKeys, verifyIssuerToken } from './issuer-jwt.js'
@@ -92,9 +93,10 @@ function providersOf(auth: AuthDeclaration): string[] {
  * same shape a publisher writes (session-protocol §2), or `undefined` when the
  * app has no way in.
  *
- *  - `external`: `oauth2-pkce` against the local issuer stand-in, keeping the
- *    declared client id, scopes (plus `offline_access`, which is what makes a
- *    refresh token exist) and audience.
+ *  - `external`: `oauth2-pkce` against the local issuer stand-in (or, with
+ *    `declared`, the issuer `auth.json` names), keeping the declared client
+ *    id, scopes (plus `offline_access`, which is what makes a refresh token
+ *    exist), audience, `doorScope` and `resource` (`externalAuthEnvelope`).
  *  - `app`: the password door when `password` is declared; the provider
  *    buttons and the start address for every declared provider method; the
  *    gateway's session and logout addresses for either; `methods` as declared.
@@ -109,18 +111,13 @@ export function authAddresses(
   if (!auth) return undefined
   if (auth.topology === 'external') {
     if (!auth.issuer) return undefined
-    const scopes = auth.issuer.scopes.includes('offline_access')
-      ? [...auth.issuer.scopes]
-      : [...auth.issuer.scopes, 'offline_access']
-    return {
-      provider: 'oauth2-pkce',
-      apiBase: base,
-      issuer: issuerMode === 'declared' ? auth.issuer.issuer : `${base}/oidc`,
-      clientId: auth.issuer.clientId,
-      scopes,
-      ...(auth.issuer.audience ? { audience: auth.issuer.audience } : {}),
-      ...(auth.issuer.doorScope ? { doorScope: auth.issuer.doorScope } : {}),
-    }
+    // The declared issuer, and the API base it states, stand when `declared`;
+    // the stand-in answers for the issuer, and the host for the base.
+    const declared = issuerMode === 'declared'
+    return externalAuthEnvelope(auth, {
+      ...(declared ? {} : { issuer: `${base}/oidc` }),
+      ...(declared && auth.issuer.apiBase ? {} : { apiBase: base }),
+    })
   }
   const door: Record<string, unknown> = {}
   if (auth.methods.includes('password')) {

@@ -90,6 +90,7 @@ export type {
 // Facade
 export type { EntityFacade } from './facade.js'
 export { DefaultEntityFacade, createEntityFacade } from './facade.js'
+export { ENTITY_KEY_SEPARATOR, entityKeyFor, namespacedEntityId } from './entity-key.js'
 
 // EntityDataSource adapter for surface expression binding
 export type { EntityDataSourceConfig, EntityDataSource } from './entity-datasource.js'

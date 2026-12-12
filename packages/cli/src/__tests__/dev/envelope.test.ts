@@ -106,6 +106,15 @@ describe('buildConnections', () => {
     })
     expect(diagnostics.map((d) => d.code)).toEqual(['CREDENTIAL_DROPPED', 'CREDENTIAL_DROPPED', 'CREDENTIAL_DROPPED', 'CONNECTION_INVALID'])
   })
+  it('keeps a connection\'s resource, drops one that is not a text (with a warning), and refuses a name declared twice', () => {
+    const diagnostics: { code: string; severity: string }[] = []
+    const out = buildConnections(
+      { connections: [{ name: 'a', resource: 'https://a.example/v1' }, { name: 'b', resource: 7 }, { name: 'a', resource: 'https://other.example' }, { name: 'c' }] },
+      diagnostics as never
+    )
+    expect(out?.connections).toEqual([{ name: 'a', resource: 'https://a.example/v1' }, { name: 'b' }, { name: 'c' }])
+    expect(diagnostics.map((d) => `${d.severity}:${d.code}`)).toEqual(['warning:CONNECTION_INVALID', 'error:CONNECTION_DUPLICATE'])
+  })
   it('is absent when nothing is declared', () => {
     expect(buildConnections(undefined, [])).toBeUndefined()
     expect(buildConnections({}, [])).toEqual({ connections: [] })

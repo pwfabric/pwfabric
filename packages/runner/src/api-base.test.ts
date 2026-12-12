@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isOwnApiRef, ownApiBaseOf } from './api-base.js'
+import { declaredBaseOf, declaredBasesOf, isOwnApiRef, ownApiBaseOf } from './api-base.js'
 import type { PwappAuth } from './types.js'
 
 const PAGE = 'https://app.example/shop/'
@@ -51,5 +51,32 @@ describe('isOwnApiRef', () => {
     expect(isOwnApiRef('/_host/records', '/_host', PAGE)).toBe(false)
     expect(isOwnApiRef(undefined, '/_host', PAGE)).toBe(false)
     expect(isOwnApiRef('/_host', null, PAGE)).toBe(false)
+  })
+})
+
+describe('declared bases: where the visitor\'s token may follow a request', () => {
+  const PKCE = { provider: 'oauth2-pkce', apiBase: 'https://api.example/v1/' } as PwappAuth
+
+  it('an issuer app\'s apiBase and each connection\'s resource address are the bases; nothing else is', () => {
+    const bases = declaredBasesOf(PKCE, [{ resource: 'https://billing.example/v2' }, { resource: 'api://opaque-audience' }, {}])
+    expect(bases).toEqual([
+      { base: 'https://api.example/v1', resource: undefined },
+      { base: 'https://billing.example/v2', resource: 'https://billing.example/v2' },
+    ])
+  })
+
+  it('an app door\'s apiBase is the host\'s own and is not a declared base', () => {
+    expect(declaredBasesOf({ provider: 'password', apiBase: '/_host' } as PwappAuth, [])).toEqual([])
+    expect(declaredBasesOf(null, undefined)).toEqual([])
+  })
+
+  it('an address is under a base at a path boundary; the longest base wins; a look-alike host is not under it', () => {
+    const bases = declaredBasesOf(PKCE, [{ resource: 'https://api.example/v1/billing' }])
+    expect(declaredBaseOf(bases, 'https://api.example/v1/me?x=1')?.base).toBe('https://api.example/v1')
+    expect(declaredBaseOf(bases, 'https://api.example/v1/billing/invoices')?.resource).toBe('https://api.example/v1/billing')
+    expect(declaredBaseOf(bases, 'https://api.example/v1')?.base).toBe('https://api.example/v1')
+    expect(declaredBaseOf(bases, 'https://api.example/v10/me')).toBeUndefined()
+    expect(declaredBaseOf(bases, 'https://api.example.evil.test/v1/me')).toBeUndefined()
+    expect(declaredBaseOf(bases, '/relative')).toBeUndefined()
   })
 })

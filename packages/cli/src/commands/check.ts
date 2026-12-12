@@ -272,12 +272,31 @@ const HYDRATION_PAGES_AT_ONCE = 4
 const NO_APP_NOTE =
   'records: this build is not inside an app folder, so a page that reads records or signs in is served none: pass --app <dir> (the app it was built from)'
 
-async function runHydration(io: CommandIO, target: string, out: BuiltOutput, widths: number[], loader: PlaywrightLoader, appFlag?: string): Promise<{ ok: boolean; lines: string[]; missing?: boolean }> {
+/**
+ * `passed`: every page hydrated its first frame. `failed`: one did not (or
+ * the browser is missing). `skipped`: nothing was checked, because the app
+ * has no static first paint to hydrate (it requires sign-in, so who is
+ * signed in decides its first frame); a skip is not a pass, and says so.
+ */
+export type HydrationStatus = 'passed' | 'failed' | 'skipped'
+
+/** The reason a hydration check of an app that requires sign-in is skipped. */
+export const HYDRATION_SKIPPED_GATED =
+  'the app requires sign-in, so its first frame depends on who is signed in and the build paints none: there is no first paint to hydrate'
+
+async function runHydration(
+  io: CommandIO,
+  target: string,
+  out: BuiltOutput,
+  widths: number[],
+  loader: PlaywrightLoader,
+  appFlag?: string
+): Promise<{ ok: boolean; status: HydrationStatus; lines: string[]; missing?: boolean; reason?: string }> {
   const chromium = await loader(io.cwd)
-  if (!chromium) return { ok: false, lines: [PLAYWRIGHT_MISSING], missing: true }
+  if (!chromium) return { ok: false, status: 'failed', lines: [PLAYWRIGHT_MISSING], missing: true }
   const html = new TextDecoder().decode(out.files.get('index.html'))
   const data = /<script type="application\/json" id="pw-first-paint">(.*?)<\/script>/s.exec(html)?.[1]
-  if (!data) return { ok: true, lines: ['hydration: no static first paint (an app that requires sign-in): nothing to check'] }
+  if (!data) return { ok: true, status: 'skipped', reason: HYDRATION_SKIPPED_GATED, lines: [`hydration: SKIPPED, not checked: ${HYDRATION_SKIPPED_GATED}`] }
   const first = JSON.parse(data) as { pages: Record<string, unknown>; entry?: string; notFound?: string }
   const { app } = await appForBuild(target, io.cwd, appFlag)
   if (!app) io.err(NO_APP_NOTE)
@@ -318,7 +337,7 @@ async function runHydration(io: CommandIO, target: string, out: BuiltOutput, wid
     await browser.close()
     await server.close()
   }
-  return { ok, lines }
+  return { ok, status: ok ? 'passed' : 'failed', lines }
 }
 
 export async function runCheck(args: ParsedArgs, io: CommandIO, deps: CheckDeps = {}): Promise<number> {
@@ -354,7 +373,7 @@ export async function runCheck(args: ParsedArgs, io: CommandIO, deps: CheckDeps 
     const h = await runHydration(io, resolve(target), out, widths, deps.loadPlaywright ?? loadPlaywright, stringFlag(args, 'app'))
     hydrationLines = h.lines
     playwrightMissing = h.missing === true
-    report['hydration'] = { ok: h.ok, lines: h.lines }
+    report['hydration'] = { ok: h.ok, status: h.status, ...(h.reason ? { reason: h.reason } : {}), lines: h.lines }
     if (!h.ok) ok = false
   }
   if (boolFlag(args, 'json')) {
@@ -410,6 +429,9 @@ export const check: Command = {
                  serve its records and sign-in (found by itself when the build
                  lies inside the app folder, .pwf/out or any other). The check's
                  browser reaches this machine only
+                 An app that requires sign-in has no static first paint: its
+                 hydration check is reported "skipped" (status "skipped" in
+                 --json, with the reason), never as a pass
   --widths <px>  window widths for --hydration (default 390)
   --origin <url> the app's public origin: absolute links on it count as internal
   --json         the result as data

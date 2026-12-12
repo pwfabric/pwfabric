@@ -894,6 +894,25 @@ describe('DataService — authenticated REST', () => {
     expect(captured[0]?.headers['Authorization']).toBeUndefined()
   })
 
+  it('a source naming no ref whose address is under a declared base takes that base as its ref (refForUrl)', async () => {
+    const seen: Array<string | undefined> = []
+    const svc = new DataService({
+      getAccessToken: async (ref) => {
+        seen.push(ref)
+        return `tok:${ref}`
+      },
+      refForUrl: (url) => (url.startsWith('https://api.example.com/') ? 'https://api.example.com' : undefined),
+    })
+    svc.registerSource(source())
+    svc.registerSource(source({ id: 'elsewhere', endpoint: 'https://other.example.org/x' }))
+    svc.registerSource(source({ id: 'named', authProviderRef: 'own-ref' }))
+    await svc.fetchData('adaylar')
+    await svc.fetchData('elsewhere')
+    await svc.fetchData('named')
+    expect(seen).toEqual(['https://api.example.com', 'own-ref'])
+    expect(captured.map((c) => c.headers['Authorization'])).toEqual(['Bearer tok:https://api.example.com', undefined, 'Bearer tok:own-ref'])
+  })
+
   it('a source naming no identity is untouched — today’s behaviour, pinned', async () => {
     const svc = new DataService({ getAccessToken: async () => 'live-token' })
     svc.registerSource(source())

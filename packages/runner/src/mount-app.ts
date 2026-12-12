@@ -79,7 +79,7 @@ import type { EditPolicy } from '@pwfabric/contracts/edit-policy'
 import { loadEnvelopeFrom } from './load-envelope.js'
 import { authErrorMessage, runnerMessages } from './messages.js'
 import { renderNotFound } from './not-found.js'
-import { isOwnApiRef, ownApiBaseOf } from './api-base.js'
+import { declaredBaseOf, declaredBasesOf, isOwnApiRef, ownApiBaseOf } from './api-base.js'
 import { ownRecordsReceipt } from './own-records.js'
 import { receiptSurfaceId, startPreviewSession, type PreviewPage, type PreviewSession } from './preview-session.js'
 import type { PreviewSurface } from './preview-bridge.js'
@@ -491,7 +491,8 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     const { createConnectorEngineRegistry } = await import('@pwfabric/runtime')
     const authBridge = bridge
     const registry = createConnectorEngineRegistry({
-      getAccessToken: async () => (await authBridge.getAccessToken()) ?? null,
+      // The token of THIS connection's resource (none named: the app's own).
+      getAccessToken: async (binding) => (await authBridge.getAccessToken(binding.resource)) ?? null,
     })
     const connByName = new Map((connections?.connections ?? []).map((c) => [c.name, c]))
     const bindings: ConnectorConnectionBinding[] = engineManifest
@@ -515,6 +516,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
           ...(e.export !== undefined ? { export: e.export } : {}),
         },
         ...(cfg ? { config: cfg } : {}),
+        ...(connByName.get(e.connection)?.resource ? { resource: connByName.get(e.connection)?.resource as string } : {}),
       }
     })
     engineBindings = bindings
@@ -732,6 +734,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
   /** The element this instance's page is drawn into. */
   const rootElement = (): HTMLElement => container.querySelector<HTMLElement>('#pw-root') ?? container
 
+  const declaredBases = declaredBasesOf(auth, connections?.connections)
   // ONE config object for the life of the mount: the data service is made from it, and a new object on every page would make a new service (every source asked again).
   const dataServiceConfig = {
     /**
@@ -754,10 +757,17 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
      * yields a bridge token, and the API accepts a bearer of either.
      */
     getAccessToken: async (ref?: string): Promise<string | null> => {
-      if (!isOwnApiRef(ref, ownApiBase)) return null
+      if (!isOwnApiRef(ref, ownApiBase)) {
+        // A base the app DECLARED (a connection's resource address): the token
+        // of that resource, for a source that names it as its ref.
+        const declared = ref ? declaredBases.find((b) => b.base === ref.replace(/\/+$/, '')) : undefined
+        return declared ? ((await bridge?.getAccessToken(declared.resource)) ?? null) : null
+      }
       if (appSession?.token) return appSession.token
       return (await bridge?.getAccessToken()) ?? null
     },
+    // A source that names no ref but whose address is under a declared base.
+    refForUrl: (url: string): string | undefined => declaredBaseOf(declaredBases, url)?.base,
   }
 
   async function route(change?: RouteChange): Promise<void> {
@@ -1021,7 +1031,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
             // onto the connection the facade actually reads. Both documents are
             // in hand exactly here and nowhere else.
             withDeclaredEngines(connections, engineManifest),
-            async () => (bridge ? ((await bridge.getAccessToken()) ?? null) : null),
+            async (resource) => (bridge ? ((await bridge.getAccessToken(resource)) ?? null) : null),
             connectorCache,
             // The registry, so a BUNDLED engine is served by the thing that
             // loaded it. Without this the facade can only serve declarations.

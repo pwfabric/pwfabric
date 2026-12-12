@@ -151,7 +151,14 @@ export interface AuthBridge {
   /** Start the PKCE flow — full-page redirect to the issuer's authorize URL. */
   loginWithPkce(): void
   logout(): void
-  /** Fresh access token (host token seam first, then session, then refresh). */
+  /**
+   * Fresh access token (host token seam first, then session, then refresh).
+   * `resource` (RFC 8707) names the API the token is for: absent, or the
+   * app's own `auth.json` `resource`, it is the session's token; any other
+   * resource has a token of its own, redeemed from the refresh token and
+   * kept until it nears expiry. A resource that cannot be had because there
+   * is no refresh token, or the issuer refused it, ends the session.
+   */
   getAccessToken(resource?: string): Promise<string | undefined>
   /**
    * The token this app presents to ITS OWN door — `aud` = the app's audience.
@@ -178,6 +185,11 @@ export interface AuthBridgeOptions {
   readonly redirectUri?: string
   /** The app's words, for the errors the bridge reports (`bridge.*`). Default: none (every word empty). */
   readonly messages?: RunnerMessages
+}
+
+/** `resource=<value>` for a token request, or nothing when the app names none. */
+function resourceParam(resource: string | undefined): Record<string, string> {
+  return resource ? { resource } : {}
 }
 
 /**
@@ -223,7 +235,11 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
     if (rt) sessionStorage.setItem(rtKey, rt)
   }
 
+  /** The status of the last token request the issuer REFUSED (a 4xx), or 0 when it answered or was not reached. */
+  let lastRefusal = 0
+
   async function postTokenEndpoint(body: Record<string, string>): Promise<TokenEndpointResponse | null> {
+    lastRefusal = 0
     try {
       // Resolved here rather than at construction: the endpoints may come from
       // the issuer's discovery document, and building a bridge must not become
@@ -236,6 +252,7 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
         body: new URLSearchParams(body),
       })
       if (!res.ok) {
+        if (res.status >= 400 && res.status < 500) lastRefusal = res.status
         console.error(`[pwapp] token endpoint ${res.status}:`, (await res.text()).slice(0, 300))
         return null
       }
@@ -253,6 +270,7 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
       redirect_uri: redirectUri,
       client_id: auth.clientId,
       code_verifier: verifier,
+      ...resourceParam(auth.resource),
     })
     if (!data) return false
     if (!idTokenNonceMatches(data.id_token, nonce)) {
@@ -270,6 +288,7 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
       grant_type: 'refresh_token',
       refresh_token: refreshToken,
       client_id: auth.clientId,
+      ...resourceParam(auth.resource),
     })
     if (!data) return false
     // SPA refresh tokens may ROTATE — keep the old one when none returned.
@@ -293,25 +312,108 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
   let doorToken: { readonly value: string; readonly expiresAt: number } | undefined
   let doorPromise: Promise<string | undefined> | null = null
 
-  async function redeemDoorToken(scope: string): Promise<string | undefined> {
-    const refreshToken = session?.token?.refreshToken
-    if (!refreshToken) return undefined
-    const data = await postTokenEndpoint({
-      grant_type: 'refresh_token',
-      refresh_token: refreshToken,
-      client_id: auth.clientId,
-      scope,
-    })
-    if (!data) return undefined
-    doorToken = { value: data.access_token, expiresAt: Date.now() + data.expires_in * 1000 }
-    // An issuer may rotate the refresh token on every redemption. Carry the
-    // new one into the session — silently, without touching the data token —
-    // so the data token's own renewal does not fail on a retired credential.
+  /** The refresh token was rotated by an answer: keep the new one, without touching the data token. */
+  function adoptRotatedRefreshToken(data: TokenEndpointResponse): void {
     if (data.refresh_token && session?.token && data.refresh_token !== session.token.refreshToken) {
       session = { ...session, token: { ...session.token, refreshToken: data.refresh_token } }
       persistRefreshToken(session)
     }
-    return doorToken.value
+  }
+
+  // EVERY REDEMPTION OF THE REFRESH TOKEN RUNS ONE AT A TIME. An issuer that
+  // rotates refresh tokens retires the one it was given, so two requests for
+  // two resources (or the door and a resource) racing on the same token would
+  // burn it: the second would be refused and the visitor signed out.
+  let redeemChain: Promise<unknown> = Promise.resolve()
+  const serially = <T>(task: () => Promise<T>): Promise<T> => {
+    const run = redeemChain.then(task, task)
+    redeemChain = run.catch(() => undefined)
+    return run
+  }
+
+  async function redeemDoorToken(scope: string): Promise<string | undefined> {
+    return serially(async () => {
+      const refreshToken = session?.token?.refreshToken
+      if (!refreshToken) return undefined
+      const data = await postTokenEndpoint({
+        grant_type: 'refresh_token',
+        refresh_token: refreshToken,
+        client_id: auth.clientId,
+        scope,
+      })
+      if (!data) return undefined
+      doorToken = { value: data.access_token, expiresAt: Date.now() + (data.expires_in ?? 3600) * 1000 }
+      // An issuer may rotate the refresh token on every redemption. Carry the
+      // new one into the session, so the data token's own renewal does not
+      // fail on a retired credential.
+      adoptRotatedRefreshToken(data)
+      return doorToken.value
+    })
+  }
+
+  // ONE ACCESS TOKEN PER RESOURCE (RFC 8707).
+  //
+  // A connection may name the `resource` its API verifies tokens for. The
+  // session's own token is for `auth.resource`; any other resource's token is
+  // redeemed from the refresh token (`resource=` on the refresh grant) the
+  // first time it is needed, kept until it nears expiry, and dropped on
+  // sign-out. A token that cannot be had because the session holds no refresh
+  // token, or because the issuer refused the refresh grant (4xx), ends the
+  // session: the visitor is asked to sign in again, never left with requests
+  // that go out anonymous. An issuer that was merely unreachable is not an
+  // end of session.
+  const resourceTokens = new Map<string, { readonly value: string; readonly expiresAt: number }>()
+  const resourcePromises = new Map<string, Promise<string | undefined>>()
+  const SKEW_MS = 30_000
+
+  /** The visitor can no longer be kept signed in: back to the sign-in button. */
+  function endSession(): void {
+    sessionStorage.removeItem(rtKey)
+    restorePromise = null
+    doorToken = undefined
+    doorPromise = null
+    resourceTokens.clear()
+    resourcePromises.clear()
+    setSession(undefined)
+  }
+
+  function redeemResourceToken(resource: string): Promise<string | undefined> {
+    return serially(async () => {
+      const kept = resourceTokens.get(resource)
+      if (kept && kept.expiresAt - SKEW_MS > Date.now()) return kept.value
+      if (!session) return undefined
+      const refreshToken = session.token?.refreshToken
+      if (!refreshToken) {
+        endSession()
+        return undefined
+      }
+      const data = await postTokenEndpoint({
+        grant_type: 'refresh_token',
+        refresh_token: refreshToken,
+        client_id: auth.clientId,
+        resource,
+      })
+      if (!data) {
+        if (lastRefusal !== 0) endSession()
+        return undefined
+      }
+      resourceTokens.set(resource, { value: data.access_token, expiresAt: Date.now() + (data.expires_in ?? 3600) * 1000 })
+      adoptRotatedRefreshToken(data)
+      return data.access_token
+    })
+  }
+
+  async function tokenForResource(resource: string): Promise<string | undefined> {
+    const kept = resourceTokens.get(resource)
+    if (kept && kept.expiresAt - SKEW_MS > Date.now()) return kept.value
+    let pending = resourcePromises.get(resource)
+    if (!pending) {
+      pending = redeemResourceToken(resource).finally(() => {
+        resourcePromises.delete(resource)
+      })
+      resourcePromises.set(resource, pending)
+    }
+    return pending
   }
 
   return {
@@ -392,6 +494,8 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
       restorePromise = null
       doorToken = undefined
       doorPromise = null
+      resourceTokens.clear()
+      resourcePromises.clear()
       setSession(undefined)
     },
     async getDoorToken(): Promise<string | undefined> {
@@ -420,9 +524,11 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
       }
       const token = session?.token
       if (!token) return undefined
+      // A resource that is not the session's own has a token of its own.
+      if (resource !== undefined && resource !== auth.resource) return tokenForResource(resource)
       // 30s clock-skew guard before the hard expiry.
       if (token.expiresAt - 30_000 > Date.now()) return token.accessToken
-      if (token.refreshToken && (await refreshWith(token.refreshToken))) {
+      if (token.refreshToken && (await serially(() => refreshWith(token.refreshToken as string)))) {
         return session?.token?.accessToken
       }
       return undefined

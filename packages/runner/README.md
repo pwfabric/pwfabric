@@ -30,6 +30,28 @@ reads under `source` — `project.json`, `auth.json`, `navigation.json`,
 as `<file>?v=42`, so a cached file from the previous publish is never read
 beside a new one. Without `version` the addresses are unchanged.
 
+## Signing in at an external issuer, and a token per resource
+
+An app whose `auth.json` is `topology: "external"` signs its visitor in with
+OAuth 2.0 authorization code + PKCE as a public client at the issuer it names;
+`pwf build` writes the envelope's `auth.json` from that declaration (`issuer`,
+`clientId`, `scopes` with `offline_access`, `doorScope`, `resource`, `apiBase`,
+stated endpoints), so the sign-in works on any static host. The redirect URI is
+the app's base. The refresh token lives in `sessionStorage`.
+
+A connection may name the `resource` (RFC 8707) its API verifies tokens for.
+`AuthBridge.getAccessToken(resource)` answers the session token for no
+resource, or the app's own `resource`; for any other resource it redeems the
+refresh token with `resource=` on the refresh grant, keeps that token until
+30 s before it expires, shares one request per resource and runs redemptions
+one after the other (a refresh token an issuer rotates is carried forward). With
+no refresh token, or when the issuer refuses the refresh (4xx), the session
+ends and the visitor is asked to sign in; an issuer that cannot be reached
+leaves the session alone. A host that signs the visitor in itself answers
+`window.__pwfabric_getToken(resource)` with the connection's resource (or the
+app's own). A `rest` source needs no `authProviderRef` when its address is under
+the app's `apiBase` or a connection's `resource` address.
+
 ## Mounting an app into a page that is not its own
 
 `runApp` owns the page: the document, the browser address, the title. A host

@@ -184,6 +184,9 @@ export function buildAuthorizeUrl(
   url.searchParams.set('code_challenge', params.challenge)
   url.searchParams.set('code_challenge_method', 'S256')
   if (params.nonce) url.searchParams.set('nonce', params.nonce)
+  // RFC 8707: the app's own resource, when `auth.json` names one (`resource`),
+  // so the session's access token is issued for it.
+  if (auth.resource) url.searchParams.set('resource', auth.resource)
   return url.toString()
 }
 

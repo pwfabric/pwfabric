@@ -125,8 +125,24 @@ export type SurfaceActionType =
   | 'showBlock'
   | 'hideBlock'
   | 'navigate'
+  | 'download'
   | 'write'
   | AuthActionType
+
+/** `download`: a file fetched through a connection with the visitor's bearer token and saved. */
+export interface DownloadAction {
+  readonly type: 'download'
+  /** The connection (`connections.json` name) that serves the file. */
+  readonly connection: string
+  /** An address on the connection's host, starting with `/`. */
+  readonly path: string
+  /** The name to save under when the response names none (`Content-Disposition`). */
+  readonly filename?: string
+  /** State key set `true` while the download runs. */
+  readonly loadingKey?: string
+  /** State key that receives the reason when it fails; cleared when a download starts. */
+  readonly errorKey?: string
+}
 
 /**
  * Action dispatched by a block (e.g. button click, tab change).
@@ -142,6 +158,8 @@ export type SurfaceAction =
   | { readonly type: 'showBlock'; readonly blockId: string }
   | { readonly type: 'hideBlock'; readonly blockId: string }
   | { readonly type: 'navigate'; readonly url: string }
+  /** Save a file through a connection with the visitor's token (see the contracts schema, `download`). */
+  | DownloadAction
   | WriteAction
   | AuthAction
 

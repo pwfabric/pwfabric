@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   extractEntityTypes,
   buildEntityFacade,
@@ -422,5 +422,81 @@ describe('aliasConnector — a bundled engine is addressed by its CONNECTION nam
 
   it('passes a same-named engine through untouched', () => {
     expect(aliasConnector(engine as never, 'acme')).toBe(engine)
+  })
+})
+
+describe('buildEntityFacade — a token per connection, and two connections for one entity type', () => {
+  const ENGINE = { host: 'h', path: '/p', auth: { type: 'bearer' }, read: { items: 'value', id: 'id' } }
+  const stub = () => {
+    const entities: { id: string; connector: string }[] = []
+    const made: { name: string; getAccessToken: () => Promise<string | null> }[] = []
+    ;(globalThis as { __pwfabric_runtime?: unknown }).__pwfabric_runtime = {
+      createEntityFacade: () => ({
+        registry: { register: () => {} },
+        connectors: { register: () => {} },
+        registerEntity: (def: { id: string }, connector: string) => entities.push({ id: def.id, connector }),
+      }),
+      createDeclaredConnector: (o: { name: string; getAccessToken: () => Promise<string | null> }) => {
+        made.push(o)
+        return { name: o.name, type: 'custom', query: async () => ({}) }
+      },
+    }
+    return { entities, made }
+  }
+  afterEach(() => {
+    delete (globalThis as { __pwfabric_runtime?: unknown }).__pwfabric_runtime
+  })
+
+  it("each connection's engine asks for the token of ITS resource; one that names none asks for the app's own", async () => {
+    const { made } = stub()
+    const asked: (string | undefined)[] = []
+    await buildEntityFacade(
+      [
+        { entityType: 'invoice', connector: 'billing' },
+        { entityType: 'me', connector: 'profile' },
+      ],
+      {
+        connections: [
+          { name: 'billing', resource: 'https://billing.example/v1', engine: ENGINE },
+          { name: 'profile', engine: ENGINE },
+        ],
+      } as never,
+      async (resource) => {
+        asked.push(resource)
+        return `tok:${resource ?? 'own'}`
+      }
+    )
+    expect(await made.find((m) => m.name === 'billing')?.getAccessToken()).toBe('tok:https://billing.example/v1')
+    expect(await made.find((m) => m.name === 'profile')?.getAccessToken()).toBe('tok:own')
+    expect(asked).toEqual(['https://billing.example/v1', undefined])
+  })
+
+  it('two connections may serve one entity type: the first keeps the plain id, the next holds <connection>::<type>', async () => {
+    const { entities } = stub()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const facade = await buildEntityFacade(
+      [
+        { entityType: 'order', connector: 'shop-a' },
+        { entityType: 'order', connector: 'shop-b' },
+        { entityType: 'order', connector: 'shop-a' },
+      ],
+      { connections: [{ name: 'shop-a', engine: ENGINE }, { name: 'shop-b', engine: ENGINE }] } as never,
+      async () => null
+    )
+    expect(facade).toBeDefined()
+    expect(entities).toEqual([
+      { id: 'order', connector: 'shop-a' },
+      { id: 'shop-b::order', connector: 'shop-b' },
+    ])
+    expect(warn).not.toHaveBeenCalled()
+    warn.mockRestore()
+  })
+
+  it('a connection name declared twice is said, once, with the fix', async () => {
+    stub()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    await buildEntityFacade([{ entityType: 'order', connector: 'shop' }], { connections: [{ name: 'shop', engine: ENGINE }, { name: 'shop', engine: ENGINE }] } as never, async () => null)
+    expect(warn.mock.calls.some((c) => String(c[0]).includes('declares the connection "shop" more than once'))).toBe(true)
+    warn.mockRestore()
   })
 })
