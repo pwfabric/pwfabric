@@ -68,16 +68,15 @@ export interface SessionPill {
   unmount(): void
 }
 
-/** What the pill shows for a signed-in visitor: an address, a name, or a plain state. */
+/** What the pill shows for a signed-in visitor: a display name, or a plain state. Never an e-mail address. */
 export function sessionLabel(
   bridgeUser: { name?: string | undefined; email?: string | undefined } | undefined,
   appSession: AppSession | null,
   say: RunnerMessages = NO_MESSAGES
 ): string {
   return (
-    appSession?.principal?.email ??
-    bridgeUser?.email ??
-    bridgeUser?.name ??
+    appSession?.principal?.displayName ||
+    bridgeUser?.name ||
     say('pill.signedIn')
   )
 }
@@ -95,7 +94,6 @@ export function mountSessionPill(options: SessionPillOptions): SessionPill {
   if (!pill) {
     pill = document.createElement('aside')
     pill.id = PILL_ID
-    labelWith(pill, say('pill.region'), 'pill.region', 'aria-label')
     document.body.appendChild(pill)
   }
 
@@ -147,6 +145,8 @@ export function mountSessionPill(options: SessionPillOptions): SessionPill {
     const app = options.getAppSession()
     const signedIn = Boolean(bridge?.session) || app !== null
 
+    // Named on every draw: the app's words may arrive after the first one (locales).
+    labelWith(pill, say('pill.region'), 'pill.region', 'aria-label')
     pill.replaceChildren()
     if (signedIn) {
       pill.setAttribute('data-session', 'in')

@@ -145,15 +145,14 @@ export async function resolveEndpoints(auth: PwappAuth): Promise<OAuthEndpoints>
 /**
  * The scope that yields a token for the app's own API — the DOOR token.
  *
- * `/.default` asks for every permission the API exposes, which for an app's
- * own registration is the one `access_as_user`-style scope it declared. The
- * form is Entra's; it is also the only issuer family this topology ships
- * against today. Used on the TOKEN endpoint only (refresh grant), never on
- * the authorize request. Nothing when the app declares no audience.
+ * The scope string is whatever the issuer calls the app's own API: the app
+ * declares it (`auth.json` `doorScope`), the runner does not build it. Used on
+ * the TOKEN endpoint only (refresh grant), never on the authorize request.
+ * Nothing when the app declares none.
  */
-export function doorScopeOf(auth: Pick<PwappAuth, 'audience'>): string | undefined {
-  const audience = auth.audience?.replace(/[/]+$/, '')
-  return audience ? `${audience}/.default` : undefined
+export function doorScopeOf(auth: Pick<PwappAuth, 'doorScope'>): string | undefined {
+  const scope = auth.doorScope?.trim()
+  return scope ? scope : undefined
 }
 
 export function buildAuthorizeUrl(
@@ -163,21 +162,28 @@ export function buildAuthorizeUrl(
     readonly state: string
     readonly redirectUri: string
     readonly authorizeUrl: string
+    /**
+     * OpenID Connect's replay guard: the issuer copies it into the ID token,
+     * and the runner refuses an ID token that does not carry it. Some
+     * issuers require it when `openid` is asked for.
+     */
+    readonly nonce?: string
   }
 ): string {
   const url = new URL(params.authorizeUrl)
   url.searchParams.set('response_type', 'code')
   url.searchParams.set('client_id', auth.clientId)
   url.searchParams.set('redirect_uri', params.redirectUri)
-  // THE DATA SCOPES ONLY. The door scope is `<audience>/.default`, and Entra
-  // refuses `.default` beside resource-specific scopes on the authorize
-  // request (AADSTS70011). It is redeemed from the
+  // THE DATA SCOPES ONLY. The door scope (`doorScope`) is not asked for on the
+  // authorize request: an issuer may refuse it beside resource-specific
+  // scopes. It is redeemed from the
   // refresh token instead — see AuthBridge.getDoorToken — which needs no
   // consent screen when the owner pre-authorized the client for its API.
   url.searchParams.set('scope', (auth.scopes ?? []).join(' '))
   url.searchParams.set('state', params.state)
   url.searchParams.set('code_challenge', params.challenge)
   url.searchParams.set('code_challenge_method', 'S256')
+  if (params.nonce) url.searchParams.set('nonce', params.nonce)
   return url.toString()
 }
 
@@ -197,6 +203,8 @@ export interface PkcePending {
    * records written by older shells simply resume on the base.
    */
   readonly returnTo?: string
+  /** The `nonce` the authorize request carried; the ID token must echo it. */
+  readonly nonce?: string
 }
 
 export function savePendingPkce(storage: KeyValueStorage, key: string, pending: PkcePending): void {

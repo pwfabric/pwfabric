@@ -98,7 +98,7 @@ describe('an unknown address is refused, not redirected to entry', () => {
 
   it('path mode: a path outside the base is not this app’s', () => {
     stubLocation('/somewhere/else')
-    const router = createRouter('path', PAGES, 'home', { basePath: '/apps/intranet/' })
+    const router = createRouter('path', PAGES, 'home', { basePath: '/apps/portal/' })
     expect(router.current()).toBeNull()
   })
 

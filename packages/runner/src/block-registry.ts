@@ -1,0 +1,115 @@
+/**
+ * The block registry: where a mounted app's blocks come from.
+ *
+ * ONE interface, TWO sources. A standalone web page loads each page's block
+ * modules at run time (`dynamicBlocks`: fetch, hash check, `blob:` import, done
+ * by the renderer). A host that carries the blocks itself (an app-hosting shell, an embedding
+ * widget) hands the engine modules it already has (`staticBlocks`): nothing
+ * is fetched or evaluated from the app's folder.
+ *
+ * @module @pwfabric/runner/block-registry
+ */
+import { withAbsoluteModuleUrls, type JsonFetcher } from './load-envelope.js'
+import { warmBlockModules } from './renderer.js'
+import type { BlockManifest, PWFabricGlobal } from './types.js'
+
+export interface BlockRegistry {
+  readonly kind: 'dynamic' | 'static'
+  /** The blocks' descriptors (definitions drive layout assembly and the edit policy). */
+  descriptors(): Promise<BlockManifest>
+  /** The block types this registry can draw. */
+  types(): string[]
+  /** Starts fetching what a page will need, without waiting. */
+  warm(blocks: unknown): void
+  /** Makes the page's block types drawable; settles when they are (never rejects). */
+  prepare(blocks: unknown, fabric: PWFabricGlobal): Promise<void>
+}
+
+/** Every block `type` in a block tree, once each. */
+function typesIn(nodes: unknown, out = new Set<string>()): Set<string> {
+  if (!Array.isArray(nodes)) return out
+  for (const n of nodes as Array<{ type?: unknown; children?: unknown }>) {
+    if (!n || typeof n !== 'object') continue
+    if (typeof n.type === 'string' && n.type) out.add(n.type)
+    typesIn(n.children, out)
+  }
+  return out
+}
+
+/** The standalone source: `<base>/manifest.json` and the modules it names, loaded by the renderer. */
+export function dynamicBlocks(base: string, documentBase: string, fetchJson: JsonFetcher): BlockRegistry {
+  const manifestAt = `${base.replace(/\/+$/, '')}/manifest.json`
+  let loaded: Promise<BlockManifest> | null = null
+  let known: BlockManifest = []
+  const descriptors = (): Promise<BlockManifest> =>
+    (loaded ??= fetchJson<BlockManifest>(manifestAt).then((m) => (known = withAbsoluteModuleUrls(m, new URL(manifestAt, documentBase).href))))
+  return {
+    kind: 'dynamic',
+    descriptors,
+    types: () => known.map((d) => d.blockType),
+    warm: (blocks) => warmBlockModules(blocks, known),
+    prepare: (blocks, fabric) => fabric.loadBlocks(blocks, known),
+  }
+}
+
+export interface StaticBlockModule {
+  readonly Component?: unknown
+  readonly default?: unknown
+  readonly definition?: unknown
+}
+
+/**
+ * The host source: `loaders[type]()` gives the module the host carries for a block type. Each is loaded and
+ * registered once, on first use. `descriptors` carry the definitions; their `moduleUrl` is never fetched.
+ */
+export function staticBlocks(descriptors: BlockManifest, loaders: Readonly<Record<string, () => Promise<StaticBlockModule>>>): BlockRegistry {
+  const described: BlockManifest = descriptors.map((d) => ({ ...d, moduleUrl: `static:${d.blockType}`, integrity: '' }))
+  const done = new Map<string, Promise<void>>()
+  const failed = new Set<string>()
+  // A load that fails is forgotten, so the next one retries: a head start (`warm`) may run before the renderer has
+  // seeded what a block module imports (its JSX runtime), and `prepare` runs after it.
+  const register = (type: string, quiet = false): Promise<void> => {
+    let p = done.get(type)
+    if (!p) {
+      const load = loaders[type]
+      p = load
+        ? load().then(
+            (mod) => {
+              const Component = mod.Component ?? mod.default
+              if (typeof Component !== 'function') {
+                console.warn(`[pwapp] the host's module for block "${type}" exports no component`)
+                return
+              }
+              const runtime = (globalThis as { __pwfabric_runtime?: { BlockModuleLoader?: { register(t: string, a: unknown): void } } }).__pwfabric_runtime
+              runtime?.BlockModuleLoader?.register(type, { Component, definition: mod.definition && typeof mod.definition === 'object' ? mod.definition : null })
+            },
+            (err: unknown) => {
+              done.delete(type)
+              failed.add(type)
+              if (!quiet) console.warn(`[pwapp] the host's module for block "${type}" could not be loaded`, err)
+            }
+          )
+        : Promise.resolve()
+      done.set(type, p)
+    }
+    return p
+  }
+  return {
+    kind: 'static',
+    descriptors: async () => described,
+    types: () => descriptors.map((d) => d.blockType),
+    // a head start: the modules of a page start loading now (the same load `prepare` waits for later)
+    warm: (blocks) => {
+      for (const type of typesIn(blocks)) void register(type, true)
+    },
+    prepare: async (blocks) => {
+      await Promise.all(
+        [...typesIn(blocks)].map(async (type) => {
+          await register(type)
+          // a head start that failed (the renderer was not ready yet) is tried again, now loudly
+          if (failed.delete(type)) await register(type)
+        })
+      )
+    },
+  }
+}

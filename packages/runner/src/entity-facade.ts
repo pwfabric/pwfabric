@@ -238,7 +238,7 @@ export function withDeclaredEngines(
  * Does any shipped engine state that it needs NO identity?
  *
  * Behind `bridge && session` alone — a PKCE bridge and a live sign-in — the
- * entity facade would serve Microsoft Graph, which cannot answer without a
+ * entity facade would serve an API that cannot answer without a
  * delegated token, but not a public API, which is what a plain REST
  * connection usually is: such an app has no door, therefore no bridge,
  * therefore no data path at all.
@@ -254,7 +254,7 @@ export function withDeclaredEngines(
  * BUNDLED engines through `configure`. `DataBoundSurfaceRenderer` asks the
  * registry first, and a source whose connector it reports `unregistered` —
  * while carrying a `fallback` — is drawn from the fallback without the facade
- * ever being consulted: a form would write to SharePoint through the facade
+ * ever being consulted: a form would write to the foreign API through the facade
  * while the list reads never leave the page. Mirroring what the facade built
  * makes the two answer alike.
  *
@@ -284,10 +284,10 @@ export function needsNoIdentity(manifest: PwappEngineManifest | null | undefined
 }
 
 /**
- * A bundled engine answers to ITS OWN name — `microsoft.users` says
- * `name: "graph"` — while the receipt binds entity types to the CONNECTION
- * name (`graph-users`). Registering the engine as it is and then binding by
- * connection name would throw `Connector 'graph-users' is not registered` out
+ * A bundled engine answers to ITS OWN name — `acme.users` says
+ * `name: "acme"` — while the receipt binds entity types to the CONNECTION
+ * name (`acme-users`). Registering the engine as it is and then binding by
+ * connection name would throw `Connector 'acme-users' is not registered` out
  * of `registerEntity`, and that one throw would blank the whole page. The
  * connection name is the address the receipt uses; the engine
  * is delegated to under it. Same-named engines pass through untouched.
@@ -318,7 +318,7 @@ export async function buildEntityFacade(
    * module the registry loads and verifies, and the facade has no loader of its
    * own — so it asks the registry rather than reimplementing it.
    *
-   * Without it an app whose `graph-lists` engine is bundled would be refused
+   * Without it an app whose `rest-lists` engine is bundled would be refused
    * for want of a declaration, and every panel would fall to the anon path
    * with one honest warning and no data.
    */
