@@ -21,8 +21,7 @@
  *
  *  - `app` — the app keeps its own accounts, and the host brokers the sign-in.
  *    `methods` is the list of login buttons the visitor sees: an email and a
- *    password, a PhiWebs account (`phiwebs`, membership on the PhiWebs
- *    platform), or a social provider.
+ *    password, or a social provider.
  *    The code exchange always happens on the server; the browser never spends
  *    a code. Each social method may name a `connection` — the host's shared
  *    registration (the default) or the project's own OAuth client, whose
@@ -64,14 +63,13 @@ export type IdentityTopology = (typeof IDENTITY_TOPOLOGIES)[number]
  * inline in three places; a project declaring `methods` and the route
  * validating a callback now read one list.
  */
-export const IDENTITY_METHODS = ['password', 'phiwebs', 'google', 'github'] as const
+export const IDENTITY_METHODS = ['password', 'google', 'github'] as const
 
 export type IdentityMethod = (typeof IDENTITY_METHODS)[number]
 
 /**
  * The methods that run at a third-party provider — the ones a CONNECTION can
- * be declared for. `password` has no provider and `phiwebs` is PhiWebs' own
- * authorization server, so neither ever takes one.
+ * be declared for. `password` has no provider, so it never takes one.
  */
 export const SOCIAL_METHODS = ['google', 'github'] as const
 

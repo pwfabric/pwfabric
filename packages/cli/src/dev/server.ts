@@ -358,7 +358,7 @@ export async function createDevServer(options: DevServerOptions, internals: DevS
     // but not its caching: here a file changes on every edit.
     const declared = await declaredHeaders(source, rel)
     delete declared['cache-control']
-    // A preview is framed by whatever shows it (an editor, the PhiWebs
+    // A preview is framed by whatever shows it (an editor, a hosting
     // studio): the built site's `frame-ancestors` stays with `pwf run` and the
     // host, the rest of its policy applies here as it will there.
     for (const [name, value] of Object.entries(declared)) {

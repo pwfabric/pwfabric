@@ -7,6 +7,7 @@
 - The door token is no longer asked for `<audience>/.default`. `PwappAuth.doorScope` names the scope; `doorScopeOf` reads it (it used to build it from `audience`). Migration: an `auth.json` that declares `audience` for the platform door adds `"doorScope": "<audience>/.default"` (or the scope its issuer uses). Without `doorScope`, `getDoorToken()` answers undefined.
 - The host token seam `window.__pwfabric_getToken` is called with the resource the caller asked for, or `auth.json` `resource`, or `undefined`; it was always called with one vendor's API address. A host that answered only that address answers `undefined` (or reads `auth.json` `resource`).
 - The sign-in gate has no `microsoft` button: the message id `gate.provider.microsoft` and the method in `PROVIDER_LABEL_METHODS` are removed. Migration: an app that signed in with that provider declares it as an external OIDC issuer.
+- The sign-in gate has no `phiwebs` button: the message id `gate.provider.phiwebs` and the method in `PROVIDER_LABEL_METHODS` are removed, `PwappProviderButton.method` is a `SocialMethod`, and the buttons stand Google, then GitHub. Migration: an app that signed in with that account declares it as an external OIDC issuer.
 - A block id with the word `altbilgi` is no longer taken for a footer; name it `footer`.
 
 ### Changes

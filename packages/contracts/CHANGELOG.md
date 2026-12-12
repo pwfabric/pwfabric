@@ -5,6 +5,7 @@
 ### Breaking changes
 
 - `IDENTITY_METHODS` and `SOCIAL_METHODS` no longer contain `'microsoft'`; the types `IdentityMethod` and `SocialMethod` are narrower, and a project that lists `microsoft` in `methods` or `connections` no longer parses. `IdentityConnection.tenant` is removed (the schema is strict, so a `tenant` key is refused). Migration: sign people in at that provider as an external OIDC issuer (`topology: "external"` with `issuer`, `clientId`, `scopes`); the issuer's address carries the tenant.
+- `IDENTITY_METHODS` no longer contains `'phiwebs'` (it is `['password', 'google', 'github']`): the method named one vendor's account, which the engine does not carry. `IdentityMethod` is narrower, and a project that lists `phiwebs` in `methods` no longer parses. Migration: sign people in at that issuer as an external OIDC issuer (`topology: "external"` with `issuer`, `clientId`, `scopes`), the same as `microsoft`; or use `password` (the app's own accounts) or a provider.
 - The engine declaration's `transforms[]` takes `parts` (see runtime: `hosted-file-url` became `json-url`).
 
 ### Changes

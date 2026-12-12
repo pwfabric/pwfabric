@@ -87,10 +87,10 @@ describe('ProjectIdentitySchema', () => {
   })
 
   it('rejects an unknown login method rather than passing it through', () => {
-    // The set is closed because the platform's own door implements exactly
+    // The set is closed because the host's own door implements exactly
     // these; an unknown one would render a button that authenticates nobody.
     expect(ProjectIdentitySchema.safeParse({ methods: ['okta'] }).success).toBe(false)
-    expect(IDENTITY_METHODS).toEqual(['password', 'phiwebs', 'google', 'github'])
+    expect(IDENTITY_METHODS).toEqual(['password', 'google', 'github'])
   })
 
   it('names the two topologies app and external — platform is gone', () => {
@@ -99,13 +99,19 @@ describe('ProjectIdentitySchema', () => {
     expect(ProjectIdentitySchema.safeParse({ topology: 'platform' }).success).toBe(false)
   })
 
-  it('accepts the PhiWebs account as a login method', () => {
-    const parsed = ProjectIdentitySchema.parse({ required: true, methods: ['phiwebs', 'password'] })
-    expect(parsed.methods).toEqual(['phiwebs', 'password'])
+  it('accepts the password door beside a provider', () => {
+    const parsed = ProjectIdentitySchema.parse({ required: true, methods: ['google', 'password'] })
+    expect(parsed.methods).toEqual(['google', 'password'])
     expect(parsed.connections).toEqual({})
   })
 
-  it('refuses `host`, the pre-1.0 name of the PhiWebs account method', () => {
+  it('refuses a vendor account method: it is an external issuer now (4.0.0)', () => {
+    const vendor = ['phi', 'webs'].join('')
+    expect(ProjectIdentitySchema.safeParse({ methods: [vendor] }).success).toBe(false)
+    expect(IdentityMethodSchema.safeParse(vendor).success).toBe(false)
+  })
+
+  it('refuses `host`, a pre-1.0 method name', () => {
     expect(ProjectIdentitySchema.safeParse({ methods: ['host'] }).success).toBe(false)
     expect(IdentityMethodSchema.safeParse('host').success).toBe(false)
   })
@@ -180,10 +186,10 @@ describe('ProjectIdentitySchema — connections', () => {
     )
   })
 
-  it('refuses a connection for the PhiWebs account — that door is PhiWebs’', () => {
+  it('refuses a connection for the password door — it has no provider', () => {
     const r = ProjectIdentitySchema.safeParse({
-      methods: ['phiwebs'],
-      connections: { phiwebs: { owner: 'own', clientId: 'x' } },
+      methods: ['password'],
+      connections: { password: { owner: 'own', clientId: 'x' } },
     })
     expect(r.success).toBe(false)
   })

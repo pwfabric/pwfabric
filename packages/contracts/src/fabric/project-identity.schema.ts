@@ -68,7 +68,7 @@ export const ProjectIdentitySchema = z
     topology: IdentityTopologySchema.default('app'),
     methods: z.array(IdentityMethodSchema).default([]),
     registration: IdentityRegistrationSchema.optional(),
-    // Keyed by SOCIAL method: a `phiwebs` or `password` key fails here.
+    // Keyed by SOCIAL method: a `password` key fails here.
     // Partial: a project connects only the methods it uses (zod 4's
     // z.record with an enum key would require every one).
     connections: z.partialRecord(SocialMethodSchema, IdentityConnectionSchema).default({}),

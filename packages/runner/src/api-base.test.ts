@@ -15,7 +15,7 @@ describe('ownApiBaseOf', () => {
   it('reads the same base out of a provider-only door whose gateway listens under it', () => {
     const gateway = {
       provider: 'platform',
-      providers: [{ method: 'phiwebs' }],
+      providers: [{ method: 'google' }],
       startUrl: 'https://api.example/apps/a/_auth/start',
       gatewaySessionUrl: 'https://api.example/apps/a/_auth/session',
       gatewayLogoutUrl: 'https://api.example/apps/a/_auth/logout',

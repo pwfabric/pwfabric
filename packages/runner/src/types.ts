@@ -328,9 +328,9 @@ export interface PwappAuth {
   readonly apiBase?: string
 }
 
-/** One social sign-in button: `phiwebs` (a PhiWebs account) or a provider. */
+/** One social sign-in button: a provider. */
 export interface PwappProviderButton {
-  readonly method: 'phiwebs' | SocialMethod
+  readonly method: SocialMethod
 }
 
 /** One configured connection inside `connections.json`. */

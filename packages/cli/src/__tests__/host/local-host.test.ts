@@ -138,11 +138,11 @@ describe('envelopeEntries', () => {
     expect(entries).toEqual({
       'auth.json': {
         provider: 'platform',
-        providers: [{ method: 'github' }, { method: 'phiwebs' }],
+        providers: [{ method: 'github' }, { method: 'google' }],
         startUrl: 'http://x/h/_auth/start',
         gatewaySessionUrl: 'http://x/h/_auth/session',
         gatewayLogoutUrl: 'http://x/h/_auth/logout',
-        methods: ['github', 'phiwebs'],
+        methods: ['github', 'google'],
         apiBase: 'http://x/h',
       },
     })
@@ -415,7 +415,7 @@ describe('provider sign-in through the gateway', () => {
     expect((await roundTrip(s, 'github', '//evil.example/x')).location).toBe('/')
     expect((await roundTrip(s, 'github', '/\\evil')).location).toBe('/')
     expect((await roundTrip(s, 'github', 'relative')).location).toBe('/')
-    expect((await roundTrip(s, 'google', '/p?x=1#/a')).location).toBe('/p?x=1&auth_error=method_unavailable#/a')
+    expect((await roundTrip(s, 'unknown', '/p?x=1#/a')).location).toBe('/p?x=1&auth_error=method_unavailable#/a')
     const plain = await serve('l-badseed')
     expect((await roundTrip(plain, 'github', '/')).location).toBe('/?auth_error=method_unavailable')
     await plain.close()
