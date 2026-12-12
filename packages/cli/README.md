@@ -175,6 +175,14 @@ Assembles the app into a static pwapp folder (default `<dir>/.pwf/out/`) for
 Policy, derived from what the app declares (pwapp-format §2.1): as a `<meta>`
 in `index.html`, as `_headers`, and as `publish.json` `csp`.
 
+`pwf build --out-app <folder>` writes a JS-free app folder instead (`app.json` and
+`pwpack/`, see the runner's README): what an app library lists and a host
+mounts. It reads `app/launcher.json` (optional: `title`, `description`, `icon`,
+`order`, `visible`, `host`, `audience`, `requires`). An app that asks for scopes
+must declare `requires.resources` there; an app that ships a bundled engine
+is refused (declare the engine as data). `pwf check --hydration` opens up to
+four pages at once and reports them in visit order.
+
 ### `pwf run <dir|file.pwapp> [--port <n>] [--host <name>]`
 
 Serves a built pwapp (any folder with an `index.html`, or a `.pwapp` archive

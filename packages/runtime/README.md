@@ -24,6 +24,16 @@ Next.js image adapter.
 | binding, forms, entity, connector, routing, SEO, state and cache APIs | Re-exported from their modules |
 | `DefaultImageAdapter`, `NextImageAdapter` | Image adapters |
 
+## Declared connectors
+
+`createDeclaredConnector` builds an `EntityConnector` from a connector atom's
+declaration (see `@pwfabric/contracts`): the runtime knows how to turn the declared
+facts into requests, never which API they are for. A query is put to the API
+whole where the declaration maps it, and applied in the browser (with a
+development warning) where it does not; pictures are fetched with the
+connection's token and bound as `blob:` URLs; files and picture columns are
+uploaded as declared; 429 and 503 answers are retried after `Retry-After`.
+
 ## Entry points
 
 | Import | Contents |
@@ -32,7 +42,7 @@ Next.js image adapter.
 | `@pwfabric/runtime/adapters` | Image adapters (`DefaultImageAdapter`, `NextImageAdapter`) |
 | `@pwfabric/runtime/capability` | The platform capability catalogue and lookups |
 | `@pwfabric/runtime/blocks` | Block registry, component types, composition rules |
-| `@pwfabric/runtime/auth` | Auth providers (`createAuthProvider`, `ApiKeyAuthProvider`, `MsalAuthProvider`) |
+| `@pwfabric/runtime/auth` | Auth providers (`createAuthProvider`, `ApiKeyAuthProvider`) |
 | `@pwfabric/runtime/data` | `DataService`, `createDataService` and the data capability provider |
 | `@pwfabric/runtime/schemas` | The zod schemas of the runtime, for tooling; the other entry points export no zod value |
 | `@pwfabric/runtime/blocks/*` | One module of `blocks/`, e.g. `@pwfabric/runtime/blocks/hooks` |

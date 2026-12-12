@@ -30,11 +30,101 @@ reads under `source` — `project.json`, `auth.json`, `navigation.json`,
 as `<file>?v=42`, so a cached file from the previous publish is never read
 beside a new one. Without `version` the addresses are unchanged.
 
+## Mounting an app into a page that is not its own
+
+`runApp` owns the page: the document, the browser address, the title. A host
+that shows several apps (a portal, a dashboard, a console) mounts them
+instead:
+
+```js
+import { mountApp, staticBlocks, hashAddress } from '@pwfabric/runner'
+
+const app = await mountApp({
+  target: document.getElementById('slot'),
+  source: { /* where the app folder is read from */ },
+  blocks: staticBlocks({ 'content-list': ContentList }), // modules the host already carries
+  engines: async () => engineManifest,                  // the declared connector engines (data), or null
+  renderer: '/assets/embed.js',
+  address: hashAddress('/orders'),                      // the app's addresses live under #/orders/…
+  session,                                              // the host's sign-in, see scopedSession
+  onTitle: (title) => (document.title = title),
+})
+```
+
+- **Address adapters**: `memoryAddress`, `hashAddress(prefix)`, `pathAddress(base, prefix)` and
+  `prefixedAddress(outer, prefix)` say where the app's current address is read
+  and written. The hosted router never touches `location`, `history` or
+  `document`; a link the app authored as an absolute path (`/orders?x=1`) is
+  its own address, a link to another origin is not the router's.
+- **Blocks**: `dynamicBlocks` (fetched, hash-checked, imported as `blob:`: what a
+  standalone page does) or `staticBlocks` (modules the host carries; nothing is
+  fetched from the app's folder).
+- **Sibling apps**: a link `app:<appId>/<page>` is resolved by the host (the
+  library does it) or, in a standalone page, by `navigation.json`
+  `{ "apps": { "<appId>": "<base address>" } }`. An unknown app leaves the link as written.
+
+## App folders, `app.json` and the library
+
+`pwf build --out-app <folder>` writes a JS-free app folder: `app.json` and
+`pwpack/` (definitions, receipts, media, `engines.json`). `app.json`:
+
+```json
+{
+  "id": "orders",
+  "title": { "en": "Orders", "fr": "Commandes" },
+  "version": "1.2.0",
+  "engine": "4.0.0",
+  "entry": "home",
+  "requires": {
+    "identity": "oidc",
+    "issuer": "https://login.example.com/tenant/v2.0",
+    "scopes": ["Records.Read"],
+    "resources": ["https://api.example.com"],
+    "server": false
+  },
+  "blocks": ["content-list", "button"],
+  "order": 1,
+  "visible": true,
+  "host": { "followTheme": true, "followLanguage": false },
+  "audience": ["orders-admin"]
+}
+```
+
+`requires.identity` is `oidc` (an external issuer), `password` (the app's own
+door) or `none`. An app that asks for `scopes` must declare the `resources` they
+are for: there is no default resource, and the first one answers a token
+request that names none. Titles and descriptions are text by locale tag.
+`audience` hides the card from people outside those groups (the app is not
+opened by its address either).
+
+`parseAppManifest(json)` reads one; `checkApp(manifest, hostCapabilities)` is the
+one place that decides whether a host can open it (`opens`, `needs-consent`,
+`separate-sign-in`, `unsupported-here`, `needs-newer-hub`, `no-access`);
+`scopedSession(parent, requires)` gives a child app a token only for its declared
+resources. `createAppLibrary({ source: httpLibrarySource(url), blocks, session, host, renderer, address, … })` lists the
+cards (`entries()`), checks (`check(appId)`), prefetches and opens an app
+(`open(appId, { target, … })`) with the hosted router, the host's session and
+the host's theme and language where the app asked to follow them.
+
+## Editing an app's files from a block
+
+When the app declares an edit policy (`@pwfabric/contracts/edit-policy`) for files
+in a library, the runner exposes `globalThis.__pwfabric_appfiles_io` =
+`{ policy(), bundled(file), read(file), write(file, text) }` to blocks. A block
+never fetches and never sees the token: `write` takes only a declared path,
+judges the text with `checkEditedFile` (a refusal lists the reasons and sends
+nothing), then PUTs it with the signed-in user's own token.
+
 ## Main exports
 
 | Export | What it is |
 |--------|------------|
 | `runApp` | Boot a pwapp |
+| `mountApp`, `hostOf`, `registerHost` | Mount an app into an element of a page that is not its own |
+| `memoryAddress`, `hashAddress`, `pathAddress`, `prefixedAddress`, `createHostedRouter` | Where a mounted app's address lives |
+| `dynamicBlocks`, `staticBlocks` | Where a mounted app's blocks come from |
+| `parseAppManifest`, `checkApp`, `scopedSession` | `app.json`, the open check and the child session |
+| `createAppLibrary`, `httpLibrarySource` | A library of app folders: cards, check, prefetch, open |
 | `createRouter`, `resolveRouterMode` | The hash/path router |
 | `createAuthBridge`, `bootSession`, `mountSignInGate`, `createAccountController` | Sign-in and session |
 | `assembleNav`, `assembleFooter`, `composeTitle`, `renderNotFound` | Page assembly |

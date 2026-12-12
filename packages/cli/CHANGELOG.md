@@ -1,5 +1,24 @@
 # @pwfabric/cli
 
+## 4.0.0
+
+### Breaking changes
+
+- `pwf dev`'s local host no longer knows a `microsoft` sign-in method (follows `IDENTITY_METHODS`), and the stand-in issuer redeems a door token only for the `auth.json` `issuer.doorScope` the app declares (it used to accept `<audience>/.default`). Migration: add `doorScope` next to `audience`.
+
+### Changes
+
+- Added: `pwf build --out-app <folder>` writes a JS-free app folder: `app.json` (id, title and description by locale tag, `engine`, `entry`, `requires`: the identity `oidc`/`password`/`none`, its `issuer`, `scopes` and the `resources` they are for, the block types it uses, `order`, `visible`, `host`, `audience`) and `pwpack/` (definitions, receipts, media, `engines.json`). An app that carries a bundled engine is refused (`OUT_APP_BUNDLED_ENGINE`); an app that asks for scopes must declare `requires.resources` in `app/launcher.json` (`OUT_APP_NEEDS_RESOURCES`). An app that needs no sign-in has identity `none` and always opens in a hub.
+- Added: `pwf dev --issuer declared` (and `pwf run --issuer declared`): an app of topology `external` signs in at the issuer `auth.json` names instead of the local stand-in, so its connections get a real token; the local host accepts that issuer's door token when its RS256 signature (the issuer's published keys), issuer, audience (as written or without its URI scheme), expiry and scopes check out. `auth.json` `issuer.subjectClaim` (default `sub`) and `issuer.emailClaim` (default `email`, believed only with `email_verified`) name the claims that hold the caller's id and e-mail.
+- Added: the access verb `aggregate`: every count, sum, average and `groupBy` over every record, and never a record (likes per item, votes per option, without the list of who voted). An aggregate source on a model a stranger may aggregate is not marked `requiresSession`.
+- Security: an `aggregate`-only grant (no `list` of every record) counts only by the fields its rule lists in `aggregate.fields`: a `groupBy`, a summed `field` or a `filter` field outside them, and any `search`, are refused `403 FORBIDDEN`; with `minGroup` above 1 a filter is limited to one `eq` on a listed field. An identity field is never allowed, listed or not. Without `aggregate.fields` the grant answers the plain total only. `aggregate.minGroup` (default 1) leaves out groups smaller than it. A caller who may list every record keeps every query.
+- Added: the record list takes `search`; the stand-in issuer echoes the authorize `nonce` into its ID token; `media.hosts` of a declared engine join `connect-src` of the page's CSP.
+- Added: `pwf validate` reports `BLOCK_IMPORT_NOT_COMPANION` (error), a block's relative value import of another block's file, which the build refuses as `NOT_A_COMPANION`; `REQUIRES_EXCLUDES_PIN` (warning), a `requires` range the pinned build of that pack does not satisfy; and `pwf validate --edited` checks an edited app file against the app's edit policy.
+- Added: `pwf check` warns when a page lists records a signed-out visitor cannot read and says nothing about it; `SOURCE_NEEDS_SIGN_IN` is reported only where the page shows the source's rows.
+- Changed: `pwf build` caches source scans by content hash (`screen-scans.json` in the compile cache, keyed by the compiler version) and hashes shared companion files once; `pwf check --hydration` runs up to four pages at once, with the same fixed wait per page (3 s, 5 s for a record page) and the lines in visit order. The findings are the same as before.
+- Fixed: the hydration check does not count a derived seed's loading frame as a node drawn again.
+- Fixed: `pwf add` and `pwf create` require a 0.x pack as `>=0.<minor>.0 <1.0.0`, not `^0.0.0` (which excludes every 0.x build after 0.0.0).
+
 ## 3.15.0
 
 - Changed: `pwf build` (and `pwf dev`, `pwf_build`) writes the licence notice into the app. `assets/runner.<hash>.js` and `assets/embed.<hash>.js` begin with a comment that names the package, its version, the Business Source License 1.1 and the Licensor (a `/*!` comment, which minifiers keep), and the new folder `LICENSES/` holds the `LICENSE` of each engine package in the app, the notices of the third-party code in the renderer, the `LICENSE` and `NOTICE` of each pinned pack that carries one, and a `README.txt` that says which file is under which licence. A notice only: no licence key, no check, nothing sent anywhere. The hashed names of the two files change with it. A `public/LICENSES/…` file that would replace one of these is refused (`APP_PUBLIC_RESERVED`).

@@ -1,5 +1,28 @@
 # @pwfabric/runner
 
+## 4.0.0
+
+### Breaking changes
+
+- The door token is no longer asked for `<audience>/.default`. `PwappAuth.doorScope` names the scope; `doorScopeOf` reads it (it used to build it from `audience`). Migration: an `auth.json` that declares `audience` for the platform door adds `"doorScope": "<audience>/.default"` (or the scope its issuer uses). Without `doorScope`, `getDoorToken()` answers undefined.
+- The host token seam `window.__pwfabric_getToken` is called with the resource the caller asked for, or `auth.json` `resource`, or `undefined`; it was always called with one vendor's API address. A host that answered only that address answers `undefined` (or reads `auth.json` `resource`).
+- The sign-in gate has no `microsoft` button: the message id `gate.provider.microsoft` and the method in `PROVIDER_LABEL_METHODS` are removed. Migration: an app that signed in with that provider declares it as an external OIDC issuer.
+- A block id with the word `altbilgi` is no longer taken for a footer; name it `footer`.
+
+### Changes
+
+- Added: an app can be mounted into an element of a page that is not its own: `mountApp({ target, source, blocks, address, session, services, appearance, onTitle, onNavigate, onError })`. `runApp` is `mountApp` plus the document, the browser address and the dynamic block source; its options and behaviour are unchanged.
+- Added: address adapters (`memoryAddress`, `hashAddress`, `pathAddress`, `prefixedAddress`) and a hosted router (`createHostedRouter`) that reads and writes the host's address through an adapter and never touches `location`, `history` or `document`; links the app authored as absolute paths are its own addresses; an unmounted app tells the host nothing. A per-instance host registry (`hostOf`, `registerHost`, `APP_ATTR`) replaces module state.
+- Added: the block registry, one interface with two sources: `dynamicBlocks` (fetch, hash check, `blob:` import: a standalone page) and `staticBlocks` (modules the host already carries: nothing is fetched or evaluated from the app's folder).
+- Added: `app.json` (`parseAppManifest`) and the one check that decides whether a host can open an app (`checkApp`: `opens`, `needs-consent`, `separate-sign-in`, `unsupported-here`, `needs-newer-hub`, `no-access`) over the host's `HostCapabilities` (identity, issuer, scopes, consentable scopes, server, engine version, blocks, groups). `requires.resources` lists the API addresses a token may be handed out for and is required when `scopes` are asked for: there is no default resource. `scopedSession` hands a child app a token only for the resources it declared (a request that names none is answered for the first one), no door token and no sign-in of its own. Titles and descriptions are text by locale tag.
+- Added: the app library (`createAppLibrary`, `httpLibrarySource`): cards from a source of app folders (one `app.json` read per app, an app `bundle`, block warm-up and prefetch), `library.check(appId)`, `open(appId, …)`, `audience` (an app is hidden from people outside its groups and not opened by its address either), host settings per app (`host.followTheme`, `host.followLanguage`; `followColorScheme`, `HostAppearance`), embedded services (the host's bell and account menu replace the app's), and `hub.address` for child apps.
+- Added: links to sibling apps (`app:<appId>/<page>`), resolved by the host (`toHref.app`, `AppLinks`) or by `navigation.json` `apps`; an unknown app leaves the link as written.
+- Added: `globalThis.__pwfabric_appfiles_io` = `{ policy(), bundled(file), read(file), write(file, text) }`, the host surface an administration block uses to read and save the app's declared files in a library (a block never fetches and never sees the token). `write` takes only a declared path, judges the text against the shipped copy with `checkEditedFile`, then PUTs it with the signed-in user's own token and refreshes the remembered copy of that identity.
+- Added: the PKCE sign-in sends a `nonce` and refuses an ID token that does not carry it; `AuthBridge.getAccessToken(resource?)`; the session pill shows the person's name, never the e-mail; the session data cache does not keep `blob:` addresses; own-records aggregate sources send `groupBy`.
+- Changed: the library appearance is read beside the facade, so only the first frame waits for it; words, renderer and library appearance load together; a hosted app's host session is its door (account menu, create menu and bell show in the hub).
+- Fixed: a host block module that was started loading before the renderer had seeded the JSX runtime is tried again when the page needs it, instead of failing for good.
+- Fixed: an app id must be a plain folder name before the library opens it; on an app with several languages the sign-in wall is drawn again once the words arrive.
+
 ## 3.15.0
 
 - Licence: from this version the Additional Use Grant covers production use only by an individual acting for themselves, for non-commercial purposes; every other production use needs a commercial licence. The grant defines its terms; see `LICENSE` and the repository's `LICENCE.md`. Versions up to 3.14.3 keep the grant they were published with. The `LICENSE` carries the full official Business Source License 1.1 text, and names the registered company as the Licensor.

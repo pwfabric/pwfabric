@@ -1,5 +1,28 @@
 # @pwfabric/contracts
 
+## 4.0.0
+
+### Breaking changes
+
+- `IDENTITY_METHODS` and `SOCIAL_METHODS` no longer contain `'microsoft'`; the types `IdentityMethod` and `SocialMethod` are narrower, and a project that lists `microsoft` in `methods` or `connections` no longer parses. `IdentityConnection.tenant` is removed (the schema is strict, so a `tenant` key is refused). Migration: sign people in at that provider as an external OIDC issuer (`topology: "external"` with `issuer`, `clientId`, `scopes`); the issuer's address carries the tenant.
+- The engine declaration's `transforms[]` takes `parts` (see runtime: `hosted-file-url` became `json-url`).
+
+### Changes
+
+- Added: the engine declaration (`engineDeclarationSchema`) can state, as data, everything one API needs, so the engine names no API:
+  - `write.update` (`method` PATCH or PUT, a `path` below the collection naming `{id}`, its own `bodyWrap`);
+  - `query`: how a filter (dialect `odata` or `params`; `operators`, `booleans`, `numeric`, `maxIn`), a sort, a limit, an offset and a search are put to the API; `field`/`fieldMap` naming, `select`, fixed `headers`, `nonIndexed` (columns the host has no index on; their reads carry the headers), `recordKey` (a filter on the record's address reads that one record), and a next-page link followed up to `maxPages`;
+  - `search`: a POST search (`path`, a JSON `body` template, `items`, `map`, `more`, `pageSize`, `maxPages`, `args` allow-list);
+  - `enrich`: fields only a read per row returns, optionally batched;
+  - `media`: pictures fetched with the connection's token (`fields`, `via`, `derived` pictures addressed by the row's key, `hosts`, `extensions`, `rebase`, `maxBytes`, `jsonFields`, `lazy`) and `media.downloadUrl`: a signed address looked up at `via` and read at `path` (segments), with an optional smaller `thumbnail` rendition (`size`, `via`, `path`) that falls back to the whole file;
+  - `write.upload`: files stored per entity type (`paths`), an address `query`, the `response` keys that say what was stored, and `pictureValue`, the JSON a picture column receives (`$images`/`$imageFields`/`$imageAlts`);
+  - `read.rename`: a row key read along path segments, for a key that holds dots or an `@`.
+- Added: `@pwfabric/contracts/edit-policy`: an app's edit policy (`EditPolicy`, `editPolicyProblems`, `checkEditedFile`, `diffJson`): which files of an app a site editor may change, which props of which blocks (`siteEditable`), within what values; removing and reordering only in block trees, locked segments, no bindings.
+- Added: `isIdentityField` (`@pwfabric/contracts/record-write`): whether an entity field names a person. An `aggregate` grant never counts by one.
+- Added: a data source's `aggregate.groupBy` (one `{ key, value, count }` per value, bound as `groups`), `ENGINE_QUERY_OPERATORS`, and `EntityQuery.expand` entries in a source's query.
+- Added: the theme colour `selected` (`--pw-color-selected`, `--pw-color-selected-edge`, `--pw-color-on-selected`, emitted only when set; a block falls back to the primary), and a block token type `fontFamily` (a font stack or `var(--…)`).
+- Fixed: a row with `wrap: true` lets its cells wrap.
+
 ## 3.15.0
 
 - No changes; released with the other packages at 3.15.0.
