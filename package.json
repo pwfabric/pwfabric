@@ -15,7 +15,7 @@
     "check:hydration": "node scripts/hydration-check.mjs"
   },
   "devDependencies": {
-    "@eslint/js": "^9.18.0",
+    "@eslint/js": "^9.39.5",
     "eslint": "^9.18.0",
     "eslint-plugin-react-hooks": "^7.1.1",
     "globals": "^15.0.0",
