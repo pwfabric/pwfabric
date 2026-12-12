@@ -97,6 +97,8 @@ describe('pack references', () => {
     expect(parsePackRef('@pwpack/foundation')).toEqual({ id: '@pwpack/foundation' })
     expect(parsePackRef('@pwpack/acme/cards@1.2.0')).toEqual({ id: '@pwpack/acme/cards', version: '1.2.0' })
     expect(parsePackRef('@pwpack/acme/cards@1.2.0-rc.1')).toEqual({ id: '@pwpack/acme/cards', version: '1.2.0-rc.1' })
+    expect(parsePackRef('@pwpack/acme/cards@1.2.0-rc.1+b.7')).toEqual({ id: '@pwpack/acme/cards', version: '1.2.0-rc.1+b.7' })
+    expect(parsePackRef('@pwpack/acme/cards@1.2')).toBeNull()
     expect(parsePackRef('@pwpack/a/b/c')).toBeNull()
     expect(parsePackRef('./cards.pwpack')).toBeNull()
     expect(parsePackRef('@pwpack/Acme')).toBeNull()

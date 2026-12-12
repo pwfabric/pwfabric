@@ -100,6 +100,25 @@ describe('pwf login', () => {
     expect(await readFile(join(configDir({ env }), CREDENTIALS_FILE), 'utf8').catch(() => null)).toBeNull()
   })
 
+  it('refuses a token for another audience (the account panel\'s platform token) and saves nothing', async () => {
+    for (const audience of ['platform', ['auth', 'platform']]) {
+      const { env, dir } = await setup({ audience })
+      const c = capture(dir, env)
+      expect(await runLogin(args(), c.io, { openBrowser: browser })).toBe(1)
+      expect(c.text()).toContain('not for the market ("market")')
+      expect(c.text()).toContain('"platform"')
+      expect(await readFile(join(configDir({ env }), CREDENTIALS_FILE), 'utf8').catch(() => null)).toBeNull()
+    }
+  })
+
+  it('accepts a market token in an audience list, and an opaque token pwf cannot read', async () => {
+    for (const audience of [['market', 'auth'], null]) {
+      const { env, dir } = await setup({ audience })
+      const c = capture(dir, env)
+      expect(await runLogin(args(), c.io, { openBrowser: browser }), c.text()).toBe(0)
+    }
+  })
+
   it('the flag --auth-url names the service, and the access token is saved without leaking to the screen', async () => {
     const { auth, dir, home } = await setup()
     const env = { APPDATA: home, XDG_CONFIG_HOME: home }

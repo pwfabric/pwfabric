@@ -5,7 +5,8 @@
  * every use; the new one is saved before the answer is used.
  */
 import { CommandFailure } from '../commands/lib/failure.js'
-import { authUrl, deleteTokens, readTokens, saveTokens, type SavedTokens, type StoreOptions } from './config.js'
+import { printable } from '../commands/lib/printable.js'
+import { authUrl, deleteTokens, MARKET_AUDIENCE, readTokens, saveTokens, type SavedTokens, type StoreOptions } from './config.js'
 import { jwtClaims, refreshTokens, type Fetch, type TokenResponse } from './oauth.js'
 
 /** A token this close to expiry is refreshed first. */
@@ -35,12 +36,27 @@ export function identityOf(res: TokenResponse): { email?: string; organisationId
   return { ...(email ? { email } : {}), ...(typeof org === 'string' ? { organisationId: org } : {}) }
 }
 
+/**
+ * Refuses an access token that is not for the market: one whose `aud` names
+ * another audience (the account panel's `platform` token, the auth service's
+ * own). An opaque token, whose claims pwf cannot read, is left to the market.
+ */
+export function assertMarketToken(res: TokenResponse): void {
+  const aud = jwtClaims(res.access_token)?.['aud']
+  if (aud === undefined) return
+  const audiences = Array.isArray(aud) ? aud : [aud]
+  if (!audiences.includes(MARKET_AUDIENCE)) {
+    throw new CommandFailure('TOKEN_AUDIENCE', `the auth service gave pwf a token for ${audiences.map((a) => JSON.stringify(printable(String(a)))).join(', ')}, not for the market ("${MARKET_AUDIENCE}"): pwf keeps no other token and did not save this one. Check that --auth-url or PWF_AUTH_URL names the PhiWebs auth service`)
+  }
+}
+
 /** What a token endpoint answered, as saved tokens (keeping what it did not repeat). */
 export function tokensFrom(
   res: TokenResponse,
   previous: Pick<SavedTokens, 'clientId' | 'resource' | 'apiUrl' | 'tokenEndpoint' | 'revocationEndpoint' | 'refreshToken' | 'scope' | 'email' | 'organisationId'>,
   now: number
 ): SavedTokens {
+  assertMarketToken(res)
   const refreshToken = res.refresh_token ?? previous.refreshToken
   const scope = res.scope ?? previous.scope
   const who = identityOf(res)

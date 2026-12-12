@@ -239,7 +239,9 @@ and `offline_access` where the server offers it. Every login first revokes and
 deletes the session it replaces (a failed revocation does not stop it). Tokens
 live in `%APPDATA%\pwfabric` (Windows) or `$XDG_CONFIG_HOME/pwfabric` /
 `~/.config/pwfabric`, readable by the user only, and the access token is
-refreshed when it expires (the refresh token rotates). `logout` revokes both
+refreshed when it expires (the refresh token rotates). An access token whose
+`aud` is not `market` (the account panel's read-only `platform` token, for
+example) is refused with `TOKEN_AUDIENCE` and not saved. `logout` revokes both
 tokens and deletes them; `whoami` prints the e-mail and organisation from the
 token, or exits 1 when not signed in.
 

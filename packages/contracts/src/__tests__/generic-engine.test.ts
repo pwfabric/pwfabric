@@ -34,19 +34,24 @@ const ALLOWED: ReadonlyArray<{ readonly why: string; readonly line: RegExp }> = 
 
 /**
  * ONE path allowance, for the word `phiwebs` only: the `pwf` command line's own client of the PhiWebs platform
- * (`pwf login`, `pwf publish`, the pack downloads of `pwf add` and `pwf create`, `pwf doctor`'s session line, the
- * studio tools of `pwf mcp`). It is a product integration of the CLI, not engine machinery: nothing in contracts,
- * runner, runtime, compiler, core, pack, embed or authoring may name it, and no sign-in method of an app does.
- * A founder decision may extract it from the engine; until then these files, and only these, may carry the word.
+ * (`pwf login`, `pwf logout` and `pwf whoami`, the market downloads of `pwf add`, `pwf create`, `pwf upgrade`,
+ * `pwf outdated` and `pwf update`, `pwf licence verify`, `pwf doctor`'s session line, and the texts of `pwf mcp`).
+ * It is a product integration of the CLI, not engine machinery: nothing in contracts, runner, runtime, compiler,
+ * core, pack, embed or authoring may name it, and no sign-in method of an app does. A founder decision may extract
+ * it from the engine; until then these files, and only these, may carry the word.
+ *
+ * `commands/packs.ts` (`pwf outdated`, `pwf update`) and `commands/licence.ts` (`pwf licence verify`, of the
+ * `phiwebs-licence/1` file format) are listed because they talk to the PhiWebs market or read its licence file
+ * and say so to the user. `pwf publish` and `pwf publish --status` are gone, and with them their files.
  */
 const PHIWEBS_CLIENT: readonly RegExp[] = [
   /^cli\/src\/phiwebs\//,
   /^cli\/src\/mcp\//,
-  /^cli\/src\/commands\/(add|create|doctor|font|login|mcp|media|publish|publish-status|upgrade)\.ts$/,
+  /^cli\/src\/commands\/(add|create|doctor|font|licence|login|mcp|media|packs|upgrade)\.ts$/,
   /^cli\/src\/commands\/lib\/foundation-source\.ts$/,
   /^cli\/src\/index\.ts$/,
   /^cli\/src\/__tests__\/phiwebs\//,
-  /^cli\/src\/__tests__\/(commands\/(create|doctor|publish-status)\.test|mcp\/mcp\.test)\.ts$/,
+  /^cli\/src\/__tests__\/(commands\/(create|doctor)\.test|mcp\/mcp\.test)\.ts$/,
 ]
 
 function* files(dir: string): Generator<string> {

@@ -16,7 +16,8 @@ import type { Fetch } from './oauth.js'
 
 const TIMEOUT_MS = 5 * 60_000
 
-const PACK_REF = /^(@pwpack\/(?:([a-z0-9-]+)\/)?([a-z0-9-]+))(?:@(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?))?$/
+/** The market's pack id and its strict semver (build metadata included), as its contracts write them. */
+const PACK_REF = /^(@pwpack\/(?:([a-z0-9-]+)\/)?([a-z0-9-]+))(?:@(\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?))?$/
 
 export interface PackRef {
   readonly id: string

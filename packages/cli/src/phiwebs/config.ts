@@ -25,6 +25,12 @@ export const API_URL_ENV = 'PWF_API_URL'
 export const DEFAULT_CLIENT_ID = 'pwf-cli'
 /** The resource (RFC 8707) pwf's tokens are for: the market API. */
 export const DEFAULT_RESOURCE = 'urn:phiwebs:market'
+/**
+ * The audience of a market token (`aud`). The auth service also issues a
+ * read-only `platform` token, for its own account panel only; pwf neither asks
+ * for it nor keeps one: downloads take the market's own audience.
+ */
+export const MARKET_AUDIENCE = 'market'
 /** What pwf asks the market for: list packs and versions, read licences, download. */
 export const MARKET_SCOPES: readonly string[] = ['packs:read', 'licences:read', 'downloads:read']
 

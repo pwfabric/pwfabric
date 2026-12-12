@@ -14,6 +14,7 @@ import { createHash, generateKeyPairSync, randomBytes, sign, type KeyObject } fr
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { sha256Hex } from '@pwfabric/pack'
+import { engineVersion } from '../../commands/lib/identity.js'
 import { canonicalJson } from '../../phiwebs/licence.js'
 
 const b64 = (v: unknown): string => Buffer.from(JSON.stringify(v)).toString('base64url')
@@ -66,6 +67,8 @@ export interface FakeAuthOptions {
   readonly organisationId?: string
   /** Publish no revocation endpoint. */
   readonly noRevocation?: boolean
+  /** The access token's `aud` (default `market`); `null` leaves it out. */
+  readonly audience?: string | string[] | null
 }
 
 export interface FakeAuth {
@@ -101,7 +104,7 @@ export async function startFakeAuth(options: FakeAuthOptions = {}): Promise<Fake
   }
   const issue = (scope: string): Record<string, unknown> => {
     const now = Math.floor(Date.now() / 1000)
-    const accessToken = jwt({ iss: url, sub: 'user_1', aud: 'market', org, scope, iat: now, exp: now + 600, jti: randomBytes(4).toString('hex'), ...(options.emailInAccessToken ? { email } : {}) })
+    const accessToken = jwt({ iss: url, sub: 'user_1', ...(options.audience === null ? {} : { aud: options.audience ?? 'market' }), org, scope, iat: now, exp: now + 600, jti: randomBytes(4).toString('hex'), ...(options.emailInAccessToken ? { email } : {}) })
     state.accessTokens.add(accessToken)
     const refreshToken = `rt_${randomBytes(12).toString('hex')}`
     refreshTokens.add(refreshToken)
@@ -265,7 +268,8 @@ export async function startFakeMarket(options: FakeMarketOptions): Promise<FakeM
         versions: [...versions].reverse().map((v) => ({
           version: v.version,
           releasedAt: v.releasedAt,
-          engines: v.engines ?? '^3.15.0',
+          // By default every version runs on this engine.
+          engines: v.engines ?? `^${engineVersion()}`,
           sha256: sha256Hex(v.bytes),
           sizeBytes: v.bytes.length,
           licensed: signedIn ? licensed(packId, v.releasedAt) : null,
