@@ -1,5 +1,9 @@
 # @pwfabric/embed
 
+## 4.0.0
+
+- No changes; released with the other packages at 4.0.0.
+
 ## 3.15.0
 
 - Licence: from this version the Additional Use Grant covers production use only by an individual acting for themselves, for non-commercial purposes; every other production use needs a commercial licence. The grant defines its terms; see `LICENSE` and the repository's `LICENCE.md`. Versions up to 3.14.3 keep the grant they were published with. The `LICENSE` carries the full official Business Source License 1.1 text, and names the registered company as the Licensor.

@@ -51,6 +51,8 @@ export interface LoadedEnvelope {
   readonly connections: PwappConnections | null
   readonly blockManifest: BlockManifest
   readonly engineManifest: PwappEngineManifest | null
+  /** `pwpack/edit-policy.json`: the app's files an administrator may keep in a library; `null` when the app declares none. */
+  readonly editPolicy: unknown
 }
 
 /**
@@ -80,36 +82,50 @@ export function withAbsoluteModuleUrls<T extends { readonly moduleUrl?: string |
   )
 }
 
+/**
+ * The envelope from any source: `read(file)` gives the JSON file at a path inside the app's `pwpack/`, and the
+ * block and engine manifests come from their own sources (a standalone page fetches them; a host carries them).
+ */
+export async function loadEnvelopeFrom(
+  read: <T>(file: string) => Promise<T>,
+  blockManifest: Promise<BlockManifest>,
+  engineManifest: Promise<PwappEngineManifest | null>
+): Promise<LoadedEnvelope> {
+  const projectP = read<PwappProject>('project.json')
+  const [project, navigation, appearance, auth, connections, blocks, engines, editPolicy] = await Promise.all([
+    projectP,
+    read<PwappNavigation>('navigation.json').catch(() => null),
+    read<unknown>('appearance.json').catch(() => null),
+    projectP.then(
+      (p) => (wantsAuthJson(p) ? read<PwappAuth>('auth.json').catch(() => null) : null),
+      () => null
+    ),
+    read<PwappConnections>('connections.json').catch(() => null),
+    blockManifest,
+    // Shipped connector/provider engine descriptors. Absent on exports built
+    // before they existed, or apps with no bundled engine — connector panels
+    // then degrade honestly.
+    engineManifest.catch(() => null),
+    // Asked for only when the project says it has one (`editPolicy: true`): no 404 for an app without.
+    projectP.then(
+      (p) => ((p as { editPolicy?: unknown }).editPolicy === true ? read<unknown>('edit-policy.json').catch(() => null) : null),
+      () => null
+    ),
+  ])
+  return { project, navigation, appearance, auth, connections, blockManifest: blocks, engineManifest: engines, editPolicy }
+}
+
+/** The envelope of a standalone page: files fetched under `source`, manifests from `blocks/` and `engines/`. */
 export async function loadEnvelope(at: EnvelopeLocations, fetchJson: JsonFetcher): Promise<LoadedEnvelope> {
   const { documentBase, source: base, blocksBase, enginesBase, version } = at
   const blockManifestAt = `${blocksBase}/manifest.json`
   const engineManifestAt = `${enginesBase}/manifest.json`
-  const inSource = (file: string): string => withVersion(`${base}/${file}`, version)
-  const projectP = fetchJson<PwappProject>(inSource('project.json'))
-  const [project, navigation, appearance, auth, connections, blockManifest, engineManifest] = await Promise.all([
-    projectP,
-    fetchJson<PwappNavigation>(inSource('navigation.json')).catch(() => null),
-    fetchJson<unknown>(inSource('appearance.json')).catch(() => null),
-    projectP.then(
-      (p) => (wantsAuthJson(p) ? fetchJson<PwappAuth>(inSource('auth.json')).catch(() => null) : null),
+  return loadEnvelopeFrom(
+    (file) => fetchJson(withVersion(`${base}/${file}`, version)),
+    fetchJson<BlockManifest>(blockManifestAt).then((m) => withAbsoluteModuleUrls(m, new URL(blockManifestAt, documentBase).href)),
+    fetchJson<PwappEngineManifest>(engineManifestAt).then(
+      (m) => withAbsoluteModuleUrls(m, new URL(engineManifestAt, documentBase).href),
       () => null
-    ),
-    fetchJson<PwappConnections>(inSource('connections.json')).catch(() => null),
-    fetchJson<BlockManifest>(blockManifestAt),
-    // Shipped connector/provider engine descriptors. Absent on exports built
-    // before they existed, or apps with no bundled engine — connector panels
-    // then degrade honestly.
-    fetchJson<PwappEngineManifest>(engineManifestAt).catch(() => null),
-  ])
-  return {
-    project,
-    navigation,
-    appearance,
-    auth,
-    connections,
-    blockManifest: withAbsoluteModuleUrls(blockManifest, new URL(blockManifestAt, documentBase).href),
-    engineManifest: engineManifest
-      ? withAbsoluteModuleUrls(engineManifest, new URL(engineManifestAt, documentBase).href)
-      : null,
-  }
+    )
+  )
 }

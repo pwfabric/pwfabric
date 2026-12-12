@@ -821,8 +821,8 @@ describe('createDataService', () => {
 /**
  * a data call made AS THE SIGNED-IN USER.
  *
- * From a published app's own origin: SharePoint REST anonymous → 403, with
- * cookies → CORS-blocked, Graph without a bearer → 401. Without
+ * From a published app's own origin: the host REST anonymous → 403, with
+ * cookies → CORS-blocked, the vendor API without a bearer → 401. Without
  * `authProviderRef` a `rest` source could not read authenticated data at all,
  * so the only answer to "read this API as me" would be a TypeScript engine.
  */
@@ -851,7 +851,7 @@ describe('DataService — authenticated REST', () => {
 
   it('attaches the identity the source names', async () => {
     const svc = new DataService({ getAccessToken: async () => 'live-token' })
-    svc.registerSource(source({ authProviderRef: 'microsoft' }))
+    svc.registerSource(source({ authProviderRef: 'acme' }))
     await svc.fetchData('adaylar')
 
     expect(captured[0]?.headers['Authorization']).toBe('Bearer live-token')
@@ -860,7 +860,7 @@ describe('DataService — authenticated REST', () => {
   it('resolves the token PER CALL — a session-length token is why this is a function', async () => {
     let n = 0
     const svc = new DataService({ getAccessToken: async () => `token-${++n}` })
-    svc.registerSource(source({ authProviderRef: 'microsoft', cache: { enabled: false } }))
+    svc.registerSource(source({ authProviderRef: 'acme', cache: { enabled: false } }))
 
     await svc.fetchData('adaylar')
     await svc.fetchData('adaylar', { skipCache: true })
@@ -887,7 +887,7 @@ describe('DataService — authenticated REST', () => {
 
   it('still sends the request when the resolver answers null — the server says 401, not us', async () => {
     const svc = new DataService({ getAccessToken: async () => null })
-    svc.registerSource(source({ authProviderRef: 'microsoft' }))
+    svc.registerSource(source({ authProviderRef: 'acme' }))
     await svc.fetchData('adaylar')
 
     expect(captured).toHaveLength(1)

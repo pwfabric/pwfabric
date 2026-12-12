@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { checkAccess, checkEntities, checkMessages, checkReservedSources, checkSourceLimits, checkSeeds, checkFontMetrics, checkPlanScripts, checkStatusKeys, checkTitleTemplate, injectedProps, reachableMessageIds } from '../../commands/lib/report.js'
+import { checkAccess, checkSignedOutSources, checkEntities, checkMessages, checkReservedSources, checkSourceLimits, checkSeeds, checkFontMetrics, checkPlanScripts, checkStatusKeys, checkTitleTemplate, injectedProps, reachableMessageIds } from '../../commands/lib/report.js'
 import { tempDir } from './helpers.js'
 
 async function project(files: Record<string, unknown>): Promise<string> {
@@ -173,6 +173,93 @@ describe('checkAccess', () => {
     expect(checkAccess(noAccess)[0]!.message).toContain('has no access rules')
     const noAuth = await project({ 'app/definitions/entities.json': entities })
     expect(checkAccess(noAuth).map((i) => i.message.match(/model "(\w+)"/)?.[1])).toEqual(['Product', 'Order'])
+  })
+})
+
+describe('checkSignedOutSources (SOURCE_NEEDS_SIGN_IN)', () => {
+  const entities = { entities: [{ typeId: 'Order', fields: [{ name: 'customer', type: 'text' }] }] }
+  const staffOnly = (extra: Record<string, unknown> = {}) => ({
+    access: { roles: ['staff'], rules: [{ subject: 'staff', model: 'Order', rule: 'read, update' }] },
+    ...extra,
+  })
+  const page = (blocks: unknown[] = [], source: Record<string, unknown> = {}) => ({
+    blocks: [{ id: 'rep', type: 'repeater', repeat: '{{rows}}', props: { items: '{{rows}}' }, children: [{ id: 't', type: 'text', props: { content: '{{item.customer}}' } }] }, ...blocks],
+    capabilities: [{ capability: 'platform/persistence', config: { dataSources: [{ id: 'rows', kind: 'entity', entityType: 'Order', query: { pagination: { limit: 50 } }, ...source }] } }],
+  })
+
+  it('warns when a page lists records only a role may read, and nothing tells a signed-out visitor', async () => {
+    const root = await project({
+      'app/definitions/entities.json': entities,
+      'app/definitions/auth.json': staffOnly(),
+      'app/surfaces/home.receipt.json': page(),
+    })
+    const issues = checkSignedOutSources(root)
+    expect(issues.map((i) => [i.severity, i.code, i.path])).toEqual([['warning', 'SOURCE_NEEDS_SIGN_IN', 'app/surfaces/home.receipt.json']])
+    expect(issues[0]!.message).toContain('data source "rows" reads Order records and only staff may read them')
+    expect(issues[0]!.message).toContain('the app has no way to sign in')
+    expect(issues[0]!.message).toContain('"required": true')
+    expect(issues[0]!.message).toContain('{{__errorCodes.rows}}')
+  })
+
+  it('names the missing control when the app has a way in but the page offers none', async () => {
+    const root = await project({
+      'app/definitions/entities.json': entities,
+      'app/definitions/auth.json': staffOnly({ methods: ['password'] }),
+      'app/surfaces/home.receipt.json': page(),
+    })
+    expect(checkSignedOutSources(root)[0]!.message).toContain('the page shows no sign-in control')
+  })
+
+  it('is silent when the app requires sign-in, the visitor has a way in, or the page reads the refusal', async () => {
+    const base = { 'app/definitions/entities.json': entities }
+    const silent = [
+      { ...base, 'app/definitions/auth.json': staffOnly({ required: true, methods: ['password'] }), 'app/surfaces/home.receipt.json': page() },
+      { ...base, 'app/definitions/auth.json': staffOnly({ methods: ['password'] }), 'app/definitions/navigation.json': { account: { placement: 'navbar' } }, 'app/surfaces/home.receipt.json': page() },
+      { ...base, 'app/definitions/auth.json': staffOnly({ methods: ['password'] }), 'app/surfaces/home.receipt.json': page([{ id: 'b', type: 'button', props: { label: 'Sign in', action: { type: 'auth:signIn' } } }]) },
+      { ...base, 'app/definitions/auth.json': staffOnly(), 'app/surfaces/home.receipt.json': page([{ id: 'm', type: 'text', visibleWhen: '{{__errorCodes.rows}}', props: { content: 'Staff only' } }]) },
+      { ...base, 'app/definitions/auth.json': staffOnly(), 'app/surfaces/home.receipt.json': page([{ id: 'm', type: 'text', visibleWhen: "{{__errors['rows']}}", props: { content: 'Staff only' } }]) },
+    ]
+    for (const files of silent) expect(checkSignedOutSources(await project(files))).toEqual([])
+  })
+
+  it('is silent for sources a signed-out visitor may read, connector sources and apps without models', async () => {
+    const pub = await project({
+      'app/definitions/entities.json': entities,
+      'app/definitions/auth.json': { access: { roles: [], rules: [{ subject: 'public', model: 'Order', rule: 'read' }] } },
+      'app/surfaces/home.receipt.json': page(),
+    })
+    expect(checkSignedOutSources(pub)).toEqual([])
+    const connector = await project({
+      'app/definitions/entities.json': entities,
+      'app/definitions/auth.json': staffOnly(),
+      'app/surfaces/home.receipt.json': page([], { connector: 'shop' }),
+    })
+    expect(checkSignedOutSources(connector)).toEqual([])
+    expect(checkSignedOutSources(await project({ 'app/surfaces/home.receipt.json': page() }))).toEqual([])
+  })
+
+  it('is silent for a source the page only writes through (a public request form), and names only the readers', async () => {
+    const formOnly = {
+      blocks: [{ id: 'f', type: 'form', props: { formId: 'request-form' } }],
+      capabilities: [
+        { capability: 'platform/persistence', config: { dataSources: [{ id: 'requests', kind: 'entity', entityType: 'Order', query: { pagination: { limit: 50 } } }] } },
+        { capability: 'platform/entities', config: { formBindings: [{ formId: 'request-form', sourceId: 'requests', method: 'POST' }] } },
+      ],
+    }
+    const auth = { methods: ['password'], access: { roles: ['staff'], rules: [{ subject: 'public', model: 'Order', rule: 'create' }, { subject: 'staff', model: 'Order', rule: 'read, update' }] } }
+    const root = await project({ 'app/definitions/entities.json': entities, 'app/definitions/auth.json': auth, 'app/surfaces/home.receipt.json': formOnly })
+    expect(checkSignedOutSources(root)).toEqual([])
+    const listed = await project({ 'app/definitions/entities.json': entities, 'app/definitions/auth.json': auth, 'app/surfaces/home.receipt.json': page() })
+    expect(checkSignedOutSources(listed)[0]!.message).toContain('only staff may read them')
+  })
+
+  it('is silent where auth.json is not valid JSON (the pack validation reports it)', async () => {
+    const root = await project({
+      'app/definitions/entities.json': entities,
+      'app/definitions/auth.json': '{ not json',
+      'app/surfaces/home.receipt.json': page(),
+    })
+    expect(checkSignedOutSources(root)).toEqual([])
   })
 })
 

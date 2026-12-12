@@ -164,7 +164,7 @@ function isLightColor(hex: string): boolean | null {
 /** The colour names the cascade maps itself (see surfaceThemeToCSS). */
 const NAMED_COLORS: ReadonlySet<string> = new Set([
   'primary', 'secondary', 'accent', 'background', 'card', 'text', 'textMuted', 'border',
-  'error', 'success', 'warning', 'info', 'textOnPrimary',
+  'error', 'success', 'warning', 'info', 'textOnPrimary', 'selected',
 ])
 
 /** A block colour name: camelCase letters and digits. */
@@ -404,6 +404,24 @@ export function surfaceThemeToCSS(
     vars['--pw-color-control-border'] = grounds.length
       ? ensureAgainst(colors.border, grounds, lines.ui)
       : colors.border
+  }
+
+  // ---- selection --------------------------------------------------------------
+  //
+  // A selected item says so by a colour its unselected neighbour does not
+  // have, and WCAG 1.4.11 asks 3:1 of that indicator against what it sits
+  // on. A brand yellow cannot be the FILL that clears it on white, but it
+  // can be the fill when the item's OUTLINE (or an icon's stroke) clears it:
+  // the edge is the selected hue pushed to the UI line against the page and
+  // the card. Emitted only for a theme that names `selected`, so every other
+  // theme's map is unchanged: a block reads
+  // `var(--pw-color-selected-edge, var(--pw-color-primary))`.
+  const selected = colors?.selected
+  if (selected) {
+    vars['--pw-color-selected'] = selected
+    const grounds = [colors?.background, cardColor].filter((g): g is string => typeof g === 'string')
+    vars['--pw-color-selected-edge'] = grounds.length ? ensureAgainst(selected, grounds, lines.ui) : selected
+    vars['--pw-color-on-selected'] = ensureInk(inkFor(selected), selected, lines.text)
   }
 
   // ---- inverse set ------------------------------------------------------------
@@ -1104,9 +1122,18 @@ export function themeContrastFindings(
     const onName = `on${status.charAt(0).toUpperCase()}${status.slice(1)}`
     check([onName, status], emitted[`--pw-color-on-${status}`], emitted[`--pw-color-${status}`] ?? c[status], 'text', 'status')
   }
-  // selection
-  check(['primary', 'card'], primary, card, 'ui', 'selection')
-  check(['primary', 'background'], primary, c.background, 'ui', 'selection')
+  // selection — what a selected item is drawn with: the primary fill, or,
+  // when the theme names a `selected` colour, that colour's edge (its fill
+  // may be light: the outline carries the 3:1) and the ink on the fill.
+  if (c.selected) {
+    const edge = emitted['--pw-color-selected-edge']
+    check(['selectedEdge', 'card'], edge, card, 'ui', 'selection')
+    check(['selectedEdge', 'background'], edge, c.background, 'ui', 'selection')
+    check(['onSelected', 'selected'], emitted['--pw-color-on-selected'], c.selected, 'text', 'selection')
+  } else {
+    check(['primary', 'card'], primary, card, 'ui', 'selection')
+    check(['primary', 'background'], primary, c.background, 'ui', 'selection')
+  }
   // control
   check(['controlBorder', 'background'], emitted['--pw-color-control-border'], c.background, 'ui', 'control')
   check(['controlBorder', 'card'], emitted['--pw-color-control-border'], card, 'ui', 'control')

@@ -20,11 +20,15 @@ export {
 export { compileFolder, readSourceTree } from './folder.js'
 export {
   screenSource,
+  scanSource,
+  screenFromScan,
   maskSource,
   SCREEN_IMPORT_ALLOWLIST,
   screenBlockSource,
   BLOCK_SOURCE_IMPORT_ALLOWLIST,
   type ScreenOptions,
+  type SourceScan,
+  type ScannedImport,
   type ScreenResult,
 } from './screen.js'
 export {

@@ -1,5 +1,28 @@
 # @pwfabric/runtime
 
+## 4.0.0
+
+### Breaking changes
+
+- Removed the entry point `@pwfabric/runtime/graph` with `createGraphResolver`, `RuntimeGraphResolver`, `GraphResolver`, `GraphResolverConfig` and the `Graph*` types (a resolver for one vendor's API). Migration: read that API through a connector atom that declares its engine (`host`, `path`, `read`, `query`, `media`: see @pwfabric/contracts); no code of yours is needed.
+- Removed `MsalAuthProvider`, `MsalConfig` and the provider type `'msal'` from `@pwfabric/runtime/auth`. It was a stub that answered a mock session. `createAuthProvider({ type: 'msal' })` now throws "Unknown auth provider type". Migration: `OAuth2PkceAuthProvider` (`type: 'oauth2'`) against the issuer's endpoints, or the runner's auth bridge.
+- Removed the value transform `hosted-file-url` (it read the members `serverUrl` and `serverRelativeUrl`). Migration: `{ "field": "Icon", "use": "json-url", "parts": ["serverUrl", "serverRelativeUrl"] }`, where `parts` names the origin member and the path member of the JSON value. `VALUE_TRANSFORMS` functions take a second argument, the transform's declaration.
+
+### Changes
+
+- Added: declared engines update (`write.update`), put the mapped part of a query to the API (`query`, the whole query: filter, `in`, sort, limit, select, search, next pages) and follow its next-page link on the declared host only; what is not mapped is applied in the browser as before (with a development warning), and pagination is sent only after a complete filter, search and sort. A record is read by its address (`recordKey`); lookups read only the records asked (`fieldMap`, `expand` up to 25 ids).
+- Added: `EntityQuery.expand`: a lookup id (one, a list, or objects carrying the id under the entry's `idKey`, default `id`) resolved to fields of the target record, each target read once per query (`expandRows`). A person column resolves the same way against the collection that keeps the people.
+- Added: declared engines fetch pictures with the connection's token and bind a `blob:` (or `data:`) URL; the token goes only to the declared host. `media.downloadUrl` reads a signed, CORS-enabled address first, with an optional smaller rendition (`thumbnail`), and falls back to the file; `media.derived` pictures, `rebase`, `extensions`, `jsonFields` and `lazy` fields (`loadLazyMedia`, `registerLazyMedia`) are declared; a derived address stays under the connection's origin and the template's fixed prefix, and a row value that is `.`, `..` or holds a slash asks for nothing.
+- Added: declared engines store files per entity type and picture columns (`write.upload`: `paths`, `query`, `response`, `pictureValue`); a change that names the list keeps only the entries the record really holds. A write to an `entity` source that names a connection goes to that connection's engine.
+- Added: declared engines search (`engine.search`): the text, or a JSON object of arguments limited to an allow-list, is bound into a POST body; an empty text sends nothing.
+- Added: `EntityQuery.search`, free text: every word in some text field, through `foldForSearch` (`searchWordsOf`, `matchesSearch`). Own-records sources and the platform connector send it as `search`.
+- Added: `aggregate.groupBy` (`aggregateEntities`, `HttpEntityConnector.aggregate`, own-records aggregate sources answer `groups`), and `HttpEntityConnector.exchange` (one request at an absolute URL through the connector's transport; a 204 answers an update as success).
+- Added: `HttpEntityConnector` honours `Retry-After` on 429 and 503 (at most 30 s, three tries, else 1-2-4 s) and pauses concurrent reads to the same host together.
+- Added: a source may read another source's rows (`{{slice(pluck(other, 'id'), 0, 25)}}`; it waits until the parent has settled), and the expression helper `unique`.
+- Added: a failed write dispatches `pw-write-failed` on the page, with a retry, so no host fails silently.
+- Changed: one stable data-service configuration per mount, so a page change no longer asks every source again; the page warms up on intent; the receipt and the words load in parallel; the renderer marks the document while it navigates.
+- Fixed: a `wrap: true` row lets its cells wrap.
+
 ## 3.15.0
 
 - Licence: from this version the Additional Use Grant covers production use only by an individual acting for themselves, for non-commercial purposes; every other production use needs a commercial licence. The grant defines its terms; see `LICENSE` and the repository's `LICENCE.md`. Versions up to 3.14.3 keep the grant they were published with. The `LICENSE` carries the full official Business Source License 1.1 text, and names the registered company as the Licensor.

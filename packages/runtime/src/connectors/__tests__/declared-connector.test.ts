@@ -1,7 +1,7 @@
 /**
  * an engine built from its declaration.
  *
- * The fixture is the real graph-lists engine, stated as data. It replaces a
+ * The fixture is the real rest-lists engine, stated as data. It replaces a
  * 317-line class whose only unique content was these seven facts — and whose
  * class-ness is what let a written engine take one options object where the
  * runtime passes two positional arguments (`lists/undefined`).
@@ -35,19 +35,19 @@ function stubFetch(listBody: unknown): void {
   )
 }
 
-/** graph-lists — the whole engine. */
+/** rest-lists — the whole engine. */
 const GRAPH_LISTS = {
-  host: 'graph.microsoft.com/v1.0',
-  resolve: { path: '/sites/{siteHostname}:{sitePath}', field: 'id', as: 'siteId' },
+  host: 'api.example.com/v1.0',
+  resolve: { path: '/sites/{storeHost}:{storePath}', field: 'id', as: 'siteId' },
   path: '/sites/{siteId}/lists/{entityType}/items',
   params: { expand: 'fields' },
   auth: { type: 'bearer' as const },
   read: { items: 'value', id: 'id', flatten: 'fields', lift: ['webUrl'] },
   write: { bodyWrap: 'fields' },
-  transforms: [{ field: 'Icon', use: 'hosted-file-url' }],
+  transforms: [{ field: 'Icon', use: 'json-url', parts: ['serverUrl', 'serverRelativeUrl'] }],
 }
 
-const CONFIG = { siteHostname: 'example.sharepoint.com', sitePath: '/sites/dev' }
+const CONFIG = { storeHost: 'files.example.com', storePath: '/sites/dev' }
 
 const BODY = {
   value: [
@@ -58,7 +58,7 @@ const BODY = {
 
 function engine(overrides: Partial<typeof GRAPH_LISTS> = {}, token = async () => 'tok') {
   return createDeclaredConnector({
-    name: 'graph-lists',
+    name: 'rest-lists',
     declaration: { ...GRAPH_LISTS, ...overrides } as never,
     config: CONFIG,
     getAccessToken: token,
@@ -81,14 +81,14 @@ describe('createDeclaredConnector', () => {
       { id: '1', webUrl: 'https://x/1', Title: 'Elif', Department: 'Engineering' },
       { id: '2', Title: 'Kaan' },
     ])
-    expect(calls[0]?.url).toContain('/sites/example.sharepoint.com:/sites/dev')
+    expect(calls[0]?.url).toContain('/sites/files.example.com:/sites/dev')
     expect(calls[1]?.url).toContain('/sites/site-abc/lists/Adaylar/items')
   })
 
   it("puts the declaration's params in the QUERY STRING and keeps the surface query OUT of it", async () => {
     // With `expand` inside the PATH, a paginated read would produce
     // `...?expand=fields?limit=50`. And: the platform's wire params (`filter=<json>&sort=&limit=&offset=`)
-    // mean nothing to a foreign API — Graph answers 400 to `filter=`.
+    // mean nothing to a foreign API — the vendor API answers 400 to `filter=`.
     stubFetch(BODY)
     await engine().query('Adaylar' as EntityTypeId, {
       pagination: { offset: 0, limit: 50 },
@@ -151,7 +151,7 @@ describe('createDeclaredConnector', () => {
         {
           id: '1',
           fields: {
-            Icon: JSON.stringify({ serverUrl: 'https://c.sharepoint.com', serverRelativeUrl: '/x/a.png' }),
+            Icon: JSON.stringify({ serverUrl: 'https://files.example.com', serverRelativeUrl: '/x/a.png' }),
           },
         },
       ],
@@ -160,7 +160,7 @@ describe('createDeclaredConnector', () => {
 
     expect(res.success).toBe(true)
     if (!res.success) return
-    expect((res.result.items[0] as Record<string, unknown>).Icon).toBe('https://c.sharepoint.com/x/a.png')
+    expect((res.result.items[0] as Record<string, unknown>).Icon).toBe('https://files.example.com/x/a.png')
   })
 
   it('wraps the write body as declared — the layer says the shape, the base posts it', async () => {
@@ -179,15 +179,14 @@ describe('createDeclaredConnector', () => {
   })
 
   it('the transform registry is closed and named for behaviour, not for a vendor', () => {
-    expect(Object.keys(VALUE_TRANSFORMS).sort()).toEqual(['hosted-file-url', 'numeric-string'])
-    expect(Object.keys(VALUE_TRANSFORMS).join(' ')).not.toMatch(/graph|sharepoint|microsoft/i)
+    expect(Object.keys(VALUE_TRANSFORMS).sort()).toEqual(['json-url', 'numeric-string'])
   })
 
   it('a query naming its own binding addresses that target, not the default', async () => {
     stubFetch(BODY)
-    await engine().query('Clubs' as EntityTypeId, { sitePath: '/sites/social' } as never)
+    await engine().query('Clubs' as EntityTypeId, { storePath: '/sites/social' } as never)
 
-    expect(calls[0]?.url).toContain('/sites/example.sharepoint.com:/sites/social')
+    expect(calls[0]?.url).toContain('/sites/files.example.com:/sites/social')
   })
 
   it('INHERITS retry from the base — a 429 then a 200 succeeds, and no retry is written here', async () => {
@@ -279,7 +278,7 @@ describe('createDeclaredConnector', () => {
 
   it('read.flatten "*" spreads the ITEM ITSELF, which is the shape flat REST returns', async () => {
     // Without this a flat row arrives carrying only `id`: `mapRow` starts from
-    // `{ id }` and adds a bag only when `flatten` names one. Graph's bag is
+    // `{ id }` and adds a bag only when `flatten` names one. A vendor API's bag is
     // `fields`; a plain REST item has no bag because the item IS the bag.
     vi.stubGlobal(
       'fetch',
@@ -415,7 +414,7 @@ describe('createDeclaredConnector', () => {
     })
   })
 
-  it('leaves graph-lists untouched — a literal read path fills to itself', async () => {
+  it('leaves rest-lists untouched — a literal read path fills to itself', async () => {
     // The whole change is additive on exactly this evidence: `fill()` on a
     // string with no `{name}` in it returns that string. If this test moves,
     // the change was not additive.

@@ -6,12 +6,12 @@
  * boolean — `authRequired` — which was asked in the plan, stored on the
  * project, shown on the card, and enforced nowhere. Everything past that
  * boolean was hardcoded: the runner built its authorize URL by concatenating
- * `login.microsoftonline.com`, so the only identity a generated app could have
- * was one Entra tenant, and "let people sign in with GitHub" had no answer at
+ * one provider's hostname, so the only identity a generated app could have
+ * was that provider's, and "let people sign in with GitHub" had no answer at
  * any layer.
  *
  * THE DISTINCTION THIS CONTRACT KEEPS. Identity says WHO THE VISITOR IS. A
- * connection's credential says WHAT THE APP MAY REACH. Today one Entra token
+ * connection's credential says WHAT THE APP MAY REACH. Today one provider token
  * does both jobs, which is why they were never separable: signing in and
  * getting read access to a calendar were the same act. They are declared apart
  * here on purpose — a project can require sign-in and reach nothing, or reach
@@ -31,14 +31,14 @@
  *  - `external` — the project names its own OIDC issuer, and the host is not in
  *    the login path at all. The API validates the presented token against the
  *    issuer's JWKS. This is what makes an app portable: an enterprise pointing
- *    at its own Entra tenant or Auth0 does not depend on the host to authenticate,
+ *    at its own identity provider does not depend on the host to authenticate,
  *    only to store.
  *
  * NO PROVIDER HOSTNAME APPEARS IN THIS FILE. An issuer is an address the
  * project supplies; endpoints are either stated or discovered at
  * `{issuer}/.well-known/openid-configuration`. That rule is the whole reason
- * the Entra string concatenation could exist for as long as it did — there was
- * no shape that could hold anyone else's address.
+ * a provider-specific string concatenation could exist for as long as it did —
+ * there was no shape that could hold anyone else's address.
  *
  * @module @pwfabric/contracts/fabric/project-identity
  */
@@ -64,7 +64,7 @@ export type IdentityTopology = (typeof IDENTITY_TOPOLOGIES)[number]
  * inline in three places; a project declaring `methods` and the route
  * validating a callback now read one list.
  */
-export const IDENTITY_METHODS = ['password', 'phiwebs', 'google', 'github', 'microsoft'] as const
+export const IDENTITY_METHODS = ['password', 'phiwebs', 'google', 'github'] as const
 
 export type IdentityMethod = (typeof IDENTITY_METHODS)[number]
 
@@ -73,7 +73,7 @@ export type IdentityMethod = (typeof IDENTITY_METHODS)[number]
  * be declared for. `password` has no provider and `phiwebs` is PhiWebs' own
  * authorization server, so neither ever takes one.
  */
-export const SOCIAL_METHODS = ['google', 'github', 'microsoft'] as const
+export const SOCIAL_METHODS = ['google', 'github'] as const
 
 export type SocialMethod = (typeof SOCIAL_METHODS)[number]
 
@@ -94,8 +94,6 @@ export interface IdentityConnection {
   readonly owner: IdentityConnectionOwner
   /** The project's own client id. Required when `owner` is `own`. */
   readonly clientId?: string | undefined
-  /** Microsoft only: a tenant id, `organizations` or `common`. */
-  readonly tenant?: string | undefined
 }
 
 /** Per-method connections. Absent key = the shared registration. */
@@ -130,7 +128,7 @@ export interface ProjectIdentityIssuer {
  * Where the endpoints come from when the issuer did not state them.
  *
  * One function rather than three concatenations at three call sites, which is
- * the shape the Entra hardcode took.
+ * the shape the old hardcode took.
  */
 export function discoveryUrlOf(issuer: string): string {
   return `${issuer.replace(/\/+$/, '')}/.well-known/openid-configuration`
@@ -180,7 +178,7 @@ export type IdentityRegistration = (typeof IDENTITY_REGISTRATIONS)[number]
  * is required and `open` when it is not.
  *
  * WHY THAT DEFAULT. An app that requires sign-in is a members' space — a
- * team's dashboard, an intranet — and an open door would make every `member`
+ * team's dashboard, a staff portal — and an open door would make every `member`
  * rule public to whoever registers. An app with optional sign-in is a public
  * app whose visitors make their own accounts. Roles do not decide it: a shop
  * declares `staff` and still takes customers. Roles are never granted by

@@ -51,7 +51,7 @@ export const AUTH_ERROR_CODES = [
 export type AuthErrorCode = (typeof AUTH_ERROR_CODES)[number]
 
 /** The sign-in methods the gate has a label for (`gate.provider.<method>`). */
-export const PROVIDER_LABEL_METHODS = ['password', 'phiwebs', 'microsoft', 'google', 'github'] as const
+export const PROVIDER_LABEL_METHODS = ['password', 'phiwebs', 'google', 'github'] as const
 
 /**
  * The runner's message ids — every word it can draw, all of them the app's.
@@ -78,7 +78,6 @@ export const RUNNER_MESSAGE_IDS = [
   'gate.noProvider',
   'gate.provider.password',
   'gate.provider.phiwebs',
-  'gate.provider.microsoft',
   'gate.provider.google',
   'gate.provider.github',
   'pill.region',

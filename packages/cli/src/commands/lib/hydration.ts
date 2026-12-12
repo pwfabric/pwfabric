@@ -106,6 +106,8 @@ interface PageInfo {
   readonly isRecord: boolean
   readonly hasFallbackId?: boolean
   readonly sessionBlocks?: Set<string>
+  /** Blocks redrawn once a derived seed is set, by design ({@link derivedSeedBlocks}). */
+  readonly seedBlocks?: Set<string>
   /** The app's not-found page: drawn where another page was expected, the check fails. */
   readonly notFoundKey?: string
 }
@@ -138,6 +140,39 @@ function sessionStateBlocks(receipt: Json): Set<string> {
   return out
 }
 
+/**
+ * The blocks whose own definition reads a DERIVED seed: an `initialState` key
+ * whose value carries an expression (`"cartRead": "{{true}}"`). The runtime
+ * evaluates such a seed once, when the page's first data pass has settled —
+ * after hydration — so the first frame has the key unset, and a block that
+ * waits on it (a repeater's `loadingWhen` loading frame, the shop basket's
+ * pattern) is painted in that state and redrawn when the seed lands. That is
+ * an update after hydration, like a record arriving, not a mismatch. The
+ * block and everything inside it.
+ */
+function derivedSeedBlocks(receipt: Json): Set<string> {
+  const keys = new Set<string>()
+  for (const cap of Array.isArray(receipt['capabilities']) ? receipt['capabilities'] : []) {
+    const seeds = isObj(cap) && isObj(cap['config']) && isObj(cap['config']['initialState']) ? cap['config']['initialState'] : {}
+    for (const [key, value] of Object.entries(seeds)) if (typeof value === 'string' && /\{\{.+?\}\}/.test(value)) keys.add(key)
+  }
+  const out = new Set<string>()
+  if (keys.size === 0) return out
+  const names = [...keys].map((k) => k.replace(/[^A-Za-z0-9_]/g, '')).join('|')
+  const reads = new RegExp(String.raw`\bstate\.(?:${names})\b`)
+  const walk = (blocks: unknown, inside: boolean): void => {
+    for (const block of Array.isArray(blocks) ? blocks : []) {
+      if (!isObj(block)) continue
+      const { children, ...own } = block
+      const marked = inside || reads.test(JSON.stringify(own))
+      if (marked && typeof block['id'] === 'string') out.add(block['id'])
+      walk(children, marked)
+    }
+  }
+  walk(receipt['blocks'], false)
+  return out
+}
+
 /** Whether a page is a record page, and the query that opens it with a real record id. */
 export function recordPageInfo(out: string, key: string, app: string | null): PageInfo {
   let receipt: Json
@@ -147,8 +182,9 @@ export function recordPageInfo(out: string, key: string, app: string | null): Pa
     return { query: '', isRecord: false }
   }
   const sessionBlocks = sessionStateBlocks(receipt)
+  const seedBlocks = derivedSeedBlocks(receipt)
   const recordSources = sourcesOf(receipt).filter((s) => s['notFoundWhenEmpty'] === true)
-  if (recordSources.length === 0) return { query: '', isRecord: false, sessionBlocks }
+  if (recordSources.length === 0) return { query: '', isRecord: false, sessionBlocks, seedBlocks }
   const realId = (source: Json): unknown => {
     const row = (Array.isArray(source['fallback']) ? source['fallback'] : []).find((r) => isObj(r) && 'id' in r) as Json | undefined
     if (row) return row['id']
@@ -178,7 +214,7 @@ export function recordPageInfo(out: string, key: string, app: string | null): Pa
     }
   }
   const query = params.toString() ? `?${params.toString()}` : ''
-  return { query, isRecord: true, hasFallbackId, sessionBlocks }
+  return { query, isRecord: true, hasFallbackId, sessionBlocks, seedBlocks }
 }
 
 interface Seen {
@@ -226,16 +262,23 @@ export async function checkPage(browser: Browser, origin: string, key: string, i
     const root = document.getElementById('pw-root')
     window.__pwPainted = root ? [...root.querySelectorAll('*')] : []
     window.__pwPaintedRoot = root
+    // Read now: a node drawn again may be detached alone, with no block around it then.
+    window.__pwPaintedType = window.__pwPainted.map((e) => {
+      const block = e.closest('[data-block-type]')
+      return block ? ' in ' + block.getAttribute('data-block-type') + '#' + block.id : ''
+    })
+    window.__pwPaintedBlock = window.__pwPainted.map((e) => e.closest('[data-block-id]')?.getAttribute('data-block-id') ?? null)
   })`)
   await page.goto(`${origin}${address}${info.query}`)
+  // A fixed window, not "until the network is quiet": a block may redraw on a timer well after the last request, and the
+  // check must see it (the pages run in parallel instead, see runHydration).
   await page.waitForTimeout(info.isRecord ? 5000 : 3000)
   const seen = await page.evaluate<Seen>(`(() => {
     const root = window.__pwPaintedRoot
     const painted = window.__pwPainted ?? []
-    const describe = (e) => {
-      const block = e.closest('[data-block-type]')
-      return e.tagName.toLowerCase() + (block ? ' in ' + block.getAttribute('data-block-type') + '#' + block.id : '')
-    }
+    const types = window.__pwPaintedType ?? []
+    const blocks = window.__pwPaintedBlock ?? []
+    const goneAt = painted.map((e, i) => i).filter((i) => !painted[i].isConnected)
     const adopted = (e) => Object.keys(e).some((k) => k.startsWith('__reactFiber'))
     return {
       shown: document.documentElement.getAttribute('data-pw-page'),
@@ -243,8 +286,8 @@ export async function checkPage(browser: Browser, origin: string, key: string, i
       painted: painted.length,
       kept: root?.isConnected === true,
       hydrated: painted.some((e) => e.isConnected && adopted(e)),
-      gone: painted.filter((e) => !e.isConnected).map(describe),
-      goneBlocks: painted.filter((e) => !e.isConnected).map((e) => e.closest('[data-block-id]')?.getAttribute('data-block-id') ?? null),
+      gone: goneAt.map((i) => painted[i].tagName.toLowerCase() + (types[i] ?? '')),
+      goneBlocks: goneAt.map((i) => blocks[i] ?? null),
     }
   })()`)
   await done()
@@ -266,7 +309,12 @@ export async function checkPage(browser: Browser, origin: string, key: string, i
   if (seen.layoutLeft) problems.push('the frame’s stylesheet (#pw-static-layout) is still in the document after the update')
   if (!seen.kept && !notFound) problems.push('the painted root was replaced')
   else if (seen.kept && !seen.hydrated) problems.push('the painted root was not hydrated')
-  const gone = seen.gone.filter((_, i) => !info.sessionBlocks?.has(seen.goneBlocks[i] as string))
+  // A repeated block's clones carry its id with `--<index>` suffixes.
+  const byDesign = (id: string | null): boolean => {
+    const own = id?.replace(/(?:--\d+)+$/, '')
+    return own !== undefined && (info.sessionBlocks?.has(own) === true || info.seedBlocks?.has(own) === true)
+  }
+  const gone = seen.gone.filter((_, i) => !byDesign(seen.goneBlocks[i] ?? null))
   if (gone.length > 0) {
     const counts = new Map<string, number>()
     for (const g of gone) counts.set(g, (counts.get(g) ?? 0) + 1)

@@ -123,7 +123,6 @@ describe('embed.js, the visitor bundle', () => {
     'runtime/entity/postgres-connector': "a server's database connector (@pwfabric/runtime/entity/postgres)",
     'runtime/seo/generator': 'SEO tags are written at build and by the runner (@pwfabric/runtime/seo)',
     'runtime/analytics/tracker': 'no page draws it (@pwfabric/runtime/analytics)',
-    'runtime/graph/resolver': 'no page draws it (@pwfabric/runtime/graph)',
     'runtime/perf/reporter': 'no page reports through it (@pwfabric/runtime/perf)',
     'runtime/perf/web-vitals': 'no page reports through it (@pwfabric/runtime/perf)',
     'runtime/capability/platform-capabilities': "a host registry's declarations (@pwfabric/runtime/platform-capabilities)",
@@ -155,7 +154,7 @@ describe('embed.js, the visitor bundle', () => {
     const runtime = seeded['__pwfabric_runtime'] as Record<string, unknown>
     const core = seeded['__pwfabric_core'] as Record<string, unknown>
     const sdk = seeded['__pwfabric_sdk'] as Record<string, unknown>
-    for (const name of ['createPostgresConnector', 'createSeoCapability', 'createAnalyticsCapability', 'createGraphResolver', 'createPerformanceReporter', 'platformCapabilities', 'satisfiesSemverRange', 'resolveSiblingEntry', 'prepareRecordWrite']) {
+    for (const name of ['createPostgresConnector', 'createSeoCapability', 'createAnalyticsCapability', 'createPerformanceReporter', 'platformCapabilities', 'satisfiesSemverRange', 'resolveSiblingEntry', 'prepareRecordWrite']) {
       expect(runtime[name], name).toBeUndefined()
     }
     for (const name of ['defineConfigSchema', 'observeLCP', 'BLOCK_HOST_IMPORTS']) {
@@ -184,6 +183,12 @@ describe('embed.js, the visitor bundle', () => {
     // (form bindings and the write action) and the Turkish search fold.
     // 3.12.0: 148,797 bytes — server-applied queries (__total / __hasMore), the
     // date and list helpers, the app's own icons and focus after an in-page link.
-    expect(gzipSync(code, { level: 9 }).length).toBeLessThan(150_000)
+    // Unreleased: 152,011 bytes — declared engines map the query, follow next
+    // links, update, expand lookups and fetch token-protected media; search
+    // and grouped aggregates; the selected colour.
+    // Unreleased: 157,447 bytes — the whole query goes to the API (select, in-list
+    // cap, numeric booleans, non-indexed switch, development warnings) and a
+    // source may read the rows of another.
+    expect(gzipSync(code, { level: 9 }).length).toBeLessThan(160_000)
   })
 })

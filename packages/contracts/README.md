@@ -25,12 +25,40 @@ ESM only: import it from an ES module (`"type": "module"` or `.mjs`). Node 22+. 
 | `CapabilityBuilder`, `defineCapability` | Declare a capability |
 | Block, surface, event and manifest types and schemas | The shapes a pwpack and a pwapp are made of |
 
+## Declared engines
+
+A connector atom can `declare` its engine as data (`engineDeclarationSchema`,
+in `@pwfabric/contracts/schemas`) instead of shipping code; nothing in the engine
+names an API. Besides `host`, `path`, `auth` and `read`, a declaration may state:
+
+| Field | What it says |
+|-------|--------------|
+| `write` | `bodyWrap`, `update` (method, path, wrap), `upload` (files per entity type: `path`, `paths`, `field`, `maxBytes`, `query`, `response` keys, `pictureValue` for picture columns) |
+| `query` | How a filter (`odata` or `params` dialect), sort, limit, offset and search are put to the API; `field`/`fieldMap`, `select`, `headers`, `nonIndexed`, `recordKey`, `next` page link |
+| `search` | A POST search: `path`, `body` template, `items`, `map`, `more`, `pageSize`, `maxPages`, `args` |
+| `enrich` | Fields only a read per row returns, optionally in batches |
+| `media` | Pictures fetched with the connection's token: `fields`, `via`, `derived`, `hosts`, `extensions`, `rebase`, `maxBytes`, `jsonFields`, `lazy`; `downloadUrl` = `{ via, path, thumbnail?: { size, via, path } }`: a signed address looked up at `via` and read at `path` (key segments in the JSON answer; a segment of digits picks a list element), optionally a smaller rendition (`{size}` is filled in `via` and `path`), else the file |
+| `read.rename` | A row key read along path segments, for a key that holds dots or an `@` |
+
+```json
+"media": {
+  "fields": ["Image"],
+  "via": "/files/{urlBase64Url}/content",
+  "downloadUrl": {
+    "via": "/files/{urlBase64Url}/info",
+    "path": ["downloadAddress"],
+    "thumbnail": { "size": "large", "via": "/files/{urlBase64Url}/info?renditions={size}", "path": ["renditions", "0", "{size}", "url"] }
+  }
+}
+```
+
 ## Entry points
 
 | Import | Contents |
 |--------|----------|
 | `@pwfabric/contracts` | Everything above; no zod value |
 | `@pwfabric/contracts/schemas` | The zod schemas of the contracts, for tooling (CLI, validators, tests) |
+| `@pwfabric/contracts/edit-policy` | An app's edit policy: which files, props and values a site editor may change (`EditPolicy`, `checkEditedFile`, `diffJson`) |
 
 ## Licence
 

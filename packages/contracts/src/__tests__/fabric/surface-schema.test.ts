@@ -268,13 +268,13 @@ describe('dataSourceSchema — dialect unification', () => {
       id: 'tasks',
       kind: 'entity',
       entityType: 'Task',
-      connector: 'graph-lists',
-      authProviderRef: 'example-entra',
+      connector: 'rest-lists',
+      authProviderRef: 'example-idp',
     })
     expect(result.success).toBe(true)
     if (result.success) {
-      expect(result.data.connector).toBe('graph-lists')
-      expect(result.data.authProviderRef).toBe('example-entra')
+      expect(result.data.connector).toBe('rest-lists')
+      expect(result.data.authProviderRef).toBe('example-idp')
     }
   })
 

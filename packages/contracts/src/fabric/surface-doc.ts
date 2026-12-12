@@ -52,7 +52,7 @@ export interface SurfaceDataSource {
   readonly query?: Record<string, unknown>
 
   /**
-   * Which connection serves this source (e.g. 'graph-lists'). Absent =
+   * Which connection serves this source (e.g. 'rest-lists'). Absent =
    * the app's own records of `entityType` (data-protocol §2.2); no
    * connection is ever implied. (dialect unification
    * the runner already read this field; the contract now declares it).

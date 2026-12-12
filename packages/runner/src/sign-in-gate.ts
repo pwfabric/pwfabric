@@ -90,7 +90,7 @@ export interface SignInGateOptions {
  * The PhiWebs account first, then the providers most visitors hold. Unknown
  * methods keep their relative order at the end.
  */
-const PROVIDER_ORDER: readonly string[] = ['phiwebs', 'microsoft', 'google', 'github']
+const PROVIDER_ORDER: readonly string[] = ['phiwebs', 'google', 'github']
 
 function byProviderOrder<T extends { readonly method: string }>(providers: readonly T[]): T[] {
   const rank = (m: string): number => {

@@ -168,6 +168,7 @@ describe('envelopeEntries', () => {
       clientId: 'client-1',
       scopes: ['openid', 'profile', 'email', 'offline_access'],
       audience: 'api://client-1',
+      doorScope: 'api://client-1/.default',
     })
     const plain = createLocalHost({ root: fixture('l-issuer-plain'), prefix: '/h' }).envelopeEntries('http://x')
     expect((plain['auth.json'] as { scopes: string[] }).scopes).toEqual(['openid', 'offline_access'])
@@ -844,7 +845,7 @@ describe('the issuer stand-in', () => {
     ).json()) as Record<string, string>
     const scope = await fetch(
       `${s.base}/oidc/token`,
-      form({ grant_type: 'refresh_token', refresh_token: tok.refresh_token!, client_id: 'client-1', scope: 'https://graph.example/.default' })
+      form({ grant_type: 'refresh_token', refresh_token: tok.refresh_token!, client_id: 'client-1', scope: 'https://api.example/.default' })
     )
     expect(((await scope.json()) as { error: string }).error).toBe('invalid_scope')
     const missing = await fetch(`${s.base}/oidc/token`, form({ grant_type: 'refresh_token', client_id: 'client-1' }))

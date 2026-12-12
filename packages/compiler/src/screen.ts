@@ -109,6 +109,9 @@ const FORBIDDEN_LITERAL_PATTERNS: ReadonlyArray<readonly [RegExp, string]> = [
   [/\bcreateElement\s*\(\s*['"`]iframe['"`]/, "createElement('iframe')"],
 ] as const
 
+const NOT_NEWLINE = /[^\n]/g
+const WHITESPACE = /\s/
+
 /**
  * Blank out comments and (optionally) string/template/regex literal CONTENT,
  * preserving byte offsets and newlines so reported line numbers stay true.
@@ -135,19 +138,18 @@ export function maskSource(src: string, blankLiterals: boolean): string {
     const two = src.slice(i, i + 2)
 
     if (two === '//') {
-      while (i < src.length && src[i] !== '\n') {
-        out += ' '
-        i++
-      }
+      let end = src.indexOf('\n', i)
+      if (end < 0) end = src.length
+      out += ' '.repeat(end - i)
+      i = end
       continue
     }
     if (two === '/*') {
-      while (i < src.length && src.slice(i, i + 2) !== '*/') {
-        out += blank(src[i] as string)
-        i++
-      }
+      let end = src.indexOf('*/', i)
+      if (end < 0) end = src.length
+      out += src.slice(i, end).replace(NOT_NEWLINE, ' ')
       out += '  '
-      i += 2
+      i = end + 2
       continue
     }
 
@@ -236,9 +238,22 @@ export function maskSource(src: string, blankLiterals: boolean): string {
       continue
     }
 
-    out += c
-    if (!/\s/.test(c)) prev = c
-    i++
+    // A run of code up to the next character that can open a literal or a comment.
+    let j = i + 1
+    while (j < src.length) {
+      const k = src.charCodeAt(j)
+      if (k === 39 || k === 34 || k === 96 || k === 47) break // ' " ` /
+      j++
+    }
+    const run = src.slice(i, j)
+    out += run
+    for (let q = run.length - 1; q >= 0; q--) {
+      if (!WHITESPACE.test(run[q] as string)) {
+        prev = run[q] as string
+        break
+      }
+    }
+    i = j
   }
   return out
 }
@@ -260,6 +275,20 @@ function statementIndex(src: string, matchIndex: number): number {
   let i = matchIndex
   while (i < src.length && /[\n; \t]/.test(src[i] as string)) i++
   return i
+}
+
+/** A value-level import a scan found: its specifier and the line its statement starts on. */
+export interface ScannedImport {
+  readonly spec: string
+  readonly line: number
+}
+
+/** What scanning one source's text finds, before any import is judged: plain data, safe to cache by content hash. */
+export interface SourceScan {
+  /** Violations of the forbidden-capability patterns. */
+  readonly violations: readonly string[]
+  /** Every value-level (not `import type`) import and re-export. */
+  readonly imports: readonly ScannedImport[]
 }
 
 /** Options for {@link screenSource}. */
@@ -310,7 +339,7 @@ export interface ScreenOptions {
  *    a banned capability. Closing that class needs an execution sandbox (CSP +
  *    an isolated origin/worker for block bundles), not a string scan.
  */
-export function screenSource(source: string, opts?: ScreenOptions): ScreenResult {
+export function scanSource(source: string): SourceScan {
   const violations: string[] = []
 
   // Layer 2 runs over fully-masked source (comments + literal content gone).
@@ -346,22 +375,40 @@ export function screenSource(source: string, opts?: ScreenOptions): ScreenResult
     specs.push({ typeOnly: false, spec: m[1] as string, index: m.index })
   }
 
+  const imports: ScannedImport[] = []
   for (const s of specs) {
     if (s.typeOnly) continue
-    const line = lineOf(withStrings, statementIndex(withStrings, s.index))
+    imports.push({ spec: s.spec, line: lineOf(withStrings, statementIndex(withStrings, s.index)) })
+  }
+  return { violations, imports }
+}
+
+/**
+ * Judge a {@link scanSource} result: the scan's own violations, then each value
+ * import against the allowlist and `opts.allowRelativeImport`. Cheap; the scan
+ * is the expensive part and depends on the source text alone, so a caller may
+ * cache it by content hash.
+ */
+export function screenFromScan(scan: SourceScan, opts?: ScreenOptions): ScreenResult {
+  const violations = [...scan.violations]
+  for (const s of scan.imports) {
     if (s.spec.startsWith('.') && opts?.allowRelativeImport?.(s.spec)) continue
     if (s.spec.startsWith('.') || s.spec.startsWith('/')) {
       violations.push(
-        `line ${line}: relative import '${s.spec}' — a generated block is bundled as a single self-contained file; only \`import type\` may reference a sibling module`
+        `line ${s.line}: relative import '${s.spec}' — a generated block is bundled as a single self-contained file; only \`import type\` may reference a sibling module`
       )
     } else if (!SCREEN_IMPORT_ALLOWLIST.includes(s.spec)) {
       violations.push(
-        `line ${line}: import '${s.spec}' is outside the block import allowlist (${SCREEN_IMPORT_ALLOWLIST.join(', ')})`
+        `line ${s.line}: import '${s.spec}' is outside the block import allowlist (${SCREEN_IMPORT_ALLOWLIST.join(', ')})`
       )
     }
   }
-
   return violations.length === 0 ? { ok: true } : { ok: false, violations }
+}
+
+/** Screen one source: {@link scanSource}, then {@link screenFromScan}. */
+export function screenSource(source: string, opts?: ScreenOptions): ScreenResult {
+  return screenFromScan(scanSource(source), opts)
 }
 
 /** Alternative name for `screenSource`. */

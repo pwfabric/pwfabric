@@ -12,6 +12,14 @@
  *  - With no rule at all, every model is open to every visitor; once the app
  *    declares a rule, a model no rule names is closed.
  *  - A `count` grant answers the plain, unfiltered `/count` only.
+ *  - An `aggregate` grant answers every `/count` and `/aggregate` — with a
+ *    filter, a sum, an average, a `groupBy` — over EVERY row, and never a
+ *    row: likes per item, votes per option, without the list of who voted.
+ *    It counts only by the fields its rule's `aggregate.fields` lists (never
+ *    an identity field: owner, e-mail, a person, a `match` field), takes no
+ *    `search`, and leaves out a group smaller than `aggregate.minGroup`
+ *    (aggregateScopeOf): grouped or filtered by a voter, a number says who
+ *    voted for what. A caller who may `list` every row keeps every query.
  *  - A model some rule names is closed: a request passes when a rule whose
  *    subject matches the caller (`public`, `member`, or one of the caller's
  *    roles) grants its verb. `own` limits the grant to the caller's records.
@@ -53,15 +61,15 @@
 
 import { randomUUID } from 'node:crypto'
 import { HostError } from './http.js'
-import { prepareRecordWrite } from '@pwfabric/contracts/record-write'
+import { isIdentityField, prepareRecordWrite } from '@pwfabric/contracts/record-write'
 import { readEntities, readSeed, type AuthDeclaration, type EntityDeclaration, type MatchCaller } from './definitions.js'
-import { aggregate, matches, parseFilter, parseSort, sortRows, type AggregateResult, type Filter, type Row } from './query.js'
+import { aggregateGrouped, filterFields, matches, matchesSearch, searchWords, parseFilter, parseSort, sortRows, type AggregateResult, type Filter, type Row } from './query.js'
 import type { Principal } from './tokens.js'
 
 export type Scope = 'project' | 'owner'
 
 /** The verbs a rule grants (`read` and `write` expand to these). */
-export type AccessVerb = 'create' | 'list' | 'view' | 'update' | 'delete' | 'count'
+export type AccessVerb = 'create' | 'list' | 'view' | 'update' | 'delete' | 'count' | 'aggregate'
 /** What one verb allows the caller: nothing, their own records, or every record. */
 export type AccessReach = 'none' | 'own' | 'all'
 type Verb = AccessVerb
@@ -75,6 +83,7 @@ const VERBS: Readonly<Record<string, readonly Verb[]>> = {
   update: ['update'],
   delete: ['delete'],
   count: ['count'],
+  aggregate: ['aggregate'],
   read: ['list', 'view'],
   write: ['create', 'update', 'delete'],
 }
@@ -145,8 +154,8 @@ interface CallerRoles {
 
 const NONE: AccessGrant = { all: false, limits: [] }
 const ALL: AccessGrant = { all: true, limits: [] }
-const OPEN_GRANTS: Grants = { create: ALL, list: ALL, view: ALL, update: ALL, delete: ALL, count: ALL }
-const CLOSED_GRANTS: Grants = { create: NONE, list: NONE, view: NONE, update: NONE, delete: NONE, count: NONE }
+const OPEN_GRANTS: Grants = { create: ALL, list: ALL, view: ALL, update: ALL, delete: ALL, count: ALL, aggregate: ALL }
+const CLOSED_GRANTS: Grants = { create: NONE, list: NONE, view: NONE, update: NONE, delete: NONE, count: NONE, aggregate: NONE }
 
 function namesOf(entity: EntityDeclaration): Set<string> {
   return new Set([norm(entity.typeId), ...(entity.displayName ? [norm(entity.displayName)] : [])])
@@ -207,6 +216,7 @@ export function grantsOf(entity: EntityDeclaration, auth: AuthDeclaration | unde
     update: { all: false, limits: [] },
     delete: { all: false, limits: [] },
     count: { all: false, limits: [] },
+    aggregate: { all: false, limits: [] },
   }
   for (const r of rules) {
     const subject = r.subject.trim()
@@ -250,7 +260,40 @@ export function accessOf(entity: EntityDeclaration, auth: AuthDeclaration | unde
     update: reachOf(g.update),
     delete: reachOf(g.delete),
     count: reachOf(g.count),
+    aggregate: reachOf(g.aggregate),
   }
+}
+
+/**
+ * What an `aggregate`-only caller may count by: the fields the `aggregate`
+ * rules that apply to them list in `aggregate.fields` (rules add up), less
+ * every identity field — the owner, an e-mail, a person, a `match` field —
+ * and the smallest group answered, the largest `aggregate.minGroup` (1).
+ */
+export interface AggregateScope {
+  readonly fields: ReadonlySet<string>
+  readonly minGroup: number
+}
+
+export function aggregateScopeOf(entity: EntityDeclaration, auth: AuthDeclaration | undefined, caller: CallerRoles): AggregateScope {
+  const declared = new Map(entity.fields.map((f) => [f.name, f]))
+  const matched = matchedFields(entity, auth)
+  const fields = new Set<string>()
+  let minGroup = 1
+  for (const r of rulesOf(entity, auth) ?? []) {
+    const subject = r.subject.trim()
+    const applies =
+      subject === 'public' || (caller.principal !== undefined && (subject === 'member' || caller.roles.includes(subject)))
+    if (!applies || r.match !== undefined) continue
+    const { verbs, own } = parseRule(r.rule)
+    if (own || !verbs.includes('aggregate') || !r.aggregate) continue
+    minGroup = Math.max(minGroup, r.aggregate.minGroup)
+    for (const name of r.aggregate.fields) {
+      const field = declared.get(name)
+      if (field && !isIdentityField(field) && !matched.has(name)) fields.add(name)
+    }
+  }
+  return { fields, minGroup }
 }
 
 /** Whether `grant` reaches a stored record for `principal`. */
@@ -347,6 +390,39 @@ export interface RecordStoreOptions {
   readonly readOnly?: boolean
   /** The roles the development user carries; default: every role auth.json declares. */
   readonly devRoles?: readonly string[]
+}
+
+/**
+ * `data` without a group smaller than `minGroup`, and — when a filter
+ * narrowed it — with no number at all when the whole answer is: a group of
+ * one is one person's answer.
+ */
+function withMinGroup(data: AggregateResult, minGroup: number, filtered: boolean, complement = 0): AggregateResult {
+  if (minGroup <= 1) return data
+  let out: AggregateResult = data
+  if (data.groups) {
+    const kept = data.groups.filter((g) => g.count >= minGroup)
+    out = { ...data, groups: kept }
+    // A total that still counts a left-out group gives it away (total minus
+    // the groups shown): recount the total from the groups that are kept.
+    if (kept.length < data.groups.length) out = { ...out, ...totalOf(kept, data.fn) }
+  }
+  // A narrowed answer, or what it leaves out (the whole minus it), smaller
+  // than minGroup is one person's answer: no number at all.
+  const tooSmall = (n: number): boolean => n > 0 && n < minGroup
+  if (filtered && (out.count < minGroup || tooSmall(complement))) {
+    return { ...out, value: null, count: 0, ...(out.groups ? { groups: [] } : {}) }
+  }
+  return out
+}
+
+/** The total of the kept groups: count, sum or count-weighted average. */
+function totalOf(groups: readonly { value: number | null; count: number }[], fn: AggregateResult['fn']): { value: number | null; count: number } {
+  const count = groups.reduce((n, g) => n + g.count, 0)
+  if (fn === 'count') return { value: count, count }
+  if (fn === 'sum') return { value: groups.reduce((n, g) => n + (g.value ?? 0), 0), count }
+  if (count === 0) return { value: null, count }
+  return { value: groups.reduce((n, g) => n + (g.value ?? 0) * g.count, 0) / count, count }
 }
 
 export class RecordStore {
@@ -454,7 +530,10 @@ export class RecordStore {
     const rows = [...this.collection(target.entity).values()]
       .filter((s) => reaches(grant, s, target.caller.principal))
       .map((s) => s.record)
-    return filter ? rows.filter((r) => matches(r, filter)) : rows
+    const filtered = filter ? rows.filter((r) => matches(r, filter)) : rows
+    // `search`: every word in some text field of the record (data-protocol §5.1, proposed).
+    const words = searchWords(params.get('search'))
+    return words.length > 0 ? filtered.filter((r) => matchesSearch(r, words)) : filtered
   }
 
   list(target: Target, params: URLSearchParams): ListAnswer {
@@ -494,14 +573,64 @@ export class RecordStore {
       throw new HostError(400, 'INVALID_QUERY', 'fn must be count, sum or avg.')
     }
     const field = plainCount ? undefined : (params.get('field') ?? undefined)
+    const groupBy = plainCount ? undefined : (params.get('groupBy') ?? undefined) || undefined
     if (fn !== 'count' && !field) throw new HostError(400, 'INVALID_QUERY', `${fn} needs a field.`)
     const access = this.access(target)
-    const bare = plainCount && params.get('filter') === null
-    const grant = bare && access.count.all ? ALL : this.allow(target, 'list', access)
-    const rows = this.rows(target, grant, params)
-    return {
-      data: aggregate(rows, fn, field),
+    const narrowed = params.get('filter') !== null || searchWords(params.get('search')).length > 0
+    const answer = (grant: AccessGrant, data: AggregateResult): AggregateAnswer => ({
+      data,
       meta: { scope: grant.all ? 'project' : 'owner', timestamp: new Date().toISOString() },
+    })
+    // A caller who may list every row may count them any way; a `count`
+    // grant answers the plain total and nothing narrower.
+    if (access.list.all || (plainCount && !narrowed && access.count.all)) {
+      return answer(ALL, aggregateGrouped(this.rows(target, ALL, params), fn, field, groupBy))
+    }
+    if (!access.aggregate.all) {
+      const grant = this.allow(target, 'list', access)
+      return answer(grant, aggregateGrouped(this.rows(target, grant, params), fn, field, groupBy))
+    }
+    // An `aggregate` grant reaches every row for a number, never for a row —
+    // and counts only by the fields its rule lists.
+    const scope = aggregateScopeOf(target.entity, target.auth, { principal: target.caller.principal, roles: this.rolesOf(target) })
+    this.guardAggregate(target, params, scope, field, groupBy)
+    const rows = this.rows(target, ALL, params)
+    const data = aggregateGrouped(rows, fn, field, groupBy)
+    const filtered = params.get('filter') !== null
+    let complement = 0
+    if (filtered && scope.minGroup > 1) {
+      const whole = new URLSearchParams(params)
+      whole.delete('filter')
+      complement = this.rows(target, ALL, whole).length - rows.length
+    }
+    return answer(ALL, withMinGroup(data, scope.minGroup, filtered, complement))
+  }
+
+  /** Refuse, `403`, an aggregate an `aggregate`-only caller may not ask: a field outside its scope, or a search. */
+  private guardAggregate(target: Target, params: URLSearchParams, scope: AggregateScope, field: string | undefined, groupBy: string | undefined): void {
+    const name = target.entity.displayName ?? target.entity.typeId
+    const refuse = (message: string): never => {
+      throw new HostError(403, 'FORBIDDEN', `${message} — ${name} records may be counted only by ${
+        scope.fields.size > 0 ? [...scope.fields].join(', ') : 'nothing (the access rule lists no aggregate.fields)'
+      }.`)
+    }
+    if (searchWords(params.get('search')).length > 0) refuse('search is not allowed on a count')
+    if (groupBy !== undefined && !scope.fields.has(groupBy)) refuse(`groupBy ${groupBy} is not allowed`)
+    if (field !== undefined && !scope.fields.has(field)) refuse(`field ${field} is not allowed`)
+    let filter: Filter | undefined
+    try {
+      filter = parseFilter(params.get('filter'))
+    } catch {
+      throw new HostError(400, 'INVALID_QUERY', 'filter must be a JSON filter object.')
+    }
+    for (const f of filter ? filterFields(filter) : []) {
+      if (!scope.fields.has(f)) refuse(`filter on ${f} is not allowed`)
+    }
+    // A filter, even a single `eq`, splits the rows two ways; two answers subtract to a group smaller
+    // than minGroup (also with groupBy: unfiltered group minus filtered group). Under minGroup an
+    // aggregate-only caller asks groupBy only: small groups suppressed, the total recounted.
+    if (filter && scope.minGroup > 1) {
+      refuse("filters are not allowed here (minGroup applies) — ask groupBy on a listed field instead")
     }
   }
 

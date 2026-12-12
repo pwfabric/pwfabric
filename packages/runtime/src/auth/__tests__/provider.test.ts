@@ -8,150 +8,11 @@
 
 import { describe, it, expect, beforeEach, vi, afterEach } from 'vitest'
 import {
-  MsalAuthProvider,
   ApiKeyAuthProvider,
   OAuth2PkceAuthProvider,
   createAuthProvider,
 } from '../provider.js'
-import type { MsalConfig, ApiKeyConfig, OAuth2Config } from '../types.js'
-
-describe('MsalAuthProvider', () => {
-  let provider: MsalAuthProvider
-  const config: MsalConfig = {
-    type: 'msal',
-    clientId: 'test-client-id',
-    worldId: 'test-tenant-id',
-    redirectUri: 'http://localhost:3000',
-    scopes: ['user.read'],
-  }
-
-  beforeEach(() => {
-    provider = new MsalAuthProvider(config)
-  })
-
-  describe('initialize', () => {
-    it('should initialize provider', async () => {
-      await provider.initialize()
-      // Provider should be ready after initialization
-      expect(provider.type).toBe('msal')
-    })
-  })
-
-  describe('login', () => {
-    it('should fail if not initialized', async () => {
-      const result = await provider.login()
-
-      expect(result.success).toBe(false)
-      if (!result.success) {
-        expect(result.error.type).toBe('invalid_config')
-      }
-    })
-
-    it('should create session after login', async () => {
-      await provider.initialize()
-
-      const result = await provider.login()
-
-      expect(result.success).toBe(true)
-      if (result.success) {
-        expect(result.session.state).toBe('authenticated')
-        expect(result.session.token).toBeDefined()
-        expect(result.session.user).toBeDefined()
-      }
-    })
-
-    it('should use custom scopes if provided', async () => {
-      await provider.initialize()
-
-      const result = await provider.login({ scopes: ['mail.read'] })
-
-      expect(result.success).toBe(true)
-      if (result.success) {
-        expect(result.session.token.scopes).toEqual(['mail.read'])
-      }
-    })
-  })
-
-  describe('logout', () => {
-    it('should clear session', async () => {
-      await provider.initialize()
-      await provider.login()
-
-      await provider.logout()
-
-      expect(provider.getSession()).toBeUndefined()
-      expect(provider.isAuthenticated()).toBe(false)
-    })
-  })
-
-  describe('getSession', () => {
-    it('should return undefined when not logged in', () => {
-      expect(provider.getSession()).toBeUndefined()
-    })
-
-    it('should return session when logged in', async () => {
-      await provider.initialize()
-      await provider.login()
-
-      const session = provider.getSession()
-
-      expect(session).toBeDefined()
-      expect(session?.state).toBe('authenticated')
-    })
-  })
-
-  describe('acquireTokenSilent', () => {
-    it('should fail if no session', async () => {
-      const result = await provider.acquireTokenSilent()
-
-      expect(result.success).toBe(false)
-      if (!result.success) {
-        expect(result.error.type).toBe('token_expired')
-      }
-    })
-
-    it('should return token if session exists', async () => {
-      await provider.initialize()
-      await provider.login()
-
-      const result = await provider.acquireTokenSilent()
-
-      expect(result.success).toBe(true)
-      if (result.success) {
-        expect(result.token.accessToken).toBeDefined()
-      }
-    })
-  })
-
-  describe('isAuthenticated', () => {
-    it('should return false when not logged in', () => {
-      expect(provider.isAuthenticated()).toBe(false)
-    })
-
-    it('should return true when logged in', async () => {
-      await provider.initialize()
-      await provider.login()
-
-      expect(provider.isAuthenticated()).toBe(true)
-    })
-  })
-
-  describe('getUser', () => {
-    it('should return undefined when not logged in', () => {
-      expect(provider.getUser()).toBeUndefined()
-    })
-
-    it('should return user when logged in', async () => {
-      await provider.initialize()
-      await provider.login()
-
-      const user = provider.getUser()
-
-      expect(user).toBeDefined()
-      expect(user?.id).toBeDefined()
-    })
-  })
-})
+import type { ApiKeyConfig, OAuth2Config } from '../types.js'
 
 describe('ApiKeyAuthProvider', () => {
   let provider: ApiKeyAuthProvider
@@ -246,19 +107,6 @@ describe('ApiKeyAuthProvider', () => {
 })
 
 describe('createAuthProvider', () => {
-  it('should create MSAL provider', () => {
-    const config: MsalConfig = {
-      type: 'msal',
-      clientId: 'test-client',
-      redirectUri: 'http://localhost',
-      scopes: [],
-    }
-
-    const provider = createAuthProvider(config)
-
-    expect(provider).toBeInstanceOf(MsalAuthProvider)
-  })
-
   it('should create API key provider', () => {
     const config: ApiKeyConfig = {
       type: 'api-key',

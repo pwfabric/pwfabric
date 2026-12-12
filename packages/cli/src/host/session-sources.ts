@@ -48,6 +48,8 @@ function readableSignedOut(source: Json, entity: EntityDeclaration, auth: AuthDe
     aggregate.field === undefined &&
     aggregate.filter === undefined
   if (plainCount && access.count === 'all') return true
+  // An `aggregate` grant answers every number over every row, never a row.
+  if (aggregate !== undefined && access.aggregate === 'all') return true
   return access.list !== 'none'
 }
 

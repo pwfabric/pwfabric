@@ -9,6 +9,17 @@
  */
 
 export { runApp } from './run-app.js'
+export { mountApp } from './mount-app.js'
+export type { AppSource, AppInstance, MountAppOptions, PageOwner, RouterFactory } from './host-types.js'
+export { hostOf, registerHost, APP_ATTR } from './host-registry.js'
+export type { HostEntry } from './host-registry.js'
+export { memoryAddress, hashAddress, pathAddress, prefixedAddress } from './address-adapters.js'
+export type { AddressAdapter } from './address-adapters.js'
+export { createHostedRouter } from './hosted-router.js'
+export { dynamicBlocks, staticBlocks } from './block-registry.js'
+export type { BlockRegistry, StaticBlockModule } from './block-registry.js'
+export { parseAppManifest, checkApp, scopedSession } from './app-manifest.js'
+export type { AppManifest, AppRequires, AppIdentity, LocalizedText, HostCapabilities, AppStatus, AppCheck } from './app-manifest.js'
 export { ownApiBaseOf, isOwnApiRef } from './api-base.js'
 export { ownRecordsSource, ownRecordsCapabilities, ownRecordsReceipt } from './own-records.js'
 
@@ -39,7 +50,8 @@ export {
 export type { PageContext, PageSurface } from './first-frame.js'
 export { assemblePage, currentPageHref, marksCurrentPage } from './layout.js'
 export { localeStorageKey, mountLocaleSuggestion, preferredLocale } from './locale-suggestion.js'
-export { colorSchemeScript, colorSchemeStorageKey, createColorScheme, THEME_ATTR } from './color-scheme.js'
+export { colorSchemeScript, colorSchemeStorageKey, createColorScheme, followColorScheme, THEME_ATTR } from './color-scheme.js'
+export type { HostAppearance } from './color-scheme.js'
 export type { ColorScheme, ColorSchemeStore } from './color-scheme.js'
 export { projectAppearanceRef } from './run-app.js'
 export type { ToHref } from './helpers.js'
@@ -172,3 +184,5 @@ export {
   providerLabel,
 } from './messages.js'
 export type { RunnerMessageId, RunnerMessages, AuthErrorCode } from './messages.js'
+export { createAppLibrary, httpLibrarySource } from './app-library.js'
+export type { AppBundle, AppLibrary, AppLibraryOptions, LibraryEntry, LibrarySource, OpenOptions } from './app-library.js'

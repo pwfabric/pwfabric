@@ -11,7 +11,7 @@
  *   GET  <prefix>/oidc/authorize                           code + PKCE (S256), no consent screen:
  *                                                          the development user is signed in at once
  *   POST <prefix>/oidc/token                               authorization_code, refresh_token
- *                                                          (and refresh_token + scope "<audience>/.default"
+ *                                                          (and refresh_token + the declared "doorScope"
  *                                                          for the door token)
  *
  * The declared `clientId`, scopes and audience are kept; only the issuer
@@ -40,6 +40,8 @@ interface CodeGrant {
   readonly redirectUri: string
   readonly challenge: string
   readonly scopes: readonly string[]
+  /** The authorize request's `nonce`, echoed into the ID token (OpenID Connect Core §3.1.2.1). */
+  readonly nonce?: string
   readonly expiresAt: number
 }
 
@@ -125,12 +127,14 @@ export class DevIssuer {
       back({ error: 'invalid_request', error_description: 'PKCE with code_challenge_method=S256 is required.' })
       return
     }
+    const nonce = q.get('nonce')
     const code = this.codes.issue({
       principal: this.user,
       clientId: declared.clientId,
       redirectUri: redirectUri.toString(),
       challenge,
       scopes: (q.get('scope') ?? '').split(' ').filter(Boolean),
+      ...(nonce ? { nonce } : {}),
       expiresAt: Date.now() + CODE_TTL_MS,
     })
     back({ code })
@@ -159,7 +163,7 @@ export class DevIssuer {
         oauthError(res, 400, 'invalid_grant', 'code_verifier does not match the code_challenge.')
         return
       }
-      sendJson(res, 200, this.mint(issuer, clientId, code.principal, code.scopes, true))
+      sendJson(res, 200, this.mint(issuer, clientId, code.principal, code.scopes, true, 'access', code.scopes, code.nonce))
       return
     }
     if (grantType === 'refresh_token') {
@@ -170,9 +174,9 @@ export class DevIssuer {
       }
       const scope = form.get('scope')
       if (scope) {
-        const audience = auth.issuer?.audience?.replace(/\/+$/, '')
-        if (!audience || scope !== `${audience}/.default`) {
-          oauthError(res, 400, 'invalid_scope', 'Only the app audience scope "<audience>/.default" can be redeemed.')
+        const door = auth.issuer?.doorScope
+        if (!door || scope !== door) {
+          oauthError(res, 400, 'invalid_scope', 'Only the declared door scope ("doorScope") can be redeemed.')
           return
         }
         sendJson(res, 200, this.mint(issuer, clientId, old.principal, [scope], false, 'door', old.scopes))
@@ -192,7 +196,8 @@ export class DevIssuer {
     withIdToken: boolean,
     kind: Grant['kind'] = 'access',
     /** What the next refresh grants: a door redemption keeps the data scopes. */
-    refreshScopes: readonly string[] = scopes
+    refreshScopes: readonly string[] = scopes,
+    nonce?: string
   ): Record<string, unknown> {
     const now = Math.floor(Date.now() / 1000)
     const accessToken = this.bearer.issue({ principal, kind, expiresAt: Date.now() + ACCESS_TTL_S * 1000 })
@@ -215,6 +220,7 @@ export class DevIssuer {
               email: principal.email,
               iat: now,
               exp: now + ACCESS_TTL_S,
+              ...(nonce ? { nonce } : {}),
             })
           ),
           '',

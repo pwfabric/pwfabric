@@ -92,6 +92,18 @@ function leaf(actual: unknown, operator: string, expected: unknown): boolean {
   }
 }
 
+/** Every field a filter names, its `and` and `or` included. */
+export function filterFields(filter: Filter): string[] {
+  const out: string[] = []
+  const walk = (f: Filter): void => {
+    if (!f || typeof f !== 'object') return
+    if (typeof f.field === 'string' && f.field !== '') out.push(f.field)
+    for (const sub of [...(Array.isArray(f.and) ? f.and : []), ...(Array.isArray(f.or) ? f.or : [])]) walk(sub)
+  }
+  walk(filter)
+  return out
+}
+
 export function matches(row: Row, filter: Filter): boolean {
   const hasLeaf = typeof filter.field === 'string' && filter.field !== '' && typeof filter.operator === 'string' && filter.value !== undefined
   const ok = hasLeaf ? leaf(readField(row, filter.field as string), filter.operator as string, filter.value) : true
@@ -143,11 +155,56 @@ export function parseFilter(value: string | null): Filter | undefined {
   return parsed as Filter
 }
 
+export interface AggregateGroup {
+  readonly key: string
+  readonly value: number | null
+  readonly count: number
+}
+
 export interface AggregateResult {
   readonly fn: 'count' | 'sum' | 'avg'
   readonly field?: string
   readonly value: number | null
   readonly count: number
+  readonly groupBy?: string
+  readonly groups?: readonly AggregateGroup[]
+}
+
+/** The text a grouped value is keyed by (the runtime's `groupKeyOf`). */
+export function groupKeyOf(value: unknown): string {
+  if (value === null || value === undefined) return ''
+  if (typeof value === 'string') return value
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value)
+  return JSON.stringify(value)
+}
+
+/**
+ * `aggregate` with one `{ key, value, count }` per distinct value of
+ * `groupBy`, in first-seen order, beside the overall number.
+ */
+export function aggregateGrouped(
+  rows: readonly Row[],
+  fn: 'count' | 'sum' | 'avg',
+  field: string | undefined,
+  groupBy: string | undefined
+): AggregateResult {
+  const overall = aggregate(rows, fn, field)
+  if (!groupBy) return overall
+  const groups = new Map<string, Row[]>()
+  for (const r of rows) {
+    const key = groupKeyOf(readField(r, groupBy))
+    const list = groups.get(key)
+    if (list) list.push(r)
+    else groups.set(key, [r])
+  }
+  return {
+    ...overall,
+    groupBy,
+    groups: [...groups].map(([key, members]) => {
+      const { value, count } = aggregate(members, fn, field)
+      return { key, value, count }
+    }),
+  }
 }
 
 export function aggregate(rows: readonly Row[], fn: 'count' | 'sum' | 'avg', field: string | undefined): AggregateResult {
@@ -164,4 +221,29 @@ export function aggregate(rows: readonly Row[], fn: 'count' | 'sum' | 'avg', fie
   if (nums.length === 0) return { ...base, value: null }
   const sum = nums.reduce((a, b) => a + b, 0)
   return { ...base, value: fn === 'sum' ? sum : sum / nums.length }
+}
+
+/** The folded words of a `search` parameter; none when it is absent or blank. */
+export function searchWords(value: string | null): string[] {
+  if (!value) return []
+  return foldForSearch(value)
+    .split(/\s+/)
+    .filter((w) => w.length > 0)
+}
+
+/** Whether a record holds every word in one of its text or number fields (the runtime's `matchesSearch`). */
+export function matchesSearch(row: Row, words: readonly string[]): boolean {
+  if (words.length === 0) return true
+  const texts: string[] = []
+  const take = (v: unknown, depth: number): void => {
+    if (typeof v === 'string') texts.push(foldForSearch(v))
+    else if (typeof v === 'number') texts.push(String(v))
+    else if (depth > 0 && Array.isArray(v)) v.forEach((x) => take(x, depth - 1))
+    else if (depth > 0 && v && typeof v === 'object') Object.values(v as Row).forEach((x) => take(x, depth - 1))
+  }
+  for (const [k, v] of Object.entries(row)) {
+    if (k === 'id' || k === 'entityType' || k === 'createdAt' || k === 'updatedAt') continue
+    take(v, 2)
+  }
+  return words.every((w) => texts.some((t) => t.includes(w)))
 }

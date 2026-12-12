@@ -90,7 +90,7 @@ describe('ProjectIdentitySchema', () => {
     // The set is closed because the platform's own door implements exactly
     // these; an unknown one would render a button that authenticates nobody.
     expect(ProjectIdentitySchema.safeParse({ methods: ['okta'] }).success).toBe(false)
-    expect(IDENTITY_METHODS).toEqual(['password', 'phiwebs', 'google', 'github', 'microsoft'])
+    expect(IDENTITY_METHODS).toEqual(['password', 'phiwebs', 'google', 'github'])
   })
 
   it('names the two topologies app and external — platform is gone', () => {
@@ -112,8 +112,8 @@ describe('ProjectIdentitySchema', () => {
 })
 
 describe('SOCIAL_METHODS', () => {
-  it('is the three providers a connection can be declared for', () => {
-    expect(SOCIAL_METHODS).toEqual(['google', 'github', 'microsoft'])
+  it('is the two providers a connection can be declared for', () => {
+    expect(SOCIAL_METHODS).toEqual(['google', 'github'])
   })
 })
 
@@ -122,10 +122,11 @@ describe('IdentityConnectionSchema', () => {
     expect(IdentityConnectionSchema.parse({})).toEqual({ owner: 'shared' })
   })
 
-  it('carries a client id and a tenant, and nothing secret', () => {
+  it('carries a client id, and nothing secret', () => {
     expect(
-      IdentityConnectionSchema.parse({ owner: 'own', clientId: 'abc', tenant: 'organizations' })
-    ).toEqual({ owner: 'own', clientId: 'abc', tenant: 'organizations' })
+      IdentityConnectionSchema.parse({ owner: 'own', clientId: 'abc' })
+    ).toEqual({ owner: 'own', clientId: 'abc' })
+    expect(IdentityConnectionSchema.safeParse({ owner: 'own', tenant: 'organizations' }).success).toBe(false)
     expect(IdentityConnectionSchema.safeParse({ owner: 'own', clientSecret: 'x' }).success).toBe(
       false
     )
@@ -135,11 +136,10 @@ describe('IdentityConnectionSchema', () => {
 describe('ProjectIdentitySchema — connections', () => {
   it('accepts a shared connection and an own one with a client id', () => {
     const parsed = ProjectIdentitySchema.parse({
-      methods: ['google', 'github', 'microsoft'],
+      methods: ['google', 'github'],
       connections: {
         google: { owner: 'own', clientId: 'g-1' },
         github: {},
-        microsoft: { owner: 'own', clientId: 'm-1', tenant: 'common' },
       },
     })
     expect(parsed.connections.github).toEqual({ owner: 'shared' })

@@ -5,7 +5,7 @@
  * consumption paths, ONE engine source:
  *
  * 1. dataSource path — a surface dataSource `{kind:'entity', entityType,
- *    connector:'graph-lists'}` routes through a `ConnectorEngineRegistry`:
+ *    connector:'rest-lists'}` routes through a `ConnectorEngineRegistry`:
  *    when a loaded engine is registered under that connection name the read
  *    goes through it (constructed with the world connection's config);
  *    absent engine/config keeps today's behavior (the host's entity facade
@@ -31,8 +31,8 @@ import type { ConnectorAggregateResult, ConnectorQueryResult } from '../entity/c
 
 /**
  * Atom kinds that ship a connector engine bundle. `connector` = dynamic
- * data engine (e.g. graph-lists); `provider` = fixed-enum provider motor
- * facet (e.g. the single Graph motor behind graph-mail/graph-users/…).
+ * data engine (e.g. rest-lists); `provider` = fixed-enum provider motor
+ * facet (e.g. the single vendor motor behind acme-mail/acme-users/…).
  */
 export type ConnectorEngineKind = 'connector' | 'provider'
 
@@ -44,7 +44,7 @@ export type ConnectorEngineKind = 'connector' | 'provider'
  * same law as block bundles).
  */
 export interface ConnectorEngineDescriptor {
-  /** Atom id of the engine (e.g. 'graph-lists', 'microsoft-graph-motor'). */
+  /** Atom id of the engine (e.g. 'rest-lists', 'acme-motor'). */
   readonly id: string
   readonly kind: ConnectorEngineKind
   /** CDN URL of the ESM bundle produced by the publish pipeline. */
@@ -68,7 +68,7 @@ export interface ConnectorEngineDescriptor {
 /**
  * Per-call access-token supplier handed to an engine at construction —
  * exactly the signature the existing engines already take
- * (GraphListConnector / createGraphConnector). Re-invoked on every request
+ * (ListConnector / createGraphConnector). Re-invoked on every request
  * so token rotation is transparent. Resolving to `null` means
  * unauthenticated — engines degrade honestly (anon/empty), they do not
  * throw at construction time.

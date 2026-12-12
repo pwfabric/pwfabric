@@ -49,8 +49,8 @@ describe('authStateOf', () => {
 
 describe('authMethodsOf — the ways in', () => {
   it('password, then each provider, then the issuer', () => {
-    const auth = { provider: 'password', loginUrl: '/l', providers: [{ method: 'google' }, { method: 'microsoft' }] } as PwappAuth
-    expect(authMethodsOf({ project: PROJECT, auth, bridge: {} as AuthBridge })).toEqual(['password', 'google', 'microsoft', 'issuer'])
+    const auth = { provider: 'password', loginUrl: '/l', providers: [{ method: 'google' }, { method: 'acme' }] } as PwappAuth
+    expect(authMethodsOf({ project: PROJECT, auth, bridge: {} as AuthBridge })).toEqual(['password', 'google', 'acme', 'issuer'])
   })
 
   it('no password for an external-topology app; nothing without a door', () => {

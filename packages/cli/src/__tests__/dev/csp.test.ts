@@ -65,7 +65,7 @@ describe('content security policy', () => {
         { connection: 'shop', atomId: 'Shop', engine: { host: '{baseUrl}' } },
         { connection: 'tenant', atomId: 'Tenant', engine: { host: '{tenant}.example.org' } },
         { connection: 'dev', atomId: 'Dev', engine: { host: '{baseUrl}' } },
-        { connection: 'graph', atomId: 'Graph', moduleUrl: 'engines/Graph.12345678.mjs' },
+        { connection: 'acme', atomId: 'Acme', moduleUrl: 'engines/Acme.12345678.mjs' },
       ],
       envelopeAuth: { provider: 'password', loginUrl: 'https://session.example.com/app/w/p/login', startUrl: '/_auth/start' },
       authDefinition: { required: false, topology: 'external', issuer: { issuer: 'https://login.example.com/tenant/v2.0', clientId: 'x' } },
@@ -87,11 +87,21 @@ describe('content security policy', () => {
     expect(csp.unresolved.map((u) => [u.source, u.value])).toEqual([
       ['page:home', 'https://{{state.tenant}}.example.net/items'],
       ['connection:tenant', '{tenant}.example.org'],
-      ['engine:Graph', 'engines/Graph.12345678.mjs'],
+      ['engine:Acme', 'engines/Acme.12345678.mjs'],
       ['auth', 'https://login.example.com/tenant/v2.0'],
     ])
   })
 
+  it('adds the hosts authenticated media may be redirected to (media.hosts), filled from config', () => {
+    const csp = deriveCsp({
+      ...base,
+      connections: { connections: [{ name: 'sp', config: { storeHost: 'files.example.com' } }] },
+      engines: [{ connection: 'sp', atomId: 'Sp', engine: { host: 'api.example.com/v1.0', media: { fields: ['Image'], hosts: ['{storeHost}', '{missing}'] } } }],
+    })
+    expect(csp.directives['connect-src']).toContain('https://files.example.com')
+    expect(csp.directives['connect-src']).toContain('https://api.example.com')
+    expect(csp.unresolved.some((u) => u.value === '{missing}')).toBe(true)
+  })
   it("allows framing the app's own media document, and only that", () => {
     // An embed showing the app's own PDF was refused: there was no frame-src at all.
     const page = (props: Record<string, unknown>): Map<string, unknown> =>
@@ -219,7 +229,7 @@ describe('content security policy', () => {
     const immutable = ['public, max-age=31536000, immutable']
     expect(cacheOf('/assets/embed.1a2b3c4d.js')).toEqual(immutable)
     expect(cacheOf('/blocks/card.1a2b3c4d.mjs')).toEqual(immutable)
-    expect(cacheOf('/engines/Graph.1a2b3c4d.mjs')).toEqual(immutable)
+    expect(cacheOf('/engines/Acme.1a2b3c4d.mjs')).toEqual(immutable)
     for (const p of ['/', '/index.html', '/blocks/manifest.json', '/engines/manifest.json', '/shims/react.mjs', '/pwpack/project.json']) {
       expect(cacheOf(p), p).toEqual(['no-cache'])
     }

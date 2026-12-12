@@ -1,5 +1,10 @@
 # @pwfabric/compiler
 
+## 4.0.0
+
+- Added: `scanSource`, `screenFromScan` and the types `SourceScan` and `ScannedImport`: the screening pass split into a scan (depends on the source text alone: safe to cache by content hash) and a judgement (the import allow-list and `allowRelativeImport`). `screenSource` is both, with the same verdicts as before.
+- Changed: `maskSource` copies runs of code and comments in bulk; its output is the same text as before.
+
 ## 3.15.0
 
 - Licence: from this version the Additional Use Grant covers production use only by an individual acting for themselves, for non-commercial purposes; every other production use needs a commercial licence. The grant defines its terms; see `LICENSE` and the repository's `LICENCE.md`. Versions up to 3.14.3 keep the grant they were published with. The `LICENSE` carries the full official Business Source License 1.1 text, and names the registered company as the Licensor.

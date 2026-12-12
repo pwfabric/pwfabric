@@ -536,18 +536,17 @@ describe('the gate’s social buttons', () => {
   const SOCIAL = {
     provider: 'password',
     loginUrl: 'https://api.example/login',
-    providers: [{ method: 'github' }, { method: 'google' }, { method: 'phiwebs' }, { method: 'microsoft' }],
+    providers: [{ method: 'github' }, { method: 'google' }, { method: 'phiwebs' }],
   } as PwappAuth
 
   function buttons(): HTMLButtonElement[] {
     return Array.from(container.querySelectorAll<HTMLButtonElement>('[data-gate-provider]'))
   }
 
-  it('orders them PhiWebs account, Microsoft, Google, GitHub whatever order they were shipped in', () => {
+  it('orders them PhiWebs account, Google, GitHub whatever order they were shipped in', () => {
     mountSignInGate(container, GATED, null, { auth: SOCIAL, onProviderSignIn: vi.fn() })
     expect(buttons().map((b) => b.getAttribute('data-gate-provider'))).toEqual([
       'phiwebs',
-      'microsoft',
       'google',
       'github',
     ])
@@ -557,7 +556,6 @@ describe('the gate’s social buttons', () => {
     mountSignInGate(container, GATED, null, { auth: SOCIAL, onProviderSignIn: vi.fn() })
     expect(buttons().map((b) => [b.textContent, b.getAttribute('aria-label')])).toEqual([
       ['', 'gate.provider.phiwebs'],
-      ['', 'gate.provider.microsoft'],
       ['', 'gate.provider.google'],
       ['', 'gate.provider.github'],
     ])

@@ -40,7 +40,6 @@ export default mergeConfig(
           // the browser measurement the arc ends on — an unknown address on
           // the deployed app must render this page, not the entry surface.
           'src/not-found.ts',
-          'src/graph-list-connector.ts',
           'src/index.ts',
         ],
       },

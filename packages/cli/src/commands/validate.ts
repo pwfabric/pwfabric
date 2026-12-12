@@ -2,13 +2,20 @@
  * `pwf validate [dir]` — checks a pwpack folder and its pinned packs.
  */
 import type { Command, CommandIO, ParsedArgs } from './types.js'
-import { boolFlag, guard } from './lib/flags.js'
+import { boolFlag, guard, stringFlag } from './lib/flags.js'
+import { readdirSync, readFileSync, statSync } from 'node:fs'
+import { join, relative, sep } from 'node:path'
+import { checkEditedFile } from '@pwfabric/contracts/edit-policy'
+import type { EditPolicy } from '@pwfabric/contracts/edit-policy'
+import { assemblePwapp } from '../dev/assemble.js'
 import { readProject, resolveFrom } from './lib/project.js'
 import { countLine, printIssues, validateProject } from './lib/report.js'
 
 export async function runValidate(args: ParsedArgs, io: CommandIO): Promise<number> {
   const root = resolveFrom(io.cwd, args.positionals[0])
   const result = await validateProject(root, await readProject(root))
+  const editedDir = stringFlag(args, 'edited')
+  if (editedDir !== undefined) return runValidateEdited(root, resolveFrom(io.cwd, editedDir), io, boolFlag(args, 'json'), result.ok)
   if (boolFlag(args, 'json')) {
     io.out(JSON.stringify(result, null, 2))
     return result.ok ? 0 : 1
@@ -21,13 +28,46 @@ export async function runValidate(args: ParsedArgs, io: CommandIO): Promise<numb
   return result.ok ? 0 : 1
 }
 
+/** `--edited <dir>`: the app's files as an administrator edited them in the library, judged against the built app and its edit policy. */
+async function runValidateEdited(root: string, dir: string, io: CommandIO, asJson: boolean, projectOk: boolean): Promise<number> {
+  const built = await assemblePwapp(root)
+  const read = (name: string): unknown => {
+    const b = built.files.get(name)
+    return b ? JSON.parse(new TextDecoder().decode(b)) : undefined
+  }
+  const policy = read('pwpack/edit-policy.json') as EditPolicy | undefined
+  if (!policy) { io.err('this app declares no app/definitions/edit-policy.json'); return 1 }
+  const manifest = (read('blocks/manifest.json') ?? []) as never[]
+  const fontList = ((read('pwpack/appearance.json') as { theme?: { fonts?: { family?: string }[] } } | undefined)?.theme?.fonts ?? []).map((f) => f.family ?? '')
+  const walk = (d: string): string[] => readdirSync(d).flatMap((n) => (statSync(join(d, n)).isDirectory() ? walk(join(d, n)) : n.endsWith('.json') ? [join(d, n)] : []))
+  const results: { file: string; ok: boolean; reasons: readonly string[] }[] = []
+  for (const abs of walk(dir)) {
+    const file = relative(dir, abs).split(sep).join('/')
+    let edited: unknown
+    try { edited = JSON.parse(readFileSync(abs, 'utf8')) } catch { results.push({ file, ok: false, reasons: [`${file}: not valid JSON`] }); continue }
+    const v = checkEditedFile({ file, bundled: read(`pwpack/${file}`), edited, policy, manifest, fonts: fontList })
+    results.push({ file, ok: v.ok, reasons: v.reasons })
+  }
+  const ok = projectOk && results.every((r) => r.ok)
+  if (asJson) io.out(JSON.stringify({ ok, files: results }, null, 2))
+  else {
+    for (const r of results) {
+      if (r.ok) io.out(`edited ${r.file}: accepted`)
+      else io.err(['edited ' + r.file + ': REFUSED (the bundled copy would be used)', ...r.reasons.map((x) => '  - ' + x)].join('\n'))
+    }
+    io.out(`${results.length} edited file(s), ${results.filter((r) => !r.ok).length} refused`)
+  }
+  return ok ? 0 : 1
+}
+
 export const validate: Command = {
   name: 'validate',
   summary: 'Check a pwpack folder and the packs it pins',
-  usage: `pwf validate [dir] [--json]
+  usage: `pwf validate [dir] [--json] [--edited <dir>]
 
   dir      the pwpack folder (default: the current folder)
   --json   print the raw result (ok, issues, identity, layout, atoms)
+  --edited <dir>  also judge the app's files as edited in a library (same paths as pwpack/: appearance.json, surfaces/home.receipt.json, messages/tr.json) against the app's edit policy (app/definitions/edit-policy.json)
 
 Every packs[] pin is looked up in .pwf/packs/<id>@<version>/: a build that is
 not there is a warning, one whose content hash differs from the pin is an
@@ -51,6 +91,11 @@ The manifest is a block's only definition of its props (3.0). A source file
 that imports zod is an error (BLOCK_IMPORTS_ZOD; \`pwf migrate blocks\` moves
 the schema into the manifest), and a prop declaration the runtime cannot
 read, or whose default does not fit it, is a warning (BLOCK_PROP_DECLARATION).
+A block's relative value import of a file that is neither shared lib code
+(atoms/lib/) nor a _shared-* file is an error (BLOCK_IMPORT_NOT_COMPANION):
+the build refuses it as NOT_A_COMPANION. A requires range the pinned build of
+that pack does not satisfy is a warning (REQUIRES_EXCLUDES_PIN; below 1.0.0 a
+caret range means one minor only).
 
 The app writes every word. MESSAGES_MISSING lists the runner message ids the
 app can reach (its sign-in screen, account labels, not-found page …) that

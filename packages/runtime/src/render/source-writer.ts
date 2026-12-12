@@ -20,6 +20,7 @@
  */
 
 import type { DataServiceInterface } from '../data/types.js'
+import type { EntityConnector } from '../entity/connector.js'
 import type { EntityFacade } from '../entity/facade.js'
 import type { EntityMutationResult } from '../entity/types.js'
 import { toFormWriteError } from '../forms/form-write-target.js'
@@ -37,6 +38,14 @@ export interface RecordWrite {
   /** The HTTP verb of an update (`PATCH` unless a form binding says `PUT`). */
   readonly updateMethod?: 'PUT' | 'PATCH'
 }
+
+/** The reserved key of a write's values that carries `File`s to upload (a connector's `write.upload`). */
+export const FILES_KEY = '$files'
+/** Reserved keys for PICTURE COLUMNS: `$images` (the `File`s) and `$imageFields` (the column each one fills, same order). */
+export const IMAGES_KEY = '$images'
+export const IMAGE_FIELDS_KEY = '$imageFields'
+/** Optional alt texts of `$images`, same order; stored as `altText` in the picture value. */
+export const IMAGE_ALTS_KEY = '$imageAlts'
 
 export type SourceWriter = (sourceId: string, write: RecordWrite) => Promise<EntityMutationResult>
 
@@ -70,6 +79,8 @@ function recordFieldsOf(
 ): Record<string, unknown> {
   if (!fields) return { ...values }
   const out: Record<string, unknown> = {}
+  // The files a write carries for a connector that declares `write.upload`: not a field, kept as they are.
+  for (const key of [FILES_KEY, IMAGES_KEY, IMAGE_FIELDS_KEY, IMAGE_ALTS_KEY]) if (key in values) out[key] = values[key]
   for (const [k, v] of Object.entries(values)) {
     if (!Object.prototype.hasOwnProperty.call(fields, k)) continue
     out[k] = asFieldType(fields[k] as string, v)
@@ -109,13 +120,15 @@ function fileFieldOf(values: Readonly<Record<string, unknown>>): string | undefi
     (typeof Blob !== 'undefined' && v instanceof Blob) ||
     (typeof FileList !== 'undefined' && v instanceof FileList) ||
     (Array.isArray(v) && v.some(isFile))
-  return Object.keys(values).find((k) => isFile(values[k]))
+  return Object.keys(values).find((k) => k !== FILES_KEY && k !== IMAGES_KEY && isFile(values[k]))
 }
 
 export function createSourceWriter(deps: {
   readonly dataSources: readonly SurfaceDataSourceDefinition[] | undefined
   readonly entityFacade: EntityFacade | null | undefined
   readonly dataService: DataServiceInterface | null | undefined
+  /** The page's connector engines: a source that names a `connector` writes through it. */
+  readonly engines?: { resolve(name: string): Promise<unknown> } | null | undefined
 }): SourceWriter {
   const byId = new Map((deps.dataSources ?? []).map((s) => [s.id, s]))
   return async (sourceId, write) => {
@@ -132,7 +145,30 @@ export function createSourceWriter(deps: {
     if ((write.op === 'update' || write.op === 'delete') && !write.id) {
       return refused('validation', `A ${write.op} of "${sourceId}" names no record id.`)
     }
-    const { entityFacade, dataService } = deps
+    const { entityFacade, dataService, engines } = deps
+    // A source that names a connector writes where it reads: through that connector's engine.
+    if (source?.kind === 'entity' && source.entityType && source.connector && engines) {
+      const engine = (await engines.resolve(source.connector)) as Partial<EntityConnector> | null | undefined
+      if (!engine) return refused('connector', `Connector '${source.connector}' is not connected.`)
+      const entityType = source.entityType as never
+      const done =
+        write.op === 'create' && engine.create
+          ? await engine.create(entityType, values)
+          : write.op === 'update' && engine.update
+            ? await engine.update(entityType, write.id as never, values)
+            : write.op === 'delete' && engine.delete
+              ? await engine.delete(entityType, write.id as never)
+              : undefined
+      if (!done) return refused('connector', `Connector '${source.connector}' cannot ${write.op}.`)
+      if (!done.success) return refused('connector', done.error)
+      const rec = done.data ?? {}
+      const rid = rec['id']
+      return {
+        success: true,
+        data: rec as never,
+        id: (typeof rid === 'string' || typeof rid === 'number' ? String(rid) : (write.id ?? sourceId)) as never,
+      }
+    }
     if (source?.kind === 'entity' && source.entityType && entityFacade) {
       const entityType = source.entityType as never
       if (write.op === 'create') return entityFacade.store.create(entityType, values)

@@ -9,7 +9,6 @@
 import type {
   AuthProviderType,
   AuthProviderConfig,
-  MsalConfig,
   OAuth2Config,
   ApiKeyConfig,
   AuthSession,
@@ -73,114 +72,6 @@ export interface LoginOptions {
   readonly scopes?: readonly string[]
   readonly prompt?: 'login' | 'consent' | 'select_account' | 'none'
   readonly loginHint?: string
-}
-
-// ============================================================
-// MSAL AUTH PROVIDER (Stub)
-// ============================================================
-
-/**
- * MSAL authentication provider
- *
- * Note: This is a stub implementation. In production, this would
- * integrate with @azure/msal-browser or @azure/msal-node.
- */
-export class MsalAuthProvider implements AuthProvider {
-  readonly type: AuthProviderType = 'msal'
-  readonly config: MsalConfig
-
-  private session: AuthSession | undefined
-  private initialized = false
-
-  constructor(config: MsalConfig) {
-    this.config = config
-  }
-
-  async initialize(): Promise<void> {
-    // In production: Initialize MSAL instance
-    this.initialized = true
-  }
-
-  async login(options?: LoginOptions): Promise<AuthResult> {
-    if (!this.initialized) {
-      return {
-        success: false,
-        error: {
-          type: 'invalid_config',
-          message: 'Provider not initialized',
-        },
-      }
-    }
-
-    // Stub: Create mock session
-    const scopes = options?.scopes ?? this.config.scopes
-    const token: AuthToken = {
-      accessToken: 'mock_access_token',
-      idToken: 'mock_id_token',
-      expiresAt: Date.now() + 3600000, // 1 hour
-      scopes,
-    }
-
-    const user: UserIdentity = {
-      id: 'mock_user_id',
-      name: 'Mock User',
-      email: 'mock@example.com',
-      ...(this.config.worldId !== undefined ? { worldId: this.config.worldId } : {}),
-    }
-
-    this.session = {
-      id: `session_${Date.now()}`,
-      state: 'authenticated',
-      user,
-      token,
-      provider: 'msal',
-      createdAt: Date.now(),
-      expiresAt: token.expiresAt,
-    }
-
-    return { success: true, session: this.session }
-  }
-
-  async logout(): Promise<void> {
-    this.session = undefined
-  }
-
-  getSession(): AuthSession | undefined {
-    return this.session
-  }
-
-  async acquireTokenSilent(_scopes?: readonly string[]): Promise<TokenResult> {
-    if (!this.session?.token) {
-      return {
-        success: false,
-        error: {
-          type: 'token_expired',
-          message: 'No active session',
-        },
-      }
-    }
-
-    // Check if token is expired
-    if (this.session.token.expiresAt < Date.now()) {
-      return {
-        success: false,
-        error: {
-          type: 'token_expired',
-          message: 'Token has expired',
-        },
-      }
-    }
-
-    return { success: true, token: this.session.token }
-  }
-
-  isAuthenticated(): boolean {
-    return this.session?.state === 'authenticated'
-  }
-
-  getUser(): UserIdentity | undefined {
-    return this.session?.user
-  }
 }
 
 // ============================================================
@@ -612,8 +503,6 @@ export class ApiKeyAuthProvider implements AuthProvider {
  */
 export function createAuthProvider(config: AuthProviderConfig): AuthProvider {
   switch (config.type) {
-    case 'msal':
-      return new MsalAuthProvider(config as MsalConfig)
     case 'oauth2':
       return new OAuth2PkceAuthProvider(config as OAuth2Config)
     case 'api-key':

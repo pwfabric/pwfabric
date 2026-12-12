@@ -21,8 +21,6 @@ export const IdentityConnectionSchema = z
   .object({
     owner: z.enum(['shared', 'own']).default('shared'),
     clientId: z.string().min(1).max(200).optional(),
-    // microsoft: tenant id | 'organizations' | 'common'
-    tenant: z.string().min(1).max(100).optional(),
   })
   .strict()
 

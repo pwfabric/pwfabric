@@ -116,7 +116,7 @@ describe('loadEnvelope with a publish version', () => {
 describe('loadEnvelope: module URLs resolve against the app folder, not the page', () => {
   const blocks = [{ blockType: 'text', moduleUrl: 'blocks/text.1a2b3c4d.mjs', integrity: 'x' }]
   const engines = [
-    { connection: 'graph', atomId: 'Graph', kind: 'connector', moduleUrl: 'engines/Graph.1a2b3c4d.mjs', integrity: 'y' },
+    { connection: 'acme', atomId: 'Acme', kind: 'connector', moduleUrl: 'engines/Acme.1a2b3c4d.mjs', integrity: 'y' },
     { connection: 'decl', atomId: 'Decl', kind: 'connector', engine: { kind: 'rest' } },
   ]
   const files = (prefix: string): Record<string, unknown> => ({
@@ -129,7 +129,7 @@ describe('loadEnvelope: module URLs resolve against the app folder, not the page
     for (const documentBase of ['https://app.example/', 'https://app.example/index.html', 'https://host.example/apps/menu/']) {
       const env = await loadEnvelope({ ...AT, documentBase }, served(files('./')).fetchJson)
       expect(env.blockManifest[0]?.moduleUrl).toBe(new URL('blocks/text.1a2b3c4d.mjs', documentBase).href)
-      expect(env.engineManifest?.[0]?.moduleUrl).toBe(new URL('engines/Graph.1a2b3c4d.mjs', documentBase).href)
+      expect(env.engineManifest?.[0]?.moduleUrl).toBe(new URL('engines/Acme.1a2b3c4d.mjs', documentBase).href)
     }
   })
 
@@ -142,7 +142,7 @@ describe('loadEnvelope: module URLs resolve against the app folder, not the page
     }
     const env = await loadEnvelope(at, served({ ...files('/assets/menu/'), '/assets/menu/pwpack/project.json': project }).fetchJson)
     expect(env.blockManifest[0]?.moduleUrl).toBe('https://host.example/assets/menu/blocks/text.1a2b3c4d.mjs')
-    expect(env.engineManifest?.[0]?.moduleUrl).toBe('https://host.example/assets/menu/engines/Graph.1a2b3c4d.mjs')
+    expect(env.engineManifest?.[0]?.moduleUrl).toBe('https://host.example/assets/menu/engines/Acme.1a2b3c4d.mjs')
   })
 
   it('app files on another origin (a CDN): the modules resolve there', async () => {
@@ -157,7 +157,7 @@ describe('loadEnvelope: module URLs resolve against the app folder, not the page
       served({ ...files('https://cdn.example/apps/menu/'), 'https://cdn.example/apps/menu/pwpack/project.json': project }).fetchJson
     )
     expect(env.blockManifest[0]?.moduleUrl).toBe('https://cdn.example/apps/menu/blocks/text.1a2b3c4d.mjs')
-    expect(env.engineManifest?.[0]?.moduleUrl).toBe('https://cdn.example/apps/menu/engines/Graph.1a2b3c4d.mjs')
+    expect(env.engineManifest?.[0]?.moduleUrl).toBe('https://cdn.example/apps/menu/engines/Acme.1a2b3c4d.mjs')
   })
 
   it('keeps a declared engine (no module) as it is, and an absolute moduleUrl unchanged', async () => {

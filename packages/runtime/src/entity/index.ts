@@ -33,7 +33,9 @@ export type {
   EntityQueryResult,
   EntityAggregateFn,
   EntityAggregate,
+  EntityAggregateGroup,
   EntityAggregateResult,
+  EntityExpand,
   EntityMutationResult,
   EntityReadResult,
   EntityOperationError,
@@ -98,7 +100,10 @@ export { createEntityDataSource } from './entity-datasource.js'
 export {
   aggregateEntities,
   applyEntityQuery,
+  groupKeyOf,
   matchesEntityFilter,
+  matchesSearch,
+  searchWordsOf,
   normalizeEntitySort,
   sortEntities,
 } from './apply-query.js'
@@ -107,3 +112,7 @@ export {
 // when it has `aggregate`, its listed rows reduced in memory when it has not.
 export type { AggregateSource } from './aggregate.js'
 export { aggregateThrough } from './aggregate.js'
+
+// expandRows — resolve lookup ids to fields of the target records (B3).
+export type { ExpandTargetReader } from './expand.js'
+export { expandRows } from './expand.js'

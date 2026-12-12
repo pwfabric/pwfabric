@@ -284,8 +284,8 @@ describe('AtomFileManifestSchema', () => {
    * `theme` case above documents, one kind over.
    *
    * `scopes` IS new: the delegated permissions a connector needs, which until
-   * now existed only as Turkish prose inside `knowledge.configSchema`. A live
-   * Entra failure (`AADSTS650053 … scope '["Sites.Read.All"'`) traced back to
+   * now existed only as prose inside `knowledge.configSchema`. A live
+   * issuer failure (a scope list sent as one JSON string) traced back to
    * the platform having no machine-readable form of it.
    */
   const connectorManifest = (() => {
@@ -294,10 +294,10 @@ describe('AtomFileManifestSchema', () => {
     void _definition
     return {
       ...rest,
-      id: 'microsoft.sites',
+      id: 'acme.sites',
       kind: 'connector' as const,
       name: 'sites',
-      connection: 'graph-sites',
+      connection: 'rest-sites',
       configSchema: { fields: [] },
     }
   })()
@@ -305,20 +305,20 @@ describe('AtomFileManifestSchema', () => {
   it('accepts a connector manifest carrying connection + configSchema', () => {
     const result = AtomFileManifestSchema.safeParse(connectorManifest)
     expect(result.success).toBe(true)
-    if (result.success) expect(result.data.connection).toBe('graph-sites')
+    if (result.success) expect(result.data.connection).toBe('rest-sites')
   })
 
   it('accepts a declared scope set, with adminConsent and reason', () => {
     const result = AtomFileManifestSchema.safeParse({
       ...connectorManifest,
       scopes: [
-        { name: 'Sites.Read.All', reason: 'Reads the SharePoint site catalogue' },
-        { name: 'Sites.ReadWrite.All', adminConsent: true, reason: 'Writes list records' },
+        { name: 'Records.Read', reason: 'Reads the site catalogue' },
+        { name: 'Records.Write', adminConsent: true, reason: 'Writes list records' },
       ],
     })
     expect(result.success).toBe(true)
     if (result.success) {
-      expect(result.data.scopes?.[0]?.name).toBe('Sites.Read.All')
+      expect(result.data.scopes?.[0]?.name).toBe('Records.Read')
       expect(result.data.scopes?.[1]?.adminConsent).toBe(true)
       // Absent adminConsent stays absent — "not stated" is not "false".
       expect(result.data.scopes?.[0]?.adminConsent).toBeUndefined()
@@ -341,7 +341,7 @@ describe('AtomFileManifestSchema', () => {
    */
   it('rejects a bare string[] scope list — a declaration is not a name list', () => {
     expect(
-      AtomFileManifestSchema.safeParse({ ...connectorManifest, scopes: ['Sites.Read.All'] }).success
+      AtomFileManifestSchema.safeParse({ ...connectorManifest, scopes: ['Records.Read'] }).success
     ).toBe(false)
   })
 
@@ -620,11 +620,11 @@ describe('resolveSiblingEntry', () => {
 
   it('derives provider engine + wrapper + shared motor paths', () => {
     expect(
-      resolveSiblingEntry('provider', 'providers/microsoft/entities/mail.knowledge.json')
+      resolveSiblingEntry('provider', 'providers/acme/entities/mail.knowledge.json')
     ).toEqual({
-      enginePath: 'providers/microsoft/entities/mail.ts',
-      wrapperPath: 'providers/microsoft/entities/mail.__engine__.ts',
-      sharedMotorPath: 'providers/microsoft/index.ts',
+      enginePath: 'providers/acme/entities/mail.ts',
+      wrapperPath: 'providers/acme/entities/mail.__engine__.ts',
+      sharedMotorPath: 'providers/acme/index.ts',
     })
   })
 
@@ -634,7 +634,7 @@ describe('resolveSiblingEntry', () => {
 
   it('returns null when the relPath does not match the knowledge pattern', () => {
     expect(resolveSiblingEntry('connector', 'connectors/Weather.ts')).toBeNull()
-    expect(resolveSiblingEntry('provider', 'providers/microsoft/mail.knowledge.json')).toBeNull()
+    expect(resolveSiblingEntry('provider', 'providers/acme/mail.knowledge.json')).toBeNull()
   })
 })
 
@@ -675,34 +675,34 @@ describe('AtomRef bundleSizeBytes', () => {
  * executable — that is what these tests hold.
  */
 describe('AtomFileManifest.engine — a declaration, not code', () => {
-  /** The graph-lists engine. */
+  /** The rest-lists engine. */
   const GRAPH_LISTS = {
-    host: 'graph.microsoft.com/v1.0',
-    resolve: { path: '/sites/{siteHostname}:{sitePath}', field: 'id', as: 'siteId' },
+    host: 'api.example.com/v1.0',
+    resolve: { path: '/sites/{storeHost}:{storePath}', field: 'id', as: 'siteId' },
     path: '/sites/{siteId}/lists/{entityType}/items',
     params: { expand: 'fields' },
     auth: { type: 'bearer' as const },
     read: { items: 'value', id: 'id', flatten: 'fields', lift: ['webUrl', 'createdDateTime'] },
     write: { bodyWrap: 'fields' },
-    transforms: [{ field: 'Icon', use: 'sharepoint-image' }],
+    transforms: [{ field: 'Icon', use: 'acme-image' }],
   }
 
   const connectorManifest = {
-    id: 'graph-lists',
+    id: 'rest-lists',
     kind: 'connector' as const,
     version: '1.0.0',
-    name: 'SharePoint Listeleri',
+    name: 'the host Listeleri',
     state: 'stable' as const,
-    connection: 'graph-lists',
+    connection: 'rest-lists',
     knowledge: {
-      purpose: 'Read and write SharePoint lists through Microsoft Graph',
-      useCases: ['list candidates from a SharePoint list'],
+      purpose: 'Read and write the lists through the vendor API',
+      useCases: ['list candidates from a host list'],
       composesWith: [],
-      antiPatterns: ['do not use for non-SharePoint REST APIs'],
+      antiPatterns: ['do not use for non-the host REST APIs'],
     },
   }
 
-  it('accepts the graph-lists declaration', () => {
+  it('accepts the rest-lists declaration', () => {
     const result = AtomFileManifestSchema.safeParse({ ...connectorManifest, engine: GRAPH_LISTS })
     expect(result.success).toBe(true)
   })
@@ -748,14 +748,14 @@ describe('AtomFileManifest.engine — a declaration, not code', () => {
  */
 describe('AtomFileManifest.entities — the row fields a connector serves', () => {
   const provider = {
-    id: 'microsoft.tasks',
+    id: 'acme.tasks',
     kind: 'provider' as const,
     version: '1.0.0',
     name: 'tasks',
     state: 'stable' as const,
-    connection: 'graph-tasks',
+    connection: 'acme-tasks',
     knowledge: {
-      purpose: 'Microsoft To Do and Planner tasks',
+      purpose: 'Acme To Do and Planner tasks',
       useCases: ['a my-open-tasks list'],
       composesWith: [],
       antiPatterns: ['updating a Planner task'],

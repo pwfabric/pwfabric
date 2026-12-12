@@ -65,8 +65,8 @@ describe('each connection lists the paths its pages call', () => {
   })
 
   it('an engine host under the baseUrl prefixes the path; a declared pre-flight is read with GET', () => {
-    const graph: ConnectionEngine = { declared: { host: '{baseUrl}/sites/{site}', path: '/lists/{entityType}/items', resolve: { path: '/sites/{site}', field: 'id', as: 'siteId' } } }
-    const { sources, d } = run([{ name: 'shop', config: { baseUrl: 'https://graph.test/v1.0', site: 'contoso' } }], [page('p', [], [entity('tasks', 'Tasks')])], graph)
+    const api: ConnectionEngine = { declared: { host: '{baseUrl}/sites/{site}', path: '/lists/{entityType}/items', resolve: { path: '/sites/{site}', field: 'id', as: 'siteId' } } }
+    const { sources, d } = run([{ name: 'shop', config: { baseUrl: 'https://api.test/v1.0', site: 'contoso' } }], [page('p', [], [entity('tasks', 'Tasks')])], api)
     expect(d).toEqual([])
     expect(sources).toEqual([
       { path: 'sites/contoso/lists/Tasks/items', methods: ['GET', 'HEAD'] },
@@ -77,8 +77,8 @@ describe('each connection lists the paths its pages call', () => {
 
 describe('what the build cannot know is an error, naming the connection', () => {
   it('a template part resolved only at run time', () => {
-    const graph: ConnectionEngine = { declared: { host: '{baseUrl}', path: '/sites/{siteId}/lists/{entityType}/items', resolve: { path: '/sites/root', field: 'id', as: 'siteId' } } }
-    const { d } = run([shop], [page('p', [], [entity('tasks', 'Tasks')])], graph)
+    const api: ConnectionEngine = { declared: { host: '{baseUrl}', path: '/sites/{siteId}/lists/{entityType}/items', resolve: { path: '/sites/root', field: 'id', as: 'siteId' } } }
+    const { d } = run([shop], [page('p', [], [entity('tasks', 'Tasks')])], api)
     expect(d.map((x) => x.code)).toEqual([CONNECTION_PATHS_UNDERIVED])
     expect(d[0]!.message).toContain('connection "shop"')
     expect(d[0]!.message).toContain('{siteId}')
@@ -96,8 +96,8 @@ describe('what the build cannot know is an error, naming the connection', () => 
 describe('the author may declare the paths', () => {
   const declared = { ...shop, config: { ...shop.config, pageSources: [{ path: 'sites', methods: ['GET'] }, { path: 'orders', methods: ['GET', 'HEAD'] }] } }
   it('a declared list is kept as written, and quiets what the build cannot derive', () => {
-    const graph: ConnectionEngine = { declared: { host: '{baseUrl}', path: '/sites/{siteId}/{entityType}' } }
-    const { sources, d } = run([declared], [page('p', [], [entity('x', 'orders')])], graph)
+    const api: ConnectionEngine = { declared: { host: '{baseUrl}', path: '/sites/{siteId}/{entityType}' } }
+    const { sources, d } = run([declared], [page('p', [], [entity('x', 'orders')])], api)
     expect(d).toEqual([])
     expect(sources).toEqual([{ path: 'sites', methods: ['GET'] }, { path: 'orders', methods: ['GET', 'HEAD'] }])
   })
