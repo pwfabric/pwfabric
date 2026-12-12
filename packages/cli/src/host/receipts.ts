@@ -44,13 +44,15 @@ function rewriteSource(source: unknown, base: string, declared: ReadonlySet<stri
   if (isObject(aggregate)) {
     const fn = typeof aggregate.fn === 'string' ? aggregate.fn : 'count'
     const field = typeof aggregate.field === 'string' && aggregate.field ? aggregate.field : undefined
+    const groupBy = typeof aggregate.groupBy === 'string' && aggregate.groupBy ? aggregate.groupBy : undefined
     const params = new URLSearchParams()
-    if (fn !== 'count' || field) {
+    if (fn !== 'count' || field || groupBy) {
       params.set('fn', fn)
       if (field) params.set('field', field)
+      if (groupBy) params.set('groupBy', groupBy)
     }
     if (isObject(aggregate.filter)) params.set('filter', JSON.stringify(aggregate.filter))
-    const route = fn === 'count' && !field ? 'count' : 'aggregate'
+    const route = fn === 'count' && !field && !groupBy ? 'count' : 'aggregate'
     const qs = params.toString()
     endpoint = `${collection}/${route}${qs ? `?${qs}` : ''}`
   }

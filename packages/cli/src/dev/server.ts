@@ -164,7 +164,12 @@ export async function createDevServer(options: DevServerOptions, internals: DevS
     const needs = await hostNeeds(root)
     const wanted = options.localHost === true || needs.length > 0
     if (wanted && internals.createHost) {
-      host = internals.createHost({ root, prefix: HOST_PREFIX, ...(options.roles ? { roles: options.roles } : {}) })
+      host = internals.createHost({
+        root,
+        prefix: HOST_PREFIX,
+        ...(options.roles ? { roles: options.roles } : {}),
+        ...(options.issuer ? { issuer: options.issuer } : {}),
+      })
       if (origin) log(`local host mounted at ${origin}${HOST_PREFIX} — development only: records in memory, no password checked`)
     } else if (wanted && !hostNoted) {
       hostNoted = true
@@ -353,7 +358,7 @@ export async function createDevServer(options: DevServerOptions, internals: DevS
     // but not its caching: here a file changes on every edit.
     const declared = await declaredHeaders(source, rel)
     delete declared['cache-control']
-    // A preview is framed by whatever shows it (an editor, the PhiWebs
+    // A preview is framed by whatever shows it (an editor, a hosting
     // studio): the built site's `frame-ancestors` stays with `pwf run` and the
     // host, the rest of its policy applies here as it will there.
     for (const [name, value] of Object.entries(declared)) {

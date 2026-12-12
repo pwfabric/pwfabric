@@ -370,11 +370,20 @@ function stripHoistedStyle(block: Block): Block {
  * least TWO non-intrinsic blocks renders as a column. Rows made of intrinsic
  * blocks (avatar + name, icon + label, a button pair) are content rows and
  * keep their direction. Authors opt out with `keepRow: true`; a row that
- * already declares `wrap: true` handles itself. The stacked container carries
+ * declares `wrap: true` handles itself: its equal-share cells grow from
+ * {@link ROW_WRAP_MIN_BASIS}, so they run onto the next line where they no
+ * longer fit. The stacked container carries
  * `stackedFromRow: true` so child layout does not apply column-mode
  * partial-span widths to what used to be row cells.
  */
 const ROW_DIRECTIONS = new Set(['row', 'row-reverse'])
+
+/**
+ * The basis an equal-share cell of a `wrap: true` row grows from: below it
+ * the cell runs onto the next line. 12rem (192px at a 16px root): one or
+ * two cells a line on a phone, five or six beside each other on a desktop.
+ */
+const ROW_WRAP_MIN_BASIS = '12rem'
 function applyRowStacking(
   block: Block,
   viewport: BreakpointName,
@@ -517,6 +526,14 @@ function computeBlockLayoutStyle(
         flexGrow: 0,
         flexShrink: 0,
       }
+    } else if (parentBlock.props?.wrap === true) {
+      // A WRAPPING ROW SHARES FROM A MINIMUM. From a basis of 0 every cell
+      // always "fits", so `flex-wrap` had nothing to wrap: three text cells
+      // stayed three 119px columns on a phone. Growing from the same
+      // ROW_WRAP_MIN_BASIS the cells still share a wide row equally, and run
+      // onto the next line where they no longer fit; a cell in a container
+      // narrower than the basis still shrinks to it.
+      rowChildStyle = { flexGrow: 1, flexShrink: 1, flexBasis: ROW_WRAP_MIN_BASIS }
     } else {
       // Default/full-width span → equal distribution
       rowChildStyle = { flexGrow: 1, flexShrink: 1, flexBasis: '0' }

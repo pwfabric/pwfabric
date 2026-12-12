@@ -18,7 +18,7 @@ import type { SurfaceBlockNode } from './types.js'
 
 const ENTRY = 'home'
 const hashHref = (key: string): string => `#/${key}`
-const pathHref = (key: string): string => `/apps/intranet/${key}`
+const pathHref = (key: string): string => `/apps/portal/${key}`
 
 describe('pageKeyOf', () => {
   it('trims leading/trailing slashes', () => {
@@ -36,6 +36,17 @@ describe('pageKeyOf', () => {
 
   it('keeps nested paths intact', () => {
     expect(pageKeyOf('/duyurular-departman/')).toBe('duyurular-departman')
+  })
+})
+
+describe('rewriteHrefs: links to sibling apps', () => {
+  const tree = { props: { moreHref: 'app:sosyal/akis?x=1', href: 'app:sosyal', items: [{ href: '/about' }] } }
+  it('asks the host for the address of a sibling app', () => {
+    const to = Object.assign((k: string) => `#/${k}`, { app: (id: string, a: string) => `/${id}${a === '/' ? '' : a}` })
+    expect(rewriteHrefs(tree, ENTRY, to)).toEqual({ props: { moreHref: '/sosyal/akis?x=1', href: '/sosyal', items: [{ href: '#/about' }] } })
+  })
+  it('leaves the link as written when the host has no sibling apps (it stays inert)', () => {
+    expect(rewriteHrefs(tree, ENTRY, hashHref)).toEqual({ props: { moreHref: 'app:sosyal/akis?x=1', href: 'app:sosyal', items: [{ href: '#/about' }] } })
   })
 })
 
@@ -61,7 +72,7 @@ describe('rewriteHrefs', () => {
   it('rewrites page hrefs with the injected toHref (path mode)', () => {
     const tree = { props: { href: '/gallery' } }
     expect(rewriteHrefs(tree, ENTRY, pathHref)).toEqual({
-      props: { href: '/apps/intranet/gallery' },
+      props: { href: '/apps/portal/gallery' },
     })
   })
 
@@ -132,7 +143,7 @@ describe('rewriteHrefs', () => {
   it('keeps an unknown internal href INSIDE the app, for the router to refuse', () => {
     expect(rewriteHrefs({ href: '/nope' }, ENTRY, hashHref)).toEqual({ href: '#/nope' })
     expect(rewriteHrefs({ href: '/nope' }, ENTRY, pathHref)).toEqual({
-      href: '/apps/intranet/nope',
+      href: '/apps/portal/nope',
     })
   })
 
@@ -180,7 +191,7 @@ describe('a link whose page is an expression', () => {
 
   it('linkHrefFor writes the resolved value for the active router, by the same rule', () => {
     expect(linkHrefFor(ENTRY, hashHref)('/session?id=4')).toBe('#/session?id=4')
-    expect(linkHrefFor(ENTRY, pathHref)('/session?id=4')).toBe('/apps/intranet/session?id=4')
+    expect(linkHrefFor(ENTRY, pathHref)('/session?id=4')).toBe('/apps/portal/session?id=4')
     expect(linkHrefFor(ENTRY, hashHref)('/')).toBe('#/home')
     expect(linkHrefFor(ENTRY, hashHref)('https://example.com/x')).toBe('https://example.com/x')
     expect(linkHrefFor(ENTRY, hashHref)('#speakers')).toBe('#speakers')
@@ -188,8 +199,8 @@ describe('a link whose page is an expression', () => {
 
   it("writes a fragment-only link as the page's own address with the fragment, on a known page (envelope §3)", () => {
     expect(linkHrefFor(ENTRY, hashHref, 'talks')('#speakers')).toBe('#/talks#speakers')
-    expect(linkHrefFor(ENTRY, pathHref, 'talks')('#speakers')).toBe('/apps/intranet/talks#speakers')
-    expect(linkHrefFor(ENTRY, pathHref, ENTRY)('#')).toBe('/apps/intranet/home#')
+    expect(linkHrefFor(ENTRY, pathHref, 'talks')('#speakers')).toBe('/apps/portal/talks#speakers')
+    expect(linkHrefFor(ENTRY, pathHref, ENTRY)('#')).toBe('/apps/portal/home#')
     expect(rewriteHrefs({ props: { href: '#faq', ctaHref: '#', activeHref: '' } }, ENTRY, hashHref, 'help')).toEqual({ props: { href: '#/help#faq', ctaHref: '#/help#', activeHref: '' } })
   })
 })
@@ -231,7 +242,7 @@ describe('assembleNav', () => {
   it('in path mode the wordmark href carries the base', () => {
     const blocks: SurfaceBlockNode[] = [{ type: 'navbar', props: { links: [] } }]
     assembleNav(blocks, navigation, ENTRY, pathHref)
-    expect(blocks[0]!.props!.logoHref).toBe('/apps/intranet/home')
+    expect(blocks[0]!.props!.logoHref).toBe('/apps/portal/home')
   })
 
   it('an authored wordmark href is left alone', () => {
@@ -361,7 +372,7 @@ describe('assembleFooter', () => {
     const blocks: SurfaceBlockNode[] = [{ id: 'hero', type: 'section' }]
     assembleFooter(blocks, navigation, 'home', ENTRY, pathHref)
     expect(blocks.map((b) => b.id)).toEqual(['hero', FOOTER_BAND_ID])
-    expect(band(blocks)!.children![0]!.children![0]!.children![1]!.props!.href).toBe('/apps/intranet/menu')
+    expect(band(blocks)!.children![0]!.children![0]!.children![1]!.props!.href).toBe('/apps/portal/menu')
   })
 
   it('is not drawn on an excluded page, without a declaration, or twice', () => {
@@ -377,8 +388,8 @@ describe('assembleFooter', () => {
     const ownFooters: SurfaceBlockNode[] = [
       // the footer pattern composed by the page, other links
       { id: 'site-footer', type: 'section', children: [{ id: 'site-footer-cols', type: 'grid', children: [{ type: 'link', props: { text: 'Jobs', href: '#/jobs' } }] }] },
-      // a generator's own (Turkish) name for it, no links at all
-      { id: 'altbilgi', type: 'section', children: [{ id: 'altbilgi-adres', type: 'text', props: { content: 'Street 3' } }] },
+      // a generator's own name for it, no links at all
+      { id: 'page-footer', type: 'section', children: [{ id: 'page-footer-address', type: 'text', props: { content: 'Street 3' } }] },
       // the retired footer block
       { id: 'x', type: 'footer' },
       // camelCase id
@@ -426,15 +437,15 @@ describe('receiptFilesOf', () => {
 
 describe('composeTitle', () => {
   it('uses the project title when the receipt has none', () => {
-    expect(composeTitle('Intranet', undefined)).toBe('Intranet')
+    expect(composeTitle('Portal', undefined)).toBe('Portal')
   })
 
   it('avoids duplicating the project title prefix', () => {
-    expect(composeTitle('Intranet', 'Intranet — Announcements')).toBe('Intranet — Announcements')
+    expect(composeTitle('Portal', 'Portal — Announcements')).toBe('Portal — Announcements')
   })
 
   it('joins otherwise', () => {
-    expect(composeTitle('Intranet', 'Announcements')).toBe('Intranet — Announcements')
+    expect(composeTitle('Portal', 'Announcements')).toBe('Portal — Announcements')
   })
 
   it('falls back to the receipt title without a project title', () => {

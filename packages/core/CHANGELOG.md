@@ -1,5 +1,15 @@
 # @pwfabric/core
 
+## 4.0.0
+
+### Breaking changes
+
+- Removed `isScopeToken`, `readScopeList` and `ScopeListReading` (the delegated-scope list reader, `@pwfabric/core`). Migration: a pack or host that read scope lists with it keeps its own few lines (split on spaces or commas, or parse a JSON array of strings; drop anything that is not a non-empty string without whitespace, quotes or brackets);
+
+### Changes
+
+- Nothing else changed; released with the other packages at 4.0.0 (`isIdentityField` is re-exported from contracts).
+
 ## 3.15.0
 
 - Licence: from this version the Additional Use Grant covers production use only by an individual acting for themselves, for non-commercial purposes; every other production use needs a commercial licence. The grant defines its terms; see `LICENSE` and the repository's `LICENCE.md`. Versions up to 3.14.3 keep the grant they were published with. The `LICENSE` carries the full official Business Source License 1.1 text, and names the registered company as the Licensor.

@@ -13,7 +13,7 @@
 /**
  * Authentication provider type
  */
-export type AuthProviderType = 'msal' | 'oauth2' | 'api-key' | 'custom'
+export type AuthProviderType = 'oauth2' | 'api-key' | 'custom'
 
 /**
  * Authentication state
@@ -69,18 +69,6 @@ export interface AuthProviderConfig {
   readonly authority?: string
   readonly scopes?: readonly string[]
   readonly redirectUri?: string
-}
-
-/**
- * MSAL configuration
- */
-export interface MsalConfig extends AuthProviderConfig {
-  readonly type: 'msal'
-  readonly clientId: string
-  readonly authority: string
-  readonly scopes: readonly string[]
-  readonly redirectUri: string
-  readonly worldId?: string
 }
 
 /**

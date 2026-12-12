@@ -19,6 +19,7 @@ import {
 } from './apply-auth.js'
 import { runnerMessages } from './messages.js'
 import { createAccountController, hasDoor } from './account-controller.js'
+import { authMethodsOf } from './auth-state.js'
 import { withProfile } from './app-session.js'
 import type { SurfaceBlockNode, PwappAccountDeclaration, PwappAuth, PwappProject } from './types.js'
 import type { AuthBridge } from './auth.js'
@@ -604,6 +605,12 @@ describe('hasDoor — any way in at all', () => {
   it('an issuer bridge is a door', () => {
     const auth = { provider: 'oauth2-pkce', issuer: 'https://i', clientId: 'c', scopes: [] } as PwappAuth
     expect(hasDoor({ project: PROJECT, auth, bridge: fakeBridge() })).toBe(true)
+  })
+
+  it('a hosted app declares no auth: the session the host gave it is the door', () => {
+    expect(hasDoor({ project: PROJECT, auth: null, bridge: fakeBridge() })).toBe(true)
+    expect(authMethodsOf({ project: PROJECT, auth: null, bridge: fakeBridge() })).toEqual(['issuer'])
+    expect(authMethodsOf({ project: PROJECT, auth: null, bridge: null })).toEqual([])
   })
 })
 

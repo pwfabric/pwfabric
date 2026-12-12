@@ -17,7 +17,10 @@ import {
   ESBUILD_VERSION,
   collectCompanions,
   compileAtom,
+  scanSource,
+  screenFromScan,
   type CompileResult,
+  type SourceScan,
 } from '@pwfabric/compiler'
 import type { AtomKind, AtomRef } from '@pwfabric/contracts'
 import { atomKindMeta, resolveSiblingEntry } from '@pwfabric/contracts/pack'
@@ -61,6 +64,15 @@ export interface CachedCompile {
 export interface CompileCache {
   get(key: string): Promise<CachedCompile | undefined>
   set(key: string, value: CachedCompile): Promise<void>
+  /**
+   * Source scans by content hash (the screening pass of the compiler depends on
+   * the text alone). `loadScans` runs once before a compile; `flushScans` once
+   * after, and writes one file only when a scan was added.
+   */
+  loadScans?(): Promise<void>
+  getScan?(hash: string): SourceScan | undefined
+  setScan?(hash: string, scan: SourceScan): void
+  flushScans?(): Promise<void>
 }
 
 /**
@@ -70,7 +82,36 @@ export interface CompileCache {
  */
 export function createCompileCache(dir: string | null): CompileCache {
   const memory = new Map<string, CachedCompile>()
+  const scans = new Map<string, SourceScan>()
+  let scansLoaded = false
+  let scansDirty = false
+  const scanFile = dir ? join(dir, 'screen-scans.json') : null
   return {
+    async loadScans() {
+      if (scansLoaded || !scanFile) return
+      scansLoaded = true
+      try {
+        const file = JSON.parse(await readFile(scanFile, 'utf8')) as { compiler?: string; scans?: Record<string, SourceScan> }
+        if (file.compiler === COMPILER_VERSION && file.scans) for (const [k, v] of Object.entries(file.scans)) scans.set(k, v)
+      } catch {
+        // No scans yet, or an unreadable file: scan again.
+      }
+    },
+    getScan: (hash) => scans.get(hash),
+    setScan(hash, scan) {
+      scans.set(hash, scan)
+      scansDirty = true
+    },
+    async flushScans() {
+      if (!scanFile || !scansDirty) return
+      scansDirty = false
+      try {
+        await mkdir(dir as string, { recursive: true })
+        await writeFile(scanFile, JSON.stringify({ compiler: COMPILER_VERSION, scans: Object.fromEntries(scans) }))
+      } catch {
+        // A read-only or full disk only costs the next build a scan.
+      }
+    },
     async get(key) {
       const hit = memory.get(key)
       if (hit) return hit
@@ -130,8 +171,19 @@ function keyOf(parts: unknown): string {
   return sha256(JSON.stringify(parts))
 }
 
+const hashOfBytes = new WeakMap<Uint8Array, string>()
+/** sha256 of a file's bytes, once per buffer: every atom that reaches a shared companion asks for it. */
+function hashOf(bytes: Uint8Array): string {
+  let h = hashOfBytes.get(bytes)
+  if (h === undefined) {
+    h = sha256(bytes)
+    hashOfBytes.set(bytes, h)
+  }
+  return h
+}
+
 function fileHashes(tree: Readonly<Record<string, Uint8Array>>, paths: readonly string[]): [string, string][] {
-  return [...new Set(paths)].sort().map((p) => [p, tree[p] ? sha256(tree[p] as Uint8Array) : '-'])
+  return [...new Set(paths)].sort().map((p) => [p, tree[p] ? hashOf(tree[p] as Uint8Array) : '-'])
 }
 
 /** Runs `fn` over `items` with at most `limit` in flight, keeping order. */
@@ -153,6 +205,17 @@ interface AtomJob {
   readonly ref: AtomRef
   readonly tree: Readonly<Record<string, Uint8Array>>
   readonly root: string
+}
+
+/** The scan of one source text, from the cache by content hash or computed (and remembered). */
+function scanOf(text: string, cache: CompileCache): SourceScan {
+  const hash = sha256(text)
+  let scan = cache.getScan?.(hash)
+  if (!scan) {
+    scan = scanSource(text)
+    cache.setScan?.(hash, scan)
+  }
+  return scan
 }
 
 async function compileOne(job: AtomJob, cache: CompileCache): Promise<CompiledAtom> {
@@ -195,7 +258,7 @@ async function compileOne(job: AtomJob, cache: CompileCache): Promise<CompiledAt
   let companions: string[] | undefined
   if (meta.entry === 'identity') {
     entry = virtual
-    const scan = collectCompanions(tree, entry)
+    const scan = collectCompanions(tree, entry, (text, opts) => screenFromScan(scanOf(text, cache), opts))
     for (const v of scan.violations) {
       diagnostics.push({ severity: 'warning', code: 'SCREEN', message: v, path: label })
     }
@@ -324,5 +387,8 @@ export async function compileSources(
       jobs.push({ source, ref, tree, root })
     }
   }
-  return mapLimit(jobs, concurrency, (job) => compileOne(job, cache))
+  await cache.loadScans?.()
+  const compiled = await mapLimit(jobs, concurrency, (job) => compileOne(job, cache))
+  await cache.flushScans?.()
+  return compiled
 }

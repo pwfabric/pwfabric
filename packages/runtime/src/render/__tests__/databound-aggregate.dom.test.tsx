@@ -209,21 +209,21 @@ describe('an aggregate entity source binds the number', () => {
 
   it('a connector engine that only lists is reduced the same way', async () => {
     const engine: ConnectorEngine = {
-      name: 'graph-lists',
+      name: 'rest-lists',
       query: vi.fn(async () => ({
         success: true as const,
         result: { items: [{ id: 1 }, { id: 2 }, { id: 3 }], total: 3, offset: 0, limit: 3, hasMore: false },
       })),
     }
     const connections: SurfaceConnectionsValue = {
-      connections: [{ name: 'graph-lists', connector: 'graph-lists', config: {} }],
-      engines: stubRegistry({ 'graph-lists': { status: { state: 'ready' }, engine } }),
+      connections: [{ name: 'rest-lists', connector: 'rest-lists', config: {} }],
+      engines: stubRegistry({ 'rest-lists': { status: { state: 'ready' }, engine } }),
     }
     const resolveBinding = vi.fn()
     render(
       <DataBoundSurfaceRenderer
         surface={surfaceWith(
-          { id: 'records', kind: 'entity', entityType: 'Rsvp', connector: 'graph-lists', aggregate: { fn: 'count' } },
+          { id: 'records', kind: 'entity', entityType: 'Rsvp', connector: 'rest-lists', aggregate: { fn: 'count' } },
           'n:{{records.value}}'
         )}
         components={components}

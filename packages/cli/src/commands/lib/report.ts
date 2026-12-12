@@ -39,10 +39,12 @@ import { engineRangeDiagnostics, isRecord, jsonOf, loadSources, type LoadedSourc
 import { servedPageKeys } from '../../dev/envelope.js'
 import { connectionEngineOf, withConnectionPaths, type ConnectionEngine } from '../../dev/connection-paths.js'
 import { buildConnections } from '../../dev/envelope.js'
-import { resolveSiblingEntry } from '@pwfabric/contracts/pack'
+import { atomKindMeta, resolveSiblingEntry, satisfiesSemverRange } from '@pwfabric/contracts/pack'
+import { collectCompanions } from '@pwfabric/compiler'
 import type { AssembleDiagnostic } from '../../dev/diagnostics.js'
 import { planScriptsOf } from '../../dev/plan-site.js'
-import { readAuth, readEntities, readReceipt, readSeed, surfaceKeys, type AuthDeclaration } from '../../host/definitions.js'
+import { authDeclarationOf, readAuth, readEntities, readReceipt, readSeed, surfaceKeys, type AccessRuleDeclaration, type AuthDeclaration } from '../../host/definitions.js'
+import { withSessionSources } from '../../host/session-sources.js'
 
 /**
  * Checks every `packs[]` pin against `.pwf/packs/<id>@<version>/`.
@@ -78,6 +80,73 @@ export async function checkPins(root: string, identity: PackValidation['identity
         code: 'PIN_HASH_MISMATCH',
         path: rel,
         message: `${pin.id}@${pin.version} is pinned at ${pin.hash} but the cached build hashes ${actual}`,
+      })
+    }
+  }
+  return issues
+}
+
+/**
+ * A `requires` range the pinned build of the same pack does not satisfy is a
+ * warning (`REQUIRES_EXCLUDES_PIN`): the app declares it needs a version its
+ * own pin is not. The classic case is a 0.x pack required as `^0.0.0` — a
+ * caret below 1.0.0 means one minor (or one patch) only.
+ */
+export function checkRequiresAgainstPins(identity: PackValidation['identity']): PackIssue[] {
+  if (!identity) return []
+  const pins = new Map(pinsOf(identity).map((p) => [p.id, p.version]))
+  const requires = (identity as { requires?: unknown }).requires
+  if (!Array.isArray(requires)) return []
+  const issues: PackIssue[] = []
+  for (const r of requires) {
+    if (!r || typeof r !== 'object') continue
+    const { id, range } = r as { id?: unknown; range?: unknown }
+    if (typeof id !== 'string' || typeof range !== 'string') continue
+    const version = pins.get(id)
+    if (version === undefined || satisfiesSemverRange(version, range)) continue
+    const fix = /^0\./.test(version) ? `>=${version.replace(/^(0\.\d+)\..*$/, '$1')}.0 <1.0.0` : `^${version.split('.')[0]}.0.0`
+    issues.push({
+      severity: 'warning',
+      code: 'REQUIRES_EXCLUDES_PIN',
+      path: 'pwpack.json',
+      message: `requires ${id} "${range}", which the pinned ${id}@${version} does not satisfy${/^0\./.test(version) ? ' (a caret below 1.0.0 means one minor only)' : ''}; write "${fix}"`,
+    })
+  }
+  return issues
+}
+
+/**
+ * A block's value import the compiler refuses (`NOT_A_COMPANION`): the entry
+ * may reach shared code only in `atoms/lib/` (`lib/` rootless) or a
+ * `_shared-*` file. `pwf dev` reports it as a SCREEN warning and the build
+ * fails on it; here it is an error before either (`BLOCK_IMPORT_NOT_COMPANION`),
+ * with the same words as the compiler's screen.
+ */
+export function checkCompanionImports(pack: PackFolder, atoms: PackValidation['atoms']): PackIssue[] {
+  const files = [...pack.files.keys()]
+  const root = files.some((p) => p.startsWith('atoms/')) ? 'atoms/' : ''
+  const tree: Record<string, Uint8Array> = {}
+  for (const [path, bytes] of pack.files) {
+    if (root) {
+      if (path.startsWith(root)) tree[path.slice(root.length)] = bytes
+    } else if (path !== 'pwpack.json' && !path.startsWith('app/')) {
+      tree[path] = bytes
+    }
+  }
+  const issues: PackIssue[] = []
+  for (const ref of atoms) {
+    if (atomKindMeta(ref.kind).entry !== 'identity' || !/\.(tsx?|jsx?)$/.test(ref.relPath)) continue
+    if (!ref.relPath.startsWith(root)) continue
+    const entry = ref.relPath.slice(root.length)
+    if (!tree[entry]) continue
+    const scan = collectCompanions(tree, entry)
+    for (const v of scan.violations) {
+      if (!/relative import/.test(v)) continue
+      issues.push({
+        severity: 'error',
+        code: 'BLOCK_IMPORT_NOT_COMPANION',
+        path: ref.relPath,
+        message: `${v}. Shared code goes in ${root}lib/ or a _shared-*.ts(x) file; the build refuses this import (NOT_A_COMPANION)`,
       })
     }
   }
@@ -354,6 +423,145 @@ export function checkAccess(root: string): PackIssue[] {
   return issues
 }
 
+/**
+ * A page that lists records a visitor who is not signed in may not read, with
+ * nothing that tells that visitor so (`SOURCE_NEEDS_SIGN_IN`, a warning).
+ *
+ * The build marks such an own-records source `requiresSession`
+ * (host/session-sources.ts, the record host's own verdict), and signed out
+ * the runtime settles it as the refusal: no rows. On an app that does not
+ * require sign-in, a page that shows that source's rows renders an empty
+ * list, and the visitor has no way to tell why. Not reported for a source
+ * the page only writes through (a form bound to it), nor when the app
+ * requires sign-in (the gate covers every page), when the page reads the source's refusal (`__errors.<id>`, `__errorCodes.<id>`,
+ * `__status.<id>`), or when the visitor has a way in on the page: a door
+ * (`auth.json` methods, or an issuer) and either the account control
+ * (`navigation.json` `account`) or a block that fires `auth:signIn`.
+ */
+export function checkSignedOutSources(root: string): PackIssue[] {
+  let entities: ReturnType<typeof readEntities>
+  let auth: AuthDeclaration | undefined
+  try {
+    entities = readEntities(root)
+    auth = readAuth(root)
+  } catch {
+    return [] // not valid JSON: reported by the pack validation
+  }
+  if (entities.length === 0 || auth?.required === true) return []
+  const door = auth !== undefined && (auth.topology === 'external' ? auth.issuer !== undefined : auth.methods.length > 0)
+  const navigation = readJsonFile(join(root, 'app', 'definitions', 'navigation.json'))
+  const layout = readJsonFile(join(root, 'app', 'layout.receipt.json'))
+  const signInOn = (text: string): boolean => door && (isObj(navigation) && navigation['account'] !== undefined || text.includes('auth:signIn'))
+  const layoutText = layout === undefined ? '' : JSON.stringify(layout)
+  const issues: PackIssue[] = []
+  for (const key of surfaceKeys(root)) {
+    let receipt: Record<string, unknown> | undefined
+    try { receipt = readReceipt(root, key) } catch { continue }
+    if (!receipt) continue
+    const marked = withSessionSources(receipt, entities, auth)
+    const caps = Array.isArray(marked['capabilities']) ? marked['capabilities'] : []
+    const sources = caps
+      .flatMap((c: unknown) => (isObj(c) && isObj(c['config']) && Array.isArray(c['config']['dataSources']) ? c['config']['dataSources'] : []))
+      .filter((s: unknown): s is Record<string, unknown> => isObj(s) && s['requiresSession'] === true && typeof s['id'] === 'string')
+    if (sources.length === 0) continue
+    const text = JSON.stringify(receipt['blocks'] ?? [])
+    if (signInOn(text + layoutText)) continue
+    for (const source of sources) {
+      const id = String(source['id'])
+      const name = id.replace(/[.*+?^${}()|[\]\\]/g, '\\$&')
+      const refusal = new RegExp(String.raw`__(?:errors|errorCodes|status)(?:\.${name}\b|\[['"]${name}['"]\])`)
+      if (refusal.test(text) || refusal.test(layoutText)) continue
+      // Only a page that SHOWS the rows: a source a form only writes through
+      // (a public request form beside a staff-only list) reads nothing signed out.
+      const rows = new RegExp(String.raw`\{\{[^}]*(?<![\w.$])${name}\b`)
+      if (!rows.test(text)) continue
+      const type = String(source['entityType'])
+      const readers = [
+        ...new Set(
+          (auth?.access.rules ?? [])
+            .filter((r) => normName(r.model) === normName(type) && /\b(?:read|list)\b/.test(r.rule))
+            .map((r) => r.subject)
+        ),
+      ]
+      const who = readers.length > 0 ? `only ${readers.join(', ')} may read them (app/definitions/auth.json access)` : 'no access rule lets a visitor who is not signed in read them'
+      issues.push({
+        severity: 'warning',
+        code: 'SOURCE_NEEDS_SIGN_IN',
+        path: `app/surfaces/${key}.receipt.json`,
+        message:
+          `data source "${id}" reads ${type} records and ${who}, but the app does not require sign-in, ` +
+          `${door ? 'the page shows no sign-in control' : 'the app has no way to sign in (auth.json names no method or issuer)'} ` +
+          `and nothing on the page reads {{__errors.${id}}}: a visitor who is not signed in sees an empty page. ` +
+          `Fix: ${door ? '' : 'give auth.json a way to sign in (methods, or an issuer), then '}` +
+          `set "required": true in auth.json (every page asks for sign-in) or declare the account control (navigation.json "account"); ` +
+          `or show a message when {{__errorCodes.${id}}} is set`,
+      })
+    }
+  }
+  return issues
+}
+
+/** An access rule that grants something only to a signed-in visitor: a `member` or role subject, an `own` rule, a `match` on the caller. */
+function needsCaller(rule: AccessRuleDeclaration): boolean {
+  const subject = rule.subject.trim()
+  if (subject !== '' && subject !== 'public') return true
+  return rule.match !== undefined || /\bown\b/i.test(rule.rule)
+}
+
+/**
+ * The app's sign-in, judged from `app/definitions/auth.json` (warnings):
+ *
+ *  - `AUTH_NO_WAY_IN`: sign-in is required, or an access rule grants records
+ *    to a signed-in visitor (`member`, a role, `own`, a `match` on the
+ *    caller), but the `app` topology names no `methods`. Nobody can sign in,
+ *    so those records reach nobody.
+ *  - `REGISTRATION_UNSTATED`: a password door with no `registration`. The
+ *    default (`registrationOf`: `closed` when sign-in is required, else
+ *    `open`) decides who may make an account, and with `open` every `member`
+ *    rule is open to whoever registers; the app should say which it means.
+ */
+export function checkSignIn(root: string): PackIssue[] {
+  const path = 'app/definitions/auth.json'
+  const raw = readJsonFile(join(root, path))
+  // Absent, empty or not JSON: nothing to judge (a broken file is the pack validation's finding).
+  const auth = authDeclarationOf(raw)
+  if (!auth || !isObj(raw)) return []
+  const issues: PackIssue[] = []
+  if (auth.topology === 'app' && auth.methods.length === 0) {
+    const callers = auth.access.rules.filter(needsCaller)
+    if (auth.required || callers.length > 0) {
+      const named = [...new Set(callers.map((r) => `"${r.subject}" ${r.model}: ${r.rule}${r.match ? ' (match)' : ''}`))]
+      const why = auth.required
+        ? 'sign-in is required ("required": true)'
+        : `access rules give records only to signed-in visitors (${named.slice(0, 3).join('; ')}${named.length > 3 ? '; …' : ''})`
+      issues.push({
+        severity: 'warning',
+        code: 'AUTH_NO_WAY_IN',
+        path,
+        message:
+          `${why}, but "methods" names no way to sign in, so no visitor can ever be one of them. ` +
+          `Add "methods": ["password"] (the app's own accounts, with "registration": "open", "invite" or "closed"), ` +
+          `a provider such as "google", or "topology": "external" with your own "issuer"`,
+      })
+    }
+  }
+  if (auth.topology === 'app' && auth.methods.includes('password') && raw['registration'] === undefined) {
+    const fallback = auth.registration
+    issues.push({
+      severity: 'warning',
+      code: 'REGISTRATION_UNSTATED',
+      path,
+      message:
+        `the password door does not state "registration", so it is "${fallback}" by default` +
+        (fallback === 'open'
+          ? ' (sign-in is optional): anyone may make an account, and every "member" rule is open to them'
+          : ' (sign-in is required): nobody may make an account of their own') +
+        `. State it: "open" (anyone may register), "invite" (only with the owner's invitation) or "closed" (the owner adds every account)`,
+    })
+  }
+  return issues
+}
+
 function readJsonFile(path: string): unknown {
   try {
     const text = readFileSync(path, 'utf8')
@@ -375,7 +583,9 @@ const isObj = (v: unknown): v is Record<string, unknown> => typeof v === 'object
  *    provider method or an issuer; a password-only door never does), and the runner's own
  *    sign-in screen (`gate.*`) unless `app.signIn` names the app's — its
  *    password fields with a password method, one
- *    `gate.provider.<method>` per provider, `gate.title` only when the plan
+ *    `gate.provider.<method>` per provider, `gate.noProvider` for a door of
+ *    providers alone (the line drawn on a host that runs none of them),
+ *    `gate.title` only when the plan
  *    has no title; the account control's `account.*` when `navigation.json`
  *    declares `account`, else the fallback pill (`pill.*`); `bridge.*` for an
  *    external issuer; `session.*` with a password method, whichever screen
@@ -425,6 +635,9 @@ export function reachableMessageIds(root: string): string[] {
         }
       }
       if (password && providers.length > 0) ids.add('gate.or')
+      // A door of providers alone, on a host that runs none of them (one that
+      // ships no provider registration): the gate's one line says there is no way in yet.
+      if (!password && auth.topology === 'app') ids.add('gate.noProvider')
       for (const m of providers) if ((PROVIDER_LABEL_METHODS as readonly string[]).includes(m)) ids.add(`gate.provider.${m}`)
     }
     const account = isObj(navigation) && isObj(navigation['account']) ? navigation['account'] : undefined
@@ -765,7 +978,7 @@ export async function validateProject(root: string, pack: PackFolder): Promise<P
   const engineIssues: PackIssue[] = loaded
     ? engineRangeDiagnostics(loaded, engineVersion()).map((d) => ({ severity: 'error', code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }))
     : []
-  const issues = [...result.issues, ...pinIssues, ...engineIssues, ...checkSeeds(root), ...checkEntities(root), ...checkAccess(root), ...checkMessages(root, placedBlockWords(sources, injectedProps(root))), ...checkTitleTemplate(root), ...checkPlanScripts(root), ...checkFavicon(root, pack), ...checkFontMetrics(root, pack), ...checkReservedSources(root), ...checkSourceLimits(root), ...checkStatusKeys(root), ...(loaded ? checkPages(loaded) : []), ...propIssues(sources), ...(loaded ? checkThemeBlocks(pack, sources) : []), ...(loaded ? checkDarkPalette(pack, sources) : []), ...checkThemeReach(pack), ...(loaded ? checkConnectionPaths(pack, sources) : []), ...(loaded ? checkThemeNames(loaded) : []), ...(loaded ? wornThemeFontIssues(loaded).map((d) => ({ severity: d.severity, code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }) as PackIssue) : []), ...fieldIssues, ...(loaded ? checkLook(loaded) : [])]
+  const issues = [...result.issues, ...pinIssues, ...checkRequiresAgainstPins(result.identity), ...checkCompanionImports(pack, result.atoms), ...engineIssues, ...checkSeeds(root), ...checkEntities(root), ...checkAccess(root), ...checkSignIn(root), ...checkSignedOutSources(root), ...checkMessages(root, placedBlockWords(sources, injectedProps(root))), ...checkTitleTemplate(root), ...checkPlanScripts(root), ...checkFavicon(root, pack), ...checkFontMetrics(root, pack), ...checkReservedSources(root), ...checkSourceLimits(root), ...checkStatusKeys(root), ...(loaded ? checkPages(loaded) : []), ...propIssues(sources), ...(loaded ? checkThemeBlocks(pack, sources) : []), ...(loaded ? checkDarkPalette(pack, sources) : []), ...checkThemeReach(pack), ...(loaded ? checkConnectionPaths(pack, sources) : []), ...(loaded ? checkThemeNames(loaded) : []), ...(loaded ? wornThemeFontIssues(loaded).map((d) => ({ severity: d.severity, code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }) as PackIssue) : []), ...fieldIssues, ...(loaded ? checkLook(loaded) : [])]
   return { ...result, issues, ok: !issues.some((i) => i.severity === 'error') }
 }
 

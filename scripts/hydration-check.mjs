@@ -108,6 +108,7 @@ async function checkPage(browser, origin, key, pageInfo, width, address, reshape
       window.__pwPaintedRoot = root
       // Read now: a node drawn again is detached later, and has no block around it then.
       window.__pwPaintedTypes = window.__pwPainted.map((e) => e.closest('[data-block-type]')?.getAttribute('data-block-type') ?? null)
+      window.__pwPaintedBlocks = window.__pwPainted.map((e) => e.closest('[data-block-id]')?.getAttribute('data-block-id') ?? null)
     })
   })
   await page.goto(`${origin}${address}${query}`)
@@ -120,8 +121,6 @@ async function checkPage(browser, origin, key, pageInfo, width, address, reshape
       const block = e.closest('[data-block-type]')
       return `${e.tagName.toLowerCase()}${block ? ` in ${block.getAttribute('data-block-type')}#${block.id}` : ''}`
     }
-    // The block a node belongs to (its wrapper's id), for the session check below.
-    const blockOf = (e) => e.closest('[data-block-id]')?.getAttribute('data-block-id') ?? null
     // Hoisted resources (`<link>`, `<style precedence>`) carry no fiber; any adopted element does.
     const adopted = (e) => Object.keys(e).some((k) => k.startsWith('__reactFiber'))
     return {
@@ -131,7 +130,8 @@ async function checkPage(browser, origin, key, pageInfo, width, address, reshape
       kept: root?.isConnected === true,
       hydrated: painted.some((e) => e.isConnected && adopted(e)),
       gone: painted.filter((e) => !e.isConnected).map(describe),
-      goneBlocks: painted.filter((e) => !e.isConnected).map(blockOf),
+      // The block a node belonged to when painted (its wrapper's id), for the session and seed checks below.
+      goneBlocks: painted.map((e, i) => [e, window.__pwPaintedBlocks[i]]).filter(([e]) => !e.isConnected).map(([, b]) => b?.replace(/(?:--\d+)+$/, '') ?? null),
     }
   })
   await page.close()
@@ -241,7 +241,8 @@ function recordPageInfo(out, key) {
       recordSources.push(source)
     }
   }
-  const sessionBlocks = sessionStateBlocks(receipt)
+  // Blocks redrawn by design right after hydration: those waiting on the session, and those reading a derived seed.
+  const sessionBlocks = new Set([...sessionStateBlocks(receipt), ...derivedSeedBlocks(receipt)])
   if (recordSources.length === 0) return { query: '', isRecord: false, sessionBlocks }
 
   // The app folder is two levels up from `out` (.pwf/out → app).
@@ -310,6 +311,33 @@ function sessionStateBlocks(receipt) {
   if (ids.length === 0) return out
   const names = ids.map((i) => i.replace(/[^A-Za-z0-9_]/g, '')).join('|')
   const reads = new RegExp(String.raw`__(?:loading|errors|errorCodes)\.(?:${names})\b`)
+  const walk = (blocks, inside) => {
+    for (const block of Array.isArray(blocks) ? blocks : []) {
+      const { children, ...own } = block ?? {}
+      const marked = inside || reads.test(JSON.stringify(own))
+      if (marked && block?.id) out.add(block.id)
+      walk(children, marked)
+    }
+  }
+  walk(receipt.blocks, false)
+  return out
+}
+
+/**
+ * The blocks whose own definition reads a derived seed (an `initialState` key
+ * whose value carries an expression): the runtime sets it once the first data
+ * pass has settled, after hydration, so such a block (a `loadingWhen` loading
+ * frame waiting on it) is redrawn by design. The block and everything inside it.
+ */
+function derivedSeedBlocks(receipt) {
+  const keys = []
+  for (const cap of receipt.capabilities ?? []) {
+    for (const [key, value] of Object.entries(cap?.config?.initialState ?? {})) if (typeof value === 'string' && /\{\{.+?\}\}/.test(value)) keys.push(key)
+  }
+  const out = new Set()
+  if (keys.length === 0) return out
+  const names = keys.map((k) => k.replace(/[^A-Za-z0-9_]/g, '')).join('|')
+  const reads = new RegExp(String.raw`\bstate\.(?:${names})\b`)
   const walk = (blocks, inside) => {
     for (const block of Array.isArray(blocks) ? blocks : []) {
       const { children, ...own } = block ?? {}

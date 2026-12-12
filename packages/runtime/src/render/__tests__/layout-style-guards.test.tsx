@@ -302,6 +302,29 @@ describe('row stacking law (xs)', () => {
     expect(renderAt(rowSurface({ keepRow: true }, [{ type: 'echo' }, { type: 'echo' }]), 'xs')).toContain('data-dir="row"')
     expect(renderAt(rowSurface({ wrap: true }, [{ type: 'echo' }, { type: 'echo' }]), 'xs')).toContain('data-dir="row"')
   })
+  it('a wrap: true row gives its equal-share cells a minimum basis, so they can wrap', () => {
+    for (const viewport of ['xs', 'lg'] as const) {
+      for (const props of [{ wrap: true }, { wrap: true, keepRow: true }]) {
+        const html = renderAt(rowSurface(props, [{ type: 'echo' }, { type: 'echo' }, { type: 'echo' }]), viewport)
+        const style = wrapperStyle(html, 'k0')
+        expect(style).toContain('flex-grow:1')
+        expect(style).toContain('flex-shrink:1')
+        expect(style).toContain('flex-basis:12rem')
+      }
+    }
+  })
+  it('a row without wrap keeps equal shares from 0 (one line); a breakpoint map of wrap is read per width', () => {
+    const plain = renderAt(rowSurface({ keepRow: true }, [{ type: 'echo' }, { type: 'echo' }]), 'xs')
+    expect(wrapperStyle(plain, 'k0')).toContain('flex-basis:0')
+    const mapped = rowSurface({ wrap: { xs: true, lg: false } }, [{ type: 'echo' }, { type: 'echo' }])
+    expect(wrapperStyle(renderAt(mapped, 'xs'), 'k0')).toContain('flex-basis:12rem')
+    expect(wrapperStyle(renderAt(mapped, 'lg'), 'k0')).toContain('flex-basis:0')
+  })
+  it('in a wrap: true row an intrinsic cell keeps its own width', () => {
+    const html = renderAt(rowSurface({ wrap: true }, [{ type: 'chip' }, { type: 'echo' }]), 'lg')
+    expect(wrapperStyle(html, 'k0')).toContain('flex-basis:auto')
+    expect(wrapperStyle(html, 'k1')).toContain('flex-basis:12rem')
+  })
   it('a content row (intrinsic children, or one fluid child) keeps its direction', () => {
     expect(renderAt(rowSurface({}, [{ type: 'chip' }, { type: 'chip' }, { type: 'echo' }]), 'xs')).toContain('data-dir="row"')
     expect(renderAt(rowSurface({}, [{ type: 'echo' }]), 'xs')).toContain('data-dir="row"')

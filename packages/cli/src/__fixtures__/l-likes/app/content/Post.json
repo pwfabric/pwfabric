@@ -1,0 +1,4 @@
+{ "data": [
+  { "id": "p1", "title": "New office opened", "body": "Oslo" },
+  { "id": "p2", "title": "Canteen menu", "body": "Lima" }
+] }

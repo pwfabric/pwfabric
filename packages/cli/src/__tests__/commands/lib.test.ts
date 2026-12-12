@@ -26,6 +26,9 @@ describe('identity helpers', () => {
   })
   it('derives ranges and refuses non-semver', () => {
     expect(caretRange('12.4.0')).toBe('^12.0.0')
+    // 0.x: `^0.0.0` would exclude the very build that was added.
+    expect(caretRange('0.3.1')).toBe('>=0.3.0 <1.0.0')
+    expect(caretRange('0.0.4')).toBe('>=0.0.0 <1.0.0')
     expect(() => caretRange('latest')).toThrow('not a semver version')
     expect(engineRange('4.17.0')).toBe('>=4.17 <5')
     expect(() => engineRange('4')).toThrow('not semver')

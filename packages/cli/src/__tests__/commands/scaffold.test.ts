@@ -239,7 +239,9 @@ describe('scaffolding is deterministic', () => {
     for (let i = 0; i < 2; i++) {
       const cwd = await tempDir()
       const root = join(cwd, 'cards')
-      await createPack({ name: 'cards', dir: root, engineVersion: '3.0.1' })
+      // the engine this CLI is: a pack made for an older major is (rightly) refused by `pwf pack`
+      const engineVersion = (JSON.parse(await readFile(new URL('../../../package.json', import.meta.url), 'utf8')) as { version: string }).version
+      await createPack({ name: 'cards', dir: root, engineVersion })
       await addBlock({ root, block: 'content/price-tag' })
       const p = capture(root)
       expect(await main(['pack', '--out', join(cwd, 'cards.pwpack')], p.io)).toBe(0)

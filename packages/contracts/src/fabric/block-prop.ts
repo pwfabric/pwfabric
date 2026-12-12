@@ -107,6 +107,8 @@ export interface BlockPropDescriptor {
   readonly copy?: boolean
   /** `false`: the block reads the prop only when it has no children; set beside children it draws nothing. */
   readonly withChildren?: boolean
+  /** `true` (or narrowing keywords, `{ "maximum": 8 }`): an administrator may change this prop in the app's files kept in a library (edit-policy). */
+  readonly siteEditable?: boolean | PropShape
   readonly description?: string
 }
 

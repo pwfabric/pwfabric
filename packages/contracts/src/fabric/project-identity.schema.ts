@@ -21,8 +21,6 @@ export const IdentityConnectionSchema = z
   .object({
     owner: z.enum(['shared', 'own']).default('shared'),
     clientId: z.string().min(1).max(200).optional(),
-    // microsoft: tenant id | 'organizations' | 'common'
-    tenant: z.string().min(1).max(100).optional(),
   })
   .strict()
 
@@ -32,6 +30,10 @@ export const ProjectIdentityIssuerSchema = z
     clientId: z.string().min(1).max(200),
     scopes: z.array(z.string().min(1).max(200)).default(['openid', 'profile', 'email']),
     audience: z.string().max(500).optional(),
+    doorScope: z.string().min(1).max(500).optional(),
+    resource: z.string().min(1).max(500).optional(),
+    apiBase: z.string().url().max(500).optional(),
+    refresh: z.boolean().optional(),
     authorizeUrl: z.string().url().max(500).optional(),
     tokenUrl: z.string().url().max(500).optional(),
     jwksUri: z.string().url().max(500).optional(),
@@ -66,7 +68,7 @@ export const ProjectIdentitySchema = z
     topology: IdentityTopologySchema.default('app'),
     methods: z.array(IdentityMethodSchema).default([]),
     registration: IdentityRegistrationSchema.optional(),
-    // Keyed by SOCIAL method: a `phiwebs` or `password` key fails here.
+    // Keyed by SOCIAL method: a `password` key fails here.
     // Partial: a project connects only the methods it uses (zod 4's
     // z.record with an enum key would require every one).
     connections: z.partialRecord(SocialMethodSchema, IdentityConnectionSchema).default({}),

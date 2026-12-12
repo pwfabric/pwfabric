@@ -103,3 +103,30 @@ describe('a query value calls the expression functions', () => {
     expect(to > from).toBe(true)
   })
 })
+
+describe('a query that reads other sources (scope)', () => {
+  const q = { filter: { field: 'ItemId', operator: 'in', value: "{{slice(pluck(ann, 'id'), 0, 2)}}" } }
+
+  it('resolves the value from the rows of the source it names', () => {
+    const r = resolveQueryState(q, {}, null, { ann: [{ id: '1' }, { id: '2' }, { id: '3' }] })
+    expect(r.filter.value).toEqual(['1', '2'])
+  })
+
+  it('state and me win over a source of the same id', () => {
+    const r = resolveQueryState({ v: '{{state.x}}' }, { x: 1 }, null, { state: 'no' })
+    expect(r.v).toBe(1)
+  })
+
+  it('an `in` that resolves to an empty list asks for nothing (no whole-list pull)', () => {
+    expect(queryAsksForNothing(q, {}, false, null, { ann: [] })).toBe(true)
+    expect(queryAsksForNothing(q, {}, false, null, { ann: [{ id: '1' }] })).toBe(false)
+    expect(queryAsksForNothing({ filter: { field: 'x', operator: 'in', value: [] } }, {})).toBe(true)
+  })
+
+  it('an `in` inside an and / an or of empty branches asks for nothing; one live branch does not', () => {
+    const empty = { field: 'x', operator: 'in', value: [] }
+    expect(queryAsksForNothing({ filter: { field: 'a', operator: 'eq', value: 1, and: [empty] } }, {})).toBe(true)
+    expect(queryAsksForNothing({ filter: { or: [empty, empty] } }, {})).toBe(true)
+    expect(queryAsksForNothing({ filter: { or: [empty, { field: 'y', operator: 'eq', value: 1 }] } }, {})).toBe(false)
+  })
+})

@@ -33,9 +33,9 @@ async function sha256Hex(bytes: ArrayBuffer): Promise<string> {
 
 function descriptor(overrides: Partial<ConnectorEngineDescriptor> = {}): ConnectorEngineDescriptor {
   return {
-    id: 'graph-lists',
+    id: 'rest-lists',
     kind: 'connector',
-    bundleUrl: 'https://cdn.example.com/pwpacks/base/1.0.0/bundles/connector/graph-lists.bundle.mjs',
+    bundleUrl: 'https://cdn.example.com/pwpacks/base/1.0.0/bundles/connector/rest-lists.bundle.mjs',
     integrity: 'set-per-test',
     ...overrides,
   }
@@ -102,8 +102,8 @@ describe('ConnectorModuleLoader', () => {
       expect(factory).toBe(engineFactory)
       expect(fetchMock).toHaveBeenCalledTimes(1)
       expect(evaluate).toHaveBeenCalledTimes(1)
-      expect(loader.isLoaded('graph-lists')).toBe(true)
-      expect(loader.getFailure('graph-lists')).toBeNull()
+      expect(loader.isLoaded('rest-lists')).toBe(true)
+      expect(loader.getFailure('rest-lists')).toBeNull()
     })
 
     it('falls back to a default function export', async () => {
@@ -155,8 +155,8 @@ describe('ConnectorModuleLoader', () => {
       })
 
       await expect(loader.load(descriptor({ integrity }))).rejects.toThrow('404')
-      expect(loader.getFailure('graph-lists')).toContain('404')
-      expect(loader.isLoaded('graph-lists')).toBe(false)
+      expect(loader.getFailure('rest-lists')).toContain('404')
+      expect(loader.isLoaded('rest-lists')).toBe(false)
     })
 
     it('refuses to evaluate a bundle whose integrity does not match', async () => {
@@ -171,7 +171,7 @@ describe('ConnectorModuleLoader', () => {
         'Integrity check failed'
       )
       expect(evaluate).not.toHaveBeenCalled()
-      expect(loader.getFailure('graph-lists')).toContain('Integrity check failed')
+      expect(loader.getFailure('rest-lists')).toContain('Integrity check failed')
     })
 
     it('fails honestly when the module exports no factory', async () => {
@@ -195,7 +195,7 @@ describe('ConnectorModuleLoader', () => {
       })
 
       await expect(loader.tryLoad(descriptor({ integrity }))).resolves.toBeNull()
-      expect(loader.getFailure('graph-lists')).toContain('503')
+      expect(loader.getFailure('rest-lists')).toContain('503')
     })
 
     it('a retry after failure succeeds and clears the failure record', async () => {
@@ -217,7 +217,7 @@ describe('ConnectorModuleLoader', () => {
 
       await expect(loader.load(d)).rejects.toThrow('500')
       await expect(loader.load(d)).resolves.toBe(engineFactory)
-      expect(loader.getFailure('graph-lists')).toBeNull()
+      expect(loader.getFailure('rest-lists')).toBeNull()
     })
   })
 
@@ -228,11 +228,11 @@ describe('ConnectorModuleLoader', () => {
         evaluate: async () => ({ createConnector: engineFactory }),
       })
       await loader.load(descriptor({ integrity }))
-      expect(loader.isLoaded('graph-lists')).toBe(true)
+      expect(loader.isLoaded('rest-lists')).toBe(true)
 
-      loader.invalidate('graph-lists')
+      loader.invalidate('rest-lists')
 
-      expect(loader.isLoaded('graph-lists')).toBe(false)
+      expect(loader.isLoaded('rest-lists')).toBe(false)
     })
 
     it('clears everything when called without argument', async () => {
@@ -244,8 +244,8 @@ describe('ConnectorModuleLoader', () => {
 
       loader.invalidate()
 
-      expect(loader.isLoaded('graph-lists')).toBe(false)
-      expect(loader.getFailure('graph-lists')).toBeNull()
+      expect(loader.isLoaded('rest-lists')).toBe(false)
+      expect(loader.getFailure('rest-lists')).toBeNull()
     })
   })
 

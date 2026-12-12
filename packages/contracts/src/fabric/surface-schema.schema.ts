@@ -262,7 +262,7 @@ export const dataSourceSchema = z.object({
    * rows as answered. The own-records rewrite writes it.
    */
   serverQuery: z.boolean().optional(),
-  // which connection serves this source (e.g. 'graph-lists'); absent =
+  // which connection serves this source (e.g. 'rest-lists'); absent =
   // the app's own records of `entityType` (data-protocol §2.2).
   connector: z.string().optional(),
   // reference to the world connection/auth binding BY NAME;
@@ -325,6 +325,9 @@ export const dataSourceSchema = z.object({
       fn: z.enum(['count', 'sum', 'avg']),
       field: z.string().optional(),
       filter: z.record(z.string(), z.unknown()).optional(),
+      // One number per value of this field: the source binds `groups`,
+      // `[{ key, value, count }]`, beside `value` and `count`.
+      groupBy: z.string().optional(),
     })
     .optional(),
 })
@@ -346,6 +349,25 @@ const pageActionSchemas = [
   z.object({ type: z.literal('showBlock'), blockId: z.string().min(1) }),
   z.object({ type: z.literal('hideBlock'), blockId: z.string().min(1) }),
   z.object({ type: z.literal('navigate'), url: z.string().min(1) }),
+  /**
+   * Save a FILE the visitor may read through a connection: `GET` of `path`
+   * (an address on the connection's host, starting with `/`) with the
+   * visitor's bearer token (the connection's `resource` token), kept as a
+   * blob and saved under the name the server's `Content-Disposition` gives
+   * it, else `filename`, else the path's last segment. `connection`, `path`
+   * and `filename` are resolved like the rest of the action (`{{item.id}}`).
+   * `loadingKey` is set `true` while it runs; `errorKey` receives the reason
+   * when it fails (and is cleared when it starts). The fetch is a request
+   * to the connection's host, so the page's `connect-src` already allows it.
+   */
+  z.object({
+    type: z.literal('download'),
+    connection: z.string().min(1),
+    path: z.string().min(1),
+    filename: z.string().min(1).optional(),
+    loadingKey: z.string().min(1).optional(),
+    errorKey: z.string().min(1).optional(),
+  }),
 ] as const
 const pageActionSchema = z.discriminatedUnion('type', [...pageActionSchemas])
 

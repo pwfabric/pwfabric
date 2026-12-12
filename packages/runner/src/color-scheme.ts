@@ -44,6 +44,40 @@ export interface ColorSchemeOptions {
 
 const isChoice = (v: unknown): v is 'light' | 'dark' => v === 'light' || v === 'dark'
 
+/** The colour scheme a host chooses for an app it embeds (the hub's light, dark or system). */
+export interface HostAppearance {
+  scheme(): ColorScheme
+  subscribe(listener: () => void): () => void
+}
+
+/**
+ * A store that follows the host: the app's colour scheme is the host's, set as `data-pw-theme` on the app's own element
+ * and kept in step when the host changes it. The app's own choice (`setColorScheme`) is ignored and nothing is stored:
+ * the host owns the setting.
+ */
+export function followColorScheme(host: HostAppearance, root: Pick<Element, 'setAttribute' | 'removeAttribute'>): ColorSchemeStore & { stop(): void } {
+  const apply = (): void => {
+    const s = host.scheme()
+    if (s === 'system') root.removeAttribute(THEME_ATTR)
+    else root.setAttribute(THEME_ATTR, s)
+  }
+  apply()
+  const listeners = new Set<() => void>()
+  const off = host.subscribe(() => {
+    apply()
+    for (const l of [...listeners]) l()
+  })
+  return {
+    scheme: () => host.scheme(),
+    set: () => undefined,
+    subscribe(listener) {
+      listeners.add(listener)
+      return () => listeners.delete(listener)
+    },
+    stop: off,
+  }
+}
+
 export function createColorScheme(options: ColorSchemeOptions): ColorSchemeStore {
   const key = colorSchemeStorageKey(options.appId)
   let current: ColorScheme = 'system'

@@ -6,7 +6,7 @@
  * (which engine bundle serves each name + per-connection config), and
  * `resolve()` lazily loads the bundle via `ConnectorModuleLoader` and
  * constructs the engine ONCE with `(getAccessToken, config)` — the exact
- * signature the existing engines (GraphListConnector, the Graph motor)
+ * signature the existing engines (ListConnector, the vendor motor)
  * already take.
  *
  * Auth seam: the access-token hook handed to each engine closes over an

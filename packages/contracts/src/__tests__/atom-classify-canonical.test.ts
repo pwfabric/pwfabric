@@ -31,8 +31,8 @@ const ROOTLESS: ReadonlyArray<readonly [string, { kind: string; id: string }]> =
   ['appearance/default/manifest.json', { kind: 'ui-appearance', id: 'default' }],
   ['patterns/two-column.json', { kind: 'pattern', id: 'two-column' }],
   ['icons/icons.json', { kind: 'icon-set', id: 'icons' }],
-  ['connectors/Sharepoint.knowledge.json', { kind: 'connector', id: 'Sharepoint' }],
-  ['providers/microsoft/entities/mail.knowledge.json', { kind: 'provider', id: 'microsoft.mail' }],
+  ['connectors/Acme.knowledge.json', { kind: 'connector', id: 'Acme' }],
+  ['providers/acme/entities/mail.knowledge.json', { kind: 'provider', id: 'acme.mail' }],
   ['auth/AuthProvider.knowledge.json', { kind: 'auth-provider', id: 'auth' }],
   ['auth/AuthProvider.tsx', { kind: 'auth-provider', id: 'auth' }],
   ...IDENTITY_METHODS.map(
@@ -42,8 +42,8 @@ const ROOTLESS: ReadonlyArray<readonly [string, { kind: string; id: string }]> =
 
 /** Rootless paths that were inert cargo before the `atoms/` root and must stay so, with and without it. */
 const ROOTLESS_INERT = [
-  'connectors/Sharepoint.ts',
-  'providers/microsoft/index.ts',
+  'connectors/Acme.ts',
+  'providers/acme/index.ts',
   'README.md',
   'patterns/nested/two-column.json',
   'surfaces/landing.json',
@@ -115,8 +115,8 @@ describe('classifyPackPath', () => {
     // inert cargo, both layouts
     ['README.md', null],
     ['atoms/README.md', null],
-    ['connectors/Sharepoint.ts', null],
-    ['atoms/connectors/Sharepoint.ts', null],
+    ['connectors/Acme.ts', null],
+    ['atoms/connectors/Acme.ts', null],
   ])('%s', (path, expected) => {
     expect(classifyPackPath(path)).toEqual(expected)
   })

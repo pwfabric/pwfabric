@@ -21,7 +21,7 @@ import { DataBoundSurfaceRenderer } from '../DataBoundSurfaceRenderer.js'
 import { DynamicArtifactProvider } from '../dynamic-artifact-context.js'
 import { BlockModuleLoader } from '../dynamic-block-loader.js'
 import type { BlockComponent, BlockComponentRegistry } from '../types.js'
-// The package root, imported with the file: loading the whole graph cold took past a test's 5 s under load.
+// The package root, imported with the file: loading the whole module graph cold took past a test's 5 s under load.
 import * as packageRoot from '../../index.js'
 import * as blockProps from '../block-props.js'
 

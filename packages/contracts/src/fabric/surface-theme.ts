@@ -53,6 +53,18 @@ export interface SurfaceThemeColors {
   /** Text color for use on primary-colored backgrounds */
   textOnPrimary?: string
   /**
+   * The colour a SELECTED item wears — a starred link, the current slide's
+   * dot, the active chip — when it is not the primary. A brand colour too
+   * light to stand on the page (yellow on white, 1.5:1) can mark selection:
+   * the cascade emits `--pw-color-selected` (as written),
+   * `--pw-color-selected-edge` (its hue pushed to the UI line against the
+   * page and the card — draw the selected item's outline or icon stroke with
+   * it) and `--pw-color-on-selected` (an ink on the fill). Absent, none is
+   * emitted: a block falls back to the primary
+   * (`var(--pw-color-selected-edge, var(--pw-color-primary))`).
+   */
+  selected?: string
+  /**
    * A BLOCK COLOUR the cascade has no name for — `codeSurface`,
    * `codeHeader`, `codeText`, `codeMuted`, `codeBorder` for a code block.
    * Emitted as `--pw-color-<kebab-case name>` (`--pw-color-code-surface`), in

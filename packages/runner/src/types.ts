@@ -197,6 +197,8 @@ export interface PwappNavigation {
   }
   readonly account?: PwappAccountDeclaration
   readonly footer?: PwappFooterDeclaration
+  /** Where each sibling app lives when this app runs on a page of its own: `{ <appId>: <base address> }` (links `app:<appId>/<page>`). */
+  readonly apps?: Readonly<Record<string, string>>
 }
 
 /**
@@ -221,8 +223,8 @@ export interface AccountProp {
  * `auth.json` — the app's identity binding (data layer; the runner is
  * mechanism).
  *
- * `tenantId` is gone. It named an Entra tenant, and the runner turned it into
- * `login.microsoftonline.com/{tenantId}/oauth2/v2.0/authorize` by string
+ * `tenantId` is gone. It named one provider's tenant, and the runner turned it into
+ * that provider's authorize address by string
  * concatenation — which meant one vendor was the only identity a published app
  * could ever have, and "let people sign in with GitHub" had no place to be
  * written down. What sits here now is an ISSUER: an address the app was told,
@@ -249,18 +251,21 @@ export interface PwappAuth {
    * THE APP'S OWN API AT ITS ISSUER — its Application ID URI.
    *
    * An external-topology app signs its visitor in at the owner's issuer and
-   * gets tokens for the DATA it reads (Graph, say). None of those is a
+   * gets tokens for the DATA it reads. None of those is a
    * credential for the platform door: an ID token is for the client, and a
-   * Graph token names Graph as its audience. The door wants a token minted
+   * data token names the data API as its audience. The door wants a token minted
    * FOR THIS APP — `aud` = this app — which is what OAuth resource servers
    * accept and nothing else. So the owner exposes an API on the same
-   * registration (`api://<clientId>` by default), pre-authorizes the client
-   * for it, and declares it here; the runner then redeems the refresh token
-   * for `<audience>/.default` when a receipt is fetched. Never on the
-   * authorize request — Entra refuses `.default` beside resource scopes
-   * there. Absent, the app cannot present itself to a gated door.
+   * registration, pre-authorizes the client for it, and declares it here
+   * together with the scope that names it (`doorScope`); the runner then redeems
+   * the refresh token for that scope when a receipt is fetched. Never on the
+   * authorize request. Absent, the app cannot present itself to a gated door.
    */
   readonly audience?: string
+  /** The scope the door token is redeemed for at the token endpoint (see `audience`). Absent: no door token. */
+  readonly doorScope?: string
+  /** The resource a host-supplied token (`window.__pwfabric_getToken`) is asked for when the caller names none. */
+  readonly resource?: string
   /**
    * Legacy server-callback path (e.g. '/auth/callback'). The runner does NOT
    * use it as redirect_uri (the shell itself is the redirect target so the
@@ -323,9 +328,9 @@ export interface PwappAuth {
   readonly apiBase?: string
 }
 
-/** One social sign-in button: `phiwebs` (a PhiWebs account) or a provider. */
+/** One social sign-in button: a provider. */
 export interface PwappProviderButton {
-  readonly method: 'phiwebs' | SocialMethod
+  readonly method: SocialMethod
 }
 
 /** One configured connection inside `connections.json`. */
@@ -333,6 +338,15 @@ export interface PwappConnection {
   readonly name: string
   readonly connector?: string
   readonly config?: Record<string, unknown>
+  /**
+   * The resource indicator (RFC 8707) or audience this connection's API
+   * verifies access tokens for. The runner obtains one token per resource
+   * (refresh grant with `resource=`) and sends the right one with this
+   * connection's requests; a host token seam receives it. Absent: the app's own
+   * `auth.json` `resource`, as before. A resource that is an absolute address
+   * also authorises a `rest` source under it (no `authProviderRef` needed).
+   */
+  readonly resource?: string
 }
 
 /** `connections.json` — connector engine bindings for this tenant. */
@@ -437,11 +451,12 @@ declare global {
   interface Window {
     PWFabric?: PWFabricGlobal
     /**
-     * SPFx host seam: when the app runs inside a SharePoint web part the host
-     * injects an AADTokenProvider bridge — tokens brokered by SharePoint, no
-     * PKCE flow (ported from an earlier React AuthProvider.tsx).
+     * Host token seam: a host that signs the person in itself (an embedding page,
+     * a shell) supplies access tokens through this function. `resource` is the
+     * address the token is for (`auth.json` `resource`, or the one a caller asks for);
+     * no PKCE flow runs when it answers.
      */
-    __pwfabric_getToken?: (resource: string) => Promise<string | undefined>
+    __pwfabric_getToken?: (resource: string | undefined) => Promise<string | undefined>
   }
 }
 

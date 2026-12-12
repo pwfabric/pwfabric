@@ -78,8 +78,8 @@ describe('ownRecordsSource — a connector-less entity source reads the app\'s o
     ).toMatchObject({ endpoint: '/_host/records/T/aggregate?fn=count&field=x' })
   })
 
-  it('leaves a source that names a connector — graph-lists included — as written', () => {
-    const named = { kind: 'entity', entityType: 'Announcements', connector: 'graph-lists' }
+  it('leaves a source that names a connector — rest-lists included — as written', () => {
+    const named = { kind: 'entity', entityType: 'Announcements', connector: 'rest-lists' }
     expect(ownRecordsSource(named, BASE)).toBe(named)
   })
 
@@ -138,7 +138,7 @@ describe('the runner\'s path for a connector-less entity source', () => {
     capabilities: [
       persistence([
         { id: 'Product', kind: 'entity', entityType: 'Product', fallback: [] },
-        { id: 'News', kind: 'entity', entityType: 'News', connector: 'graph-lists' },
+        { id: 'News', kind: 'entity', entityType: 'News', connector: 'rest-lists' },
       ]),
     ],
   }
@@ -158,13 +158,13 @@ describe('the runner\'s path for a connector-less entity source', () => {
       serverQuery: true,
       fallback: [],
     })
-    // The named graph-lists source is still served by the facade.
-    expect(extractEntityTypes(served as never)).toEqual([{ entityType: 'News', connector: 'graph-lists' }])
+    // The named rest-lists source is still served by the facade.
+    expect(extractEntityTypes(served as never)).toEqual([{ entityType: 'News', connector: 'rest-lists' }])
   })
 
   it('without a base: left as an entity source that binds no connection, so it draws its fallback', () => {
     expect(ownApiBaseOf(null)).toBeNull()
-    expect(extractEntityTypes(receipt as never)).toEqual([{ entityType: 'News', connector: 'graph-lists' }])
+    expect(extractEntityTypes(receipt as never)).toEqual([{ entityType: 'News', connector: 'rest-lists' }])
   })
 })
 
@@ -176,7 +176,7 @@ describe('kept in step with the CLI local host (pwf dev)', () => {
         { id: 'b', kind: 'entity', entityType: 'Product', aggregate: { fn: 'count' } },
         { id: 'c', kind: 'entity', entityType: 'Order', aggregate: { fn: 'avg', field: 'total', filter: { s: 1 } } },
         { id: 'd', kind: 'entity', entityType: 'Order', aggregate: { filter: { s: 2 } } },
-        { id: 'e', kind: 'entity', entityType: 'News', connector: 'graph-lists' },
+        { id: 'e', kind: 'entity', entityType: 'News', connector: 'rest-lists' },
         { id: 'f', kind: 'entity', entityType: 'Undeclared' },
         { id: 'g', kind: 'rest', endpoint: '/x' },
       ]),

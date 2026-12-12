@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { colorSchemeScript, colorSchemeStorageKey, createColorScheme, THEME_ATTR } from './color-scheme.js'
+import { followColorScheme, colorSchemeScript, colorSchemeStorageKey, createColorScheme, THEME_ATTR } from './color-scheme.js'
 
 function fakes(stored?: string) {
   const items = new Map<string, string>(stored ? [[colorSchemeStorageKey('cafe'), stored]] : [])
@@ -83,5 +83,68 @@ describe('the colour-scheme script', () => {
 
   it('cannot close its own script element', () => {
     expect(colorSchemeScript('</script><x>')).not.toContain('</script>')
+  })
+})
+
+describe('a scheme the host chooses', () => {
+  const host = (initial: 'light' | 'dark' | 'system') => {
+    let value = initial
+    const subs = new Set<() => void>()
+    return {
+      scheme: () => value,
+      subscribe: (l: () => void) => (subs.add(l), () => void subs.delete(l)),
+      change: (v: typeof value) => {
+        value = v
+        subs.forEach((l) => l())
+      },
+    }
+  }
+  it('is set on the root, kept in step when the host changes it, and tells the app', () => {
+    const { attrs, root } = fakes()
+    const h = host('dark')
+    const follow = followColorScheme(h, root)
+    expect(attrs.get(THEME_ATTR)).toBe('dark')
+    const told = vi.fn()
+    const off = follow.subscribe(told)
+    h.change('light')
+    expect(attrs.get(THEME_ATTR)).toBe('light')
+    expect(follow.scheme()).toBe('light')
+    expect(told).toHaveBeenCalledTimes(1)
+    h.change('system')
+    expect(attrs.has(THEME_ATTR)).toBe(false)
+    off()
+    h.change('dark')
+    expect(told).toHaveBeenCalledTimes(2)
+  })
+  it('ignores the app\'s own choice and stops following when asked', () => {
+    const { attrs, root } = fakes()
+    const h = host('dark')
+    const follow = followColorScheme(h, root)
+    follow.set('light')
+    expect(follow.scheme()).toBe('dark')
+    expect(attrs.get(THEME_ATTR)).toBe('dark')
+    follow.stop()
+    h.change('light')
+    expect(attrs.get(THEME_ATTR)).toBe('dark')
+  })
+  it('a storage that throws leaves the choice for this page load', () => {
+    const { root } = fakes()
+    const storage = {
+      getItem: () => {
+        throw new Error('blocked')
+      },
+      setItem: () => {
+        throw new Error('blocked')
+      },
+      removeItem: () => {
+        throw new Error('blocked')
+      },
+    }
+    const scheme = createColorScheme({ appId: 'cafe', storage, root })
+    expect(scheme.scheme()).toBe('system')
+    scheme.set('dark')
+    expect(scheme.scheme()).toBe('dark')
+    scheme.set('system')
+    expect(scheme.scheme()).toBe('system')
   })
 })

@@ -82,3 +82,55 @@ export function isOwnApiRef(ref: string | undefined, base: string | null, pageUr
   const a = absolute(ref, page)
   return a !== null && a === absolute(base, page)
 }
+
+// ============================================================
+// DECLARED BASES — an address under one carries the visitor's token
+// ============================================================
+
+/**
+ * An API address the app declared, and the resource its tokens are for.
+ * `resource` is undefined for the app's own (`auth.json` `resource`).
+ */
+export interface DeclaredBase {
+  readonly base: string
+  readonly resource: string | undefined
+}
+
+const isWebAddress = (s: string): boolean => /^https?:\/\//i.test(s)
+
+/**
+ * The bases a visitor's token may follow a request to, besides the app's own
+ * record API:
+ *
+ *  - an issuer app's `apiBase` (`auth.json` `issuer.apiBase`): the app's own
+ *    resource; only for `oauth2-pkce` — an app door's base is the host's;
+ *  - each connection's `resource` that is itself an absolute address: a
+ *    request under it carries that resource's token.
+ *
+ * Nothing else is ever answered: a token must not reach an address nobody
+ * declared.
+ */
+export function declaredBasesOf(
+  auth: Pick<PwappAuth, 'provider' | 'apiBase'> | null | undefined,
+  connections: readonly { readonly resource?: string }[] | undefined
+): DeclaredBase[] {
+  const bases: DeclaredBase[] = []
+  if (auth?.provider === 'oauth2-pkce' && typeof auth.apiBase === 'string' && trimSlashes(auth.apiBase) && isWebAddress(auth.apiBase)) {
+    bases.push({ base: trimSlashes(auth.apiBase), resource: undefined })
+  }
+  for (const c of connections ?? []) {
+    if (typeof c.resource === 'string' && isWebAddress(c.resource)) bases.push({ base: trimSlashes(c.resource), resource: c.resource })
+  }
+  return bases
+}
+
+/** The longest declared base `url` is under (at a path boundary), or undefined. */
+export function declaredBaseOf(bases: readonly DeclaredBase[], url: string): DeclaredBase | undefined {
+  let best: DeclaredBase | undefined
+  const bare = url.split(/[?#]/)[0] ?? ''
+  for (const b of bases) {
+    const under = bare === b.base || bare.startsWith(`${b.base}/`)
+    if (under && (!best || b.base.length > best.base.length)) best = b
+  }
+  return best
+}

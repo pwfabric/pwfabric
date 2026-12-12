@@ -28,13 +28,13 @@ function fakeBridge(overrides?: Partial<AuthBridge>): AuthBridge & { fire(): voi
   return bridge as unknown as AuthBridge & { fire(): void }
 }
 
-const issuerSession = (email?: string): AuthSession =>
+const issuerSession = (email?: string, name?: string): AuthSession =>
   ({
     id: 's1',
     state: 'authenticated',
     provider: 'oidc',
     createdAt: 0,
-    ...(email ? { user: { id: 'u1', email } } : {}),
+    ...(email ? { user: { id: 'u1', email, ...(name ? { name } : {}) } } : {}),
   }) as unknown as AuthSession
 
 const DOOR = { provider: 'password', logoutUrl: 'https://api.example/logout' } as PwappAuth
@@ -51,9 +51,10 @@ afterEach(() => {
 })
 
 describe('sessionLabel', () => {
-  it('prefers the platform principal, then the issuer user, then a plain state', () => {
-    expect(sessionLabel(undefined, { token: 't', expiresAt: '', principal: { id: 'p', email: 'a@x' } })).toBe('a@x')
-    expect(sessionLabel({ email: 'b@x' }, null)).toBe('b@x')
+  it('prefers the platform principal name, then the issuer user name, then a plain state; never an e-mail', () => {
+    expect(sessionLabel(undefined, { token: 't', expiresAt: '', principal: { id: 'p', email: 'a@x', displayName: 'Ali' } })).toBe('Ali')
+    expect(sessionLabel(undefined, { token: 't', expiresAt: '', principal: { id: 'p', email: 'a@x' } })).toBe('')
+    expect(sessionLabel({ email: 'b@x' }, null)).toBe('')
     expect(sessionLabel({ name: 'Ayşe' }, null)).toBe('Ayşe')
     expect(sessionLabel(undefined, null)).toBe('')
     expect(sessionLabel(undefined, null, TR)).toBe('Oturum açık')
@@ -92,11 +93,12 @@ describe('mountSessionPill', () => {
   })
 
   it('shows who is signed in and signs the issuer session out through the bridge', () => {
-    const bridge = fakeBridge({ session: issuerSession('ali@example.com') })
+    const bridge = fakeBridge({ session: issuerSession('ali@example.com', 'Ali Veli') })
     const onSignedOut = vi.fn()
     mountSessionPill({ door: true, bridge, getAppSession: () => null, onSignedOut })
     expect(pill()?.getAttribute('data-session')).toBe('in')
-    expect(pill()?.querySelector('[data-session-label]')?.textContent).toBe('ali@example.com')
+    expect(pill()?.querySelector('[data-session-label]')?.textContent).toBe('Ali Veli')
+    expect(pill()?.textContent).not.toContain('@')
     ;(pill()?.querySelector('[data-session-signout]') as HTMLButtonElement).click()
     expect(bridge.logout).toHaveBeenCalled()
   })

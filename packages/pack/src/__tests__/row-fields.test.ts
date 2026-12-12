@@ -36,7 +36,7 @@ describe('rowFieldSets', () => {
     const sets = rowFieldSets(
       { capabilities: [{ capability: 'persistence', config: { dataSources: [
         { id: 'a', kind: 'rest', endpoint: 'https://x.test' },
-        { id: 'b', kind: 'entity', entityType: 'Product', connector: 'graph-lists' },
+        { id: 'b', kind: 'entity', entityType: 'Product', connector: 'rest-lists' },
         { id: 'c', kind: 'entity', entityType: 'Product', aggregate: { fn: 'count' } },
         { id: 'd', kind: 'state' },
         { id: 'e', kind: 'entity', entityType: 'Nope' },
@@ -161,6 +161,13 @@ describe('checkReceiptRowFields — field-mapping props', () => {
     )
     expect(check(receipt)).toEqual([])
   })
+
+  it('does not check a block that also receives a second declared source whose fields are unknown', () => {
+    const lookup = { id: 'lookup', kind: 'rest', endpoint: 'https://x.test/people' }
+    const receipt = page([{ id: 'g', type: 'gate', props: { groups: '{{products}}', people: '{{lookup}}', assigneesField: 'Assignees' } }], [PRODUCTS, lookup])
+    expect(check(receipt)).toEqual([])
+    expect(fields(page([{ id: 'g', type: 'gate', props: { groups: '{{products}}', assigneesField: 'Assignees' } }]))).toEqual(['Assignees'])
+  })
 })
 
 describe('checkReceiptRowFields — indexed and read-through reads', () => {
@@ -216,24 +223,24 @@ describe('connector-served sources (connector-manifest §4)', () => {
   const TASKS = {
     kind: 'provider',
     name: 'Tasks',
-    connection: 'graph-tasks',
+    connection: 'acme-tasks',
     entities: [{ entityType: 'TodoTasks', fields: [{ name: 'title', type: 'text' }, { name: 'status', type: 'text' }] }],
   }
   const tasksPage = (content: string, connector = 'tasks') =>
     JSON.stringify(page([repeater([text('t', content)], '{{todo}}')], [{ id: 'todo', kind: 'entity', entityType: 'TodoTasks', connector }]))
   const app = (content: string, files: Record<string, string> = {}, connector?: string) =>
     packFromRecord({
-      'app/definitions/connections.json': JSON.stringify({ connections: [{ name: 'tasks', connector: 'graph-tasks' }, 'bare'] }),
+      'app/definitions/connections.json': JSON.stringify({ connections: [{ name: 'tasks', connector: 'acme-tasks' }, 'bare'] }),
       'app/surfaces/home.receipt.json': tasksPage(content, connector),
       ...files,
     })
   const pack = (manifest: unknown) =>
-    packFromRecord({ 'atoms/providers/microsoft/entities/tasks.knowledge.json': JSON.stringify(manifest) })
+    packFromRecord({ 'atoms/providers/acme/entities/tasks.knowledge.json': JSON.stringify(manifest) })
   const run = (folder: PackFolder, packs: PackFolder[] = [pack(TASKS)]) => {
     const sources = [folder, ...packs].map((f, i) => ({
       folder: f,
       atoms: validatePack(f).atoms,
-      ...(i > 0 ? { label: `.pwf/packs/@pwpack/m365@1.0.${i - 1}` } : {}),
+      ...(i > 0 ? { label: `.pwf/packs/@pwpack/suite@1.0.${i - 1}` } : {}),
     }))
     return checkRowFields(folder, connectionFieldSets(folder, sources))
   }
@@ -245,19 +252,19 @@ describe('connector-served sources (connector-manifest §4)', () => {
   it('warns on a field it does not declare, naming the connection and the manifest', () => {
     const issues = run(app('{{item.dueDate}}'))
     expect(issues.map((i) => i.message)).toEqual([
-      'surface "home", block "t" reads field "dueDate" of source "todo", whose rows have no such field (known from the entity "TodoTasks" of connection "tasks" (.pwf/packs/@pwpack/m365@1.0.0/atoms/providers/microsoft/entities/tasks.knowledge.json): id, title, status); it renders empty',
+      'surface "home", block "t" reads field "dueDate" of source "todo", whose rows have no such field (known from the entity "TodoTasks" of connection "tasks" (.pwf/packs/@pwpack/suite@1.0.0/atoms/providers/acme/entities/tasks.knowledge.json): id, title, status); it renders empty',
     ])
   })
 
   it('the app\'s own engine wins over a pack\'s; a bare connection answers to its name', () => {
-    const own = { 'atoms/providers/microsoft/entities/tasks.knowledge.json': JSON.stringify({ ...TASKS, entities: [{ entityType: 'TodoTasks', fields: [{ name: 'dueDate', type: 'date' }] }] }) }
+    const own = { 'atoms/providers/acme/entities/tasks.knowledge.json': JSON.stringify({ ...TASKS, entities: [{ entityType: 'TodoTasks', fields: [{ name: 'dueDate', type: 'date' }] }] }) }
     expect(run(app('{{item.dueDate}}', own))).toEqual([])
     const bare = { 'atoms/connectors/Bare.knowledge.json': JSON.stringify({ ...TASKS, connection: 'bare' }) }
     expect(run(app('{{item.nope}}', bare, 'bare'), [])).toHaveLength(1)
   })
 
   it('does not check a source whose connection is undeclared, or whose engine declares no such entity', () => {
-    expect(run(app('{{item.nope}}', {}, 'graph-tasks'))).toEqual([])
+    expect(run(app('{{item.nope}}', {}, 'acme-tasks'))).toEqual([])
     expect(run(app('{{item.nope}}'), [pack({ ...TASKS, entities: [] })])).toEqual([])
     expect(run(app('{{item.nope}}'), [pack({ ...TASKS, entities: undefined })])).toEqual([])
     expect(run(app('{{item.nope}}'), [pack({ ...TASKS, entities: [{ entityType: 'TodoLists', fields: [] }] })])).toEqual([])

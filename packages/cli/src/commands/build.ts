@@ -2,10 +2,14 @@
  * `pwf build [dir] [--out <dir>]` — assembles the app into a static pwapp on
  * disk (default `<dir>/.pwf/out/`), ready for any static host or `pwf run`.
  */
-import { isAbsolute, relative, resolve } from 'node:path'
+import { existsSync } from 'node:fs'
+import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
+import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
 import { assemblePwapp, atomsLine, type AssembleResult } from '../dev/assemble.js'
 import { formatDiagnostic } from '../dev/diagnostics.js'
 import { OutputFolderError, writePwapp } from '../dev/output.js'
+import { appFolderFiles } from '../dev/out-app.js'
+import { cliVersion } from '../version.js'
 import { ROUTER_MODES, type RouterMode } from '../dev/shell.js'
 import type { Command, CommandIO, ParsedArgs } from './types.js'
 import { CommandFailure } from './lib/failure.js'
@@ -91,11 +95,55 @@ export function routingLine(routing: BuildRouting): string | undefined {
     : `router: ${routing.router}, base ${routing.base ?? '/'} — one document per page (<page>/index.html) and 404.html, which a static host serves as they are`
 }
 
+/** Reads a JSON file of the source, or undefined when it is not there. */
+async function sourceJson(path: string): Promise<unknown> {
+  try {
+    return JSON.parse(await readFile(path, 'utf8'))
+  } catch {
+    return undefined
+  }
+}
+
+/**
+ * Writes the JS-free app folder (`app.json` and `pwapp/`) for the assembled app at `root` into `out`.
+ * A folder that holds something other than an app folder is refused.
+ */
+export async function writeAppFolder(root: string, result: AssembleResult, out: string): Promise<number> {
+  if (existsSync(out) && (await readdir(out)).length > 0 && !existsSync(join(out, 'app.json'))) {
+    throw new CommandFailure('OUTPUT_FOLDER_IN_USE', `${out} is not empty and is not an app folder (no app.json); choose another folder`)
+  }
+  const pack = (await sourceJson(join(root, 'pwpack.json'))) as { version?: unknown } | undefined
+  const files = appFolderFiles({
+    files: result.files,
+    engine: cliVersion(),
+    version: typeof pack?.version === 'string' ? pack.version : '0.0.0',
+    auth: await sourceJson(join(root, 'app', 'definitions', 'auth.json')),
+    launcher: await sourceJson(join(root, 'app', 'launcher.json')),
+  })
+  await rm(join(out, 'pwpack'), { recursive: true, force: true })
+  await rm(join(out, 'app.json'), { force: true })
+  for (const [path, bytes] of files) {
+    const target = join(out, path)
+    await mkdir(dirname(target), { recursive: true })
+    await writeFile(target, bytes)
+  }
+  return files.size
+}
+
 export async function runBuild(args: ParsedArgs, io: CommandIO): Promise<number> {
   const root = resolve(io.cwd, args.positionals[0] ?? '.')
   const outFlag = args.flags['out']
   if (outFlag === true || outFlag === '') {
     io.err('pwf build: --out needs a folder')
+    return 2
+  }
+  const appFlag = args.flags['out-app']
+  if (appFlag === true || appFlag === '') {
+    io.err('pwf build: --out-app needs a folder')
+    return 2
+  }
+  if (appFlag !== undefined && outFlag !== undefined) {
+    io.err('pwf build: --out and --out-app are two different outputs; give one')
     return 2
   }
   let routing: BuildRouting
@@ -105,6 +153,30 @@ export async function runBuild(args: ParsedArgs, io: CommandIO): Promise<number>
     if (!(e instanceof UsageError)) throw e
     io.err(`pwf build: ${e.message}`)
     return 2
+  }
+  if (typeof appFlag === 'string') {
+    const result = await assemblePwapp(root, { router: 'hash' })
+    for (const d of result.diagnostics) {
+      const line = formatDiagnostic(d)
+      if (d.severity === 'error') io.err(line)
+      else io.out(line)
+    }
+    if (!result.ok) {
+      io.err('pwf build: errors; nothing written')
+      return 1
+    }
+    try {
+      const n = await writeAppFolder(root, result, resolve(io.cwd, appFlag))
+      io.out(buildSummary(result))
+      io.out(`wrote the app folder (${n} files, no code) to ${shown(io.cwd, resolve(io.cwd, appFlag))}`)
+      return 0
+    } catch (e) {
+      if (e instanceof CommandFailure) {
+        io.err(`pwf build: ${e.message}`)
+        return 1
+      }
+      throw e
+    }
   }
   let built: BuiltProject
   try {
@@ -140,10 +212,12 @@ export async function runBuild(args: ParsedArgs, io: CommandIO): Promise<number>
 export const buildCommand: Command = {
   name: 'build',
   summary: 'Assemble the app into a static pwapp folder',
-  usage: `pwf build [dir] [--out <dir>] [--router <hash|path|auto>] [--base <path>]
+  usage: `pwf build [dir] [--out <dir> | --out-app <dir>] [--router <hash|path|auto>] [--base <path>]
 
   dir              the app folder (default: the current folder)
   --out <dir>      where to write the pwapp (default: <dir>/.pwf/out)
+  --out-app <dir>  write a JS-free app folder instead: app.json and pwpack/ (definitions and media,
+                   no blocks, no scripts), for a host that carries the engine and the blocks (a hub)
   --router <mode>  how the app routes, runApp's router (default hash):
                      hash  #/<page> addresses; works on every static host
                      path  /<page>/ addresses; every page is a document of its

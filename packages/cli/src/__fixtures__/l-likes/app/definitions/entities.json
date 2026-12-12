@@ -1,0 +1,6 @@
+{
+  "entities": [
+    { "typeId": "Like", "fields": [{ "name": "postId", "type": "text", "required": true }, { "name": "voter", "type": "text" }] },
+    { "typeId": "Post", "fields": [{ "name": "title", "type": "text", "required": true }, { "name": "body", "type": "text" }] }
+  ]
+}

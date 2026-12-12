@@ -13,7 +13,7 @@
  */
 
 /** The types a block token takes (block-manifest `definition.tokens[].type`). */
-export const BLOCK_TOKEN_TYPES = ['color', 'length', 'number', 'fontWeight', 'lineHeight'] as const
+export const BLOCK_TOKEN_TYPES = ['color', 'length', 'number', 'fontWeight', 'lineHeight', 'fontFamily'] as const
 export type BlockTokenType = (typeof BLOCK_TOKEN_TYPES)[number]
 
 /** One look knob a block declares. */
@@ -72,6 +72,8 @@ const VAR = /^var\(--[a-z0-9-]+(?:\s*,[^;{}<>]*)?\)$/i
 const MATH = /^(?:calc|min|max|clamp)\([^;{}<>]+\)$/i
 const LENGTH = /^(?:-?\d*\.?\d+(?:px|rem|em|%|vw|vh|vmin|vmax|ch|ex|lh|rlh|svh|dvh|lvh|svw|dvw|lvw|vi|vb|cqw|cqh|cqi|cqb))$/i
 const NUMBER = /^-?\d*\.?\d+$/
+/** A font stack: family names (plain or quoted) and generic families, comma separated. */
+const FONT_STACK = /^(?:"[^"]+"|'[^']+'|[A-Za-z][A-Za-z0-9 _-]*)(?:\s*,\s*(?:"[^"]+"|'[^']+'|[A-Za-z][A-Za-z0-9 _-]*))*$/
 const COLOR_FN = /^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark)\([^;{}<>]+\)$/i
 const HEX = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i
 const NAMED = /^(?:transparent|currentcolor|[a-z]+)$/i
@@ -99,6 +101,8 @@ export function blockTokenValueProblem(type: BlockTokenType, value: unknown): st
       return NUMBER.test(v) || LENGTH.test(v) || MATH.test(v) || /^normal$/i.test(v)
         ? undefined
         : 'is not a line height (a number such as 1.5, a length such as 24px, normal or var())'
+    case 'fontFamily':
+      return FONT_STACK.test(v) ? undefined : 'is not a font family (names separated by commas, e.g. "Red Hat Mono", ui-monospace, monospace, or var())'
     case 'fontWeight':
       return (NUMBER.test(v) && Number(v) >= 1 && Number(v) <= 1000) || /^(?:normal|bold|bolder|lighter)$/i.test(v)
         ? undefined

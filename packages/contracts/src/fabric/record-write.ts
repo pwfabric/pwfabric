@@ -58,6 +58,34 @@
 export const RECORD_SERVER_ROLES = ['owner', 'ownerName', 'createdAt', 'updatedAt'] as const
 export type RecordServerRole = (typeof RECORD_SERVER_ROLES)[number]
 
+/**
+ * Field names that say who a record is about or by — an owner, an author, a
+ * voter, an e-mail — however the app spells them (case, `_`, `-` and spaces
+ * ignored).
+ */
+const IDENTITY_NAMES: ReadonlySet<string> = new Set([
+  'owner', 'ownerid', 'ownername', 'owneremail',
+  'createdby', 'createdbyid', 'createdbyname', 'createdbyemail',
+  'updatedby', 'modifiedby', 'editor', 'editorid',
+  'author', 'authorid', 'authorname', 'authoremail',
+  'user', 'userid', 'username', 'useremail',
+  'person', 'personid', 'voter', 'voterid', 'voteremail',
+  'email', 'mail', 'emailaddress', 'upn', 'userprincipalname',
+])
+
+/**
+ * Whether an entity field names a person: the server-set `owner` or
+ * `ownerName`, an `email` field, or a field whose name says it (`createdBy`,
+ * `voter`, `authorEmail`). An `aggregate` grant never counts by one, so a
+ * number cannot say who voted for what (definitions, `access`).
+ */
+export function isIdentityField(field: { readonly name: string; readonly type?: string; readonly server?: unknown }): boolean {
+  if (field.server === 'owner' || field.server === 'ownerName') return true
+  if (field.type === 'email') return true
+  const name = field.name.toLowerCase().replace(/[\s_-]/g, '')
+  return IDENTITY_NAMES.has(name) || name.endsWith('email')
+}
+
 /** `server` on an entity field: a role, or a default set on create. */
 export type RecordServerField = RecordServerRole | { readonly default: unknown }
 

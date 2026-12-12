@@ -1,7 +1,7 @@
 /**
  * Authentication Module
  *
- * Authentication provider interface + implementations (MSAL/API-key).
+ * Authentication provider interface + implementations (OAuth2 PKCE and API-key).
  *
  * RBAC, session management and SSO (OIDC/SAML) are not part of this module:
  * they belong to the host that serves the app. Keeping them here would also
@@ -19,7 +19,6 @@ export type {
   AuthToken,
   AuthSession,
   AuthProviderConfig,
-  MsalConfig,
   OAuth2Config,
   ApiKeyConfig,
   AuthResult,
@@ -29,4 +28,4 @@ export type {
 
 // Provider
 export type { AuthProvider, LoginOptions } from './provider.js'
-export { MsalAuthProvider, ApiKeyAuthProvider, createAuthProvider } from './provider.js'
+export { ApiKeyAuthProvider, createAuthProvider } from './provider.js'

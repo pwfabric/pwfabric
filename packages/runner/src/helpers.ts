@@ -16,7 +16,13 @@ import { isExpressionLink, isHrefKey, isLinkMember, isMediaLink, mediaLinkOf } f
 import type { PwappFooterLink, PwappNavigation, PwappProject, SurfaceBlockNode, SurfaceReceipt } from './types.js'
 
 /** Builds a page href for the active router ('#/x' in hash mode, '<base>/x' in path mode). */
-export type ToHref = (key: string) => string
+export type ToHref = ((key: string) => string) & {
+  /** A link to a page of ANOTHER app (`app:<appId>/<page>`): the host's address for it. Absent: such a link stays as written. */
+  readonly app?: (appId: string, address: string) => string
+}
+
+/** `app:<appId>/<page>?query#fragment`: a link to a page of a sibling app. The address part starts with `/` (or is empty = that app's entry). */
+export const APP_LINK = /^app:([a-z0-9][a-z0-9-]*)(\/.*)?$/
 
 // ============================================================
 // PAGE KEYS
@@ -105,6 +111,10 @@ export function rewriteHrefs<T>(node: T, entry: string, toHref: ToHref, pageKey?
         // nobody has; it stays a path relative to the shell's base, where the
         // media is served in both router modes.
         out[k] = mediaLinkOf(v)
+      } else if (isLinkMember(k, node as Record<string, unknown>) && typeof v === 'string' && APP_LINK.test(v)) {
+        // A LINK TO A SIBLING APP: the host says where that app lives (the hub: /<appId>/<page>; a standalone page: navigation.apps).
+        const m = APP_LINK.exec(v) as RegExpExecArray
+        out[k] = toHref.app ? toHref.app(m[1] as string, m[2] || '/') : v
       } else if (v === '' && (k === 'activeHref' || isLinkMember(k, node as Record<string, unknown>))) {
         // AN EMPTY LINK GOES NOWHERE (envelope §3). `href: ""` is a button
         // with no link; read as "the entry page" (`pageKeyOf('')`), every
@@ -213,8 +223,8 @@ function findBlock(node: SurfaceBlockNode | SurfaceBlockNode[] | undefined, test
   return findBlock(node.children, test)
 }
 
-/** The words a block id uses to say it is a footer (the packs' and generators', incl. Turkish `altbilgi`). */
-const FOOTER_ID_WORDS = new Set(['footer', 'foot', 'altbilgi'])
+/** The words a block id uses to say it is a footer (the packs' and generators'). */
+const FOOTER_ID_WORDS = new Set(['footer', 'foot'])
 
 function idWords(id: unknown): string[] {
   if (typeof id !== 'string') return []
@@ -235,7 +245,7 @@ function holdsLink(node: SurfaceBlockNode): boolean {
  * By IDENTITY, not by content. No pack block carries a landmark role and the
  * contracts expose none, so a footer's identity is what the packs and
  * generators name it: a `footer` block, or a block whose id says footer
- * (`footer`, `site-footer`, `altbilgi`, `menu-foot` …). ONE exception: a
+ * (`footer`, `site-footer`, `menu-foot` …). ONE exception: a
  * shell's own copyright strip — a `*-foot` child of the top-level shell, the
  * `{{FOOTER}}` slot of shell-topbar-flow — is not a footer band while it holds
  * no link. That strip is exactly where an undrawn declaration left a page with
@@ -252,7 +262,6 @@ function pageHasOwnFooter(blocks: SurfaceBlockNode[], shell: SurfaceBlockNode | 
       n.type !== 'footer' &&
       words.includes('foot') &&
       !words.includes('footer') &&
-      !words.includes('altbilgi') &&
       !holdsLink(n)
     )
   }

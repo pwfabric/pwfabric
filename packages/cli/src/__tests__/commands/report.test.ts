@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { checkAccess, checkEntities, checkMessages, checkReservedSources, checkSourceLimits, checkSeeds, checkFontMetrics, checkPlanScripts, checkStatusKeys, checkTitleTemplate, injectedProps, reachableMessageIds } from '../../commands/lib/report.js'
+import { checkAccess, checkSignIn, checkSignedOutSources, checkEntities, checkMessages, checkReservedSources, checkSourceLimits, checkSeeds, checkFontMetrics, checkPlanScripts, checkStatusKeys, checkTitleTemplate, injectedProps, reachableMessageIds } from '../../commands/lib/report.js'
 import { tempDir } from './helpers.js'
 
 async function project(files: Record<string, unknown>): Promise<string> {
@@ -176,6 +176,93 @@ describe('checkAccess', () => {
   })
 })
 
+describe('checkSignedOutSources (SOURCE_NEEDS_SIGN_IN)', () => {
+  const entities = { entities: [{ typeId: 'Order', fields: [{ name: 'customer', type: 'text' }] }] }
+  const staffOnly = (extra: Record<string, unknown> = {}) => ({
+    access: { roles: ['staff'], rules: [{ subject: 'staff', model: 'Order', rule: 'read, update' }] },
+    ...extra,
+  })
+  const page = (blocks: unknown[] = [], source: Record<string, unknown> = {}) => ({
+    blocks: [{ id: 'rep', type: 'repeater', repeat: '{{rows}}', props: { items: '{{rows}}' }, children: [{ id: 't', type: 'text', props: { content: '{{item.customer}}' } }] }, ...blocks],
+    capabilities: [{ capability: 'platform/persistence', config: { dataSources: [{ id: 'rows', kind: 'entity', entityType: 'Order', query: { pagination: { limit: 50 } }, ...source }] } }],
+  })
+
+  it('warns when a page lists records only a role may read, and nothing tells a signed-out visitor', async () => {
+    const root = await project({
+      'app/definitions/entities.json': entities,
+      'app/definitions/auth.json': staffOnly(),
+      'app/surfaces/home.receipt.json': page(),
+    })
+    const issues = checkSignedOutSources(root)
+    expect(issues.map((i) => [i.severity, i.code, i.path])).toEqual([['warning', 'SOURCE_NEEDS_SIGN_IN', 'app/surfaces/home.receipt.json']])
+    expect(issues[0]!.message).toContain('data source "rows" reads Order records and only staff may read them')
+    expect(issues[0]!.message).toContain('the app has no way to sign in')
+    expect(issues[0]!.message).toContain('"required": true')
+    expect(issues[0]!.message).toContain('{{__errorCodes.rows}}')
+  })
+
+  it('names the missing control when the app has a way in but the page offers none', async () => {
+    const root = await project({
+      'app/definitions/entities.json': entities,
+      'app/definitions/auth.json': staffOnly({ methods: ['password'] }),
+      'app/surfaces/home.receipt.json': page(),
+    })
+    expect(checkSignedOutSources(root)[0]!.message).toContain('the page shows no sign-in control')
+  })
+
+  it('is silent when the app requires sign-in, the visitor has a way in, or the page reads the refusal', async () => {
+    const base = { 'app/definitions/entities.json': entities }
+    const silent = [
+      { ...base, 'app/definitions/auth.json': staffOnly({ required: true, methods: ['password'] }), 'app/surfaces/home.receipt.json': page() },
+      { ...base, 'app/definitions/auth.json': staffOnly({ methods: ['password'] }), 'app/definitions/navigation.json': { account: { placement: 'navbar' } }, 'app/surfaces/home.receipt.json': page() },
+      { ...base, 'app/definitions/auth.json': staffOnly({ methods: ['password'] }), 'app/surfaces/home.receipt.json': page([{ id: 'b', type: 'button', props: { label: 'Sign in', action: { type: 'auth:signIn' } } }]) },
+      { ...base, 'app/definitions/auth.json': staffOnly(), 'app/surfaces/home.receipt.json': page([{ id: 'm', type: 'text', visibleWhen: '{{__errorCodes.rows}}', props: { content: 'Staff only' } }]) },
+      { ...base, 'app/definitions/auth.json': staffOnly(), 'app/surfaces/home.receipt.json': page([{ id: 'm', type: 'text', visibleWhen: "{{__errors['rows']}}", props: { content: 'Staff only' } }]) },
+    ]
+    for (const files of silent) expect(checkSignedOutSources(await project(files))).toEqual([])
+  })
+
+  it('is silent for sources a signed-out visitor may read, connector sources and apps without models', async () => {
+    const pub = await project({
+      'app/definitions/entities.json': entities,
+      'app/definitions/auth.json': { access: { roles: [], rules: [{ subject: 'public', model: 'Order', rule: 'read' }] } },
+      'app/surfaces/home.receipt.json': page(),
+    })
+    expect(checkSignedOutSources(pub)).toEqual([])
+    const connector = await project({
+      'app/definitions/entities.json': entities,
+      'app/definitions/auth.json': staffOnly(),
+      'app/surfaces/home.receipt.json': page([], { connector: 'shop' }),
+    })
+    expect(checkSignedOutSources(connector)).toEqual([])
+    expect(checkSignedOutSources(await project({ 'app/surfaces/home.receipt.json': page() }))).toEqual([])
+  })
+
+  it('is silent for a source the page only writes through (a public request form), and names only the readers', async () => {
+    const formOnly = {
+      blocks: [{ id: 'f', type: 'form', props: { formId: 'request-form' } }],
+      capabilities: [
+        { capability: 'platform/persistence', config: { dataSources: [{ id: 'requests', kind: 'entity', entityType: 'Order', query: { pagination: { limit: 50 } } }] } },
+        { capability: 'platform/entities', config: { formBindings: [{ formId: 'request-form', sourceId: 'requests', method: 'POST' }] } },
+      ],
+    }
+    const auth = { methods: ['password'], access: { roles: ['staff'], rules: [{ subject: 'public', model: 'Order', rule: 'create' }, { subject: 'staff', model: 'Order', rule: 'read, update' }] } }
+    const root = await project({ 'app/definitions/entities.json': entities, 'app/definitions/auth.json': auth, 'app/surfaces/home.receipt.json': formOnly })
+    expect(checkSignedOutSources(root)).toEqual([])
+    const listed = await project({ 'app/definitions/entities.json': entities, 'app/definitions/auth.json': auth, 'app/surfaces/home.receipt.json': page() })
+    expect(checkSignedOutSources(listed)[0]!.message).toContain('only staff may read them')
+  })
+
+  it('is silent where auth.json is not valid JSON (the pack validation reports it)', async () => {
+    const root = await project({
+      'app/definitions/entities.json': entities,
+      'app/definitions/auth.json': '{ not json',
+      'app/surfaces/home.receipt.json': page(),
+    })
+    expect(checkSignedOutSources(root)).toEqual([])
+  })
+})
+
 describe('MESSAGES_MISSING', () => {
   const plan = (extra: Record<string, unknown> = {}): Record<string, unknown> => ({ title: 'Manav', locale: 'tr-TR', ...extra })
 
@@ -205,7 +292,7 @@ describe('MESSAGES_MISSING', () => {
   it('the runner injects account into the placement’s block types only when the app has a way in', async () => {
     const withDoor = await project({
       'app/plan.json': plan(),
-      'app/definitions/auth.json': { methods: ['phiwebs'] },
+      'app/definitions/auth.json': { methods: ['google'] },
       'app/definitions/navigation.json': { account: { placement: ['navbar', 'app-rail'] } },
     })
     expect(injectedProps(withDoor)('navbar')).toEqual(['account'])
@@ -434,5 +521,73 @@ describe('FONT_METRICS_UNREADABLE', () => {
     const bad = packFromRecord({ 'media/fonts/x.woff2': 'wOF2' + 'x'.repeat(60) })
     expect(codes(checkFontMetrics(root, bad))).toEqual(['FONT_METRICS_UNREADABLE'])
     expect(checkFontMetrics(root, packFromRecord({}))).toEqual([])
+  })
+})
+
+describe('checkSignIn', () => {
+  const auth = async (body: Record<string, unknown>) => checkSignIn(await project({ 'app/definitions/auth.json': body }))
+  const member = { subject: 'member', model: 'Chore', rule: 'read' }
+
+  it('says nothing about an app with no auth.json, a public app, or one with a way in', async () => {
+    expect(checkSignIn(await project({}))).toEqual([])
+    expect(await auth({ access: { rules: [{ subject: 'public', model: 'Menu', rule: 'read' }] } })).toEqual([])
+    expect(await auth({ methods: ['password'], registration: 'invite', access: { rules: [member] } })).toEqual([])
+    expect(await auth({ methods: ['google'], access: { rules: [member] } })).toEqual([])
+    expect(
+      await auth({ topology: 'external', issuer: { issuer: 'https://login.example', clientId: 'c' }, access: { rules: [member] } })
+    ).toEqual([])
+  })
+
+  it('AUTH_NO_WAY_IN: a member, role, own or match rule (or required) with no methods', async () => {
+    for (const rule of [
+      member,
+      { subject: 'parent', model: 'Completion', rule: 'create' },
+      { subject: 'public', model: 'Note', rule: 'create, read own' },
+      { subject: 'public', model: 'Task', rule: 'read', match: { field: 'assignee', equals: '$caller.email' } },
+    ]) {
+      const issues = await auth({ access: { rules: [rule] } })
+      expect(issues.map((i) => [i.code, i.severity, i.path])).toEqual([['AUTH_NO_WAY_IN', 'warning', 'app/definitions/auth.json']])
+      expect(issues[0]?.message).toContain(`"${rule.subject}" ${rule.model}`)
+      expect(issues[0]?.message).toContain('"methods": ["password"]')
+    }
+    expect(codes(await auth({ required: true, methods: [] }))).toEqual(['AUTH_NO_WAY_IN'])
+    expect((await auth({ required: true }))[0]?.message).toContain('sign-in is required')
+  })
+
+  it('AUTH_NO_WAY_IN is not judged for an external topology (its issuer is its way in)', async () => {
+    expect(await auth({ topology: 'external', required: true, access: { rules: [member] } })).toEqual([])
+  })
+
+  it('REGISTRATION_UNSTATED: a password door that leaves registration to the default, which it names', async () => {
+    const optional = await auth({ methods: ['password'], access: { rules: [member] } })
+    expect(optional.map((i) => [i.code, i.severity])).toEqual([['REGISTRATION_UNSTATED', 'warning']])
+    expect(optional[0]?.message).toContain('"open" by default')
+    expect(optional[0]?.message).toContain('every "member" rule is open')
+    const required = await auth({ required: true, methods: ['password'] })
+    expect(required[0]?.message).toContain('"closed" by default')
+    for (const registration of ['open', 'invite', 'closed']) expect(await auth({ methods: ['password'], registration })).toEqual([])
+    // No password door, no account form: registration is not asked for.
+    expect(await auth({ methods: ['github'] })).toEqual([])
+  })
+})
+
+describe('MESSAGES_MISSING: gate.noProvider', () => {
+  const ids = async (body: Record<string, unknown>) =>
+    reachableMessageIds(await project({ 'app/plan.json': { title: 'Ev', locale: 'tr-TR' }, 'app/definitions/auth.json': body }))
+
+  it('a door of providers alone reaches the gate’s "no way in yet" line; a password door does not', async () => {
+    expect(await ids({ methods: ['google'] })).toContain('gate.noProvider')
+    expect(await ids({ methods: ['password', 'google'], registration: 'open' })).not.toContain('gate.noProvider')
+    expect(await ids({ topology: 'external', issuer: { issuer: 'https://login.example', clientId: 'c' } })).not.toContain('gate.noProvider')
+  })
+
+  it('is reported when the app does not set it', async () => {
+    const root = await project({
+      'pwpack.json': APP,
+      'app/plan.json': { title: 'Ev', locale: 'tr-TR', messages: {} },
+      'app/definitions/auth.json': { methods: ['google'] },
+    })
+    const [issue] = checkMessages(root).filter((i) => i.code === 'MESSAGES_MISSING')
+    expect(issue?.message).toContain('gate.noProvider')
   })
 })

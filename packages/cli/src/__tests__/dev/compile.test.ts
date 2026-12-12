@@ -1,4 +1,4 @@
-import { mkdtemp, readdir, rm } from 'node:fs/promises'
+import { mkdtemp, readdir, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
@@ -66,7 +66,9 @@ describe('compileSources', () => {
     expect(a.hash).toMatch(/^sha256:[0-9a-f]{64}$/)
     expect(a.code).toContain('react')
     expect(a.manifest?.['name']).toBe('a')
-    expect((await readdir(dir)).length).toBe(2)
+    // One entry per compiled block, plus the one file of source scans (by content hash).
+    expect((await readdir(dir)).filter((n) => n !== 'screen-scans.json')).toHaveLength(2)
+    expect(await readdir(dir)).toContain('screen-scans.json')
 
     // Same content, new process: served from disk.
     const again = await compileSources([source(files)], createCompileCache(dir))
@@ -98,6 +100,31 @@ describe('compileSources', () => {
     expect(bad.diagnostics.some((d) => d.code === 'NON_HOST_IMPORT' && d.severity === 'error')).toBe(true)
     expect(bad.diagnostics.some((d) => d.code === 'SCREEN' && d.severity === 'warning')).toBe(true)
     expect(bad.diagnostics.every((d) => d.path?.startsWith('.pwf/packs/@pwpack/t/t@1.0.0/atoms/blocks/x/bad/'))).toBe(true)
+  })
+
+  it('screen findings are the same with no cache, a cold one and a warm one (a cached scan changes nothing)', async () => {
+    const files = {
+      'atoms/blocks/x/bad/component.tsx': `import x from 'left-pad'\nimport y from './sibling.js'\nexport default function Bad() { eval('1'); return x + y }\n`,
+      'atoms/blocks/x/bad/manifest.json': manifest('x.bad', 'bad'),
+      'atoms/blocks/x/ok/component.tsx': `import { useState } from 'react'\nexport default function Ok() { const [a] = useState(1); return a }\n`,
+      'atoms/blocks/x/ok/manifest.json': manifest('x.ok', 'ok'),
+    }
+    const findings = (atoms: Awaited<ReturnType<typeof compileSources>>): unknown =>
+      atoms.map((a) => [a.id, a.status, a.diagnostics.map((d) => [d.severity, d.code, d.message, d.path])])
+    const dir = await mkdtemp(join(tmpdir(), 'pwf-scan-'))
+    try {
+      const none = findings(await compileSources([source(files)], createCompileCache(null)))
+      const cold = findings(await compileSources([source(files)], createCompileCache(dir)))
+      const warm = findings(await compileSources([source(files)], createCompileCache(dir)))
+      expect(cold).toEqual(none)
+      expect(warm).toEqual(none)
+      expect(JSON.stringify(none)).toContain('SCREEN')
+      // a scan file written by another compiler version is not trusted
+      await writeFile(join(dir, 'screen-scans.json'), JSON.stringify({ compiler: 'other', scans: { x: { violations: ['bogus'], imports: [] } } }))
+      expect(findings(await compileSources([source(files)], createCompileCache(dir)))).toEqual(none)
+    } finally {
+      await rm(dir, { recursive: true, force: true })
+    }
   })
 
   it('compiles connector engines, keeps declared engines as data and takes shipped bundles as they are', async () => {

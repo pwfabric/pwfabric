@@ -163,7 +163,7 @@ export interface AddDataSourceMutation {
   /** `kind:'entity'` — optional filter/sort/pagination passed to the facade. */
   readonly query?: Record<string, unknown>
   /**
-   * which connection serves this source (e.g. 'graph-lists'); absent =
+   * which connection serves this source (e.g. 'rest-lists'); absent =
    * the app's own records of `entityType` (data-protocol §2.2).
    */
   readonly connector?: string
@@ -193,7 +193,7 @@ export interface UpdateDataSourceMutation {
   /** `kind:'entity'` — optional filter/sort/pagination passed to the facade. */
   readonly query?: Record<string, unknown>
   /**
-   * which connection serves this source (e.g. 'graph-lists'); absent =
+   * which connection serves this source (e.g. 'rest-lists'); absent =
    * the app's own records of `entityType` (data-protocol §2.2).
    */
   readonly connector?: string

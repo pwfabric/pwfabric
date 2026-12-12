@@ -78,7 +78,7 @@ describe('withSessionSources', () => {
 
   it('leaves a connector source, an undeclared type, a rest source and a source stating its own value alone', () => {
     const r = receipt([
-      { id: 'c', kind: 'entity', entityType: 'Rsvp', connector: 'graph' },
+      { id: 'c', kind: 'entity', entityType: 'Rsvp', connector: 'acme' },
       { id: 'u', kind: 'entity', entityType: 'Unknown' },
       { id: 'w', kind: 'rest', endpoint: '/x' },
       { id: 'o', kind: 'entity', entityType: 'Rsvp', requiresSession: false },

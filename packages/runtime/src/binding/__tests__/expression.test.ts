@@ -732,6 +732,11 @@ describe('aggregate helpers — sumBy / groupCount', () => {
     expect(DEFAULT_BINDING_HELPERS.groupCount?.(items, 'severity')).toEqual({ high: 2, low: 1, unknown: 1 })
     expect(DEFAULT_BINDING_HELPERS.groupCount?.(undefined, 'severity')).toEqual({})
   })
+  it('unique keeps the first of each value, drops the empty ones; [] for a non-list', () => {
+    expect(DEFAULT_BINDING_HELPERS.unique?.(['3', '3', undefined, '', null, '4', '3'])).toEqual(['3', '4'])
+    expect(DEFAULT_BINDING_HELPERS.unique?.('x')).toEqual([])
+  })
+
   it('pluck takes one field of every element, in order; [] for a non-list', () => {
     expect(DEFAULT_BINDING_HELPERS.pluck?.(items, 'sku')).toEqual(['E3', 'E5', 'F3', 'G1'])
     expect(DEFAULT_BINDING_HELPERS.pluck?.([{ a: 1 }, null, 3], 'a')).toEqual([1, undefined, undefined])

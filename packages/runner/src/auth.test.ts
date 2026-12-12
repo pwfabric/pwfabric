@@ -5,7 +5,7 @@
  * browser-orchestration module, and that exclusion still holds: DOM mounting
  * and the full-page redirect itself are proven by the pwapp export self-test.
  * What IS unit-testable in node — and what this file covers — is the branch
- * that used to fail silently: a callback that comes back from Entra and gets
+ * that used to fail silently: a callback that comes back from the issuer and gets
  * REJECTED. Before `lastError` that path was a lone `console.warn`, so the
  * user landed on the same anonymous page with no signal at all.
  */
@@ -195,7 +195,7 @@ describe('createAuthBridge — failure visibility', () => {
 })
 
 describe('createAuthBridge — the door token', () => {
-  const DOOR = { ...AUTH, audience: 'api://client-abc' }
+  const DOOR = { ...AUTH, audience: 'api://client-abc', doorScope: 'api://client-abc/.default' }
 
   async function signedInBridge(auth: PwappAuth, tokenFetch: ReturnType<typeof vi.fn>) {
     const scopeKey = authScopeKey(auth)
@@ -217,18 +217,32 @@ describe('createAuthBridge — the door token', () => {
     return vi.fn().mockImplementation(async () => ({ ok: true, json: async () => queue.shift() ?? answers[answers.length - 1] }))
   }
 
-  const GRAPH = { access_token: fakeJwt({ sub: 'u1', name: 'Ada' }), refresh_token: 'rt-1', expires_in: 3600 }
+  const DATA = { access_token: fakeJwt({ sub: 'u1', name: 'Ada' }), refresh_token: 'rt-1', expires_in: 3600 }
   const DOOR_TOKEN = { access_token: 'door-jwt', refresh_token: 'rt-2', expires_in: 3600 }
 
   it('is nothing when the app declares no audience — and asks the issuer for nothing', async () => {
-    const fetchMock = tokenEndpoint([GRAPH])
+    const fetchMock = tokenEndpoint([DATA])
     const bridge = await signedInBridge(AUTH, fetchMock)
     expect(await bridge.getDoorToken()).toBeUndefined()
     expect(fetchMock).toHaveBeenCalledTimes(1) // the code exchange only
   })
 
+  it('asks the host token seam for the resource named, else the declared one, else none; no API address is built in', async () => {
+    const seam = vi.fn(async (resource: string | undefined) => `host-token:${resource ?? 'none'}`)
+    g.window = { __pwfabric_getToken: seam }
+    try {
+      const bare = await signedInBridge(AUTH, tokenEndpoint([DATA]))
+      expect(await bare.getAccessToken()).toBe('host-token:none')
+      expect(await bare.getAccessToken('https://api.example.com')).toBe('host-token:https://api.example.com')
+      const declared = await signedInBridge({ ...AUTH, resource: 'https://declared.example' }, tokenEndpoint([DATA]))
+      expect(await declared.getAccessToken()).toBe('host-token:https://declared.example')
+    } finally {
+      delete g.window
+    }
+  })
+
   it('redeems the refresh token for the audience, leaving the data token untouched', async () => {
-    const fetchMock = tokenEndpoint([GRAPH, DOOR_TOKEN])
+    const fetchMock = tokenEndpoint([DATA, DOOR_TOKEN])
     const bridge = await signedInBridge(DOOR, fetchMock)
     expect(await bridge.getDoorToken()).toBe('door-jwt')
     const body = fetchMock.mock.calls[1]?.[1]?.body as URLSearchParams
@@ -236,11 +250,11 @@ describe('createAuthBridge — the door token', () => {
     expect(body.get('refresh_token')).toBe('rt-1')
     expect(body.get('scope')).toBe('api://client-abc/.default')
     expect(body.get('client_id')).toBe('client-abc')
-    expect(bridge.session?.token?.accessToken).toBe(GRAPH.access_token)
+    expect(bridge.session?.token?.accessToken).toBe(DATA.access_token)
   })
 
   it('keeps the door token until it expires instead of redeeming per request', async () => {
-    const fetchMock = tokenEndpoint([GRAPH, DOOR_TOKEN])
+    const fetchMock = tokenEndpoint([DATA, DOOR_TOKEN])
     const bridge = await signedInBridge(DOOR, fetchMock)
     await bridge.getDoorToken()
     await bridge.getDoorToken()
@@ -248,14 +262,14 @@ describe('createAuthBridge — the door token', () => {
   })
 
   it('carries the rotated refresh token forward so the data token can still renew', async () => {
-    const fetchMock = tokenEndpoint([GRAPH, DOOR_TOKEN])
+    const fetchMock = tokenEndpoint([DATA, DOOR_TOKEN])
     const bridge = await signedInBridge(DOOR, fetchMock)
     await bridge.getDoorToken()
     expect((g.sessionStorage as Storage).getItem(`pwapp_pkce_rt:${authScopeKey(DOOR)}`)).toBe('rt-2')
   })
 
   it('is nothing without a session, and forgets the token on logout', async () => {
-    const fetchMock = tokenEndpoint([GRAPH, DOOR_TOKEN])
+    const fetchMock = tokenEndpoint([DATA, DOOR_TOKEN])
     const bridge = await signedInBridge(DOOR, fetchMock)
     await bridge.getDoorToken()
     bridge.logout()

@@ -1,5 +1,10 @@
 # @pwfabric/pack
 
+## 4.0.0
+
+- Added: `aggregate` is an access verb; `APP_ACCESS_AGGREGATE`: a rule's `aggregate` must be `{ fields: [...], minGroup? }`; a field that is not declared, or that says who a record is about or by, and a `minGroup` that is not a whole number >= 1, are errors.
+- Fixed: `FIELD_UNKNOWN` skips a block that receives a second declared source whole.
+
 ## 3.15.0
 
 - No changes; released with the other packages at 3.15.0.

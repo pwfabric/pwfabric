@@ -240,6 +240,14 @@ export interface DataServiceConfig {
    */
   readonly getAccessToken?: (ref?: string) => Promise<string | null>
   /**
+   * The credential name an address falls under, for a source that names no
+   * `authProviderRef`: the host declared an API base (`auth.json` `apiBase`, or
+   * a connection's `resource` address) and a request to an address under it
+   * carries the visitor's token without the source repeating the base. Absent
+   * or `undefined`: the source is anonymous unless it names a ref, as before.
+   */
+  readonly refForUrl?: (url: string) => string | undefined
+  /**
    * The platform's own API origin — and ONLY requests to it carry credentials.
    *
    * The platform store is a REST resource like any other, so it goes through

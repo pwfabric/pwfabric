@@ -38,3 +38,6 @@ export {
 // an engine built from its declaration; the runtime learns no vendor name.
 export { createDeclaredConnector, VALUE_TRANSFORMS } from './declared-connector.js'
 export type { DeclaredConnectorOptions } from './declared-connector.js'
+export { fileNameFromDisposition, fileNameFromPath, isFileDownloader, safeFileName, saveBlob } from './file-download.js'
+export type { DownloadedFile, FileDownloader } from './file-download.js'
+export { registerLazyMedia, isLazyMedia, loadLazyMedia } from './lazy-media.js'

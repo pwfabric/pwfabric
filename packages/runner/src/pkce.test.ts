@@ -21,7 +21,7 @@ const AUTH = {
   authorizeUrl: 'https://id.example/tenant-123/oauth2/v2.0/authorize',
   tokenUrl: 'https://id.example/tenant-123/oauth2/v2.0/token',
   clientId: 'client-abc',
-  scopes: ['User.Read', 'Sites.Read.All', 'offline_access'],
+  scopes: ['User.Read', 'Records.Read', 'offline_access'],
 }
 
 function memoryStorage(): KeyValueStorage & { readonly dump: () => Record<string, string> } {
@@ -161,8 +161,7 @@ describe('discoveryUrlOf', () => {
 
 describe('buildAuthorizeUrl', () => {
   it('never puts the door scope on the authorize request, even with an audience declared', () => {
-    // Entra answers AADSTS70011 — ".default scope can't
-    // be combined with resource-specific scopes". The data scopes go on the
+    // an issuer may refuse the door scope beside resource-specific scopes. The data scopes go on the
     // authorize request; the door token is redeemed from the refresh token
     // alone (see AuthBridge.getDoorToken).
     const url = new URL(
@@ -195,7 +194,7 @@ describe('buildAuthorizeUrl', () => {
     expect(url.searchParams.get('response_type')).toBe('code')
     expect(url.searchParams.get('client_id')).toBe('client-abc')
     expect(url.searchParams.get('redirect_uri')).toBe('https://host/app/')
-    expect(url.searchParams.get('scope')).toBe('User.Read Sites.Read.All offline_access')
+    expect(url.searchParams.get('scope')).toBe('User.Read Records.Read offline_access')
     expect(url.searchParams.get('state')).toBe('STATE')
     expect(url.searchParams.get('code_challenge')).toBe('CHALLENGE')
     expect(url.searchParams.get('code_challenge_method')).toBe('S256')

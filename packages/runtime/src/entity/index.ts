@@ -33,7 +33,9 @@ export type {
   EntityQueryResult,
   EntityAggregateFn,
   EntityAggregate,
+  EntityAggregateGroup,
   EntityAggregateResult,
+  EntityExpand,
   EntityMutationResult,
   EntityReadResult,
   EntityOperationError,
@@ -88,6 +90,7 @@ export type {
 // Facade
 export type { EntityFacade } from './facade.js'
 export { DefaultEntityFacade, createEntityFacade } from './facade.js'
+export { ENTITY_KEY_SEPARATOR, entityKeyFor, namespacedEntityId } from './entity-key.js'
 
 // EntityDataSource adapter for surface expression binding
 export type { EntityDataSourceConfig, EntityDataSource } from './entity-datasource.js'
@@ -98,7 +101,10 @@ export { createEntityDataSource } from './entity-datasource.js'
 export {
   aggregateEntities,
   applyEntityQuery,
+  groupKeyOf,
   matchesEntityFilter,
+  matchesSearch,
+  searchWordsOf,
   normalizeEntitySort,
   sortEntities,
 } from './apply-query.js'
@@ -107,3 +113,7 @@ export {
 // when it has `aggregate`, its listed rows reduced in memory when it has not.
 export type { AggregateSource } from './aggregate.js'
 export { aggregateThrough } from './aggregate.js'
+
+// expandRows — resolve lookup ids to fields of the target records (B3).
+export type { ExpandTargetReader } from './expand.js'
+export { expandRows } from './expand.js'

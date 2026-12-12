@@ -36,8 +36,8 @@ const SAMPLE_PATH: Record<AtomKind, string> = {
   'ui-appearance': 'appearance/default/manifest.json',
   pattern: 'patterns/two-column.json',
   'icon-set': 'icons/icons.json',
-  connector: 'connectors/Sharepoint.knowledge.json',
-  provider: 'providers/microsoft/entities/mail.knowledge.json',
+  connector: 'connectors/Acme.knowledge.json',
+  provider: 'providers/acme/entities/mail.knowledge.json',
   'auth-provider': 'auth/AuthProvider.knowledge.json',
 }
 
@@ -96,9 +96,9 @@ describe('classifyAtom — id derivation', () => {
   it('derives a provider id from vendor AND entity', () => {
     // Two vendors may ship an entity of the same name; the vendor prefix is
     // what keeps them from colliding into one row.
-    expect(classifyAtom('providers/microsoft/entities/mail.knowledge.json')).toEqual({
+    expect(classifyAtom('providers/acme/entities/mail.knowledge.json')).toEqual({
       kind: 'provider',
-      id: 'microsoft.mail',
+      id: 'acme.mail',
     })
   })
 
@@ -147,7 +147,7 @@ describe('classifyAtom — one auth-provider atom per identity method', () => {
 
   it('only the knowledge file is the method atom — its source is not a second one', () => {
     expect(classifyAtom('auth/password.tsx')).toBeNull()
-    expect(classifyAtom('auth/microsoft.ts')).toBeNull()
+    expect(classifyAtom('auth/google.ts')).toBeNull()
   })
 
   it('a method file must sit directly under auth/', () => {
@@ -172,7 +172,7 @@ describe('classifyAtom — one auth-provider atom per identity method', () => {
 describe('identityMethodOfAtomId — the inverse of the method rule', () => {
   it('reads the method back out of a method atom id', () => {
     expect(identityMethodOfAtomId('auth.password')).toBe('password')
-    expect(identityMethodOfAtomId('auth.microsoft')).toBe('microsoft')
+    expect(identityMethodOfAtomId('auth.github')).toBe('github')
   })
 
   it('the runtime atom is not a method', () => {
@@ -198,8 +198,8 @@ describe('identityMethodOfAtomId — the inverse of the method rule', () => {
 
 describe('classifyAtom — what is NOT an atom', () => {
   it.each([
-    ['connectors/Sharepoint.ts', 'a connector ENGINE — compiled at publish from the knowledge sibling'],
-    ['providers/microsoft/index.ts', 'a shared vendor motor, not an atom of its own'],
+    ['connectors/Acme.ts', 'a connector ENGINE — compiled at publish from the knowledge sibling'],
+    ['providers/acme/index.ts', 'a shared vendor motor, not an atom of its own'],
     ['README.md', 'documentation'],
     ['patterns/nested/two-column.json', 'patterns are flat — a nested one is not the convention'],
     ['surfaces/landing.json', 'a surface without the .receipt.json marker'],

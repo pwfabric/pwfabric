@@ -21,6 +21,8 @@ export interface DevServerOptions {
   readonly localHost?: boolean | LocalHost
   /** The roles the local host signs the development user in with (pwf dev --as). Default: every declared role. */
   readonly roles?: readonly string[]
+  /** `topology: "external"`: sign in at the declared issuer, not the local stand-in (pwf dev --issuer declared). */
+  readonly issuer?: 'stand-in' | 'declared'
   /** Called with human-readable progress lines. */
   readonly log?: (line: string) => void
   /** Print an engine failure with its stack trace. Default false: its message only. */

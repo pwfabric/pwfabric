@@ -132,10 +132,10 @@ describe('pwpack.json requires and app display fields', () => {
 
 describe('pwpack.json listing members (format 1.1)', () => {
   const listed = {
-    id: '@pwpack/phiwebs/foundation',
+    id: '@pwpack/acme/foundation',
     version: '1.0.0',
     formatVersion: '1.1',
-    name: 'PhiWebs Foundation',
+    name: 'Acme Foundation',
     description: 'The blocks every app starts from.',
     category: 'ui-design',
     tokens: ['--pw-color-primary-ink', '--pw-radius-2'],

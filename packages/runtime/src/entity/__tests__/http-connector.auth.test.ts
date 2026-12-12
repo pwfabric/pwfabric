@@ -38,8 +38,8 @@ describe('HttpEntityConnector — a callable token', () => {
 
   it('accepts a resolver and sends what it answered', async () => {
     stubFetch({ items: [] })
-    const c = new HttpEntityConnector('graph', {
-      baseUrl: 'https://graph.test',
+    const c = new HttpEntityConnector('acme', {
+      baseUrl: 'https://api.test',
       auth: { type: 'bearer', token: async () => 'live-token' },
     })
 
@@ -51,8 +51,8 @@ describe('HttpEntityConnector — a callable token', () => {
   it('re-invokes the resolver on EVERY request — the reason it is a function', async () => {
     stubFetch({ items: [] })
     let n = 0
-    const c = new HttpEntityConnector('graph', {
-      baseUrl: 'https://graph.test',
+    const c = new HttpEntityConnector('acme', {
+      baseUrl: 'https://api.test',
       auth: { type: 'bearer', token: async () => `token-${++n}` },
     })
 
@@ -76,8 +76,8 @@ describe('HttpEntityConnector — a callable token', () => {
 
   it('a resolver answering null sends no header rather than an empty one', async () => {
     stubFetch({ items: [] })
-    const c = new HttpEntityConnector('graph', {
-      baseUrl: 'https://graph.test',
+    const c = new HttpEntityConnector('acme', {
+      baseUrl: 'https://api.test',
       auth: { type: 'bearer', token: async () => null },
     })
 
@@ -94,10 +94,10 @@ describe('HttpEntityConnector — responseMapper', () => {
   afterEach(() => vi.unstubAllGlobals())
 
   it('accepts a vendor shape this class would otherwise reject', async () => {
-    // Graph's real answer for a SharePoint list.
+    // a vendor API's real answer for a host list.
     stubFetch({ value: [{ id: '1', fields: { Title: 'Elif' } }, { id: '2', fields: { Title: 'Kaan' } }] })
-    const c = new HttpEntityConnector('graph-lists', {
-      baseUrl: 'https://graph.test',
+    const c = new HttpEntityConnector('rest-lists', {
+      baseUrl: 'https://api.test',
       responseMapper: (raw) => ({
         items: ((raw as { value?: unknown[] }).value ?? []).map((r) => {
           const row = r as { id: string; fields?: Record<string, unknown> }

@@ -28,6 +28,7 @@ import {
   type LocaleDeclaration,
 } from '@pwfabric/contracts'
 import { atomKindMeta } from '@pwfabric/contracts/pack'
+import { editPolicyProblems } from '@pwfabric/contracts/edit-policy'
 import { safeParseBlockOrigins } from '@pwfabric/contracts/schemas'
 import { compileProviderBundle, compileSources, createCompileCache, providerFacetOf, type CompileCache, type CompiledAtom } from './compile.js'
 import { hasErrors, sortDiagnostics, type AssembleDiagnostic } from './diagnostics.js'
@@ -52,7 +53,7 @@ import { faviconOf } from './favicon.js'
 import { bodyFontOf, familiesWithoutFiles, fontAssetsOf, fontsOf, servedFontFiles, unreadableMetricsMessage, withFontFallbacks } from './fonts.js'
 import { declaredRecordFields, withRecordFields } from '../host/record-fields.js'
 import { withSessionSources } from '../host/session-sources.js'
-import { authDeclarationOf, entityDeclarationsOf } from '../host/definitions.js'
+import { authDeclarationOf, entityDeclarationsOf, externalAuthEnvelope } from '../host/definitions.js'
 import { deriveCsp, engineCachePaths, headersFile } from './csp.js'
 import { documentHead, isRecordPage, pageDocuments, wordedText, publicOriginOf, robotsTxt, SERVED_FOLDERS, sitemapXml, sitemapXmlLocales, type PageDocument } from './documents.js'
 import { CHROME_TRAIT, chromeOf, llmsFullTxt, llmsFullTxtLocales, llmsTxt, llmsTxtLocales, type LlmsPage } from './llms.js'
@@ -760,6 +761,11 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   const appearanceDoc = definition('appearance')
   const connectionsDoc = definition('connections')
   const authDoc = definition('auth')
+  // The edit policy (app files kept in a library): carried to the envelope as written, checked here.
+  const editPolicyDoc = definition('edit-policy')
+  if (editPolicyDoc !== undefined) {
+    for (const message of editPolicyProblems(editPolicyDoc)) diagnostics.push({ severity: 'error', code: 'EDIT_POLICY_INVALID', message, path: 'app/definitions/edit-policy.json' })
+  }
   // Each own-records source carries its type's field names, so a write sends
   // those only (host/record-fields.ts).
   const entitiesDoc = definition('entities')
@@ -1291,6 +1297,11 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
     const declared = withoutAuthoring(withSessionSources(withRecordFields(layoutPage.receipt, recordFields), entityDeclarations, authDeclaration))
     files.set(`pwpack/${LAYOUT_RECEIPT_FILE}`, declared === layoutPage.receipt ? layoutPage.bytes : json(declared))
   }
+  if (isRecord(editPolicyDoc)) {
+    files.set('pwpack/edit-policy.json', json(editPolicyDoc))
+    const project = JSON.parse(new TextDecoder().decode(files.get('pwpack/project.json'))) as Record<string, unknown>
+    files.set('pwpack/project.json', json({ ...project, editPolicy: true }))
+  }
   files.set('pwpack/navigation.json', json(isRecord(navigationDoc) ? navigationDoc : deriveNavigation(routes, entry)))
   if (appearance) files.set('pwpack/appearance.json', json(appearance))
   // The app's theme resolved, for a host to brand the pages it draws itself (pwapp-format §2.7).
@@ -1300,6 +1311,14 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   files.set('pwpack/connections.json', json(connections ?? { connections: [] }))
   for (const [file, bytes] of media.files) files.set(`pwpack/${file}`, bytes)
   mergeEnvelopeEntries(files, options.envelopeEntries, diagnostics)
+  // AN EXTERNAL ISSUER IS THE APP'S OWN DECLARATION: with no host entry, the
+  // build writes the door itself (provider, issuer, client, scopes,
+  // `doorScope`, `resource`, `apiBase`), so the sign-in button works on a
+  // static host. A host's `auth.json` (merged above) or a publisher's replaces it.
+  if (!files.has('pwpack/auth.json')) {
+    const door = externalAuthEnvelope(authDeclaration)
+    if (door) files.set('pwpack/auth.json', json(door))
+  }
   // An identity without an `auth.json` has no door: say so, so the runner
   // does not ask for a file that is not there (session-protocol §2).
   if (!files.has('pwpack/auth.json')) {

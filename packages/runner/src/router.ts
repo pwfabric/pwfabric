@@ -49,7 +49,7 @@ export interface RouterHandle {
   /**
    * The app's absolute base path, always ending in `/`. This is the ONE
    * stable path per deploy — page navigation never changes it — so it is
-   * what the PKCE flow registers as the redirect URI (Entra needs exactly
+   * what the PKCE flow registers as the redirect URI (an issuer may need exactly
    * one SPA redirect URI per app, not one per page).
    */
   readonly base: string
@@ -114,6 +114,10 @@ export interface RouterHandle {
    * any other to the caller (which refuses an unsafe one).
    */
   follow(href: string): boolean
+  /** Removes the listeners `start` added. Only a router that does not own the page's location has one (the hosted router). */
+  /** The page key a link's href names in this router's own form; `null` for anything else (another origin, an unknown page). Only the hosted router has it. */
+  readonly keyOf?: (href: string) => string | null
+  readonly stop?: () => void
 }
 
 /** What a location change changed, when the router can tell. */
@@ -243,14 +247,14 @@ export interface RouterOptions {
  * How an app's addresses map to its pages. A single-language app's page is
  * its key; an app with locales reads the address table (envelope §3).
  */
-interface PageAddresses {
+export interface PageAddresses {
   /** The page and locale `rest` (the route, or the path below the base) names. */
   lookup(rest: string): { key: string | null; locale: string | undefined }
   /** The address of `key` in `locale`, from the base, without slashes at its ends (`de/preise`, `''`). */
   addressOf(key: string, locale: string | undefined): string
 }
 
-function pageAddresses(pages: readonly string[], entry: string, locales: RouterLocales | undefined): PageAddresses {
+export function pageAddresses(pages: readonly string[], entry: string, locales: RouterLocales | undefined): PageAddresses {
   if (!locales) {
     return {
       lookup: (rest) => {

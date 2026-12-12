@@ -8,7 +8,7 @@
 
 import { describe, it, expect } from 'vitest'
 import { findDuplicateBlockIds, assertUniqueBlockIds } from '../../fabric/surface-schema.js'
-import { blockSnapshotSchema, surfaceThemeSchema, surfaceDocumentSchema, surfaceDocumentStrictSchema, dataSourceSchema } from '../../fabric/surface-schema.schema.js'
+import { surfaceActionSchema, surfaceBehaviorSchema, blockSnapshotSchema, surfaceThemeSchema, surfaceDocumentSchema, surfaceDocumentStrictSchema, dataSourceSchema } from '../../fabric/surface-schema.schema.js'
 
 describe('blockSnapshotSchema', () => {
   it('should accept a minimal block (type only)', () => {
@@ -268,13 +268,13 @@ describe('dataSourceSchema — dialect unification', () => {
       id: 'tasks',
       kind: 'entity',
       entityType: 'Task',
-      connector: 'graph-lists',
-      authProviderRef: 'example-entra',
+      connector: 'rest-lists',
+      authProviderRef: 'example-idp',
     })
     expect(result.success).toBe(true)
     if (result.success) {
-      expect(result.data.connector).toBe('graph-lists')
-      expect(result.data.authProviderRef).toBe('example-entra')
+      expect(result.data.connector).toBe('rest-lists')
+      expect(result.data.authProviderRef).toBe('example-idp')
     }
   })
 
@@ -406,5 +406,26 @@ describe('dataSourceSchema — aggregate', () => {
     const result = dataSourceSchema.safeParse({ id: 'records', kind: 'entity', entityType: 'Rsvp' })
     expect(result.success).toBe(true)
     if (result.success) expect(result.data.aggregate).toBeUndefined()
+  })
+})
+
+describe('the download action', () => {
+  const download = { type: 'download', connection: 'billing', path: '/invoices/{{item.id}}/pdf' }
+
+  it('names a connection and a path; filename, loadingKey and errorKey are optional', () => {
+    expect(surfaceActionSchema.safeParse(download).success).toBe(true)
+    expect(surfaceActionSchema.safeParse({ ...download, filename: 'invoice.pdf', loadingKey: 'busy', errorKey: 'err' }).success).toBe(true)
+  })
+
+  it('refuses one with no connection or no path', () => {
+    expect(surfaceActionSchema.safeParse({ type: 'download', path: '/x' }).success).toBe(false)
+    expect(surfaceActionSchema.safeParse({ type: 'download', connection: 'billing' }).success).toBe(false)
+    expect(surfaceActionSchema.safeParse({ ...download, connection: '' }).success).toBe(false)
+  })
+
+  it('may be a declared behavior\'s action and a write\'s onSuccess', () => {
+    expect(surfaceBehaviorSchema.safeParse({ id: 'b', event: 'block:click', actions: [download] }).success).toBe(true)
+    const write = { type: 'write', sourceId: 's', op: 'create', onSuccess: [download] }
+    expect(surfaceActionSchema.safeParse(write).success).toBe(true)
   })
 })

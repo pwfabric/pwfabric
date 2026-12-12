@@ -175,6 +175,28 @@ Assembles the app into a static pwapp folder (default `<dir>/.pwf/out/`) for
 Policy, derived from what the app declares (pwapp-format §2.1): as a `<meta>`
 in `index.html`, as `_headers`, and as `publish.json` `csp`.
 
+An app whose `auth.json` is `topology: "external"` gets its envelope
+`pwpack/auth.json` written from that declaration, so its sign-in button works on
+a static host: provider `oauth2-pkce`, `issuer`, `clientId`, `scopes`
+(`offline_access` is added unless `issuer.refresh` is `false`), stated
+`authorizeUrl` and `tokenUrl`, `audience`, `doorScope`, `resource` (RFC 8707) and
+`apiBase`. A host's `auth.json` (`pwf dev`, `pwf run`) or a publisher's replaces
+it. `pwf dev --issuer declared` signs in at that issuer, with the envelope as
+built. A connection in `connections.json` may name its `resource`; a name
+declared twice is `CONNECTION_DUPLICATE`.
+
+`pwf check --hydration` of an app that requires sign-in paints no first frame:
+it reports `SKIPPED, not checked` (`hydration.status: "skipped"` in `--json`),
+never a pass.
+
+`pwf build --out-app <folder>` writes a JS-free app folder instead (`app.json` and
+`pwpack/`, see the runner's README): what an app library lists and a host
+mounts. It reads `app/launcher.json` (optional: `title`, `description`, `icon`,
+`order`, `visible`, `host`, `audience`, `requires`). An app that asks for scopes
+must declare `requires.resources` there; an app that ships a bundled engine
+is refused (declare the engine as data). `pwf check --hydration` opens up to
+four pages at once and reports them in visit order.
+
 ### `pwf run <dir|file.pwapp> [--port <n>] [--host <name>]`
 
 Serves a built pwapp (any folder with an `index.html`, or a `.pwapp` archive

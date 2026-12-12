@@ -82,7 +82,8 @@ export function hasDoor(input: {
   readonly bridge: AuthBridge | null
 }): boolean {
   const auth = input.auth
-  if (!auth) return false
+  // A hosted app declares no sign-in of its own: the host's session (the bridge) is its way in.
+  if (!auth) return input.bridge !== null
   const passwordDoor = Boolean(auth.loginUrl) && input.project.identity?.topology !== 'external'
   const providers = (auth.providers ?? []).length > 0
   return passwordDoor || providers || input.bridge !== null

@@ -1,0 +1,123 @@
+import { afterEach, describe, expect, it } from 'vitest'
+import { generateKeyPairSync, sign } from 'node:crypto'
+import { IssuerKeys, verifyIssuerToken } from '../../host/issuer-jwt.js'
+import { authAddresses } from '../../host/local-host.js'
+import type { AuthDeclaration } from '../../host/definitions.js'
+import { serve, type Served } from './serve.js'
+
+const ISSUER = 'https://login.example.com/tenant/v2.0'
+const { privateKey, publicKey } = generateKeyPairSync('rsa', { modulusLength: 2048 })
+const jwk = { ...publicKey.export({ format: 'jwk' }), kid: 'k1', use: 'sig' }
+
+const keys = (): IssuerKeys =>
+  new IssuerKeys(async (url) => ({
+    ok: true,
+    json: async () => (url.endsWith('openid-configuration') ? { jwks_uri: 'https://login.example.com/keys' } : { keys: [jwk] }),
+  }))
+
+const enc = (o: unknown): string => Buffer.from(JSON.stringify(o)).toString('base64url')
+function jwt(claims: Record<string, unknown>, kid = 'k1', key = privateKey): string {
+  const head = enc({ alg: 'RS256', kid, typ: 'JWT' })
+  const body = enc(claims)
+  return `${head}.${body}.${sign('RSA-SHA256', Buffer.from(`${head}.${body}`), key).toString('base64url')}`
+}
+const now = Math.floor(Date.now() / 1000)
+const GOOD = { iss: ISSUER, aud: 'api://client-1', exp: now + 600, sub: 'u-1', email: 'p@example.com', email_verified: true, name: 'P', scp: 'access_as_user' }
+const CHECK = { issuer: ISSUER, clientId: 'client-1', audience: 'api://client-1' }
+
+describe('verifyIssuerToken', () => {
+  it('admits a signed access token of the declared issuer and audience', async () => {
+    const v = await verifyIssuerToken(jwt(GOOD), CHECK, keys())
+    expect(v?.principal).toEqual({ id: 'u-1', email: 'p@example.com', displayName: 'P' })
+  })
+  it('accepts the audience written without its URI scheme', async () => {
+    expect(await verifyIssuerToken(jwt({ ...GOOD, aud: 'client-1' }), CHECK, keys())).toBeDefined()
+  })
+  it('refuses a wrong issuer, audience, expiry, signature, or an ID token', async () => {
+    expect(await verifyIssuerToken(jwt({ ...GOOD, iss: 'https://evil' }), CHECK, keys())).toBeUndefined()
+    expect(await verifyIssuerToken(jwt({ ...GOOD, aud: 'other' }), CHECK, keys())).toBeUndefined()
+    expect(await verifyIssuerToken(jwt({ ...GOOD, exp: now - 1 }), CHECK, keys())).toBeUndefined()
+    const other = generateKeyPairSync('rsa', { modulusLength: 2048 }).privateKey
+    expect(await verifyIssuerToken(jwt(GOOD, 'k1', other), CHECK, keys())).toBeUndefined()
+    expect(await verifyIssuerToken(jwt(GOOD, 'unknown'), CHECK, keys())).toBeUndefined()
+    const { scp: _s, ...idLike } = GOOD
+    expect(await verifyIssuerToken(jwt({ ...idLike, aud: 'client-1', nonce: 'n' }), CHECK, keys())).toBeUndefined()
+    expect(await verifyIssuerToken('a.b', CHECK, keys())).toBeUndefined()
+  })
+})
+
+describe('authAddresses with the declared issuer', () => {
+  const auth: AuthDeclaration = {
+    required: false,
+    topology: 'external',
+    methods: [],
+    registration: 'open',
+    issuer: { issuer: ISSUER, clientId: 'client-1', scopes: ['openid', 'Records.Read'] },
+    access: { roles: [], rules: [] },
+  } as AuthDeclaration
+  it('keeps the stand-in by default and names the real issuer when asked', () => {
+    expect(authAddresses(auth, 'http://x/_host')?.['issuer']).toBe('http://x/_host/oidc')
+    expect(authAddresses(auth, 'http://x/_host', 'declared')?.['issuer']).toBe(ISSUER)
+    expect(authAddresses(auth, 'http://x/_host', 'declared')?.['scopes']).toEqual(['openid', 'Records.Read', 'offline_access'])
+  })
+})
+
+let served: Served | undefined
+afterEach(async () => {
+  await served?.close()
+  served = undefined
+})
+
+describe('the stand-in issuer echoes the nonce', () => {
+  it('puts the authorize nonce into the ID token', async () => {
+    served = await serve('l-issuer')
+    const { createHash, randomBytes } = await import('node:crypto')
+    const verifier = randomBytes(32).toString('hex')
+    const challenge = createHash('sha256').update(verifier).digest('base64url')
+    const redirectUri = `${served.origin}/`
+    const clientId = 'client-1'
+    const authorize = await fetch(
+      `${served.base}/oidc/authorize?response_type=code&client_id=${clientId}&redirect_uri=${encodeURIComponent(redirectUri)}&code_challenge=${challenge}&code_challenge_method=S256&state=s&nonce=n-42&scope=openid`,
+      { redirect: 'manual' }
+    )
+    const location = authorize.headers.get('location')
+    expect(location).toBeTruthy()
+    const code = new URL(location!).searchParams.get('code')!
+    const token = await fetch(`${served.base}/oidc/token`, {
+      method: 'POST',
+      headers: { 'content-type': 'application/x-www-form-urlencoded' },
+      body: new URLSearchParams({ grant_type: 'authorization_code', code, redirect_uri: redirectUri, client_id: clientId, code_verifier: verifier }),
+    })
+    const body = (await token.json()) as { id_token: string }
+    const claims = JSON.parse(Buffer.from(body.id_token.split('.')[1]!, 'base64url').toString()) as { nonce?: string }
+    expect(claims.nonce).toBe('n-42')
+  })
+})
+
+describe('verifiedEmail', () => {
+  it('trusts email only when verified, or a claim the declaration names', async () => {
+    const { verifiedEmail } = await import('../../host/issuer-jwt.js')
+    expect(verifiedEmail({ email: 'a@x.test', email_verified: true })).toBe('a@x.test')
+    expect(verifiedEmail({ email: 'a@x.test' })).toBe('')
+    expect(verifiedEmail({ email: 'a@x.test', email_verified: false, login_name: 'b@x.test' })).toBe('')
+    // a claim the declaration names counts as written; one it does not name never does
+    expect(verifiedEmail({ login_name: 'b@x.test' }, 'login_name')).toBe('b@x.test')
+    expect(verifiedEmail({ login_name: 'b@x.test' })).toBe('')
+    expect(verifiedEmail({ email: 'a@x.test' }, 'email')).toBe('')
+  })
+})
+
+describe('issuer principal never equals the dev user', () => {
+  it('refuses a token whose subject is the local dev user id', async () => {
+    expect(await verifyIssuerToken(jwt({ ...GOOD, sub: 'dev-user' }), CHECK, keys())).toBeUndefined()
+  })
+  it('leaves the e-mail empty without a verified claim', async () => {
+    const { email_verified: _v, ...unverified } = GOOD
+    expect((await verifyIssuerToken(jwt(unverified), CHECK, keys()))?.principal.email).toBe('')
+  })
+  it('reads the id and e-mail from the claims the declaration names', async () => {
+    const token = jwt({ ...GOOD, sub: 'pairwise', oid: 'u-9', email_verified: undefined, login_name: 'q@example.com' })
+    const v = await verifyIssuerToken(token, { ...CHECK, subjectClaim: 'oid', emailClaim: 'login_name' }, keys())
+    expect(v?.principal).toEqual({ id: 'u-9', email: 'q@example.com', displayName: 'P' })
+  })
+})

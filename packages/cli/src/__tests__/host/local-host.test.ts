@@ -138,11 +138,11 @@ describe('envelopeEntries', () => {
     expect(entries).toEqual({
       'auth.json': {
         provider: 'platform',
-        providers: [{ method: 'github' }, { method: 'phiwebs' }],
+        providers: [{ method: 'github' }, { method: 'google' }],
         startUrl: 'http://x/h/_auth/start',
         gatewaySessionUrl: 'http://x/h/_auth/session',
         gatewayLogoutUrl: 'http://x/h/_auth/logout',
-        methods: ['github', 'phiwebs'],
+        methods: ['github', 'google'],
         apiBase: 'http://x/h',
       },
     })
@@ -168,10 +168,49 @@ describe('envelopeEntries', () => {
       clientId: 'client-1',
       scopes: ['openid', 'profile', 'email', 'offline_access'],
       audience: 'api://client-1',
+      doorScope: 'api://client-1/.default',
     })
     const plain = createLocalHost({ root: fixture('l-issuer-plain'), prefix: '/h' }).envelopeEntries('http://x')
     expect((plain['auth.json'] as { scopes: string[] }).scopes).toEqual(['openid', 'offline_access'])
     expect(plain['auth.json']).not.toHaveProperty('audience')
+  })
+
+  it('carries the declared resource, and with --issuer declared the declared issuer, endpoints and API base', () => {
+    const external = {
+      required: true,
+      topology: 'external' as const,
+      methods: [] as string[],
+      registration: 'open' as const,
+      access: { roles: [], rules: [] },
+      issuer: {
+        issuer: 'https://id.example',
+        clientId: 'spa',
+        scopes: ['openid'],
+        resource: 'https://api.example.com',
+        apiBase: 'https://api.example.com/v1',
+        tokenUrl: 'https://id.example/token',
+        authorizeUrl: 'https://id.example/authorize',
+      },
+    } as never
+    // the stand-in answers for the issuer (and the host for the base); the stated endpoints belong to the declared issuer
+    expect(authAddresses(external, 'http://x/h')).toEqual({
+      provider: 'oauth2-pkce',
+      issuer: 'http://x/h/oidc',
+      clientId: 'spa',
+      scopes: ['openid', 'offline_access'],
+      resource: 'https://api.example.com',
+      apiBase: 'http://x/h',
+    })
+    expect(authAddresses(external, 'http://x/h', 'declared')).toEqual({
+      provider: 'oauth2-pkce',
+      issuer: 'https://id.example',
+      clientId: 'spa',
+      scopes: ['openid', 'offline_access'],
+      authorizeUrl: 'https://id.example/authorize',
+      tokenUrl: 'https://id.example/token',
+      resource: 'https://api.example.com',
+      apiBase: 'https://api.example.com/v1',
+    })
   })
 
   it('writes no auth.json when the app has no way in', () => {
@@ -376,7 +415,7 @@ describe('provider sign-in through the gateway', () => {
     expect((await roundTrip(s, 'github', '//evil.example/x')).location).toBe('/')
     expect((await roundTrip(s, 'github', '/\\evil')).location).toBe('/')
     expect((await roundTrip(s, 'github', 'relative')).location).toBe('/')
-    expect((await roundTrip(s, 'google', '/p?x=1#/a')).location).toBe('/p?x=1&auth_error=method_unavailable#/a')
+    expect((await roundTrip(s, 'unknown', '/p?x=1#/a')).location).toBe('/p?x=1&auth_error=method_unavailable#/a')
     const plain = await serve('l-badseed')
     expect((await roundTrip(plain, 'github', '/')).location).toBe('/?auth_error=method_unavailable')
     await plain.close()
@@ -844,7 +883,7 @@ describe('the issuer stand-in', () => {
     ).json()) as Record<string, string>
     const scope = await fetch(
       `${s.base}/oidc/token`,
-      form({ grant_type: 'refresh_token', refresh_token: tok.refresh_token!, client_id: 'client-1', scope: 'https://graph.example/.default' })
+      form({ grant_type: 'refresh_token', refresh_token: tok.refresh_token!, client_id: 'client-1', scope: 'https://api.example/.default' })
     )
     expect(((await scope.json()) as { error: string }).error).toBe('invalid_scope')
     const missing = await fetch(`${s.base}/oidc/token`, form({ grant_type: 'refresh_token', client_id: 'client-1' }))

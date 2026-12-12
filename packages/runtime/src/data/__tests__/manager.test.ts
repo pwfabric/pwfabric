@@ -821,8 +821,8 @@ describe('createDataService', () => {
 /**
  * a data call made AS THE SIGNED-IN USER.
  *
- * From a published app's own origin: SharePoint REST anonymous → 403, with
- * cookies → CORS-blocked, Graph without a bearer → 401. Without
+ * From a published app's own origin: the host REST anonymous → 403, with
+ * cookies → CORS-blocked, the vendor API without a bearer → 401. Without
  * `authProviderRef` a `rest` source could not read authenticated data at all,
  * so the only answer to "read this API as me" would be a TypeScript engine.
  */
@@ -851,7 +851,7 @@ describe('DataService — authenticated REST', () => {
 
   it('attaches the identity the source names', async () => {
     const svc = new DataService({ getAccessToken: async () => 'live-token' })
-    svc.registerSource(source({ authProviderRef: 'microsoft' }))
+    svc.registerSource(source({ authProviderRef: 'acme' }))
     await svc.fetchData('adaylar')
 
     expect(captured[0]?.headers['Authorization']).toBe('Bearer live-token')
@@ -860,7 +860,7 @@ describe('DataService — authenticated REST', () => {
   it('resolves the token PER CALL — a session-length token is why this is a function', async () => {
     let n = 0
     const svc = new DataService({ getAccessToken: async () => `token-${++n}` })
-    svc.registerSource(source({ authProviderRef: 'microsoft', cache: { enabled: false } }))
+    svc.registerSource(source({ authProviderRef: 'acme', cache: { enabled: false } }))
 
     await svc.fetchData('adaylar')
     await svc.fetchData('adaylar', { skipCache: true })
@@ -887,11 +887,30 @@ describe('DataService — authenticated REST', () => {
 
   it('still sends the request when the resolver answers null — the server says 401, not us', async () => {
     const svc = new DataService({ getAccessToken: async () => null })
-    svc.registerSource(source({ authProviderRef: 'microsoft' }))
+    svc.registerSource(source({ authProviderRef: 'acme' }))
     await svc.fetchData('adaylar')
 
     expect(captured).toHaveLength(1)
     expect(captured[0]?.headers['Authorization']).toBeUndefined()
+  })
+
+  it('a source naming no ref whose address is under a declared base takes that base as its ref (refForUrl)', async () => {
+    const seen: Array<string | undefined> = []
+    const svc = new DataService({
+      getAccessToken: async (ref) => {
+        seen.push(ref)
+        return `tok:${ref}`
+      },
+      refForUrl: (url) => (url.startsWith('https://api.example.com/') ? 'https://api.example.com' : undefined),
+    })
+    svc.registerSource(source())
+    svc.registerSource(source({ id: 'elsewhere', endpoint: 'https://other.example.org/x' }))
+    svc.registerSource(source({ id: 'named', authProviderRef: 'own-ref' }))
+    await svc.fetchData('adaylar')
+    await svc.fetchData('elsewhere')
+    await svc.fetchData('named')
+    expect(seen).toEqual(['https://api.example.com', 'own-ref'])
+    expect(captured.map((c) => c.headers['Authorization'])).toEqual(['Bearer tok:https://api.example.com', undefined, 'Bearer tok:own-ref'])
   })
 
   it('a source naming no identity is untouched — today’s behaviour, pinned', async () => {

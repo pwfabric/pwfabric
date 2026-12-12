@@ -20,6 +20,7 @@ import {
   type PwpackIdentity,
 } from '@pwfabric/contracts'
 import { classifyPackPath } from '@pwfabric/contracts/pack'
+import { isIdentityField } from '@pwfabric/contracts/record-write'
 import { safeParseBlockOrigins, safeParsePwpackIdentity } from '@pwfabric/contracts/schemas'
 import type { PackFolder, PackIssue } from './types.js'
 import { findCaseConflicts, findPathConflict, sortedPaths, unsafePathReason } from './paths.js'
@@ -198,7 +199,16 @@ const RECEIPT_SUFFIX = '.receipt.json'
 const APP_CONTENT = 'app/content/'
 const ENTITIES_FILE = 'app/definitions/entities.json'
 const AUTH_FILE = 'app/definitions/auth.json'
-const ACCESS_VERBS = new Set(['create', 'list', 'view', 'update', 'delete', 'count', 'read', 'write'])
+/** The fields a `match` of a rule on `model` names: they hold the caller's id or e-mail. */
+function matchedFieldsOf(rules: unknown[], model: string): Set<string> {
+  const out = new Set<string>()
+  for (const r of rules) {
+    if (isRecord(r) && typeof r['model'] === 'string' && normName(r['model']) === normName(model) && isRecord(r['match']) && typeof r['match']['field'] === 'string') out.add(r['match']['field'])
+  }
+  return out
+}
+
+const ACCESS_VERBS = new Set(['create', 'list', 'view', 'update', 'delete', 'count', 'aggregate', 'read', 'write'])
 const normName = (s: string): string => s.toLowerCase().replace(/[\s_-]/g, '')
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -623,7 +633,7 @@ export function validatePack(pack: PackFolder): PackValidation {
   // rule silently grants nothing: report it.
   const entityNames = new Map<string, string>() // normalised typeId/displayName -> typeId
   /** typeId -> its declared fields (name -> server-owned role, or null) and unique keys. */
-  const entityShapes = new Map<string, { fields: Map<string, unknown>; unique: string[][] }>()
+  const entityShapes = new Map<string, { fields: Map<string, unknown>; unique: string[][]; identity: Set<string> }>()
   const entitiesFile = pack.files.get(ENTITIES_FILE)
   const entitiesDoc = entitiesFile ? parseJson(entitiesFile) : undefined
   if (entitiesDoc?.ok && isRecord(entitiesDoc.value) && Array.isArray(entitiesDoc.value['entities'])) {
@@ -632,13 +642,16 @@ export function validatePack(pack: PackFolder): PackValidation {
       entityNames.set(normName(e['typeId']), e['typeId'])
       if (typeof e['displayName'] === 'string') entityNames.set(normName(e['displayName']), e['typeId'])
       const fields = new Map<string, unknown>()
+      const identity = new Set<string>()
       for (const f of Array.isArray(e['fields']) ? e['fields'] : []) {
-        if (isRecord(f) && typeof f['name'] === 'string') fields.set(f['name'], f['server'] ?? null)
+        if (!isRecord(f) || typeof f['name'] !== 'string') continue
+        fields.set(f['name'], f['server'] ?? null)
+        if (isIdentityField({ name: f['name'], ...(typeof f['type'] === 'string' ? { type: f['type'] } : {}), server: f['server'] })) identity.add(f['name'])
       }
       const unique = (Array.isArray(e['unique']) ? e['unique'] : [])
         .filter(Array.isArray)
         .map((k: unknown[]) => k.filter((x): x is string => typeof x === 'string'))
-      entityShapes.set(e['typeId'], { fields, unique })
+      entityShapes.set(e['typeId'], { fields, unique, identity })
     }
   }
   /** typeId -> whether some rule lets a subject list it whole (not only `own`), or reach records by `match`. */
@@ -680,6 +693,26 @@ export function validatePack(pack: PackFolder): PackValidation {
         } else if (shape && shape.fields.get(field) !== null) {
           add('error', 'APP_ACCESS_MATCH', `${at} match.field "${field}" is set by the server; match a field staff fill in (use "own" for the record's creator)`, AUTH_FILE)
         } else matchOk = true
+      }
+      // `aggregate`: the fields an aggregate-only caller may count by (definitions, `access`).
+      const agg = r['aggregate']
+      if (agg !== undefined) {
+        const shape = typeId ? entityShapes.get(typeId) : undefined
+        if (!words.includes('aggregate')) add('warning', 'APP_ACCESS_AGGREGATE', `${at} has aggregate options but does not grant aggregate; a server ignores them`, AUTH_FILE)
+        if (!isRecord(agg) || !Array.isArray(agg['fields']) || agg['fields'].some((x: unknown) => typeof x !== 'string')) {
+          add('error', 'APP_ACCESS_AGGREGATE', `${at} aggregate must be { "fields": ["<a field of ${model}>", …], "minGroup"?: <whole number ≥ 1> }`, AUTH_FILE)
+        } else {
+          for (const f of agg['fields'] as string[]) {
+            if (shape && !shape.fields.has(f)) add('error', 'APP_ACCESS_AGGREGATE', `${at} aggregate.fields names "${f}", which is not a field of ${typeId}`, AUTH_FILE)
+            else if (shape?.identity.has(f) || matchedFieldsOf(access['rules'] as unknown[], model).has(f)) {
+              add('error', 'APP_ACCESS_AGGREGATE', `${at} aggregate.fields names "${f}", a field that says who a record is about or by; a count by it says who did what, so a server never allows it — grant list to whoever may see that`, AUTH_FILE)
+            }
+          }
+          const min = agg['minGroup']
+          if (min !== undefined && !(typeof min === 'number' && Number.isInteger(min) && min >= 1)) {
+            add('error', 'APP_ACCESS_AGGREGATE', `${at} aggregate.minGroup must be a whole number ≥ 1 (3 or more hides small groups of people)`, AUTH_FILE)
+          }
+        }
       }
       if (typeId) {
         const lists = words.some((w) => w === 'list' || w === 'read')

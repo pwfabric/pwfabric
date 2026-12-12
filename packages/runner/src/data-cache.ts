@@ -26,6 +26,17 @@ export interface DataCache {
 
 const DEFAULT_MAX_ENTRIES = 40
 
+/**
+ * A `blob:` address lives and dies with the document that made it. Rows a
+ * connector bound to blob URLs (authenticated pictures) were cached with them,
+ * and the next page load painted dead addresses (net::ERR_FILE_NOT_FOUND) on
+ * its first frame. They are written empty: the first frame has no picture
+ * there, and the fresh read fills it.
+ */
+function withoutBlobAddresses(json: string): string {
+  return json.replace(/blob:[A-Za-z0-9:/._~%-]+/g, '')
+}
+
 export function sessionDataCache(
   storage: KeyValueStorage,
   appId: string,
@@ -62,7 +73,7 @@ export function sessionDataCache(
           const evicted = index.shift()
           if (evicted !== undefined) storage.removeItem(prefix + evicted)
         }
-        storage.setItem(prefix + key, JSON.stringify(value))
+        storage.setItem(prefix + key, withoutBlobAddresses(JSON.stringify(value)))
         storage.setItem(indexKey, JSON.stringify(index))
       } catch {
         // A full or refusing storage is an empty cache, not a broken page.

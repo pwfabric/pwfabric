@@ -2,7 +2,7 @@
  * Full Capability Integration Tests
  *
  * Integration tests verifying the core capabilities work together
- * for real-world intranet scenarios
+ * for real-world portal scenarios
  *
  * Test scenarios:
  * - Employee Directory: Auth + Data + Search + Collection
@@ -92,14 +92,14 @@ interface LoginSession {
 }
 
 // ============================================================
-// INTRANET APPLICATION CONTEXT
+// PORTAL APPLICATION CONTEXT
 // ============================================================
 
 /**
- * Represents a fully integrated intranet application context
+ * Represents a fully integrated portal application context
  * combining the core capabilities
  */
-class IntranetAppContext {
+class PortalAppContext {
   readonly stateStore: StateStore<unknown>
   readonly dataRegistry: DataSourceRegistry
   readonly expressionEvaluator: ExpressionEvaluator
@@ -484,12 +484,12 @@ const SAMPLE_DOCUMENTS: Document[] = [
 // TEST SUITE
 // ============================================================
 
-describe('Full Capability Integration - Intranet Scenarios', () => {
-  let app: IntranetAppContext
+describe('Full Capability Integration - Portal Scenarios', () => {
+  let app: PortalAppContext
 
   beforeEach(() => {
     vi.useFakeTimers()
-    app = new IntranetAppContext()
+    app = new PortalAppContext()
   })
 
   afterEach(() => {

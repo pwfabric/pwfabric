@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   extractEntityTypes,
   buildEntityFacade,
@@ -47,7 +47,7 @@ describe('extractEntityTypes', () => {
           config: {
             dataSources: [
               { kind: 'entity', entityType: 'Announcements' },
-              { kind: 'entity', entityType: 'People', connector: 'graph-users' },
+              { kind: 'entity', entityType: 'People', connector: 'acme-users' },
               { kind: 'api', entityType: 'Ignored' },
               { kind: 'entity' },
             ],
@@ -57,24 +57,24 @@ describe('extractEntityTypes', () => {
     })
     // A connector-less source is the app's own records — no connection is
     // guessed for it, so it binds nothing here.
-    expect(bindings).toEqual([{ entityType: 'People', connector: 'graph-users' }])
+    expect(bindings).toEqual([{ entityType: 'People', connector: 'acme-users' }])
   })
 
-  it('binds graph-lists only when the source names it', () => {
+  it('binds rest-lists only when the source names it', () => {
     const bindings = extractEntityTypes({
       capabilities: [
         {
           capability: 'platform/persistence',
           config: {
             dataSources: [
-              { kind: 'entity', entityType: 'Announcements', connector: 'graph-lists' },
+              { kind: 'entity', entityType: 'Announcements', connector: 'rest-lists' },
               { kind: 'entity', entityType: 'Product' },
             ],
           },
         },
       ],
     })
-    expect(bindings).toEqual([{ entityType: 'Announcements', connector: 'graph-lists' }])
+    expect(bindings).toEqual([{ entityType: 'Announcements', connector: 'rest-lists' }])
   })
 
   it('a form binding may name the connection its connector-less source lacks', () => {
@@ -86,11 +86,11 @@ describe('extractEntityTypes', () => {
         },
         {
           capability: 'platform/entities',
-          config: { formBindings: [{ sourceId: 'Ideas', connector: 'graph-lists' }] },
+          config: { formBindings: [{ sourceId: 'Ideas', connector: 'rest-lists' }] },
         },
       ],
     })
-    expect(bindings).toEqual([{ entityType: 'Ideas', connector: 'graph-lists' }])
+    expect(bindings).toEqual([{ entityType: 'Ideas', connector: 'rest-lists' }])
   })
 
   it('resolves a WRITE binding through the source it names', () => {
@@ -104,7 +104,7 @@ describe('extractEntityTypes', () => {
           config: {
             dataSources: [
               { id: 'Ideas', kind: 'entity', entityType: 'Ideas' },
-              { id: 'Todos', kind: 'entity', entityType: 'Todos', connector: 'graph-tasks' },
+              { id: 'Todos', kind: 'entity', entityType: 'Todos', connector: 'acme-tasks' },
             ],
           },
         },
@@ -114,7 +114,7 @@ describe('extractEntityTypes', () => {
         },
       ],
     })
-    expect(bindings).toEqual([{ entityType: 'Todos', connector: 'graph-tasks' }])
+    expect(bindings).toEqual([{ entityType: 'Todos', connector: 'acme-tasks' }])
   })
 
   it('registers NOTHING for a form that writes to a rest source', () => {
@@ -144,15 +144,15 @@ describe('extractEntityTypes', () => {
           capability: 'platform/persistence',
           config: {
             dataSources: [
-              { kind: 'entity', entityType: 'Announcements', connector: 'graph-lists' },
-              { kind: 'entity', entityType: 'Announcements', connector: 'graph-lists' },
+              { kind: 'entity', entityType: 'Announcements', connector: 'rest-lists' },
+              { kind: 'entity', entityType: 'Announcements', connector: 'rest-lists' },
             ],
           },
         },
         { capability: 'platform/entities', config: { formBindings: [{ entityType: 'Announcements' }] } },
       ],
     })
-    expect(bindings).toEqual([{ entityType: 'Announcements', connector: 'graph-lists' }])
+    expect(bindings).toEqual([{ entityType: 'Announcements', connector: 'rest-lists' }])
   })
 
   it('returns [] without capabilities', () => {
@@ -165,12 +165,12 @@ describe('extractEntityTypes', () => {
  * the facade serves BOTH engine forms.
  *
  * A facade that serves only declarations leaves the BUNDLED form out: an app
- * whose `graph-lists` engine is a bundle would be refused for want of a
+ * whose `rest-lists` engine is a bundle would be refused for want of a
  * declaration, and every panel would fall to the anon path behind one honest
  * warning — although the registry has already loaded and verified that module.
  */
 describe('buildEntityFacade — declared and bundled', () => {
-  const BINDINGS = [{ entityType: 'Adaylar', connector: 'graph-lists' }] as const
+  const BINDINGS = [{ entityType: 'Adaylar', connector: 'rest-lists' }] as const
   const token = async () => 'tok'
 
   beforeEach(() => {
@@ -203,13 +203,13 @@ describe('buildEntityFacade — declared and bundled', () => {
 
     const facade = await buildEntityFacade(
       BINDINGS,
-      { connections: [{ name: 'graph-lists', config: { siteHostname: 'x', sitePath: '/y' } }] } as never,
+      { connections: [{ name: 'rest-lists', config: { storeHost: 'x', storePath: '/y' } }] } as never,
       token,
       undefined,
       engines
     )
 
-    expect(asked).toEqual(['graph-lists'])
+    expect(asked).toEqual(['rest-lists'])
     expect(facade).toBeDefined()
   })
 
@@ -221,7 +221,7 @@ describe('buildEntityFacade — declared and bundled', () => {
       BINDINGS,
       {
         connections: [
-          { name: 'graph-lists', config: {}, engine: { host: 'h', path: '/p', auth: { type: 'bearer' }, read: { items: 'value', id: 'id' } } },
+          { name: 'rest-lists', config: {}, engine: { host: 'h', path: '/p', auth: { type: 'bearer' }, read: { items: 'value', id: 'id' } } },
         ],
       } as never,
       token,
@@ -236,7 +236,7 @@ describe('buildEntityFacade — declared and bundled', () => {
   it('with NEITHER form it degrades honestly rather than crashing', async () => {
     const facade = await buildEntityFacade(
       BINDINGS,
-      { connections: [{ name: 'graph-lists', config: {} }] } as never,
+      { connections: [{ name: 'rest-lists', config: {} }] } as never,
       token,
       undefined,
       null
@@ -272,11 +272,11 @@ describe('withDeclaredEngines', () => {
   })
 
   it('leaves a BUNDLED entry alone — the registry owns those, and owns loading them', () => {
-    const doc = { connections: [{ name: 'graph-lists', config: {} }] }
+    const doc = { connections: [{ name: 'rest-lists', config: {} }] }
     const merged = withDeclaredEngines(doc, [
       {
-        connection: 'graph-lists',
-        atomId: 'GraphListConnector',
+        connection: 'rest-lists',
+        atomId: 'ListConnector',
         kind: 'connector',
         moduleUrl: 'engines/g.abc.mjs',
         integrity: 'sha256-x',
@@ -313,7 +313,7 @@ describe('withDeclaredEngines', () => {
  * AN APP THAT NEEDS NO IDENTITY MUST NOT BE GATED ON ONE.
  *
  * `run-app` built the facade only when `bridge && session` — a PKCE bridge AND
- * a live sign-in. That is right for Microsoft Graph, which cannot answer
+ * a live sign-in. That is right for the vendor API, which cannot answer
  * without a delegated token. It is wrong for a public API, and a public API is
  * exactly what a plain REST connection usually is: the app has no door, so
  * there is no bridge, so there was no data path at all.
@@ -339,10 +339,10 @@ describe('needsNoIdentity', () => {
     expect(
       needsNoIdentity([
         {
-          connection: 'graph',
+          connection: 'acme',
           atomId: 'G',
           kind: 'connector',
-          engine: { host: 'graph.microsoft.com/v1.0', path: '/x', auth: { type: 'bearer' } },
+          engine: { host: 'api.example.com/v1.0', path: '/x', auth: { type: 'bearer' } },
         },
       ])
     ).toBe(false)
@@ -373,24 +373,24 @@ describe('mirrorDeclaredEngines — the registry learns what the facade built', 
       },
     }
   }
-  const declared = { name: 'graph-lists', query: async () => ({ success: true, result: { items: [] } }) }
+  const declared = { name: 'rest-lists', query: async () => ({ success: true, result: { items: [] } }) }
 
   it('registers a declared engine the registry has never heard of', () => {
     const registry = fakeRegistry()
-    const cache = new Map([['graph-lists', declared as never]])
-    expect(mirrorDeclaredEngines(registry, cache)).toEqual(['graph-lists'])
-    expect(registry.entries.get('graph-lists')).toBe(declared)
+    const cache = new Map([['rest-lists', declared as never]])
+    expect(mirrorDeclaredEngines(registry, cache)).toEqual(['rest-lists'])
+    expect(registry.entries.get('rest-lists')).toBe(declared)
   })
 
   it('leaves a bundled engine the registry already serves alone', () => {
-    const registry = fakeRegistry(['graph-lists'])
-    const cache = new Map([['graph-lists', declared as never]])
+    const registry = fakeRegistry(['rest-lists'])
+    const cache = new Map([['rest-lists', declared as never]])
     expect(mirrorDeclaredEngines(registry, cache)).toEqual([])
-    expect(registry.entries.get('graph-lists')).toEqual({ bundled: true })
+    expect(registry.entries.get('rest-lists')).toEqual({ bundled: true })
   })
 
   it('is a no-op without a registry (open data, no bridge)', () => {
-    const cache = new Map([['graph-lists', declared as never]])
+    const cache = new Map([['rest-lists', declared as never]])
     expect(mirrorDeclaredEngines(null, cache)).toEqual([])
     expect(mirrorDeclaredEngines(undefined, cache)).toEqual([])
   })
@@ -399,7 +399,7 @@ describe('mirrorDeclaredEngines — the registry learns what the facade built', 
 describe('aliasConnector — a bundled engine is addressed by its CONNECTION name', () => {
   const calls: string[] = []
   const engine = {
-    name: 'graph',
+    name: 'acme',
     type: 'custom' as const,
     create: async (t: string) => { calls.push('create:' + t); return { success: true as const, data: {} } },
     read: async (t: string, i: string) => { calls.push('read:' + t + ':' + i); return { success: true as const, data: {} } },
@@ -409,8 +409,8 @@ describe('aliasConnector — a bundled engine is addressed by its CONNECTION nam
   }
 
   it('answers to the connection name and delegates every operation', async () => {
-    const aliased = aliasConnector(engine as never, 'graph-users')
-    expect(aliased.name).toBe('graph-users')
+    const aliased = aliasConnector(engine as never, 'acme-users')
+    expect(aliased.name).toBe('acme-users')
     expect(aliased.type).toBe('custom')
     await aliased.query('Employees' as never, {})
     await aliased.read('Employees' as never, '1' as never)
@@ -421,6 +421,82 @@ describe('aliasConnector — a bundled engine is addressed by its CONNECTION nam
   })
 
   it('passes a same-named engine through untouched', () => {
-    expect(aliasConnector(engine as never, 'graph')).toBe(engine)
+    expect(aliasConnector(engine as never, 'acme')).toBe(engine)
+  })
+})
+
+describe('buildEntityFacade — a token per connection, and two connections for one entity type', () => {
+  const ENGINE = { host: 'h', path: '/p', auth: { type: 'bearer' }, read: { items: 'value', id: 'id' } }
+  const stub = () => {
+    const entities: { id: string; connector: string }[] = []
+    const made: { name: string; getAccessToken: () => Promise<string | null> }[] = []
+    ;(globalThis as { __pwfabric_runtime?: unknown }).__pwfabric_runtime = {
+      createEntityFacade: () => ({
+        registry: { register: () => {} },
+        connectors: { register: () => {} },
+        registerEntity: (def: { id: string }, connector: string) => entities.push({ id: def.id, connector }),
+      }),
+      createDeclaredConnector: (o: { name: string; getAccessToken: () => Promise<string | null> }) => {
+        made.push(o)
+        return { name: o.name, type: 'custom', query: async () => ({}) }
+      },
+    }
+    return { entities, made }
+  }
+  afterEach(() => {
+    delete (globalThis as { __pwfabric_runtime?: unknown }).__pwfabric_runtime
+  })
+
+  it("each connection's engine asks for the token of ITS resource; one that names none asks for the app's own", async () => {
+    const { made } = stub()
+    const asked: (string | undefined)[] = []
+    await buildEntityFacade(
+      [
+        { entityType: 'invoice', connector: 'billing' },
+        { entityType: 'me', connector: 'profile' },
+      ],
+      {
+        connections: [
+          { name: 'billing', resource: 'https://billing.example/v1', engine: ENGINE },
+          { name: 'profile', engine: ENGINE },
+        ],
+      } as never,
+      async (resource) => {
+        asked.push(resource)
+        return `tok:${resource ?? 'own'}`
+      }
+    )
+    expect(await made.find((m) => m.name === 'billing')?.getAccessToken()).toBe('tok:https://billing.example/v1')
+    expect(await made.find((m) => m.name === 'profile')?.getAccessToken()).toBe('tok:own')
+    expect(asked).toEqual(['https://billing.example/v1', undefined])
+  })
+
+  it('two connections may serve one entity type: the first keeps the plain id, the next holds <connection>::<type>', async () => {
+    const { entities } = stub()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const facade = await buildEntityFacade(
+      [
+        { entityType: 'order', connector: 'shop-a' },
+        { entityType: 'order', connector: 'shop-b' },
+        { entityType: 'order', connector: 'shop-a' },
+      ],
+      { connections: [{ name: 'shop-a', engine: ENGINE }, { name: 'shop-b', engine: ENGINE }] } as never,
+      async () => null
+    )
+    expect(facade).toBeDefined()
+    expect(entities).toEqual([
+      { id: 'order', connector: 'shop-a' },
+      { id: 'shop-b::order', connector: 'shop-b' },
+    ])
+    expect(warn).not.toHaveBeenCalled()
+    warn.mockRestore()
+  })
+
+  it('a connection name declared twice is said, once, with the fix', async () => {
+    stub()
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    await buildEntityFacade([{ entityType: 'order', connector: 'shop' }], { connections: [{ name: 'shop', engine: ENGINE }, { name: 'shop', engine: ENGINE }] } as never, async () => null)
+    expect(warn.mock.calls.some((c) => String(c[0]).includes('declares the connection "shop" more than once'))).toBe(true)
+    warn.mockRestore()
   })
 })

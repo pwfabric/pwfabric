@@ -69,10 +69,18 @@ export async function writeIdentityFile(root: string, doc: IdentityJson): Promis
   await writeFile(join(root, IDENTITY_FILE), formatIdentity(doc))
 }
 
-/** `^<major>.0.0` for a semver version — the range a requirement on that build declares. */
+/**
+ * The range a requirement on a build declares: `^<major>.0.0` from 1.0.0 on.
+ * Below 1.0.0 a caret range means "this minor only" (`^0.0.0` is
+ * `>=0.0.0 <0.0.1`, which excludes the very build that was added), so a 0.x
+ * build is required as `>=0.<minor>.0 <1.0.0`: this build and every later
+ * 0.x one — the pin, not the range, fixes the exact build.
+ */
 export function caretRange(version: string): string {
-  const major = /^(\d+)\./.exec(version)?.[1]
-  if (major === undefined) throw new Error(`"${version}" is not a semver version`)
+  const m = /^(\d+)\.(\d+)\./.exec(version)
+  if (!m) throw new Error(`"${version}" is not a semver version`)
+  const major = m[1] as string
+  if (Number(major) === 0) return `>=0.${m[2]}.0 <1.0.0`
   return `^${major}.0.0`
 }
 

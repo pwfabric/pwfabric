@@ -102,7 +102,7 @@ export interface PwpackIdentity {
    */
   readonly formatVersion?: string
   /**
-   * The pack's display name, e.g. `"PhiWebs Foundation"`. Format 1.1. Absent:
+   * The pack's display name, e.g. `"Acme Foundation"`. Format 1.1. Absent:
    * a host shows the id.
    */
   readonly name?: string

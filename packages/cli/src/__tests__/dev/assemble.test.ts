@@ -306,6 +306,45 @@ describe('assemblePwapp', () => {
     expect((parse(hosted.files.get('pwpack/project.json')) as { identity?: Record<string, unknown> }).identity?.['door']).toBeUndefined()
   })
 
+  it('an external issuer: the build writes the door from auth.json, and a host entry still replaces it', async () => {
+    const root = await app()
+    const auth = {
+      required: true,
+      topology: 'external',
+      issuer: {
+        issuer: 'https://id.example.com',
+        clientId: 'spa',
+        scopes: ['openid', 'email', 'api.read'],
+        doorScope: 'door.use',
+        resource: 'https://api.example.com',
+        apiBase: 'https://api.example.com/v1',
+      },
+    }
+    await writeFile(join(root, 'app', 'definitions', 'auth.json'), JSON.stringify(auth))
+    const built = await assemblePwapp(root, { cacheDir: null })
+    expect(parse(built.files.get('pwpack/auth.json'))).toEqual({
+      provider: 'oauth2-pkce',
+      issuer: 'https://id.example.com',
+      clientId: 'spa',
+      // a refresh token is wanted unless the declaration says "refresh": false
+      scopes: ['openid', 'email', 'api.read', 'offline_access'],
+      doorScope: 'door.use',
+      resource: 'https://api.example.com',
+      apiBase: 'https://api.example.com/v1',
+    })
+    expect((parse(built.files.get('pwpack/project.json')) as { identity?: Record<string, unknown> }).identity?.['door']).toBeUndefined()
+    // No refresh wanted: the scopes are the declaration's, and a stated endpoint is kept.
+    await writeFile(
+      join(root, 'app', 'definitions', 'auth.json'),
+      JSON.stringify({ ...auth, issuer: { ...auth.issuer, refresh: false, tokenUrl: 'https://id.example.com/token' } })
+    )
+    const plain = await assemblePwapp(root, { cacheDir: null })
+    expect(parse(plain.files.get('pwpack/auth.json'))).toMatchObject({ scopes: ['openid', 'email', 'api.read'], tokenUrl: 'https://id.example.com/token' })
+    // The host owns the file when it offers one.
+    const hosted = await assemblePwapp(root, { cacheDir: null, envelopeEntries: { 'auth.json': { provider: 'oauth2-pkce', issuer: 'http://localhost/oidc', clientId: 'c' } } })
+    expect(parse(hosted.files.get('pwpack/auth.json'))).toMatchObject({ issuer: 'http://localhost/oidc' })
+  })
+
   it('describes each page: its own description, else the plan’s', async () => {
     const root = await app()
     const receiptPath = join(root, 'app', 'surfaces', 'home.receipt.json')

@@ -68,7 +68,7 @@ export function authMethodsOf(input: {
   readonly bridge: AuthBridge | null
 }): string[] {
   const auth = input.auth
-  if (!auth) return []
+  if (!auth) return input.bridge ? ['issuer'] : []
   const methods: string[] = []
   if (auth.loginUrl && input.project.identity?.topology !== 'external') methods.push('password')
   for (const p of auth.providers ?? []) if (nonEmpty(p.method) && !methods.includes(p.method)) methods.push(p.method)

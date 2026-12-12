@@ -81,3 +81,11 @@ describe('sessionDataCache — yesterday\'s rows while today\'s load', () => {
     expect(() => cache.clear()).not.toThrow()
   })
 })
+
+describe('sessionDataCache - blob addresses', () => {
+  it('does not keep a blob: address (it dies with the page), not even inside a JSON text', () => {
+    const cache = sessionDataCache(memoryStorage(), 'app')
+    cache.set('k', { rows: [{ Icon: 'blob:http://localhost:4960/2ad16e7b-ca5d', Files: '[{"url":"blob:http://localhost:4960/aa-bb","name":"a.png"}]', Title: 'x' }] })
+    expect(cache.get('k')).toEqual({ rows: [{ Icon: '', Files: '[{"url":"","name":"a.png"}]', Title: 'x' }] })
+  })
+})

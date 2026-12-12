@@ -31,7 +31,7 @@ const TR = runnerMessages({
   'gate.or': 'ya da',
   'gate.close': 'Kapat',
   'gate.noProvider': 'Bu uygulama oturum açma gerektiriyor ama bir kimlik sağlayıcı tanımlanmamış.',
-  'gate.provider.phiwebs': 'Hesabınızla devam edin',
+  'gate.provider.google': 'Google ile devam edin',
 })
 
 const OPEN: PwappProject = { entrySurfaceId: 'home', surfaceOrder: ['home'] }
@@ -536,28 +536,24 @@ describe('the gate’s social buttons', () => {
   const SOCIAL = {
     provider: 'password',
     loginUrl: 'https://api.example/login',
-    providers: [{ method: 'github' }, { method: 'google' }, { method: 'phiwebs' }, { method: 'microsoft' }],
+    providers: [{ method: 'github' }, { method: 'google' }],
   } as PwappAuth
 
   function buttons(): HTMLButtonElement[] {
     return Array.from(container.querySelectorAll<HTMLButtonElement>('[data-gate-provider]'))
   }
 
-  it('orders them PhiWebs account, Microsoft, Google, GitHub whatever order they were shipped in', () => {
+  it('orders them Google, GitHub whatever order they were shipped in', () => {
     mountSignInGate(container, GATED, null, { auth: SOCIAL, onProviderSignIn: vi.fn() })
     expect(buttons().map((b) => b.getAttribute('data-gate-provider'))).toEqual([
-      'phiwebs',
-      'microsoft',
       'google',
       'github',
     ])
   })
 
-  it('labels them with the app’s words, PhiWebs account included — or names them by id', () => {
+  it('labels them with the app’s words, or names them by id', () => {
     mountSignInGate(container, GATED, null, { auth: SOCIAL, onProviderSignIn: vi.fn() })
     expect(buttons().map((b) => [b.textContent, b.getAttribute('aria-label')])).toEqual([
-      ['', 'gate.provider.phiwebs'],
-      ['', 'gate.provider.microsoft'],
       ['', 'gate.provider.google'],
       ['', 'gate.provider.github'],
     ])
@@ -567,7 +563,7 @@ describe('the gate’s social buttons', () => {
       onProviderSignIn: vi.fn(),
       messages: TR,
     })
-    expect(buttons()[0]?.textContent).toBe('Hesabınızla devam edin')
+    expect(buttons()[0]?.textContent).toBe('Google ile devam edin')
     expect(container.querySelector('.pwapp-gate-or')?.textContent).toBe('ya da')
   })
 
@@ -575,7 +571,7 @@ describe('the gate’s social buttons', () => {
     const onProviderSignIn = vi.fn()
     mountSignInGate(container, GATED, null, { auth: SOCIAL, onProviderSignIn })
     buttons()[0]?.click()
-    expect(onProviderSignIn).toHaveBeenCalledWith('phiwebs')
+    expect(onProviderSignIn).toHaveBeenCalledWith('google')
   })
 
   it('keeps an unknown method at the end, under its own name', () => {

@@ -75,9 +75,9 @@ export async function appFolderOf(path: string): Promise<string | null> {
  * sign-in: mounted at the same prefix as under `pwf dev`, with the built
  * envelope's `auth.json` and receipts pointed at it.
  */
-export async function readOnlyHostFor(app: string): Promise<StaticHost | undefined> {
+export async function readOnlyHostFor(app: string, issuer?: 'stand-in' | 'declared'): Promise<StaticHost | undefined> {
   if ((await hostNeeds(app)).length === 0) return undefined
-  const host = createLocalHost({ root: app, prefix: HOST_PREFIX, readOnly: true })
+  const host = createLocalHost({ root: app, prefix: HOST_PREFIX, readOnly: true, ...(issuer ? { issuer } : {}) })
   const entries = host.envelopeEntries('')
   const declared = new Set(readEntities(app).map((e) => e.typeId))
   const enc = new TextEncoder()
@@ -140,7 +140,11 @@ export async function runRun(args: ParsedArgs, io: CommandIO, options: RunOption
   const path = resolveFrom(io.cwd, target)
   const source = await openRunSource(path)
   const app = await appFolderOf(path)
-  const host = app ? await readOnlyHostFor(app) : undefined
+  const issuerFlag = stringFlag(args, 'issuer')
+  if (issuerFlag !== undefined && issuerFlag !== 'stand-in' && issuerFlag !== 'declared') {
+    throw new UsageError('--issuer takes "stand-in" (default) or "declared"')
+  }
+  const host = app ? await readOnlyHostFor(app, issuerFlag) : undefined
   const server = await startStaticServer({ source, port, hostname, hostPrefix: HOST_PREFIX, cors, ...(host ? { host } : {}) })
   io.out(`Serving ${target} at ${server.url}`)
   if (cors.size > 0) io.out(`Cross-origin requests are answered for ${[...cors].join(', ')} (no credentials).`)
@@ -157,7 +161,7 @@ export async function runRun(args: ParsedArgs, io: CommandIO, options: RunOption
 export const run: Command = {
   name: 'run',
   summary: 'Serve a built pwapp (folder or .pwapp) on a local port',
-  usage: `pwf run <dir|file.pwapp> [--port <n>] [--host <name>] [--cors <origin>]...
+  usage: `pwf run <dir|file.pwapp> [--port <n>] [--host <name>] [--issuer <stand-in|declared>] [--cors <origin>]...
 
   <dir>          a built pwapp folder with an index.html (see pwf build), or an
                  app folder (its .pwf/out is served). For an app folder or its
@@ -165,6 +169,10 @@ export const run: Command = {
   <file.pwapp>   a packaged pwapp (gzipped tar, read like a .pwpack), served from memory
   --port <n>     port to listen on (default ${DEFAULT_RUN_PORT}; 0 picks a free one)
   --host <name>  interface to bind (default 127.0.0.1)
+  --issuer <mode>
+                 an app of topology "external" signs in at the local stand-in
+                 (default) or, with "declared", at the issuer auth.json names
+                 (as pwf dev --issuer)
   --cors <origin>
                  let pages on this origin (scheme://host[:port], exact; repeat
                  for more) read the app's files and records across origins.

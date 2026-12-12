@@ -170,6 +170,68 @@ describe('pwf check --hydration', () => {
     expect(c.out.join('\n')).toMatch(/ok {3}\/pricing\/ @1280/)
   })
 
+  it('runs pages at once, reports them in visit order, and a page that fails is found wherever it sits', async () => {
+    const { root, out } = await built('path')
+    let open = 0
+    let most = 0
+    // Each page answers after a different delay, so the order they finish in is not the order they started in.
+    const delays = [40, 5, 25, 1, 30, 10, 15, 2]
+    let started = 0
+    const scripted = {
+      launch: async () => ({
+        newContext: async () => {
+          open++
+          most = Math.max(most, open)
+          return {
+          route: async () => {},
+          close: async () => {
+            open--
+          },
+          newPage: async () => {
+            const mine = started++
+            let url = ''
+            return {
+              on: () => {},
+              route: async () => {},
+              addInitScript: async () => {},
+              goto: async (u: string) => {
+                url = u.replace(/^http:\/\/127\.0\.0\.1:\d+/, '')
+                await new Promise((r) => setTimeout(r, delays[mine % delays.length]))
+              },
+              waitForTimeout: async () => {},
+              // /pricing/ loses a node that was painted (a redraw after hydration) at every width; / does not
+              evaluate: async () => ({
+                shown: null,
+                layoutLeft: false,
+                painted: 5,
+                kept: true,
+                hydrated: true,
+                gone: url === '/pricing/' && bad.has(mine) ? ['div in text#t1'] : [],
+                goneBlocks: url === '/pricing/' && bad.has(mine) ? ['t1'] : [],
+              }),
+              close: async () => {},
+            }
+          },
+          }
+        },
+        close: async () => {},
+      }),
+    }
+    const bad = new Set<number>()
+    const args = parseArgs(['check', out, '--hydration', '--widths', '390,768,1024,1280']).args
+    for (let i = 0; i < 16; i++) bad.add(i)
+    const c = capture(root)
+    expect(await runCheck(args, c.io, { loadPlaywright: async () => scripted as never })).toBe(1)
+    const lines = c.out.join('\n').split('\n').filter((l) => /^(ok|FAIL|skip)/.test(l))
+    // visit order: every width of one page, then the next page; the failing page's four widths are all reported
+    expect(lines.map((l) => l.replace(/\s.*@/, ' @'))).toEqual([
+      'ok @390', 'ok @768', 'ok @1024', 'ok @1280',
+      'FAIL @390', 'FAIL @768', 'FAIL @1024', 'FAIL @1280',
+    ])
+    expect(most).toBeGreaterThan(1)
+    expect(most).toBeLessThanOrEqual(4)
+  })
+
   it('opens every page at its own address in every locale, and the not-found page under each locale', async () => {
     const cwd = await tempDir()
     expect(await main(['create', 'demo', '--foundation', FIXTURE_FOUNDATION], capture(cwd).io)).toBe(0)
@@ -199,12 +261,26 @@ describe('pwf check --hydration', () => {
     expect(report.hydration.lines.join('\n')).toMatch(/FAIL \/#\/pricing @390\n {7}the painted root was not hydrated/)
   })
 
-  it('has nothing to check in a build with no first paint', async () => {
+  it('a build with no first paint is "skipped", not a pass, in the text and in --json; a hydrated build is "passed", a failed one "failed"', async () => {
     const { root, out } = await built('path')
     const index = join(out, 'index.html')
     await writeFile(index, (await readFile(index, 'utf8')).replace(/<script type="application\/json" id="pw-first-paint">[\s\S]*?<\/script>/, ''))
     const c = capture(root)
     expect(await runCheck(parseArgs(['check', out, '--hydration']).args, c.io, { loadPlaywright: async () => chromium([]) as never })).toBe(0)
-    expect(c.out.join('\n')).toContain('hydration: no static first paint')
+    expect(c.out.join('\n')).toMatch(/hydration: SKIPPED, not checked: the app requires sign-in/)
+    expect(c.out.join('\n')).not.toMatch(/\bok {3}/)
+    const j = capture(root)
+    expect(await runCheck(parseArgs(['check', out, '--hydration', '--json']).args, j.io, { loadPlaywright: async () => chromium([]) as never })).toBe(0)
+    const skipped = JSON.parse(j.out.join('\n')).hydration
+    expect(skipped).toMatchObject({ ok: true, status: 'skipped' })
+    expect(skipped.reason).toMatch(/requires sign-in/)
+    // Positive controls: a page that hydrates passes, one that does not fails, with a status each.
+    const withPaint = await built('path')
+    const p = capture(withPaint.root)
+    await runCheck(parseArgs(['check', withPaint.out, '--hydration', '--json']).args, p.io, { loadPlaywright: async () => chromium([]) as never })
+    expect(JSON.parse(p.out.join('\n')).hydration.status).toBe('passed')
+    const f = capture(withPaint.root)
+    await runCheck(parseArgs(['check', withPaint.out, '--hydration', '--json']).args, f.io, { loadPlaywright: async () => chromium([], { hydrated: false }) as never })
+    expect(JSON.parse(f.out.join('\n')).hydration.status).toBe('failed')
   })
 })

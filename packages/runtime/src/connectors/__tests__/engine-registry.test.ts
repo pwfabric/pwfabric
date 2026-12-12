@@ -39,14 +39,14 @@ let integrity: string
 
 function binding(overrides: Partial<ConnectorConnectionBinding> = {}): ConnectorConnectionBinding {
   return {
-    connection: 'graph-lists',
+    connection: 'rest-lists',
     descriptor: {
-      id: 'graph-lists',
+      id: 'rest-lists',
       kind: 'connector',
-      bundleUrl: 'https://cdn.example.com/bundles/connector/graph-lists.bundle.mjs',
+      bundleUrl: 'https://cdn.example.com/bundles/connector/rest-lists.bundle.mjs',
       integrity,
     },
-    config: { siteHostname: 'example.sharepoint.com', sitePath: '/sites/intranet' },
+    config: { storeHost: 'files.example.com', storePath: '/sites/portal' },
     ...overrides,
   }
 }
@@ -80,7 +80,7 @@ describe('ConnectorEngineRegistry', () => {
   describe('resolve (construction)', () => {
     it('constructs the engine with the connection config and caches the instance', async () => {
       const factory = vi.fn((_token: ConnectorAccessTokenHook, config: Record<string, unknown>) => ({
-        name: 'graph-lists',
+        name: 'rest-lists',
         receivedConfig: config,
         query: async () => ({ success: true as const, result: { items: [], total: 0 } }),
       }))
@@ -89,17 +89,17 @@ describe('ConnectorEngineRegistry', () => {
       })
       registry.configure([binding()])
 
-      const engine1 = await registry.resolve('graph-lists')
-      const engine2 = await registry.resolve('graph-lists')
+      const engine1 = await registry.resolve('rest-lists')
+      const engine2 = await registry.resolve('rest-lists')
 
       expect(engine1).not.toBeNull()
       expect(engine2).toBe(engine1)
       expect(factory).toHaveBeenCalledTimes(1)
       expect(factory.mock.calls[0]?.[1]).toEqual({
-        siteHostname: 'example.sharepoint.com',
-        sitePath: '/sites/intranet',
+        storeHost: 'files.example.com',
+        storePath: '/sites/portal',
       })
-      expect(registry.getStatus('graph-lists')).toEqual({ state: 'ready' })
+      expect(registry.getStatus('rest-lists')).toEqual({ state: 'ready' })
     })
 
     it('deduplicates concurrent resolves into one construction', async () => {
@@ -110,8 +110,8 @@ describe('ConnectorEngineRegistry', () => {
       registry.configure([binding()])
 
       const [a, b] = await Promise.all([
-        registry.resolve('graph-lists'),
-        registry.resolve('graph-lists'),
+        registry.resolve('rest-lists'),
+        registry.resolve('rest-lists'),
       ])
 
       expect(a).toBe(b)
@@ -140,7 +140,7 @@ describe('ConnectorEngineRegistry', () => {
         }),
       })
       registry.configure([binding()])
-      await registry.resolve('graph-lists')
+      await registry.resolve('rest-lists')
 
       await expect(capturedHook?.()).resolves.toBeNull()
     })
@@ -156,10 +156,10 @@ describe('ConnectorEngineRegistry', () => {
         }),
         getAccessToken: async (b) => `tok:${b.connection}:${b.authProviderRef ?? 'none'}`,
       })
-      registry.configure([binding({ authProviderRef: 'entra-main' })])
-      await registry.resolve('graph-lists')
+      registry.configure([binding({ authProviderRef: 'idp-main' })])
+      await registry.resolve('rest-lists')
 
-      await expect(capturedHook?.()).resolves.toBe('tok:graph-lists:entra-main')
+      await expect(capturedHook?.()).resolves.toBe('tok:rest-lists:idp-main')
     })
 
     it('setAccessTokenResolver takes effect on the NEXT token request without reconstructing', async () => {
@@ -173,7 +173,7 @@ describe('ConnectorEngineRegistry', () => {
         }),
       })
       registry.configure([binding()])
-      await registry.resolve('graph-lists')
+      await registry.resolve('rest-lists')
       await expect(capturedHook?.()).resolves.toBeNull()
 
       registry.setAccessTokenResolver(async () => 'fresh-token')
@@ -193,9 +193,9 @@ describe('ConnectorEngineRegistry', () => {
       })
       registry.configure([binding()])
 
-      await expect(registry.resolve('graph-lists')).resolves.toBeNull()
+      await expect(registry.resolve('rest-lists')).resolves.toBeNull()
 
-      const status = registry.getStatus('graph-lists')
+      const status = registry.getStatus('rest-lists')
       expect(status.state).toBe('failed')
       expect(status.state === 'failed' && status.reason).toContain('404')
     })
@@ -206,8 +206,8 @@ describe('ConnectorEngineRegistry', () => {
       })
       registry.configure([binding()])
 
-      await expect(registry.resolve('graph-lists')).resolves.toBeNull()
-      const status = registry.getStatus('graph-lists')
+      await expect(registry.resolve('rest-lists')).resolves.toBeNull()
+      const status = registry.getStatus('rest-lists')
       expect(status.state).toBe('failed')
       expect(status.state === 'failed' && status.reason).toContain('query()')
     })
@@ -220,13 +220,13 @@ describe('ConnectorEngineRegistry', () => {
       })
       registry.configure([binding()])
 
-      await registry.resolve('graph-lists')
-      await registry.resolve('graph-lists')
+      await registry.resolve('rest-lists')
+      await registry.resolve('rest-lists')
       expect(fetchMock).toHaveBeenCalledTimes(1) // no hammering
 
       stubFetchOk()
       registry.configure([binding()]) // reconfigure resets the entry
-      await expect(registry.resolve('graph-lists')).resolves.not.toBeNull()
+      await expect(registry.resolve('rest-lists')).resolves.not.toBeNull()
     })
   })
 
@@ -254,9 +254,9 @@ describe('ConnectorEngineRegistry', () => {
 
       registry.configure([binding()])
 
-      expect(registry.list()).toEqual(['graph-lists'])
+      expect(registry.list()).toEqual(['rest-lists'])
       expect(registry.getStatus('old')).toEqual({ state: 'unregistered' })
-      expect(registry.getStatus('graph-lists')).toEqual({ state: 'pending' })
+      expect(registry.getStatus('rest-lists')).toEqual({ state: 'pending' })
     })
 
     it('clear() drops everything', () => {

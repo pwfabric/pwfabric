@@ -14,6 +14,7 @@ import type {
   EntityQuery,
   EntityAggregate,
   EntityAggregateResult,
+  EntityAggregateGroup,
 } from './types.js'
 import type {
   EntityConnector,
@@ -79,8 +80,8 @@ export interface HttpConnectorConfig {
    * Query parameters this API requires on every read.
    *
    * GENERIC, and the distinction matters because three vendor-shaped widenings
-   * were proposed and reverted the same day. Azure wants `api-version`, plenty
-   * of APIs want `format=json`, Graph wants `expand=fields`: "this endpoint
+   * were proposed and reverted the same day. one API wants `api-version`, plenty
+   * of APIs want `format=json`, another wants `expand=fields`: "this endpoint
    * takes constant parameters" is a REST fact, not one provider's dance, and no
    * provider name appears here.
    *
@@ -97,9 +98,9 @@ export interface HttpConnectorConfig {
    *
    * `entityPathMapper` has always let a caller say how an entity type becomes a
    * URL path; nothing let it say how the answer comes back. So a vendor whose
-   * body is its own shape — Graph replies `{ value: [{ id, fields }] }`, not
+   * body is its own shape — one replies `{ value: [{ id, fields }] }`, not
    * `{ items }` — could not use this class at all, and that was the other half
-   * of why every Graph engine forked. Absent, the built-in shapes below apply
+   * of why every such engine forked. Absent, the built-in shapes below apply
    * unchanged.
    */
   readonly responseMapper?: (raw: unknown) => { items: unknown[]; total?: number }
@@ -140,6 +141,19 @@ interface AggregateBody {
   readonly field?: string
   readonly value?: number | null
   readonly count?: number
+  readonly groupBy?: string
+  readonly groups?: readonly EntityAggregateGroup[]
+}
+
+function groupsOf(v: unknown): EntityAggregateGroup[] | null {
+  if (!Array.isArray(v)) return null
+  const out: EntityAggregateGroup[] = []
+  for (const g of v) {
+    if (!isRecord(g) || typeof g.key !== 'string' || typeof g.count !== 'number') return null
+    if (g.value !== null && typeof g.value !== 'number') return null
+    out.push({ key: g.key, value: g.value as number | null, count: g.count })
+  }
+  return out
 }
 
 function aggregateBodyOf(body: unknown): AggregateBody | null {
@@ -149,6 +163,7 @@ function aggregateBodyOf(body: unknown): AggregateBody | null {
   if (field !== undefined && typeof field !== 'string') return null
   if (value !== undefined && value !== null && typeof value !== 'number') return null
   if (count !== undefined && typeof count !== 'number') return null
+  if (body.groups !== undefined && groupsOf(body.groups) === null) return null
   return body as AggregateBody
 }
 
@@ -159,6 +174,21 @@ const DEFAULT_RETRY: HttpRetryConfig = {
   baseDelay: 1000,
   maxDelay: 10_000,
   retryableStatuses: [408, 429, 500, 502, 503, 504],
+}
+
+/** The longest wait a server's Retry-After is honoured for (a longer one is shorter-waited: the visitor is looking at the page). */
+const RETRY_AFTER_CAP_MS = 30_000
+
+/** Per origin: when a throttled (429/503 with Retry-After) host may be called again. Concurrent reads wait on it together instead of each retrying in step. */
+const throttledUntil = new Map<string, number>()
+
+/** The wait a Retry-After header asks for (seconds or an HTTP date), in ms; 0 when absent or unreadable. */
+export function retryAfterMs(header: string | null | undefined, now: number = Date.now()): number {
+  if (!header) return 0
+  const text = header.trim()
+  if (/^\d+(\.\d+)?$/.test(text)) return Math.min(Math.round(Number(text) * 1000), RETRY_AFTER_CAP_MS)
+  const at = Date.parse(text)
+  return Number.isNaN(at) ? 0 : Math.min(Math.max(at - now, 0), RETRY_AFTER_CAP_MS)
 }
 
 // ============================================================
@@ -289,12 +319,13 @@ export class HttpEntityConnector implements EntityConnector {
    * every other read.
    */
   async aggregate(entityType: EntityTypeId, aggregate: EntityAggregate): Promise<ConnectorAggregateResult> {
-    const plainCount = aggregate.fn === 'count' && !aggregate.field
+    const plainCount = aggregate.fn === 'count' && !aggregate.field && !aggregate.groupBy
     const params = new URLSearchParams()
     for (const [k, v] of Object.entries(this.config.defaultQueryParams ?? {})) params.set(k, v)
     if (!plainCount) {
       params.set('fn', aggregate.fn)
       if (aggregate.field) params.set('field', aggregate.field)
+      if (aggregate.groupBy) params.set('groupBy', aggregate.groupBy)
     }
     if (aggregate.filter) params.set('filter', JSON.stringify(aggregate.filter))
     const url = `${this.buildUrl(entityType)}/${plainCount ? 'count' : 'aggregate'}`
@@ -313,8 +344,25 @@ export class HttpEntityConnector implements EntityConnector {
       ...(field ? { field } : {}),
       value: d.value ?? null,
       count: d.count ?? 0,
+      ...(aggregate.groupBy ? { groupBy: aggregate.groupBy, groups: groupsOf(d.groups) ?? [] } : {}),
     }
     return { success: true, result: out }
+  }
+
+  /**
+   * One exchange at an ABSOLUTE url through this connector's transport: its
+   * headers, auth, timeout and retry. A layer that composes its own address
+   * — a declared engine's mapped query, its next-page link, its update path —
+   * still travels the one road every other request takes. The caller states
+   * the url; it must be one the caller's token may be sent to.
+   */
+  async exchange(
+    method: string,
+    url: string,
+    body?: Record<string, unknown>,
+    headers?: Readonly<Record<string, string>>
+  ): Promise<{ readonly success: true; readonly data: Record<string, unknown> | unknown[] } | Extract<ConnectorResult, { success: false }>> {
+    return this.requestJson(method, url, body, isRecordOrList, 'a JSON object or list', headers)
   }
 
   // ============================================================
@@ -348,6 +396,10 @@ export class HttpEntityConnector implements EntityConnector {
 
     if (query.filter) {
       params.set('filter', JSON.stringify(query.filter))
+    }
+
+    if (typeof query.search === 'string' && query.search.trim()) {
+      params.set('search', query.search.trim())
     }
 
     if (query.include && query.include.length > 0) {
@@ -415,7 +467,8 @@ export class HttpEntityConnector implements EntityConnector {
     url: string,
     body: Record<string, unknown> | undefined,
     accepts: (json: unknown) => json is T,
-    expected: string
+    expected: string,
+    extraHeaders?: Readonly<Record<string, string>>
   ): Promise<{ readonly success: true; readonly data: T } | Extract<ConnectorResult, { success: false }>> {
     const retryConfig = this.config.retry ?? DEFAULT_RETRY
     let lastError = ''
@@ -425,9 +478,11 @@ export class HttpEntityConnector implements EntityConnector {
         const controller = new AbortController()
         const timeoutId = setTimeout(() => controller.abort(), this.config.timeout)
 
+        const gate = (throttledUntil.get(originOf(url)) ?? 0) - Date.now()
+        if (gate > 0) await this.sleep(gate)
         const response = await fetch(url, {
           method,
-          headers: await this.buildHeaders(),
+          headers: extraHeaders ? { ...(await this.buildHeaders()), ...extraHeaders } : await this.buildHeaders(),
           body: body ? JSON.stringify(body) : null,
           signal: controller.signal,
           ...(this.config.credentials ? { credentials: this.config.credentials } : {}),
@@ -440,10 +495,10 @@ export class HttpEntityConnector implements EntityConnector {
             attempt < retryConfig.maxRetries &&
             retryConfig.retryableStatuses.includes(response.status)
           ) {
-            const delay = Math.min(
-              retryConfig.baseDelay * Math.pow(2, attempt),
-              retryConfig.maxDelay
-            )
+            const asked = retryAfterMs(response.headers?.get?.('Retry-After'))
+            const backoff = Math.min(retryConfig.baseDelay * Math.pow(2, attempt), retryConfig.maxDelay)
+            const delay = Math.max(backoff, asked) + (retryConfig.baseDelay > 0 ? Math.floor(Math.random() * 250) : 0)
+            if (asked > 0) throttledUntil.set(originOf(url), Date.now() + delay)
             await this.sleep(delay)
             continue
           }
@@ -453,7 +508,7 @@ export class HttpEntityConnector implements EntityConnector {
           return { success: false, error: lastError, code: response.status }
         }
 
-        if (method === 'DELETE' && response.status === 204) {
+        if (response.status === 204 && (method === 'DELETE' || method === 'PATCH' || method === 'PUT')) {
           return { success: true, data: {} as T }
         }
 
@@ -481,6 +536,14 @@ export class HttpEntityConnector implements EntityConnector {
 
   private sleep(ms: number): Promise<void> {
     return new Promise((resolve) => setTimeout(resolve, ms))
+  }
+}
+
+function originOf(url: string): string {
+  try {
+    return new URL(url).origin
+  } catch {
+    return url
   }
 }
 

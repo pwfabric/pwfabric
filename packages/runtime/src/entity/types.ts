@@ -129,6 +129,38 @@ export interface EntityQuery {
   readonly sort?: readonly EntitySortField[]
   readonly pagination?: EntityPagination
   readonly include?: readonly string[]
+  /**
+   * The fields the caller reads. A connector whose declaration maps `select`
+   * asks the API for these only (a list view must not carry every rich-text
+   * body); every other connector ignores it and returns whole rows.
+   */
+  readonly select?: readonly string[]
+  /**
+   * Free text: a row is kept when any of its text fields holds every word of
+   * it (compared through `foldForSearch`). A connector that maps it to the
+   * API's own search sends it there; otherwise it is applied in the browser.
+   * Empty or absent is no constraint.
+   */
+  readonly search?: string
+  /**
+   * Lookups to resolve: each row's `field` holds the id (or ids) of a record
+   * of `entity` on the same connection, and `map` copies that record's
+   * fields onto the row (`{ "Title": "Category" }`). See `expandRows`.
+   */
+  readonly expand?: readonly EntityExpand[]
+}
+
+/**
+ * One lookup a query resolves. `field` holds an id, a list of ids, or a list
+ * of `{ id }`-style objects (`idKey`); `key` is the target's id field
+ * (default `id`). A multi-valued lookup maps to a list of values.
+ */
+export interface EntityExpand {
+  readonly field: string
+  readonly entity: string
+  readonly map: Readonly<Record<string, string>>
+  readonly key?: string
+  readonly idKey?: string
 }
 
 /**
@@ -174,6 +206,19 @@ export interface EntityAggregate {
   readonly fn: EntityAggregateFn
   readonly field?: string
   readonly filter?: EntityFilter
+  /**
+   * One number PER VALUE of this field (likes per item, votes per option):
+   * the answer carries `groups`, one `{ key, value, count }` per distinct
+   * value, in first-seen order. The overall `value`/`count` stay.
+   */
+  readonly groupBy?: string
+}
+
+/** One group of a grouped aggregate. `key` is the grouped field's value as text. */
+export interface EntityAggregateGroup {
+  readonly key: string
+  readonly value: number | null
+  readonly count: number
 }
 
 /**
@@ -185,6 +230,9 @@ export interface EntityAggregateResult {
   readonly field?: string
   readonly value: number | null
   readonly count: number
+  /** Set when the request named `groupBy`. */
+  readonly groupBy?: string
+  readonly groups?: readonly EntityAggregateGroup[]
 }
 
 /**

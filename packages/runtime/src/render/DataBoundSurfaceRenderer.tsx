@@ -34,6 +34,7 @@ import type {
   SurfaceAction,
   RuntimeBehavior,
   WriteAction,
+  DownloadAction,
   AuthAction,
   SurfaceAuthHost,
   SurfaceAuthState,
@@ -47,6 +48,8 @@ import type {
 import type { Block } from '@pwfabric/core'
 import type { DataPageInfo, DataSourceDefinition } from '../data/types.js'
 import { createEntityDataSource } from '../entity/entity-datasource.js'
+import { entityKeyFor } from '../entity/entity-key.js'
+import { isFileDownloader, safeFileName, saveBlob } from '../connectors/file-download.js'
 import { aggregateThrough } from '../entity/aggregate.js'
 import { SurfaceDataContext, SurfaceLinkHrefContext } from './surface-data-context.js'
 import { createSourceWriter } from './source-writer.js'
@@ -148,7 +151,7 @@ function fallbackRows(fallback: unknown, query: EntityQuery | undefined): unknow
 /**
  * ONLY A FILTER ON A ROW FIELD CUTS SAMPLE ROWS.
  *
- * A connector reads some of its request from the filter — Graph's `top`, a
+ * A connector reads some of its request from the filter — an API's `top`, a
  * drive's `path`, a sheet's `sheet` and `address` are parameters, not
  * fields — so applied to the fallback rows, which have no such member, those
  * conditions matched nothing and the demo drew an empty panel. A condition
@@ -180,7 +183,7 @@ function fieldFilterOf(filter: EntityFilter, fields: ReadonlySet<string>): Entit
  * DataBoundInner's state machinery. Before this check, such a surface fell
  * into the zero-overhead passthrough where visibleWhen was never evaluated
  * and, worse, submits were silently lost (proven live against a real
- * SharePoint list: two submits on a formBindings-only page never reached the
+ * list API: two submits on a formBindings-only page never reached the
  * connector; adding any read source made the identical form work).
  */
 function hasEntityFormBindings(surface: {
@@ -543,9 +546,10 @@ function settledWithoutRequest(
   state: Readonly<Record<string, unknown>>,
   key: string,
   me: unknown,
-  signedIn: SessionKnown
+  signedIn: SessionKnown,
+  scope?: QueryScope
 ): SourceData | undefined {
-  if (isIdleSource(source, state, me)) {
+  if (isIdleSource(source, state, me, scope)) {
     return { data: null, loading: false, error: null, status: null, meta: null, idle: true, key }
   }
   if (isRefusedWithoutSession(source, signedIn)) {
@@ -566,15 +570,79 @@ function settledWithoutRequest(
  * Not fetched: a REST source whose required path value is empty, or a fetched
  * source whose query asks for no record (an empty record key, query-state.ts).
  */
-function isIdleSource(source: SurfaceDataSourceDefinition, state: Readonly<Record<string, unknown>>, me?: unknown): boolean {
+function isIdleSource(source: SurfaceDataSourceDefinition, state: Readonly<Record<string, unknown>>, me?: unknown, scope?: QueryScope): boolean {
   if (source.kind === 'rest' && Boolean(source.endpoint) && endpointMissingPathValue(source.endpoint as string, state)) {
     return true
   }
   return (
     (source.kind === 'rest' || source.kind === 'entity') &&
     source.aggregate === undefined &&
-    queryAsksForNothing(source.query, state, source.notFoundWhenEmpty === true, me)
+    queryAsksForNothing(source.query, state, source.notFoundWhenEmpty === true, me, scope?.data)
   )
+}
+
+/**
+ * A QUERY THAT READS OTHER SOURCES.
+ *
+ * A value of a source's `query` may name another source of the page
+ * (`{{pluck(ann, 'id')}}`): the likes of the announcements on show, not of every
+ * announcement. Such a source WAITS (no request) until each source it reads has
+ * settled, then asks with their rows, and asks again when they change. The ids
+ * are found in the expressions with the quoted text removed; a cycle (A reads
+ * B, B reads A) waits for nothing.
+ */
+interface QueryScope {
+  /** Every source read has settled. */
+  readonly ready: boolean
+  /** The rows of the sources read, by id. */
+  readonly data: Readonly<Record<string, unknown>>
+}
+
+const depsMemo = new WeakMap<object, { all: readonly SurfaceDataSourceDefinition[]; deps: readonly string[] }>()
+
+function expressionsIn(value: unknown, out: string[]): void {
+  if (typeof value === 'string') {
+    for (const m of value.matchAll(/\{\{([^{}]+)\}\}/g)) if (m[1] !== undefined) out.push(m[1].replace(/'[^']*'|"[^"]*"/g, "''"))
+  } else if (Array.isArray(value)) value.forEach((v) => expressionsIn(v, out))
+  else if (value && typeof value === 'object') Object.values(value as Record<string, unknown>).forEach((v) => expressionsIn(v, out))
+}
+
+function directDeps(source: SurfaceDataSourceDefinition, all: readonly SurfaceDataSourceDefinition[]): string[] {
+  if (!source.query || (source.kind !== 'entity' && source.kind !== 'rest')) return []
+  const exprs: string[] = []
+  expressionsIn(source.query, exprs)
+  if (exprs.length === 0) return []
+  return all
+    .filter((o) => o.id !== source.id && /^[A-Za-z_][\w]*$/.test(o.id))
+    .filter((o) => exprs.some((e) => new RegExp(`(?<![\\w$.])${o.id}(?![\\w$])`).test(e)))
+    .map((o) => o.id)
+}
+
+/** The ids of the sources `source`'s query reads ([] for a cycle). */
+export function sourceDeps(source: SurfaceDataSourceDefinition, all: readonly SurfaceDataSourceDefinition[] | undefined): readonly string[] {
+  if (!all) return []
+  const hit = depsMemo.get(source)
+  if (hit && hit.all === all) return hit.deps
+  const byId = new Map(all.map((s) => [s.id, s]))
+  const direct = directDeps(source, all)
+  // a cycle: the source is reachable from what it reads
+  const seen = new Set<string>()
+  const stack = [...direct]
+  let cyclic = false
+  while (stack.length > 0 && !cyclic) {
+    const id = stack.pop() as string
+    if (id === source.id) {
+      cyclic = true
+      break
+    }
+    if (seen.has(id)) continue
+    seen.add(id)
+    const next = byId.get(id)
+    if (next) stack.push(...directDeps(next, all))
+  }
+  const deps = cyclic ? [] : direct
+  depsMemo.set(source, { all, deps })
+  return deps
 }
 
 /**
@@ -595,20 +663,22 @@ function requestKeyOf(
   source: SurfaceDataSourceDefinition,
   state: Readonly<Record<string, unknown>>,
   me?: unknown,
-  signedIn?: SessionKnown
+  signedIn?: SessionKnown,
+  scope?: QueryScope
 ): string {
   const def = definitionJson(source)
-  if (isIdleSource(source, state, me)) return `${def}|idle`
+  if (scope && !scope.ready) return `${def}|awaiting-sources`
+  if (isIdleSource(source, state, me, scope)) return `${def}|idle`
   if (isRefusedWithoutSession(source, signedIn)) return `${def}|unauthenticated`
   if (awaitsSession(source, signedIn)) return `${def}|awaiting-session`
   switch (source.kind) {
     case 'rest': {
       if (!source.endpoint) return def
-      const query = source.query ? safeJson(resolveQueryState(source.query, state, me)) : ''
+      const query = source.query ? safeJson(resolveQueryState(source.query, state, me, scope?.data)) : ''
       return `${def}|${restEndpointOf(source, state, me)}|${query}`
     }
     case 'entity': {
-      const query = source.query ? safeJson(resolveQueryState(source.query, state, me)) : ''
+      const query = source.query ? safeJson(resolveQueryState(source.query, state, me, scope?.data)) : ''
       // The resolved aggregate too: a counter whose filter reads
       // `{{state.status}}` must ask again when the status changes.
       const aggregate = source.aggregate ? safeJson(resolveQueryState(source.aggregate, state, me)) : ''
@@ -730,7 +800,7 @@ function useSurfaceData(
     if (!dataCache) return seeded
     for (const source of dataSources) {
       if (seeded[source.id]) continue
-      const key = dataSourceCacheKey(source, state, me)
+      const key = sourceDeps(source, dataSources).length > 0 ? undefined : dataSourceCacheKey(source, state, me)
       if (!key) continue
       const hit = dataCache.get(key)
       if (hit !== undefined) {
@@ -740,6 +810,22 @@ function useSurfaceData(
     return seeded
   }
   const [sourceData, setSourceData] = React.useState<Record<string, SourceData>>(seedSourceData)
+  // What a source whose query reads other sources can ask with (see QueryScope).
+  const sourceDataRef = React.useRef(sourceData)
+  sourceDataRef.current = sourceData
+  const scopeOfRef = React.useRef<(source: SurfaceDataSourceDefinition) => QueryScope | undefined>(() => undefined)
+  scopeOfRef.current = (source) => {
+    const deps = sourceDeps(source, sourcesRef.current)
+    if (deps.length === 0) return undefined
+    const data: Record<string, unknown> = {}
+    let ready = true
+    for (const id of deps) {
+      const entry = sourceDataRef.current[id]
+      if (!entry || entry.loading) ready = false
+      else data[id] = entry.data ?? []
+    }
+    return { ready, data }
+  }
   // ADDRESS SEED APPLIED AFTER HYDRATION — render-time adjustment body.
   //
   // `useState` for `lastAppliedInitialState` is declared above; the if-body
@@ -902,7 +988,7 @@ function useSurfaceData(
         // a pagination block writing `state.page` or a segmented-control
         // writing `state.severity` reaches `query.pagination` / `query.filter`.
         // Before this, only REST endpoints saw state; connector queries went raw.
-        const query = source.query ? (resolveQueryState(source.query, state, meRef.current) as EntityQuery) : undefined
+        const query = source.query ? (resolveQueryState(source.query, state, meRef.current, scopeOfRef.current(source)?.data) as EntityQuery) : undefined
         // An AGGREGATE source asks for one number, never the rows. Its
         // filter resolves against state like `query` does, and the answer
         // binds `{ fn, field?, value, count }` (`{{<id>.value}}`), exempt
@@ -913,6 +999,10 @@ function useSurfaceData(
           ? (resolveQueryState(source.aggregate, state, meRef.current) as unknown as EntityAggregate)
           : undefined
         const entityType = source.entityType as EntityTypeId
+        // The id the FACADE holds this source's records under: two connections
+        // serving one type each have their own (entity-key.ts).
+        const facadeType = (): EntityTypeId =>
+          entityFacadeRef.current?.registry ? (entityKeyFor(entityFacadeRef.current.registry, source.entityType as string, source.connector) as EntityTypeId) : entityType
         // A REAL failure binds no rows, whatever `fallback` says
         // (source-failure). The code travels with the detail.
         const fail = (message: string, code?: SourceFailureCode): FetchOutcome => ({
@@ -989,7 +1079,7 @@ function useSurfaceData(
               // A count that cannot be served is an error, not a 0: bind
               // `fallback` and report it, same as a failed list.
               try {
-                const agg = await facade.resolveAggregate(entityType, aggregate)
+                const agg = await facade.resolveAggregate(facadeType(), aggregate)
                 return { kind: 'ok', data: agg, status: null, meta: null }
               } catch (err) {
                 return failed(err)
@@ -999,7 +1089,7 @@ function useSurfaceData(
             // returns are reduced here, same as a list-only engine.
             const viaList = await aggregateThrough(
               { query: async (t, q) => ({ success: true, result: await facade.resolveBinding(t, q) }) },
-              entityType,
+              facadeType(),
               aggregate
             )
             if (!viaList.success) return fail(viaList.error, viaList.code)
@@ -1007,7 +1097,7 @@ function useSurfaceData(
           }
           const eds = createEntityDataSource(facade, {
             id: source.id,
-            entityType: source.entityType as EntityTypeId,
+            entityType: facadeType(),
             ...(query ? { query } : {}),
           })
           try {
@@ -1071,14 +1161,20 @@ function useSurfaceData(
       for (const source of sources) {
         controllersRef.current.get(source.id)?.abort()
         controllersRef.current.delete(source.id)
-        const key = requestKeyOf(source, state, meRef.current, signedInRef.current)
+        const scope = scopeOfRef.current(source)
+        const key = requestKeyOf(source, state, meRef.current, signedInRef.current, scope)
         requestKeysRef.current[source.id] = key
+        // Reads another source that has not settled: it asks once that has.
+        if (scope && !scope.ready) {
+          registerSource(source, state)
+          continue
+        }
         // Waiting for the host to say who is signed in: loading, not asked.
         if (awaitsSession(source, signedInRef.current)) {
           registerSource(source, state)
           continue
         }
-        const without = settledWithoutRequest(source, state, key, meRef.current, signedInRef.current)
+        const without = settledWithoutRequest(source, state, key, meRef.current, signedInRef.current, scope)
         if (without) {
           settled.push({ source, data: without })
           registerSource(source, state)
@@ -1176,7 +1272,7 @@ function useSurfaceData(
             return next
           })
           if (outcome.kind === 'ok') {
-            const cacheKey = dataSourceCacheKey(source, state, meRef.current)
+            const cacheKey = sourceDeps(source, sourcesRef.current).length > 0 ? undefined : dataSourceCacheKey(source, state, meRef.current)
             if (cacheKey) dataCacheRef.current?.set(cacheKey, outcome.data)
           }
         })
@@ -1225,13 +1321,13 @@ function useSurfaceData(
       setInitialLoaded(true)
       return
     }
-    const changed = sources.filter((s) => requestKeyOf(s, surfaceState, me, signedIn) !== requestKeysRef.current[s.id])
+    const changed = sources.filter((s) => requestKeyOf(s, surfaceState, me, signedIn, scopeOfRef.current(s)) !== requestKeysRef.current[s.id])
     if (changed.length > 0) void fetchSources(changed)
     // Nothing new to ask (another page whose sources are all the layout's):
     // settled — unless a fetch is still in flight, as on a hydrated page whose
     // visitor becomes known before its rows arrive; that fetch settles it.
     else if (controllersRef.current.size === 0) setInitialLoaded(true)
-  }, [dataSources, surfaceState, me, signedIn, fetchSources, dataService])
+  }, [dataSources, surfaceState, me, signedIn, sourceData, fetchSources, dataService])
 
   // ---- Unmount: abort what is in flight, forget what was fetched ----
   // Forgetting matters under StrictMode's mount → unmount → mount: the second
@@ -1468,6 +1564,7 @@ export function isSurfaceAction(value: unknown): value is SurfaceAction {
     obj.type === 'showBlock' ||
     obj.type === 'hideBlock' ||
     obj.type === 'navigate' ||
+    obj.type === 'download' ||
     obj.type === 'write' ||
     isAuthAction(value)
   )
@@ -1743,8 +1840,8 @@ function DataBoundInner({
   // The `write` action's way to a source — the same one a form binding uses.
   const dataService = useDataService()
   const writeRecord = React.useMemo(
-    () => createSourceWriter({ dataSources, entityFacade, dataService }),
-    [dataSources, entityFacade, dataService]
+    () => createSourceWriter({ dataSources, entityFacade, dataService, engines: connections?.engines }),
+    [dataSources, entityFacade, dataService, connections]
   )
 
   /**
@@ -1757,6 +1854,7 @@ function DataBoundInner({
   // The dispatcher, for a write's `onSuccess` (it is declared below and calls
   // runWrite itself).
   const dispatchRef = React.useRef<((action: SurfaceAction) => void) | null>(null)
+  const runWriteRef = React.useRef<((action: WriteAction) => Promise<void>) | null>(null)
   const runWrite = React.useCallback(
     async (action: WriteAction) => {
       const sk = action.statusKeys
@@ -1793,8 +1891,46 @@ function DataBoundInner({
       const detail = writeFailureDetail(result.error)
       if (sk?.detail) setStateValue(sk.detail, detail)
       console.warn(`[surface] write to "${action.sourceId}" failed: ${detail}`)
+      // A write that fails must never be silent: tell the host page, which shows one notice with "retry" (the page's own status keys still drive any form).
+      if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
+        window.dispatchEvent(
+          new CustomEvent('pw-write-failed', { detail: { sourceId: action.sourceId, op: action.op, reason: writeFailureReason(result.error), detail, retry: () => void runWriteRef.current?.(action) } })
+        )
+      }
     },
     [writeRecord, setStateValue, fetchAllSources]
+  )
+  runWriteRef.current = runWrite
+
+  // A FILE THROUGH A CONNECTION (`download`): fetched with the visitor's token
+  // by the connection that serves it, saved from a blob under the name the
+  // server gave it. A failure is never silent: the page's `errorKey` and the
+  // console say why.
+  const connectionsLive = React.useRef(connections)
+  connectionsLive.current = connections
+  const runDownload = React.useCallback(
+    async (action: DownloadAction) => {
+      if (action.loadingKey) setStateValue(action.loadingKey, true)
+      if (action.errorKey) setStateValue(action.errorKey, '')
+      const fail = (reason: string): void => {
+        if (action.errorKey) setStateValue(action.errorKey, reason)
+        console.warn(`[surface] download "${action.path}" through "${action.connection}" failed: ${reason}`)
+      }
+      try {
+        const engines = connectionsLive.current?.engines
+        const engine = engines && engines.getStatus(action.connection).state !== 'unregistered' ? await engines.resolve(action.connection) : null
+        if (!engine) return fail(`the connection "${action.connection}" is not connected`)
+        if (!isFileDownloader(engine)) return fail(`the connection "${action.connection}" cannot download files`)
+        const file = await engine.download(action.path)
+        if (!file.success) return fail(file.error)
+        saveBlob(file.blob, file.filename ?? (action.filename ? safeFileName(action.filename) : undefined) ?? 'download')
+      } catch (err) {
+        fail(err instanceof Error ? err.message : String(err))
+      } finally {
+        if (action.loadingKey) setStateValue(action.loadingKey, false)
+      }
+    },
+    [setStateValue]
   )
 
   // The page's address (render/address.ts): its declared `urlState` keys are
@@ -1893,6 +2029,9 @@ function DataBoundInner({
         case 'write':
           void runWrite(action)
           break
+        case 'download':
+          void runDownload(action)
+          break
         case 'auth:signIn':
         case 'auth:register':
         case 'auth:signOut':
@@ -1900,7 +2039,7 @@ function DataBoundInner({
           break
       }
     },
-    [persistNow, setStateValue, addToStateList, removeFromStateList, refreshSource, fetchAllSources, onNavigateAction, runWrite, auth]
+    [persistNow, setStateValue, addToStateList, removeFromStateList, refreshSource, fetchAllSources, onNavigateAction, runWrite, runDownload, auth]
   )
   dispatchRef.current = dispatchAction
 

@@ -30,6 +30,15 @@ export interface LocalHostOptions {
    * every role auth.json declares. Anyone else signs in with none.
    */
   readonly roles?: readonly string[]
+  /**
+   * Which issuer an app of `topology: "external"` signs in at: the local
+   * stand-in (`stand-in`, the default — no registration needed), or the
+   * issuer `auth.json` declares (`declared`, pwf dev --issuer declared). With
+   * `declared` the runner gets a real token for the app's connections, and
+   * the host believes a door token only when the declared issuer signed it
+   * (host/issuer-jwt.ts).
+   */
+  readonly issuer?: 'stand-in' | 'declared'
 }
 
 export interface LocalHost {

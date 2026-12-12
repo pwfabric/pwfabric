@@ -183,8 +183,29 @@ export function buildConnections(
       diagnostics.push({ severity: 'warning', code: 'CONNECTION_INVALID', message: 'a connection without a name is skipped', path })
       continue
     }
+    // A source's `connector` names ONE connection: a name two entries share is
+    // ambiguous (two connections may serve one entity type, not carry one name).
+    if (connections.some((c) => c['name'] === entry['name'])) {
+      diagnostics.push({
+        severity: 'error',
+        code: 'CONNECTION_DUPLICATE',
+        message: `connection "${entry['name']}" is declared more than once; a source's "connector" must name exactly one connection, so give each its own name`,
+        path,
+      })
+      continue
+    }
     const dropped: string[] = []
     const out: Record<string, unknown> = { ...entry }
+    // `resource`: the RFC 8707 resource indicator (or audience) its API verifies tokens for.
+    if (entry['resource'] !== undefined && (typeof entry['resource'] !== 'string' || entry['resource'].trim() === '')) {
+      diagnostics.push({
+        severity: 'warning',
+        code: 'CONNECTION_INVALID',
+        message: `connection "${entry['name']}": "resource" must be a non-empty text (the resource indicator its API verifies tokens for); it is ignored`,
+        path,
+      })
+      delete out['resource']
+    }
     if (entry['config'] !== undefined) out['config'] = stripCredentials(entry['config'], 'config', dropped)
     for (const d of dropped) {
       diagnostics.push({
@@ -244,6 +265,7 @@ export function manifestProps(manifest: unknown): DynamicBlockProp[] | undefined
       name: p.name,
       ...(typeof d['bindable'] === 'boolean' ? { bindable: d['bindable'] } : {}),
       ...(d['required'] === true ? { required: true } : {}),
+      ...(d['siteEditable'] === true || isRecord(d['siteEditable']) ? { siteEditable: d['siteEditable'] as boolean | PropShape } : {}),
       ...(d['default'] !== undefined ? { default: d['default'] } : {}),
       ...(isRecord(d['jsonSchema']) ? { jsonSchema: withoutProse(d['jsonSchema']) as PropShape } : {}),
     }

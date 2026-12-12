@@ -13,7 +13,7 @@
 
 import { describe, it, expect } from 'vitest'
 import { registrationOf, ANONYMOUS_IDENTITY, IDENTITY_METHODS, IDENTITY_TOPOLOGIES, SOCIAL_METHODS, discoveryUrlOf } from '../../fabric/project-identity.js'
-import { ProjectIdentitySchema, IdentityConnectionSchema, IdentityMethodSchema } from '../../fabric/project-identity.schema.js'
+import { ProjectIdentitySchema, ProjectIdentityIssuerSchema, IdentityConnectionSchema, IdentityMethodSchema } from '../../fabric/project-identity.schema.js'
 
 describe('ProjectIdentitySchema', () => {
   it('an empty declaration is an anonymous app, not an error', () => {
@@ -87,10 +87,10 @@ describe('ProjectIdentitySchema', () => {
   })
 
   it('rejects an unknown login method rather than passing it through', () => {
-    // The set is closed because the platform's own door implements exactly
+    // The set is closed because the host's own door implements exactly
     // these; an unknown one would render a button that authenticates nobody.
     expect(ProjectIdentitySchema.safeParse({ methods: ['okta'] }).success).toBe(false)
-    expect(IDENTITY_METHODS).toEqual(['password', 'phiwebs', 'google', 'github', 'microsoft'])
+    expect(IDENTITY_METHODS).toEqual(['password', 'google', 'github'])
   })
 
   it('names the two topologies app and external — platform is gone', () => {
@@ -99,21 +99,27 @@ describe('ProjectIdentitySchema', () => {
     expect(ProjectIdentitySchema.safeParse({ topology: 'platform' }).success).toBe(false)
   })
 
-  it('accepts the PhiWebs account as a login method', () => {
-    const parsed = ProjectIdentitySchema.parse({ required: true, methods: ['phiwebs', 'password'] })
-    expect(parsed.methods).toEqual(['phiwebs', 'password'])
+  it('accepts the password door beside a provider', () => {
+    const parsed = ProjectIdentitySchema.parse({ required: true, methods: ['google', 'password'] })
+    expect(parsed.methods).toEqual(['google', 'password'])
     expect(parsed.connections).toEqual({})
   })
 
-  it('refuses `host`, the pre-1.0 name of the PhiWebs account method', () => {
+  it('refuses a vendor account method: it is an external issuer now (4.0.0)', () => {
+    const vendor = ['phi', 'webs'].join('')
+    expect(ProjectIdentitySchema.safeParse({ methods: [vendor] }).success).toBe(false)
+    expect(IdentityMethodSchema.safeParse(vendor).success).toBe(false)
+  })
+
+  it('refuses `host`, a pre-1.0 method name', () => {
     expect(ProjectIdentitySchema.safeParse({ methods: ['host'] }).success).toBe(false)
     expect(IdentityMethodSchema.safeParse('host').success).toBe(false)
   })
 })
 
 describe('SOCIAL_METHODS', () => {
-  it('is the three providers a connection can be declared for', () => {
-    expect(SOCIAL_METHODS).toEqual(['google', 'github', 'microsoft'])
+  it('is the two providers a connection can be declared for', () => {
+    expect(SOCIAL_METHODS).toEqual(['google', 'github'])
   })
 })
 
@@ -122,10 +128,11 @@ describe('IdentityConnectionSchema', () => {
     expect(IdentityConnectionSchema.parse({})).toEqual({ owner: 'shared' })
   })
 
-  it('carries a client id and a tenant, and nothing secret', () => {
+  it('carries a client id, and nothing secret', () => {
     expect(
-      IdentityConnectionSchema.parse({ owner: 'own', clientId: 'abc', tenant: 'organizations' })
-    ).toEqual({ owner: 'own', clientId: 'abc', tenant: 'organizations' })
+      IdentityConnectionSchema.parse({ owner: 'own', clientId: 'abc' })
+    ).toEqual({ owner: 'own', clientId: 'abc' })
+    expect(IdentityConnectionSchema.safeParse({ owner: 'own', tenant: 'organizations' }).success).toBe(false)
     expect(IdentityConnectionSchema.safeParse({ owner: 'own', clientSecret: 'x' }).success).toBe(
       false
     )
@@ -135,11 +142,10 @@ describe('IdentityConnectionSchema', () => {
 describe('ProjectIdentitySchema — connections', () => {
   it('accepts a shared connection and an own one with a client id', () => {
     const parsed = ProjectIdentitySchema.parse({
-      methods: ['google', 'github', 'microsoft'],
+      methods: ['google', 'github'],
       connections: {
         google: { owner: 'own', clientId: 'g-1' },
         github: {},
-        microsoft: { owner: 'own', clientId: 'm-1', tenant: 'common' },
       },
     })
     expect(parsed.connections.github).toEqual({ owner: 'shared' })
@@ -180,10 +186,10 @@ describe('ProjectIdentitySchema — connections', () => {
     )
   })
 
-  it('refuses a connection for the PhiWebs account — that door is PhiWebs’', () => {
+  it('refuses a connection for the password door — it has no provider', () => {
     const r = ProjectIdentitySchema.safeParse({
-      methods: ['phiwebs'],
-      connections: { phiwebs: { owner: 'own', clientId: 'x' } },
+      methods: ['password'],
+      connections: { password: { owner: 'own', clientId: 'x' } },
     })
     expect(r.success).toBe(false)
   })
@@ -213,5 +219,26 @@ describe('registration — who may make an account', () => {
   it('the identity schema takes it, and only the three values', () => {
     expect(ProjectIdentitySchema.safeParse({ methods: ['password'], registration: 'invite' }).success).toBe(true)
     expect(ProjectIdentitySchema.safeParse({ methods: ['password'], registration: 'anyone' }).success).toBe(false)
+  })
+})
+
+describe('ProjectIdentityIssuerSchema — what an app declares for an external issuer', () => {
+  const base = { issuer: 'https://id.example', clientId: 'spa' }
+
+  it('keeps the door scope, the resource indicator, the API base and the refresh choice', () => {
+    const parsed = ProjectIdentityIssuerSchema.parse({
+      ...base,
+      doorScope: 'door.use',
+      resource: 'https://api.example.com',
+      apiBase: 'https://api.example.com/v1',
+      refresh: false,
+    })
+    expect(parsed).toMatchObject({ doorScope: 'door.use', resource: 'https://api.example.com', apiBase: 'https://api.example.com/v1', refresh: false })
+  })
+
+  it('all of them are optional, and a base that is not an address is refused', () => {
+    expect(ProjectIdentityIssuerSchema.parse(base)).toMatchObject({ scopes: ['openid', 'profile', 'email'] })
+    expect(ProjectIdentityIssuerSchema.safeParse({ ...base, apiBase: 'not an address' }).success).toBe(false)
+    expect(ProjectIdentityIssuerSchema.safeParse({ ...base, resource: '' }).success).toBe(false)
   })
 })

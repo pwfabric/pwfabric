@@ -29,6 +29,21 @@ export interface AuthDeclaration {
     readonly clientId: string
     readonly scopes: readonly string[]
     readonly audience?: string
+    /** The scope the door token is redeemed for (see runner `PwappAuth.doorScope`). */
+    readonly doorScope?: string
+    /** The resource (RFC 8707) the app's own access token is for: sent on the authorize and code requests, and the default of a connection that names none. */
+    readonly resource?: string
+    /** The base address of the app's API, for an external issuer: a `rest` source under it carries the visitor's token. */
+    readonly apiBase?: string
+    /** `false`: no `offline_access` is added to the scopes (no refresh token is asked for). Default: refresh is wanted. */
+    readonly refresh?: boolean
+    /** Stated endpoints win over discovery at `{issuer}/.well-known/openid-configuration`. */
+    readonly authorizeUrl?: string
+    readonly tokenUrl?: string
+    /** The token claim that holds the caller's stable id (default `sub`). */
+    readonly subjectClaim?: string
+    /** The token claim that holds the caller's e-mail (default `email`, believed only when `email_verified`). */
+    readonly emailClaim?: string
   }
   readonly access: {
     readonly roles: readonly string[]
@@ -50,6 +65,29 @@ export interface AccessRuleDeclaration {
   readonly model: string
   readonly rule: string
   readonly match?: { readonly field: string; readonly equals: MatchCaller } | 'invalid'
+  /**
+   * What an `aggregate` grant may count by (definitions, `access`): the
+   * fields a `groupBy`, a `filter` or a summed `field` may name, and the
+   * smallest group answered (`minGroup`, default 1). Without it the grant
+   * answers only the plain total. An identity field (owner, e-mail, a
+   * person) is never usable, listed or not.
+   */
+  readonly aggregate?: AggregateDeclaration
+}
+
+/** A rule's `aggregate` options, as written (unusable entries dropped). */
+export interface AggregateDeclaration {
+  readonly fields: readonly string[]
+  readonly minGroup: number
+}
+
+function aggregateOf(raw: unknown): AggregateDeclaration | undefined {
+  if (!isObject(raw)) return undefined
+  const min = raw.minGroup
+  return {
+    fields: strings(raw.fields),
+    minGroup: typeof min === 'number' && Number.isInteger(min) && min >= 1 ? min : 1,
+  }
 }
 
 const MATCH_CALLERS: ReadonlySet<string> = new Set(['$caller.email', '$caller.id'])
@@ -131,7 +169,14 @@ export function authDeclarationOf(raw: unknown): AuthDeclaration | undefined {
     .filter(isObject)
     .map((r): AccessRuleDeclaration => {
       const match = matchOf(r.match)
-      return { subject: String(r.subject ?? ''), model: String(r.model ?? ''), rule: String(r.rule ?? ''), ...(match ? { match } : {}) }
+      const aggregate = aggregateOf(r.aggregate)
+      return {
+        subject: String(r.subject ?? ''),
+        model: String(r.model ?? ''),
+        rule: String(r.rule ?? ''),
+        ...(match ? { match } : {}),
+        ...(aggregate ? { aggregate } : {}),
+      }
     })
   return {
     required: raw.required === true,
@@ -145,6 +190,14 @@ export function authDeclarationOf(raw: unknown): AuthDeclaration | undefined {
             clientId: iss.clientId,
             scopes: Array.isArray(iss.scopes) ? strings(iss.scopes) : ['openid', 'profile', 'email'],
             ...(typeof iss.audience === 'string' && iss.audience ? { audience: iss.audience } : {}),
+            ...(typeof iss.doorScope === 'string' && iss.doorScope ? { doorScope: iss.doorScope } : {}),
+            ...(typeof iss.resource === 'string' && iss.resource ? { resource: iss.resource } : {}),
+            ...(typeof iss.apiBase === 'string' && iss.apiBase ? { apiBase: iss.apiBase } : {}),
+            ...(iss.refresh === false ? { refresh: false } : {}),
+            ...(typeof iss.authorizeUrl === 'string' && iss.authorizeUrl ? { authorizeUrl: iss.authorizeUrl } : {}),
+            ...(typeof iss.tokenUrl === 'string' && iss.tokenUrl ? { tokenUrl: iss.tokenUrl } : {}),
+            ...(typeof iss.subjectClaim === 'string' && iss.subjectClaim ? { subjectClaim: iss.subjectClaim } : {}),
+            ...(typeof iss.emailClaim === 'string' && iss.emailClaim ? { emailClaim: iss.emailClaim } : {}),
           },
         }
       : {}),
@@ -294,4 +347,34 @@ function readRecordsFile(dir: string, typeId: string): Record<string, unknown>[]
       if (!isObject(row)) throw new AppFileError(jsonl, `${jsonl}:${n} is not a JSON object`)
       return row
     })
+}
+
+/**
+ * The envelope `pwpack/auth.json` of an app whose identity is an external issuer
+ * (`topology: "external"`), written from `app/definitions/auth.json`: what the
+ * runner needs to start a PKCE sign-in at that issuer on any static host.
+ * `issuer` and `apiBase` may be replaced (a local host answers for both; a
+ * replaced issuer drops the stated endpoints, which belong to the declared
+ * one). `undefined` when the declaration is not an external issuer.
+ */
+export function externalAuthEnvelope(
+  auth: AuthDeclaration | undefined,
+  override: { readonly issuer?: string; readonly apiBase?: string } = {}
+): Record<string, unknown> | undefined {
+  if (!auth || auth.topology !== 'external' || !auth.issuer) return undefined
+  const i = auth.issuer
+  const scopes = i.refresh === false || i.scopes.includes('offline_access') ? [...i.scopes] : [...i.scopes, 'offline_access']
+  const apiBase = override.apiBase ?? i.apiBase
+  return {
+    provider: 'oauth2-pkce',
+    issuer: override.issuer ?? i.issuer,
+    clientId: i.clientId,
+    scopes,
+    ...(i.authorizeUrl && override.issuer === undefined ? { authorizeUrl: i.authorizeUrl } : {}),
+    ...(i.tokenUrl && override.issuer === undefined ? { tokenUrl: i.tokenUrl } : {}),
+    ...(i.audience ? { audience: i.audience } : {}),
+    ...(i.doorScope ? { doorScope: i.doorScope } : {}),
+    ...(i.resource ? { resource: i.resource } : {}),
+    ...(apiBase ? { apiBase } : {}),
+  }
 }

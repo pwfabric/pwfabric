@@ -211,7 +211,7 @@ function fieldsAfter(expression: string, base: string, isSource: boolean): strin
 }
 
 /** `{{src}}` or `{{src.slice(…)}}`: the rows of `src`, or undefined. */
-function wholeSource(value: unknown, sources: RowFieldSets): string | undefined {
+function wholeSource(value: unknown, sources: RowFieldSets | ReadonlySet<string>): string | undefined {
   if (typeof value !== 'string') return undefined
   const m = WHOLE.exec(value.trim())
   if (!m) return undefined
@@ -235,14 +235,17 @@ function literalField(v: unknown): string | undefined {
   return first ? first : undefined
 }
 
-/** Field-mapping reads of a block that receives exactly one known source's rows whole. */
-function fieldPropReads(props: Record<string, unknown>, sources: RowFieldSets): Read[] {
+/**
+ * Field-mapping reads of a block that receives exactly one source's rows whole, and that source has known fields.
+ * A block that receives a second declared source whole (a lookup list next to the rows) is ambiguous: no read is checked.
+ */
+function fieldPropReads(props: Record<string, unknown>, sources: RowFieldSets, declared: ReadonlySet<string>): Read[] {
   const bound = new Set<string>()
   for (const v of Object.values(props)) {
-    const s = wholeSource(v, sources)
+    const s = wholeSource(v, declared)
     if (s !== undefined) bound.add(s)
   }
-  if (bound.size !== 1) return []
+  if (bound.size !== 1 || !sources.has([...bound][0] as string)) return []
   const source = [...bound][0] as string
   const reads: Read[] = []
   for (const [name, v] of Object.entries(props)) {
@@ -274,6 +277,7 @@ export function checkReceiptRowFields(
 ): PackIssue[] {
   const known = knownSources(receipt, entities, connections)
   const sources: RowFieldSets = new Map([...known].map(([id, k]) => [id, k.fields]))
+  const declared = new Set(dataSourcesOf(receipt).flatMap((d) => (typeof d['id'] === 'string' && d['id'] ? [d['id']] : [])))
   if (sources.size === 0 || !isRecord(receipt) || !Array.isArray(receipt['blocks'])) return []
   const issues: PackIssue[] = []
   const seen = new Set<string>()
@@ -299,7 +303,7 @@ export function checkReceiptRowFields(
     for (const member of ['props', 'visibleWhen', 'if', 'repeat']) {
       for (const text of strings(node[member])) for (const read of readsIn(text, scope, sources)) report(blockId, read)
     }
-    if (isRecord(node['props'])) for (const read of fieldPropReads(node['props'], sources)) report(blockId, read)
+    if (isRecord(node['props'])) for (const read of fieldPropReads(node['props'], sources, declared)) report(blockId, read)
     const repeat = node['repeat']
     let inner = scope
     if (typeof repeat === 'string' && repeat.trim()) {
