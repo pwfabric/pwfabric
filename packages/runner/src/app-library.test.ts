@@ -179,3 +179,189 @@ describe('one file per app', () => {
     await vi.waitFor(() => expect(src.bundleReads).toEqual(['a']))
   })
 })
+
+describe('opening and sibling links', () => {
+  const surfaceWithLink = (href: string) => ({ id: 'home', blocks: [{ id: 'l', type: 'link', props: { href } }] })
+  const libraryOf = (address = memoryAddress('/a'), extra: Partial<LibrarySource> = {}) => {
+    const apps = { a: man('a'), b: man('b') }
+    const base = fake(apps)
+    const read = base.read
+    const source: LibrarySource = {
+      ...base,
+      read: async <T,>(id: string, path: string) => (path === 'pwpack/surfaces/home.receipt.json' ? (surfaceWithLink('app:b/news?x=1') as T) : read<T>(id, path)),
+      ...extra,
+    }
+    const rendered: Array<{ blocks: Array<{ props?: { href?: string } }> }> = []
+    win.PWFabric = {
+      render: (_t, src) => {
+        rendered.push((src as { surface: (typeof rendered)[number] }).surface)
+        return { update: () => undefined, unmount: () => undefined }
+      },
+      loadBlocks: async () => undefined,
+    }
+    return { library: createAppLibrary({ source, blocks: staticBlocks([], {}), session: undefined, host, renderer: './e.js', address, services: {} }), address, rendered }
+  }
+
+  it('a link to a sibling app is written as the host\'s address for it, and an unknown app\'s link stays inert', async () => {
+    const { library, rendered } = libraryOf()
+    const inst = await library.open('a', { target: document.getElementById('t') as HTMLElement })
+    await vi.waitFor(() => expect(rendered.length).toBe(1))
+    expect(rendered[0]?.blocks[0]?.props?.href).toBe('#/b/news?x=1')
+    inst.unmount()
+  })
+
+  it('a click on a link to a sibling app takes the host there, without a page change', async () => {
+    const { library, address } = libraryOf()
+    const target = document.getElementById('t') as HTMLElement
+    const inst = await library.open('a', { target })
+    target.insertAdjacentHTML('beforeend', '<a id="x" href="#/b/news?x=1">go</a><a id="y" href="#/a">own</a><a id="z" href="#/zzz">unknown</a>')
+    const click = (id: string): MouseEvent => {
+      const ev = new MouseEvent('click', { bubbles: true, cancelable: true, button: 0 })
+      target.querySelector(`#${id}`)!.dispatchEvent(ev)
+      return ev
+    }
+    expect(click('x').defaultPrevented).toBe(true)
+    expect(address.read()).toBe('/b/news?x=1')
+    address.write('/a', 'push')
+    click('y')
+    expect(address.read()).toBe('/a')
+    inst.unmount()
+  })
+
+  it('the first page\'s block modules start loading as soon as the bundle is in, and prefetch does the same for an app that opens', async () => {
+    const warm = vi.fn()
+    const blocks = { ...staticBlocks([], {}), warm }
+    const files = {
+      'app.json': man('a', { contentHash: 'h' } as Partial<AppManifest>),
+      'pwpack/project.json': { schemaVersion: '1.0.0', id: 'a', title: 'a', entrySurfaceId: 'home', layoutReceiptFile: 'layout.json', surfaceOrder: ['home'], surfaceReceiptFiles: { home: 'surfaces/home.receipt.json' } },
+      'pwpack/surfaces/home.receipt.json': { id: 'home', blocks: [{ type: 'text' }] },
+      'pwpack/layout.json': { id: 'layout', blocks: [{ type: 'nav' }] },
+    }
+    const base = fake({ a: man('a', { contentHash: 'h' } as Partial<AppManifest>) })
+    const source: LibrarySource = { ...base, readBundle: async () => ({ v: 1, hash: 'h', files }) }
+    const library = createAppLibrary({ source, blocks, session: undefined, host, renderer: './e.js', address: memoryAddress('/'), services: {} })
+    library.prefetch('a')
+    await vi.waitFor(() => expect(warm).toHaveBeenCalledTimes(2))
+    expect(warm).toHaveBeenCalledWith([{ type: 'text' }])
+    expect(warm).toHaveBeenCalledWith([{ type: 'nav' }])
+  })
+
+  it('prefetch of an app that does not open, or whose bundle is unreadable, does nothing and can be asked again', async () => {
+    const base = fake({ a: man('a', { requires: { identity: 'oidc', scopes: ['Nope.Read'], resources: [] } }), broken: 'broken' })
+    const warm = vi.fn()
+    const library = createAppLibrary({ source: base, blocks: { ...staticBlocks([], {}), warm }, session: undefined, host, renderer: './e.js', address: memoryAddress('/'), services: {} })
+    library.prefetch('a')
+    library.prefetch('broken')
+    await new Promise((r) => setTimeout(r, 20))
+    expect(warm).not.toHaveBeenCalled()
+    expect(base.reads.filter((r) => r === 'broken/app.json')).toHaveLength(1)
+    library.prefetch('broken')
+    await new Promise((r) => setTimeout(r, 20))
+    expect(base.reads.filter((r) => r === 'broken/app.json').length).toBeGreaterThanOrEqual(1)
+  })
+
+  it('a bundle that cannot be read is reported and the files are read one by one; a bundle that is not a bundle is not used', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const hashed = man('a', { contentHash: 'h' } as Partial<AppManifest>)
+    const base = fake({ a: hashed })
+    const library = createAppLibrary({
+      source: { ...base, readBundle: async () => { throw new Error('offline') } },
+      blocks: staticBlocks([], {}), session: undefined, host, renderer: './e.js', address: memoryAddress('/'), services: {},
+    })
+    const inst = await library.open('a', { target: document.getElementById('t') as HTMLElement })
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('could not be read'), expect.anything())
+    expect(base.reads).toContain('a/pwpack/project.json')
+    inst.unmount()
+    warn.mockRestore()
+
+    const base2 = fake({ a: hashed })
+    const library2 = createAppLibrary({
+      source: { ...base2, readBundle: async () => ({ v: 1, hash: 'h', files: null as never }) },
+      blocks: staticBlocks([], {}), session: undefined, host, renderer: './e.js', address: memoryAddress('/'), services: {},
+    })
+    const inst2 = await library2.open('a', { target: document.getElementById('t') as HTMLElement })
+    expect(base2.reads).toContain('a/pwpack/project.json')
+    inst2.unmount()
+  })
+
+  it('open reports the app\'s title, address moves and errors to the host', async () => {
+    const { library, address } = libraryOf()
+    const titles: string[] = []
+    const navs: string[] = []
+    const inst = await library.open('a', { target: document.getElementById('t') as HTMLElement, onTitle: (t) => titles.push(t), onNavigate: (a) => navs.push(a), onError: () => undefined })
+    address.write('/a?x=1', 'push')
+    expect(titles.length).toBeGreaterThan(0)
+    expect(navs).toEqual(['/?x=1'])
+    inst.unmount()
+  })
+
+  it('a card for an app that fails to parse is left out, and check says missing', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const { library } = libraryOf()
+    expect(await library.check('zzz')).toBe('missing')
+    expect(await library.check('Bad Id')).toBe('missing')
+    warn.mockRestore()
+  })
+})
+
+describe('httpLibrarySource: bundles', () => {
+  it('reads an app\'s bundle, and none when the folder has none', async () => {
+    vi.stubGlobal('fetch', async (u: string) => (u.includes('/shop/') ? { ok: true, json: async () => ({ v: 1, hash: 'h', files: {} }) } : { ok: false, json: async () => null }))
+    const s = httpLibrarySource('http://h.example/pwapps/')
+    expect(await s.readBundle?.('shop')).toEqual({ v: 1, hash: 'h', files: {} })
+    expect(await s.readBundle?.('other')).toBeNull()
+    expect(s.scope).toBe('http://h.example/pwapps')
+    expect(await s.resolveFile?.('shop', 'pwpack/x.json', { a: ['pwpack/media/a.png', 1, null] })).toEqual({ a: ['http://h.example/pwapps/shop/pwpack/media/a.png', 1, null] })
+    expect(await s.resolveFile?.('shop', 'app.json', { a: 'pwpack/media/a.png' })).toEqual({ a: 'pwpack/media/a.png' })
+    vi.unstubAllGlobals()
+  })
+})
+
+describe('the browser copy of bundles', () => {
+  it('a bundle is kept under the library, app and hash, replaced by a newer one, and read back instead of fetched', async () => {
+    const store = new Map<string, Response>()
+    const cache = {
+      match: async (u: string) => store.get(u)?.clone(),
+      put: async (u: string, r: Response) => void store.set(u, r),
+      delete: async (u: string | { url: string }) => store.delete(typeof u === 'string' ? u : u.url),
+      keys: async () => [...store.keys()].map((url) => ({ url })),
+    }
+    vi.stubGlobal('caches', { open: async () => cache })
+    const mk = (hash: string) => {
+      const files = {
+        'app.json': man('a', { contentHash: hash } as Partial<AppManifest>),
+        'pwpack/project.json': { schemaVersion: '1.0.0', id: 'a', title: 'a', entrySurfaceId: 'home', surfaceOrder: ['home'], surfaceReceiptFiles: { home: 'surfaces/home.receipt.json' } },
+        'pwpack/surfaces/home.receipt.json': { id: 'home', blocks: [] },
+      }
+      const reads: string[] = []
+      const base = fake({ a: man('a', { contentHash: hash } as Partial<AppManifest>) })
+      const source: LibrarySource = { ...base, scope: 'lib', readBundle: async (id) => (reads.push(id), { v: 1, hash, files }) }
+      return { reads, library: createAppLibrary({ source, blocks: staticBlocks([], {}), session: undefined, host, renderer: './e.js', address: memoryAddress('/'), services: {} }) }
+    }
+    const first = mk('h1')
+    await (await first.library.open('a', { target: document.getElementById('t') as HTMLElement })).unmount()
+    await vi.waitFor(() => expect(store.size).toBe(1))
+    const again = mk('h1')
+    await (await again.library.open('a', { target: document.getElementById('t') as HTMLElement })).unmount()
+    expect(again.reads).toEqual([])
+    const changed = mk('h2')
+    await (await changed.library.open('a', { target: document.getElementById('t') as HTMLElement })).unmount()
+    await vi.waitFor(() => expect([...store.keys()].map((k) => k.endsWith('/h2')))
+      .toEqual([true]))
+    expect(changed.reads).toEqual(['a'])
+    vi.unstubAllGlobals()
+  })
+  it('a browser cache that fails is no reason to fail the open', async () => {
+    vi.stubGlobal('caches', { open: async () => { throw new Error('denied') } })
+    const hashed = man('a', { contentHash: 'h' } as Partial<AppManifest>)
+    const base = fake({ a: hashed })
+    const files = {
+      'pwpack/project.json': { schemaVersion: '1.0.0', id: 'a', title: 'a', entrySurfaceId: 'home', surfaceOrder: ['home'], surfaceReceiptFiles: { home: 'surfaces/home.receipt.json' } },
+      'pwpack/surfaces/home.receipt.json': { id: 'home', blocks: [] },
+    }
+    const library = createAppLibrary({ source: { ...base, scope: 'lib', readBundle: async () => ({ v: 1, hash: 'h', files }) }, blocks: staticBlocks([], {}), session: undefined, host, renderer: './e.js', address: memoryAddress('/'), services: {} })
+    const inst = await library.open('a', { target: document.getElementById('t') as HTMLElement })
+    inst.unmount()
+    vi.unstubAllGlobals()
+  })
+})

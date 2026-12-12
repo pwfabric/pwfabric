@@ -105,3 +105,40 @@ describe('projectAppearanceRef — a bare theme name resolves to its tokens', ()
     expect(Object.keys(THEME_PRESETS).sort()).toEqual(['theme-base', 'theme-ember', 'theme-paper', 'theme-zinc'])
   })
 })
+
+
+describe('a theme name with the app\'s own say on top', () => {
+  it('merges block tokens per block and per token, the app winning, and refuses names that are not tokens', () => {
+    const ref = projectAppearanceRef({
+      use: 'theme-zinc',
+      theme: {
+        blocks: { navbar: { background: '#111', 'bad token': 'x', height: 3 }, 'Bad Block': { a: 'b' }, hero: 'not tokens' },
+        colors: { background: '#fff', primary: '#123456' },
+      },
+    }) as { config: { theme: { blocks?: Record<string, Record<string, string>>; colors: Record<string, string> } } }
+    const blocks = ref.config.theme.blocks
+    expect(blocks?.['navbar']).toEqual({ background: '#111' })
+    expect(blocks?.['Bad Block']).toBeUndefined()
+    expect(blocks?.['hero']).toBeUndefined()
+    // a ground of its own: the preset's named colours stay under it, its extras (chosen for its own ground) go
+    expect(ref.config.theme.colors['background']).toBe('#fff')
+    expect(Object.keys(ref.config.theme.colors).every((k) => ['primary', 'secondary', 'accent', 'background', 'card', 'text', 'textMuted', 'border', 'error', 'success', 'warning', 'info', 'textOnPrimary'].includes(k))).toBe(true)
+    expect(ref.config.theme.colors['primary']).toBe('#123456')
+  })
+  it('keeps the preset\'s block tokens beneath the app\'s', () => {
+    const preset = THEME_PRESETS['theme-zinc'] as { blocks?: Record<string, Record<string, string>> }
+    const first = Object.entries(preset.blocks ?? {})[0]
+    if (!first) return
+    const [block, tokens] = first
+    const ref = projectAppearanceRef({ use: 'zinc', theme: { blocks: { [block]: { extra: 'v' } } } }) as { config: { theme: { blocks: Record<string, Record<string, string>> } } }
+    expect(ref.config.theme.blocks[block]).toMatchObject({ ...tokens, extra: 'v' })
+  })
+  it('a ref passes through, an unknown name or a non-object is nothing', () => {
+    const ref = { config: { theme: {} } }
+    expect(projectAppearanceRef(ref)).toBe(ref)
+    expect(projectAppearanceRef({ use: 'no-such-theme' })).toBeUndefined()
+    expect(projectAppearanceRef({ use: '  ' })).toBeUndefined()
+    expect(projectAppearanceRef('x')).toBeUndefined()
+    expect(projectAppearanceRef(null)).toBeUndefined()
+  })
+})

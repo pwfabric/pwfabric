@@ -74,3 +74,59 @@ describe('dynamicBlocks', () => {
     expect(fabric.loadBlocks).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('block registry: the corners a host meets', () => {
+  it('a module that exports its component as default registers, and a definition that is not an object registers as none', async () => {
+    const Component = () => null
+    const reg = staticBlocks([desc('a')], { a: async () => ({ default: Component, definition: 'nope' }) })
+    await reg.prepare([{ type: 'a' }], {} as never)
+    expect(loader.register).toHaveBeenCalledWith('a', { Component, definition: null })
+  })
+  it('a module that exports no component is reported once and registers nothing', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const reg = staticBlocks([desc('a')], { a: async () => ({}) })
+    await reg.prepare([{ type: 'a' }], {} as never)
+    expect(loader.register).not.toHaveBeenCalled()
+    expect(warn).toHaveBeenCalledWith(expect.stringContaining('exports no component'))
+    warn.mockRestore()
+  })
+  it('a block that keeps failing is reported by prepare, but the page still settles', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const load = vi.fn(async () => {
+      throw new Error('offline')
+    })
+    const reg = staticBlocks([desc('a')], { a: load })
+    await expect(reg.prepare([{ type: 'a' }], {} as never)).resolves.toBeUndefined()
+    expect(warn).toHaveBeenCalled()
+    warn.mockRestore()
+  })
+  it('a head start that fails says nothing, and warming a tree with odd nodes skips them', async () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const reg = staticBlocks([desc('a')], {
+      a: async () => {
+        throw new Error('early')
+      },
+    })
+    reg.warm([null, 'x', { type: '' }, { type: 'a', children: [{ type: 'a' }, 4] }])
+    reg.warm('not a list')
+    await Promise.resolve()
+    await Promise.resolve()
+    expect(warn).not.toHaveBeenCalled()
+    warn.mockRestore()
+  })
+  it('a static registry runs without the runtime seeded: nothing to register into', async () => {
+    const saved = (globalThis as { __pwfabric_runtime?: unknown }).__pwfabric_runtime
+    delete (globalThis as { __pwfabric_runtime?: unknown }).__pwfabric_runtime
+    const load = vi.fn(async () => ({ Component: () => null }))
+    await staticBlocks([desc('a')], { a: load }).prepare([{ type: 'a' }], {} as never)
+    expect(load).toHaveBeenCalledTimes(1)
+    ;(globalThis as { __pwfabric_runtime?: unknown }).__pwfabric_runtime = saved
+  })
+  it('a dynamic registry names its types once its manifest is read', async () => {
+    const reg = dynamicBlocks('./blocks/', 'http://h.example/', (async () => [desc('a'), desc('b')]) as never)
+    expect(reg.types()).toEqual([])
+    await reg.descriptors()
+    await reg.descriptors()
+    expect(reg.types()).toEqual(['a', 'b'])
+  })
+})
