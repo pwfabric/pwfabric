@@ -195,6 +195,8 @@ export interface FakeMarketOptions {
   /** Pack id to the instant until which the organisation's licence covers versions; absent: no grant. */
   readonly grants?: Record<string, string>
   readonly suspended?: boolean
+  /** The message of the NOT_ENTITLED answer (to test what the terminal is shown). */
+  readonly notEntitledMessage?: string
   /** Serve different bytes than the sha256 the market lists. */
   readonly tamper?: boolean
   /** Put a licence key of this keyId and key into the well-known route. */
@@ -277,7 +279,7 @@ export async function startFakeMarket(options: FakeMarketOptions): Promise<FakeM
       const v = versions.find((x) => x.version === m[2])
       if (!v) return err(res, 404, 'NOT_FOUND', 'unknown pack version')
       if (options.suspended) return err(res, 423, 'DOWNLOADS_SUSPENDED', 'downloads are suspended for this organisation')
-      if (options.grants?.[packId] === undefined) return err(res, 403, 'NOT_ENTITLED', 'this organisation has no licence for the pack')
+      if (options.grants?.[packId] === undefined) return err(res, 403, 'NOT_ENTITLED', options.notEntitledMessage ?? 'this organisation has no licence for the pack')
       if (!licensed(packId, v.releasedAt)) return err(res, 403, 'VERSION_OUTSIDE_WINDOW', 'this version was released after the licence window')
       state.downloads.push({ packId, version: v.version, projectId, token: token as string })
       return send(res, 200, {

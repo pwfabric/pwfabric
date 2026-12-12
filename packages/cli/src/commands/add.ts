@@ -6,7 +6,7 @@
  */
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { hashPack, packContent, readPwpack, validatePack, type PackFolder } from '@pwfabric/pack'
+import { hashPack, packContent, validatePack, type PackFolder } from '@pwfabric/pack'
 import type { Command, CommandIO, ParsedArgs } from './types.js'
 import { guard, stringFlag, UsageError } from './lib/flags.js'
 import { cacheDir, cacheRelDir, readPackSource, resolveFrom, writePackFolder } from './lib/project.js'
@@ -14,11 +14,11 @@ import { caretRange, readIdentityFile, type IdentityJson, upsertPin, upsertRequi
 import { CommandFailure } from './lib/failure.js'
 import { addBlock } from './lib/scaffold.js'
 import { addConnection } from './lib/connection.js'
-import { apiUrl, type StoreOptions } from '../phiwebs/config.js'
+import { apiUrl, authUrl, readTokens, type StoreOptions } from '../phiwebs/config.js'
 import type { Fetch } from '../phiwebs/oauth.js'
-import { chooseVersion, downloadVersion, marketFailure, packVersions, parsePackRef, type MarketOptions, type PackRef } from '../phiwebs/market.js'
+import { chooseVersion, downloadVersion, marketFailure, openDownloaded, packVersions, parsePackRef, type MarketOptions, type PackRef } from '../phiwebs/market.js'
 import { readSession, refreshSession } from '../phiwebs/session.js'
-import { ensureProjectId } from './lib/project-id.js'
+import { ensureProjectId, withoutProjectId } from './lib/project-id.js'
 import { URL_HELP } from './login.js'
 
 /** The word that turns `pwf add` into `pwf add block`. A pack folder named so is given as `./block`. */
@@ -94,9 +94,9 @@ export interface AddedPack {
  * requirement in `pwpack.json`. Throws a {@link CommandFailure} for an
  * invalid pack or the project itself.
  */
-export async function addPack(root: string, sourceAbs: string): Promise<AddedPack> {
+export async function addPack(root: string, sourceAbs: string, expected?: { id: string; version: string }): Promise<AddedPack> {
   const doc = await readIdentityFile(root)
-  return installPack(root, doc, await readPackSource(sourceAbs), sourceAbs)
+  return installPack(root, doc, await readPackSource(sourceAbs), sourceAbs, expected)
 }
 
 /**
@@ -117,7 +117,7 @@ async function installPack(root: string, doc: IdentityJson, incoming: PackFolder
   }
   if (id === doc.id) throw new CommandFailure('PACK_IS_PROJECT', `${id} is this project itself`)
   // Only the pack content is installed; the pin is the hash of exactly that.
-  const content = packContent(incoming)
+  const content = withoutProjectId(packContent(incoming))
   const hash = hashPack(content)
   await writePackFolder(cacheDir(root, id, version), content)
   upsertPin(doc, { id, version, hash })
@@ -142,14 +142,21 @@ export interface AddPackDeps extends StoreOptions {
  * `deps` is absent: there is no session to read).
  */
 export async function marketOf(deps: AddPackDeps | undefined, what: string): Promise<MarketOptions> {
-  const session = deps ? await readSession(deps) : null
-  if (!deps || !session) throw marketFailure('NOT_SIGNED_IN', `${what} needs PhiWebs, and pwf is not signed in`)
+  if (!deps) throw marketFailure('NOT_SIGNED_IN', `${what} needs PhiWebs, and pwf is not signed in`)
+  const api = apiUrl(deps.apiUrl, deps.env)
+  // The tokens were made for one market API; they go to no other origin.
+  const saved = await readTokens(authUrl(deps.authUrl, deps.env), deps)
+  if (saved && new URL(saved.apiUrl ?? 'null:').origin !== new URL(api).origin) {
+    throw marketFailure('API_MISMATCH', `${what}: you signed in for ${saved.apiUrl ?? 'another API'}, not ${api}; run \`pwf login --api-url ${api}\` to sign in for it`)
+  }
+  const session = await readSession(deps)
+  if (!session) throw marketFailure('NOT_SIGNED_IN', `${what} needs PhiWebs, and pwf is not signed in`)
   const refresh = async (): Promise<string> => {
     const renewed = await refreshSession(deps)
     if (!renewed) throw marketFailure('NOT_SIGNED_IN', `${what} needs PhiWebs, and pwf is not signed in`)
     return renewed.accessToken
   }
-  return { api: apiUrl(deps.apiUrl, deps.env), accessToken: session.accessToken, refresh, ...(deps.fetch ? { fetch: deps.fetch } : {}) }
+  return { api, accessToken: session.accessToken, refresh, ...(deps.fetch ? { fetch: deps.fetch } : {}) }
 }
 
 /**
@@ -188,9 +195,7 @@ export async function packFromPhiWebs(arg: string, ref: PackRef, deps: AddPackDe
   const chosen = chooseVersion(ref, await packVersions(ref.id, market))
   const source = await downloadVersion(ref.id, chosen, projectId, market)
   const name = `${source.id}@${source.version}`
-  const folder = await readPwpack(source.bytes).catch((e: unknown) => {
-    throw new CommandFailure('PACK_INVALID', `${name} from PhiWebs is not a readable .pwpack: ${(e as Error).message}`)
-  })
+  const folder = await openDownloaded(source)
   return { folder, named: `${name} from PhiWebs`, expected: { id: source.id, version: source.version } }
 }
 

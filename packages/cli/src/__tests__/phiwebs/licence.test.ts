@@ -124,4 +124,21 @@ describe('pwf licence verify', () => {
     expect(await licence(args(['verify', file]), c.io)).toBe(1)
     expect(c.text()).toContain('publishes key key-9')
   })
+
+  it('refuses a key id with control characters, and shows none of a grant\'s text', async () => {
+    const { keys, dir, keyFile } = await setup()
+    const evilKey = join(dir, 'evil-key.json')
+    await writeFile(evilKey, JSON.stringify(signedLicence({ ...keys, keyId: 'k\u001b[2Jx' }, PAYLOAD)))
+    const a = capture(dir)
+    expect(await licence(args(['verify', evilKey], { key: keyFile }), a.io)).toBe(1)
+    expect(a.text()).toContain('not a phiwebs-licence/1 file')
+
+    const evilGrant = join(dir, 'evil-grant.json')
+    await writeFile(evilGrant, JSON.stringify(signedLicence(keys, { ...PAYLOAD, organisationId: 'org\u001b]0;pwned\u0007x', grants: [{ packId: '@pwpack/a\u009b2J', coversUntil: '2027-01-01T00:00:00.000Z' }] })))
+    const b = capture(dir)
+    expect(await licence(args(['verify', evilGrant], { key: keyFile }), b.io), b.text()).toBe(0)
+    // eslint-disable-next-line no-control-regex
+    expect(b.text()).not.toMatch(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/)
+    expect(b.text()).toContain('signature valid')
+  })
 })

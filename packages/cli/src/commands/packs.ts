@@ -13,12 +13,14 @@ import type { Command, CommandIO, ParsedArgs } from './types.js'
 import { boolFlag, guard, stringFlag, UsageError } from './lib/flags.js'
 import { CommandFailure } from './lib/failure.js'
 import { resolveFrom } from './lib/project.js'
-import { pinsOf, readIdentityFile, type PackPin } from './lib/identity.js'
+import { engineVersion, pinsOf, readIdentityFile, type PackPin } from './lib/identity.js'
+import { satisfiesSemverRange } from '@pwfabric/contracts/pack'
 import { compareVersions } from './lib/semver.js'
 import { ensureProjectId } from './lib/project-id.js'
 import { marketOf, type AddPackDeps } from './add.js'
 import { printUpgrades, upgradePacks, type PackUpgrade } from './upgrade.js'
-import { downloadVersion, newestLicensed, packVersions, parsePackRef, type MarketOptions } from '../phiwebs/market.js'
+import { downloadVersion, openDownloaded, newestLicensed, packVersions, parsePackRef, type MarketOptions } from '../phiwebs/market.js'
+import { printable } from './lib/printable.js'
 import { URL_HELP } from './login.js'
 
 /** What `outdated` and `update` reach outside the process; tests replace each. */
@@ -92,7 +94,7 @@ export async function runOutdated(args: ParsedArgs, io: CommandIO, deps: PacksDe
   }
   if (rows.length === 0) io.out('the app pins no PhiWebs packs')
   for (const r of rows) {
-    io.out(r.id)
+    io.out(printable(r.id))
     io.out(`  pinned          ${r.pinned}`)
     if (r.note) io.out(`  ${r.note}`)
     else {
@@ -108,29 +110,44 @@ export async function runOutdated(args: ParsedArgs, io: CommandIO, deps: PacksDe
 export interface UpdateResult {
   readonly checked: readonly OutdatedRow[]
   readonly upgrades: readonly PackUpgrade[]
+  /** Packs that are behind but have no licensed newer version this engine can run. */
+  readonly blocked: readonly { readonly id: string; readonly pinned: string; readonly newestLicensed: string; readonly reason: string }[]
 }
 
+const releaseOf = (v: string): string => v.replace(/-.*$/, '')
+
 /**
- * Downloads the newest licensed build of each pinned market pack that is
- * behind, then runs the upgrade checks over them (and re-pins unless `check`).
+ * Downloads, for each pinned market pack that is behind, the newest licensed
+ * version this engine can run (walking down the licensed versions newer than
+ * the pin until one's `engines` admits this engine), then runs the upgrade
+ * checks over them (and re-pins unless `check`).
  */
-export async function update(root: string, market: MarketOptions, options: { only?: string; check: boolean }): Promise<UpdateResult> {
+export async function update(root: string, market: MarketOptions, options: { only?: string; check: boolean; engine?: string }): Promise<UpdateResult> {
   const rows = await outdated(root, market, options.only)
   const behind = rows.filter((r) => r.behind && r.newestLicensed)
-  if (behind.length === 0) return { checked: rows, upgrades: [] }
+  if (behind.length === 0) return { checked: rows, upgrades: [], blocked: [] }
+  const engine = releaseOf(options.engine ?? engineVersion())
   const projectId = await ensureProjectId(root)
+  const blocked: UpdateResult['blocked'][number][] = []
   const dir = await mkdtemp(join(tmpdir(), 'pwf-update-'))
+  const fetched = new Set<string>()
   try {
     for (const r of behind) {
-      const versions = await packVersions(r.id, market)
-      const target = versions.find((v) => v.version === r.newestLicensed)
-      if (!target) continue
+      const newer = (await packVersions(r.id, market)).filter((v) => v.licensed === true && compareVersions(v.version, r.pinned) > 0)
+      const target = newer.find((v) => satisfiesSemverRange(engine, v.engines))
+      if (!target) {
+        blocked.push({ id: r.id, pinned: r.pinned, newestLicensed: r.newestLicensed as string, reason: `no licensed version newer than ${r.pinned} runs on this engine (${engine}); the newest, ${r.newestLicensed}, needs ${printable(newer[0]?.engines ?? 'another engine')}` })
+        continue
+      }
       const got = await downloadVersion(r.id, target, projectId, market)
-      await writeFile(join(dir, `${r.id.replace(/\W+/g, '_')}-${got.version}.pwpack`), got.bytes)
+      // The archive must be the pack and version asked for, or nothing of it is used.
+      await openDownloaded(got)
+      fetched.add(r.id)
+      // Named by position: nothing the server sent names a file.
+      await writeFile(join(dir, `${fetched.size}.pwpack`), got.bytes)
     }
-    const only = options.only ? parsePackRef(options.only)?.id : undefined
-    const upgrades = await upgradePacks(root, { from: [dir], check: options.check })
-    return { checked: rows, upgrades: upgrades.filter((u) => (only ? u.id === only : behind.some((b) => b.id === u.id))) }
+    const upgrades = fetched.size === 0 ? [] : await upgradePacks(root, { from: [dir], check: options.check, only: [...fetched] })
+    return { checked: rows, upgrades: upgrades.filter((u) => fetched.has(u.id)), blocked }
   } finally {
     await rm(dir, { recursive: true, force: true })
   }
@@ -146,7 +163,9 @@ export async function runUpdate(args: ParsedArgs, io: CommandIO, deps: PacksDeps
     io.out(JSON.stringify({ check, ...result }, null, 2))
     return 0
   }
+  for (const b of result.blocked) io.err(`${b.id}@${b.pinned}: ${b.reason}; the pin stays`)
   if (result.upgrades.length === 0) {
+    if (result.blocked.length > 0) return 0
     io.out(result.checked.length === 0 ? 'the app pins no PhiWebs packs' : 'every pinned PhiWebs pack is at the newest version your licence covers')
     return 0
   }
@@ -182,7 +201,8 @@ export const updateCommand: Command = {
 ${URL_HELP}
 
 Needs pwf login. Downloads (and checks against their sha256) the newest
-licensed build of each pinned pack that is behind, and passes it to the
+licensed build of each pinned pack that is behind whose engines range admits
+this engine (older licensed versions are tried when the newest does not), and passes it to the
 checks of \`pwf upgrade\`: whether its engines.pwfabric admits this engine,
 whether its major changed, the blocks and props it no longer has and the
 receipts that still use them, its CHANGELOG. A build that runs on this engine

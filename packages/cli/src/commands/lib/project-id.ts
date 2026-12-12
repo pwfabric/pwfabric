@@ -5,7 +5,8 @@
  * organisation's apps; it names nothing else.
  */
 import { randomUUID } from 'node:crypto'
-import { readIdentityFile, writeIdentityFile, type IdentityJson } from './identity.js'
+import type { PackFolder } from '@pwfabric/pack'
+import { formatIdentity, readIdentityFile, writeIdentityFile, type IdentityJson } from './identity.js'
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i
 
@@ -29,4 +30,25 @@ export async function ensureProjectId(root: string, doc?: IdentityJson): Promise
   identity['projectId'] = id
   await writeIdentityFile(root, identity)
   return id
+}
+
+/**
+ * The pack content without the project id: a project id belongs to the app
+ * folder it was made for and a pack never ships one. `pwf pack` and `pwf add`
+ * (whose pin hashes the content) both read content through this.
+ */
+export function withoutProjectId(content: PackFolder): PackFolder {
+  const bytes = content.files.get('pwpack.json')
+  if (!bytes) return content
+  let doc: unknown
+  try {
+    doc = JSON.parse(new TextDecoder().decode(bytes))
+  } catch {
+    return content
+  }
+  if (doc === null || typeof doc !== 'object' || Array.isArray(doc) || !('projectId' in doc)) return content
+  const { projectId: _projectId, ...rest } = doc as Record<string, unknown>
+  const files = new Map(content.files)
+  files.set('pwpack.json', new TextEncoder().encode(formatIdentity(rest)))
+  return { ...content, files }
 }

@@ -57,7 +57,7 @@ describe('pwf doctor', () => {
 
   it('reads the saved session, the languages and the font files', async () => {
     const { root, env } = await app()
-    await saveTokens('https://auth.phiwebs.com', { accessToken: 'a', refreshToken: 'r', clientId: 'pwf-cli', resource: 'urn:phiwebs:market', tokenEndpoint: 'https://auth.phiwebs.com/token' }, { env, ...deps })
+    await saveTokens('https://auth.phiwebs.com', { accessToken: 'a', refreshToken: 'r', clientId: 'pwf-cli', resource: 'urn:phiwebs:market', apiUrl: 'https://api.phiwebs.com', tokenEndpoint: 'https://auth.phiwebs.com/token' }, { env, ...deps })
     expect(await main(['locale', 'add', 'de'], capture(root).io)).toBe(0)
     await mkdir(join(root, 'media', 'fonts'), { recursive: true })
     await writeFile(join(root, 'media', 'fonts', 'inter.woff2'), new Uint8Array(2048))

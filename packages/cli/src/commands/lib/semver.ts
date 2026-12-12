@@ -2,7 +2,7 @@
 
 /** `[major, minor, patch, prerelease]` of a semver version, or undefined. */
 export function parseVersion(v: string): [number, number, number, string] | undefined {
-  const m = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+.*)?$/.exec(v)
+  const m = /^(\d+)\.(\d+)\.(\d+)(?:-([0-9A-Za-z.-]+))?(?:\+[0-9A-Za-z.-]+)?$/.exec(v)
   return m ? [Number(m[1]), Number(m[2]), Number(m[3]), m[4] ?? ''] : undefined
 }
 

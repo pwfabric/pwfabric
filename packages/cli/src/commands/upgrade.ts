@@ -23,6 +23,7 @@ import { cacheDir, readCachedPack, readPackSource, resolveFrom } from './lib/pro
 import { engineVersion, pinsOf, readIdentityFile, type PackPin } from './lib/identity.js'
 import { addPack } from './add.js'
 import { compareVersions, parseVersion } from './lib/semver.js'
+import { printable } from './lib/printable.js'
 import { isObject, receiptRel, surfaceOrderOf, readJsonObject } from './lib/app-files.js'
 
 export { compareVersions }
@@ -146,6 +147,8 @@ export interface UpgradeOptions {
   readonly check: boolean
   readonly to?: { readonly id: string; readonly version: string }
   readonly engine?: string
+  /** Move only these pack ids; every other pin stays whatever the builds under `from` hold. */
+  readonly only?: readonly string[]
 }
 
 export async function upgradePacks(root: string, options: UpgradeOptions): Promise<PackUpgrade[]> {
@@ -159,6 +162,7 @@ export async function upgradePacks(root: string, options: UpgradeOptions): Promi
   const results: PackUpgrade[] = []
   for (const pin of pins) {
     if (options.to && options.to.id !== pin.id) continue
+    if (options.only && !options.only.includes(pin.id)) continue
     let pinned: PackFolder | undefined
     try {
       pinned = await readCachedPack(cacheDir(root, pin.id, pin.version))
@@ -214,7 +218,7 @@ export async function upgradePacks(root: string, options: UpgradeOptions): Promi
     }
     let repinned: boolean | undefined
     if (chosen && !options.check) {
-      await addPack(root, chosen.source)
+      await addPack(root, chosen.source, { id: pin.id, version: chosen.version })
       repinned = true
     }
     results.push({ id: pin.id, pinned: pin.version, compared: pinned !== undefined, candidates, ...(chosen ? { chosen: chosen.version } : {}), ...(repinned ? { repinned } : {}), ...(note ? { note } : {}) })
@@ -230,7 +234,9 @@ function parseTo(value: string | undefined): UpgradeOptions['to'] {
 }
 
 /** Prints what {@link upgradePacks} found, pack by pack; `where` says where newer builds were looked for. */
-export function printUpgrades(io: CommandIO, results: readonly PackUpgrade[], where: string): void {
+export function printUpgrades(real: CommandIO, results: readonly PackUpgrade[], where: string): void {
+  // Block ids, props and changelog lines come from pack files: data, printed without control characters.
+  const io: CommandIO = { ...real, out: (l) => real.out(printable(l)), err: (l) => real.err(printable(l)) }
   for (const r of results) {
     io.out(`${r.id}@${r.pinned}`)
     if (r.candidates.length === 0) io.out(`  no newer build${where}`)

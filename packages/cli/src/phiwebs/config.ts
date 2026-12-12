@@ -94,6 +94,8 @@ export interface SavedTokens {
   readonly scope?: string
   readonly clientId: string
   readonly resource: string
+  /** The market API these tokens were made for: they are never sent to another origin. */
+  readonly apiUrl: string
   readonly tokenEndpoint: string
   readonly revocationEndpoint?: string
   /** Who the tokens are for, as the server's tokens said at sign-in and at every refresh. */

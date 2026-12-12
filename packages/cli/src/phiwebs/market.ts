@@ -7,9 +7,10 @@
  *
  * A download address is a credential: it is fetched, never printed.
  */
-import { sha256Hex } from '@pwfabric/pack'
+import { readPwpack, sha256Hex, validatePack, type PackFolder } from '@pwfabric/pack'
 import { z } from 'zod'
 import { CommandFailure } from '../commands/lib/failure.js'
+import { printable } from '../commands/lib/printable.js'
 import { compareVersions } from '../commands/lib/semver.js'
 import type { Fetch } from './oauth.js'
 
@@ -35,8 +36,10 @@ function packPath(id: string): string {
 }
 
 const sha256 = z.string().regex(/^[a-f0-9]{64}$/)
+/** Strict semver: a version names a file and a folder, so nothing else may pass. */
+const SEMVER = /^\d+\.\d+\.\d+(?:-[0-9A-Za-z.-]+)?(?:\+[0-9A-Za-z.-]+)?$/
 const versionSchema = z.object({
-  version: z.string(),
+  version: z.string().regex(SEMVER),
   releasedAt: z.string(),
   engines: z.string(),
   sha256,
@@ -49,7 +52,7 @@ const downloadResponse = z.object({ url: z.string().min(1), sha256, expiresAt: z
 const errorBody = z.object({ error: z.object({ code: z.string(), message: z.string() }) })
 const licenceKeyResponse = z.object({
   alg: z.literal('Ed25519'),
-  keyId: z.string().min(1),
+  keyId: z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/),
   format: z.literal('spki-pem'),
   publicKeyPem: z.string().min(1),
 })
@@ -86,7 +89,9 @@ export function marketFix(code: string): string {
 }
 
 export function marketFailure(code: string, message: string): CommandFailure {
-  return new CommandFailure(code, message, { lines: [`${code}: ${message}`, `fix: ${marketFix(code)}`] })
+  const c = printable(code)
+  const msg = printable(message)
+  return new CommandFailure(c, msg, { lines: [`${c}: ${msg}`, `fix: ${marketFix(c)}`] })
 }
 
 export interface MarketOptions {
@@ -215,4 +220,22 @@ export async function downloadVersion(id: string, version: PackVersion, projectI
 export async function fetchLicenceKey(api: string, fetchImpl: Fetch = fetch): Promise<{ keyId: string; publicKeyPem: string }> {
   const body = parsed(licenceKeyResponse, await call({ api, fetch: fetchImpl }, 'GET', '/.well-known/licence-public-key'), 'the licence key')
   return { keyId: body.keyId, publicKeyPem: body.publicKeyPem }
+}
+
+/**
+ * Opens a downloaded archive and checks it is the pack that was asked for:
+ * the sha256 only proves the server sent the bytes it meant to, so the
+ * archive's own identity must be the requested id and version.
+ */
+export async function openDownloaded(source: PackSource): Promise<PackFolder> {
+  const name = `${source.id}@${source.version}`
+  const folder = await readPwpack(source.bytes).catch((e: unknown) => {
+    throw new CommandFailure('PACK_INVALID', `${name} from PhiWebs is not a readable .pwpack: ${printable((e as Error).message)}`)
+  })
+  const identity = validatePack(folder).identity
+  if (!identity) throw new CommandFailure('PACK_INVALID', `${name} from PhiWebs has no valid pwpack.json`)
+  if (identity.id !== source.id || identity.version !== source.version) {
+    throw marketFailure('PACK_IDENTITY_MISMATCH', `the download for ${name} holds ${identity.id}@${identity.version}; nothing was installed`)
+  }
+  return folder
 }

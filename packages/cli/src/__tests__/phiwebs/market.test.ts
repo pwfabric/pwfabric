@@ -33,12 +33,13 @@ const outdated = (a: ParsedArgs, io: CommandIO, d?: PacksDeps) => guard('outdate
 const update = (a: ParsedArgs, io: CommandIO, d?: PacksDeps) => guard('update', io, () => updateBody(a, io, d))
 
 async function version(id: string, v: string, releasedAt: string, extra: Record<string, unknown> = {}, files: Record<string, string> = {}): Promise<FakeVersion & { hash: string }> {
+  const listed = (extra['engines'] as { pwfabric?: string } | undefined)?.pwfabric
   const pack = packFromRecord({
     'pwpack.json': JSON.stringify({ id, version: v, ...extra }),
     'atoms/blocks/content/card/component.tsx': 'export default 1\n',
     ...files,
   })
-  return { version: v, releasedAt, bytes: await writePwpack(pack), hash: hashPack(packContent(pack)) }
+  return { version: v, releasedAt, ...(listed ? { engines: listed } : {}), bytes: await writePwpack(pack), hash: hashPack(packContent(pack)) }
 }
 
 /** Cards 1.0.0 .. 1.2.0 are inside the licence window (until 2026-06-30), 2.0.0 is not. */
@@ -255,16 +256,70 @@ describe('pwf update', () => {
     expect(again.text()).toContain('newest version your licence covers')
   })
 
-  it('leaves the pin when the newest licensed build excludes this engine', async () => {
+  it('walks down the licensed versions to the newest one this engine can run', async () => {
+    const excl = { engines: { pwfabric: '>=99 <100' } }
     const packs = {
-      [CARDS]: [await version(CARDS, '1.0.0', '2026-01-01T00:00:00.000Z'), await version(CARDS, '1.1.0', '2026-03-01T00:00:00.000Z', { engines: { pwfabric: '>=99 <100' } })],
+      [CARDS]: [
+        await version(CARDS, '1.0.0', '2026-01-01T00:00:00.000Z'),
+        await version(CARDS, '1.0.5', '2026-02-01T00:00:00.000Z'),
+        await version(CARDS, '1.1.0', '2026-03-01T00:00:00.000Z', excl),
+        await version(CARDS, '1.2.0', '2026-04-01T00:00:00.000Z', excl),
+      ],
     }
     const w = await world({ packs })
     expect(await add(args([`${CARDS}@1.0.0`]), capture(w.app, w.env).io)).toBe(0)
     const c = capture(w.app, w.env)
     expect(await update(args(), c.io), c.text()).toBe(0)
-    expect(c.text()).toContain('excludes this engine')
+    expect((await identityOf(w)).packs.find((p) => p.id === CARDS)?.version).toBe('1.0.5')
+    expect(w.market.downloads.map((d) => d.version)).toEqual(['1.0.0', '1.0.5'])
+  })
+
+  it('leaves the pin and says why when no newer licensed version runs on this engine', async () => {
+    const excl = { engines: { pwfabric: '>=99 <100' } }
+    const packs = { [CARDS]: [await version(CARDS, '1.0.0', '2026-01-01T00:00:00.000Z'), await version(CARDS, '1.1.0', '2026-03-01T00:00:00.000Z', excl)] }
+    const w = await world({ packs })
+    expect(await add(args([`${CARDS}@1.0.0`]), capture(w.app, w.env).io)).toBe(0)
+    const c = capture(w.app, w.env)
+    expect(await update(args(), c.io), c.text()).toBe(0)
+    expect(c.text()).toContain('runs on this engine')
+    expect(c.text()).toContain('the pin stays')
     expect((await identityOf(w)).packs.find((p) => p.id === CARDS)?.version).toBe('1.0.0')
+    expect(w.market.downloads).toHaveLength(1)
+  })
+
+  it('refuses an archive that is not the pack and version asked for, and changes no pin', async () => {
+    const OTHER = '@pwpack/acme/other'
+    const packs = {
+      [CARDS]: [await version(CARDS, '1.0.0', '2026-01-01T00:00:00.000Z'), await version(OTHER, '1.1.0', '2026-03-01T00:00:00.000Z')],
+      [OTHER]: [await version(OTHER, '1.0.0', '2026-01-01T00:00:00.000Z')],
+    }
+    const w = await world({ packs, market: { grants: { [CARDS]: '2026-06-30T00:00:00.000Z', [OTHER]: '2026-06-30T00:00:00.000Z' } } })
+    expect(await add(args([`${CARDS}@1.0.0`]), capture(w.app, w.env).io)).toBe(0)
+    expect(await add(args([OTHER]), capture(w.app, w.env).io)).toBe(0)
+    const before = await identityOf(w)
+    const c = capture(w.app, w.env)
+    expect(await update(args([CARDS]), c.io)).toBe(1)
+    expect(c.text()).toContain('PACK_IDENTITY_MISMATCH')
+    expect((await identityOf(w)).packs).toEqual(before.packs)
+    const a = capture(w.app, w.env)
+    expect(await add(args([`${CARDS}@1.1.0`]), a.io)).toBe(1)
+    expect(a.text()).toContain('PACK_IDENTITY_MISMATCH')
+    expect((await identityOf(w)).packs).toEqual(before.packs)
+  })
+
+  it('moves only the pack that was asked for, even when others are behind', async () => {
+    const OTHER = '@pwpack/acme/other'
+    const packs = {
+      [CARDS]: await cardsVersions(),
+      [OTHER]: [await version(OTHER, '1.0.0', '2026-01-01T00:00:00.000Z'), await version(OTHER, '1.1.0', '2026-03-01T00:00:00.000Z')],
+    }
+    const w = await world({ packs, market: { grants: { [CARDS]: '2026-06-30T00:00:00.000Z', [OTHER]: '2026-06-30T00:00:00.000Z' } } })
+    expect(await add(args([`${CARDS}@1.0.0`]), capture(w.app, w.env).io)).toBe(0)
+    expect(await add(args([`${OTHER}@1.0.0`]), capture(w.app, w.env).io)).toBe(0)
+    expect(await update(args([CARDS]), capture(w.app, w.env).io)).toBe(0)
+    const packsNow = (await identityOf(w)).packs
+    expect(packsNow.find((p) => p.id === CARDS)?.version).toBe('1.2.0')
+    expect(packsNow.find((p) => p.id === OTHER)?.version).toBe('1.0.0')
   })
 
   it('reports a block the newer build removed', async () => {
@@ -328,5 +383,41 @@ describe('pwf create --foundation <pack id>', () => {
     expect(await main(['create', 'demo', '--foundation', '@pwpack/foundation'], c.io)).not.toBe(0)
     expect(c.text()).toContain('NOT_SIGNED_IN')
     expect(c.text()).toContain('pwf login')
+  })
+})
+
+describe('what the market sends is data', () => {
+  it('refuses a version that is not strict semver (it would name a file)', async () => {
+    const evil = { version: '../../../evil', releasedAt: '2026-01-01T00:00:00.000Z', bytes: new Uint8Array([1, 2, 3]) }
+    const w = await world({ packs: { [CARDS]: [evil] } })
+    const c = capture(w.app, w.env)
+    expect(await add(args([CARDS]), c.io)).toBe(1)
+    expect(c.text()).toContain('MARKET_UNEXPECTED')
+  })
+
+  it('shows no control character of a market message', async () => {
+    const w = await world({ market: { grants: {}, notEntitledMessage: 'bad \u001b]0;pwned\u0007 \u009b2J end' } })
+    const c = capture(w.app, w.env)
+    expect(await add(args([CARDS]), c.io)).toBe(1)
+    // eslint-disable-next-line no-control-regex
+    expect(c.text()).not.toMatch(/[\u0000-\u0009\u000b-\u001f\u007f-\u009f]/)
+    expect(c.text()).toContain('bad')
+  })
+
+  it('does not send the session to another API origin, nor refresh it for one', async () => {
+    const w = await world({ auth: { expiresIn: 300 } })
+    const other = await startFakeMarket({ auth: w.auth, packs: { [CARDS]: await cardsVersions() }, grants: { [CARDS]: '2026-06-30T00:00:00.000Z' } })
+    closers.push(other)
+    const env = { ...w.env, PWF_API_URL: other.url }
+    const c = capture(w.app, env)
+    const refreshesBefore = w.auth.tokenRequests.length
+    expect(await add(args([CARDS]), c.io, { now: () => Date.now() + 10 * 60_000 })).toBe(1)
+    expect(c.text()).toContain('API_MISMATCH')
+    expect(c.text()).toContain('pwf login --api-url')
+    expect(other.downloads).toHaveLength(0)
+    expect(w.auth.tokenRequests.length).toBe(refreshesBefore)
+    const flag = capture(w.app, w.env)
+    expect(await add(args([CARDS], { 'api-url': other.url }), flag.io)).toBe(1)
+    expect(flag.text()).toContain('API_MISMATCH')
   })
 })

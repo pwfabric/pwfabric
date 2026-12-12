@@ -9,6 +9,7 @@ import { createHash, randomBytes } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { CommandFailure } from '../commands/lib/failure.js'
+import { printable } from '../commands/lib/printable.js'
 import { isLoopback } from './config.js'
 
 export type Fetch = typeof fetch
@@ -40,6 +41,10 @@ export interface TokenResponse {
 
 /** The error a server sent, in either shape: RFC 6749 (`error`, `error_description`) or `{ error: { code, message } }`. */
 export function serverError(body: unknown, status: number): string {
+  return printable(rawServerError(body, status))
+}
+
+function rawServerError(body: unknown, status: number): string {
   const b = body as { error?: unknown; error_description?: unknown; message?: unknown } | null
   if (b && typeof b.error === 'string') return typeof b.error_description === 'string' ? `${b.error}: ${b.error_description}` : b.error
   if (b && b.error && typeof b.error === 'object') {

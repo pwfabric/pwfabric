@@ -8,6 +8,11 @@ serves the same work to AI coding tools over MCP. `pwf add @pwpack/<name>`,
 organisation's licence, once `pwf login` has signed in; `pwf licence verify`
 checks a signed licence file offline. Every other command needs no account.
 
+**Publishing to PhiWebs is gone.** `pwf publish` (and `pwf publish --status`) and the
+PhiWebs studio tools of `pwf mcp` no longer exist: pwf does not publish an app
+or a pack to PhiWebs, and PhiWebs does not host apps for customers. Build with
+`pwf build`, serve with `pwf run`, and host the output yourself.
+
 ```sh
 pwf create my-shop --foundation ./foundation   # a new app folder
 cd my-shop
@@ -245,11 +250,13 @@ lists the pack's versions, takes the one given or the newest your licence
 covers, asks for a signed download address (sending the project id as
 `X-Project-Id`), fetches it, checks the sha256 and installs and pins it as a
 local file is. The project id is a UUID made once and kept in `pwpack.json` as
-`projectId`. The market's refusals are reported with the fix: `NOT_ENTITLED`,
+`projectId`; `pwf pack` leaves it out of the archive, so a pack never ships one. The
+session is bound to the market API it was made for at `pwf login --api-url`: pwf
+sends the token to no other API origin. The market's refusals are reported with the fix: `NOT_ENTITLED`,
 `VERSION_OUTSIDE_WINDOW`, `DOWNLOADS_SUSPENDED`, and not being signed in.
 `outdated` prints, for each pinned market pack, the pinned, the newest and the
-newest licensed version. `update` downloads the newest licensed build of each
-pack that is behind and moves the pin with the checks of `pwf upgrade`
+newest licensed version. `update` downloads, for each pack that is behind, the newest licensed build
+whose `engines` admits this engine (older licensed versions are tried in turn) and moves the pin with the checks of `pwf upgrade`
 (engine range, removed blocks and props, the changelog); `--check` only
 reports.
 

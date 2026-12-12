@@ -8,10 +8,12 @@
  */
 import { spawn } from 'node:child_process'
 import type { Command, CommandIO, ParsedArgs } from './types.js'
+import { printable } from './lib/printable.js'
 import { boolFlag, guard, stringFlag, UsageError } from './lib/flags.js'
 import {
   API_URL_ENV,
   AUTH_URL_ENV,
+  apiUrl,
   authUrl,
   DEFAULT_API_URL,
   DEFAULT_AUTH_URL,
@@ -68,7 +70,7 @@ function noPositionals(args: ParsedArgs): void {
 
 /** `a@b.c` and its organisation, as login and whoami print them. */
 function describe(t: { email?: string; organisationId?: string }): string {
-  return `${t.email ?? 'an unnamed account'}${t.organisationId ? ` (organisation ${t.organisationId})` : ''}`
+  return `${printable(t.email ?? 'an unnamed account')}${t.organisationId ? ` (organisation ${printable(t.organisationId)})` : ''}`
 }
 
 export async function runLogin(args: ParsedArgs, io: CommandIO, deps: AccountDeps = {}): Promise<number> {
@@ -77,6 +79,8 @@ export async function runLogin(args: ParsedArgs, io: CommandIO, deps: AccountDep
   const now = deps.now ?? Date.now
   const store = storeOf(io, deps)
   const auth = authUrl(stringFlag(args, 'auth-url'), io.env)
+  // The market these tokens are for: pwf sends them to no other API.
+  const api = apiUrl(stringFlag(args, 'api-url'), io.env)
   const meta = await discover(auth, fetchImpl)
   // The session this login replaces ends first, as `pwf logout` ends it. A
   // revocation that fails does not stop the login.
@@ -106,7 +110,7 @@ export async function runLogin(args: ParsedArgs, io: CommandIO, deps: AccountDep
     const res = await exchangeCode(meta.token_endpoint, { code, verifier, clientId: DEFAULT_CLIENT_ID, redirectUri: loopback.redirectUri, resource: DEFAULT_RESOURCE }, fetchImpl)
     const session = tokensFrom(
       res,
-      { clientId: DEFAULT_CLIENT_ID, resource: DEFAULT_RESOURCE, tokenEndpoint: meta.token_endpoint, ...(meta.revocation_endpoint ? { revocationEndpoint: meta.revocation_endpoint } : {}) },
+      { clientId: DEFAULT_CLIENT_ID, resource: DEFAULT_RESOURCE, apiUrl: api, tokenEndpoint: meta.token_endpoint, ...(meta.revocation_endpoint ? { revocationEndpoint: meta.revocation_endpoint } : {}) },
       now()
     )
     await saveTokens(auth, session, store)
@@ -127,8 +131,8 @@ export async function runWhoami(args: ParsedArgs, io: CommandIO, deps: AccountDe
     return 1
   }
   io.out(`Signed in to ${auth}`)
-  io.out(`  e-mail        ${session.email ?? 'unknown'}`)
-  io.out(`  organisation  ${session.organisationId ?? 'unknown'}`)
+  io.out(`  e-mail        ${printable(session.email ?? 'unknown')}`)
+  io.out(`  organisation  ${printable(session.organisationId ?? 'unknown')}`)
   return 0
 }
 
@@ -176,9 +180,10 @@ export const URL_HELP = `${AUTH_URL_HELP}\n${API_URL_HELP}`
 export const loginCommand: Command = {
   name: 'login',
   summary: 'Sign in to PhiWebs (opens the browser); only the PhiWebs pack commands need it',
-  usage: `pwf login [--auth-url <url>] [--no-browser]
+  usage: `pwf login [--auth-url <url>] [--api-url <url>] [--no-browser]
 
 ${AUTH_URL_HELP}
+${API_URL_HELP}
   --no-browser      print the sign-in address without opening a browser
 
 Signs in with OIDC (authorization code and PKCE S256) as the client

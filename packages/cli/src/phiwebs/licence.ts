@@ -28,7 +28,7 @@ export const licenceFileSchema = z.object({
     grants: z.array(z.object({ packId: z.string().min(1), coversUntil: z.string().min(1) })),
     issuedAt: z.string().min(1),
   }),
-  signature: z.object({ alg: z.literal('Ed25519'), keyId: z.string().min(1), value: z.string().min(1) }),
+  signature: z.object({ alg: z.literal('Ed25519'), keyId: z.string().regex(/^[A-Za-z0-9._:-]{1,128}$/), value: z.string().min(1) }),
 })
 export type LicenceFile = z.infer<typeof licenceFileSchema>
 

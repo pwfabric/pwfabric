@@ -9,6 +9,7 @@ import { guard, stringFlag } from './lib/flags.js'
 import { readProject, resolveFrom } from './lib/project.js'
 import { countLine, printIssues, validateProject } from './lib/report.js'
 import { CommandFailure } from './lib/failure.js'
+import { withoutProjectId } from './lib/project-id.js'
 
 /** `<name>-<version>.pwpack`, where name is the last segment of the pack id. */
 export function archiveName(id: string, version: string): string {
@@ -51,7 +52,7 @@ export async function packProject(root: string, out?: string): Promise<PackedPro
   const file = out ?? join(root, archiveName(id, version))
   // The archive carries the pack content only: an author's tooling never
   // ships, and the archive hashes the same as the folder it came from.
-  const content = packContent(pack)
+  const content = withoutProjectId(packContent(pack))
   const bytes = await writePwpack(content)
   await mkdir(dirname(file), { recursive: true })
   await writeFile(file, bytes)

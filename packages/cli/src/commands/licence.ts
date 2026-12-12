@@ -8,6 +8,7 @@ import type { Command, CommandIO, ParsedArgs } from './types.js'
 import { guard, stringFlag, UsageError } from './lib/flags.js'
 import { CommandFailure } from './lib/failure.js'
 import { resolveFrom } from './lib/project.js'
+import { printable } from './lib/printable.js'
 import { stripBom } from './lib/identity.js'
 import { apiUrl, readLicenceKey, saveLicenceKey, type StoreOptions } from '../phiwebs/config.js'
 import { fetchLicenceKey } from '../phiwebs/market.js'
@@ -49,7 +50,7 @@ async function publicKeyFor(file: LicenceFile, keyPath: string | undefined, api:
   if (cached && cached.keyId === file.signature.keyId) return cached.publicKeyPem
   const fetched = await fetchLicenceKey(api, fetchImpl)
   if (fetched.keyId !== file.signature.keyId) {
-    throw new CommandFailure('LICENCE_KEY_UNKNOWN', `the file is signed with key ${file.signature.keyId}, but ${api} publishes key ${fetched.keyId}`)
+    throw new CommandFailure('LICENCE_KEY_UNKNOWN', `the file is signed with key ${file.signature.keyId}, but ${api} publishes key ${printable(fetched.keyId)}`)
   }
   await saveLicenceKey(api, fetched, store)
   return fetched.publicKeyPem
@@ -71,11 +72,11 @@ export async function runLicence(args: ParsedArgs, io: CommandIO, deps: LicenceD
   }
   if (!ok) throw new CommandFailure('LICENCE_INVALID', `the signature of ${path} does not match its content: the file was changed, or it was not signed with this key`)
   const { licence, signature } = file
-  io.out(`Licence ${licence.licenceId}: signature valid (key ${signature.keyId})`)
-  io.out(`  organisation  ${licence.organisationId}`)
-  io.out(`  issued        ${licence.issuedAt}`)
+  io.out(`Licence ${printable(licence.licenceId)}: signature valid (key ${signature.keyId})`)
+  io.out(`  organisation  ${printable(licence.organisationId)}`)
+  io.out(`  issued        ${printable(licence.issuedAt)}`)
   io.out(licence.grants.length === 0 ? '  grants        none' : '  grants')
-  for (const g of licence.grants) io.out(`    ${g.packId}  covers versions released until ${g.coversUntil}`)
+  for (const g of licence.grants) io.out(`    ${printable(g.packId)}  covers versions released until ${printable(g.coversUntil)}`)
   return 0
 }
 

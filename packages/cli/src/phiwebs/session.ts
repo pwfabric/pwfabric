@@ -38,7 +38,7 @@ export function identityOf(res: TokenResponse): { email?: string; organisationId
 /** What a token endpoint answered, as saved tokens (keeping what it did not repeat). */
 export function tokensFrom(
   res: TokenResponse,
-  previous: Pick<SavedTokens, 'clientId' | 'resource' | 'tokenEndpoint' | 'revocationEndpoint' | 'refreshToken' | 'scope' | 'email' | 'organisationId'>,
+  previous: Pick<SavedTokens, 'clientId' | 'resource' | 'apiUrl' | 'tokenEndpoint' | 'revocationEndpoint' | 'refreshToken' | 'scope' | 'email' | 'organisationId'>,
   now: number
 ): SavedTokens {
   const refreshToken = res.refresh_token ?? previous.refreshToken
@@ -53,6 +53,7 @@ export function tokensFrom(
     ...(scope ? { scope } : {}),
     clientId: previous.clientId,
     resource: previous.resource,
+    apiUrl: previous.apiUrl,
     tokenEndpoint: previous.tokenEndpoint,
     ...(previous.revocationEndpoint ? { revocationEndpoint: previous.revocationEndpoint } : {}),
     ...(email ? { email } : {}),
