@@ -6,7 +6,7 @@ Licensor:             FİMAJOR YAZILIM VE BİLİŞİM TEKNOLOJİLERİ SANAYİ
                       TİCARET LİMİTED ŞİRKETİ, a limited liability company
                       registered in Istanbul, Türkiye, doing business as
                       "PhiMajor Solutions"
-Licensed Work:        @pwfabric/embed 3.15.0
+Licensed Work:        @pwfabric/embed 4.0.0
                       The Licensed Work is (c) 2026 FİMAJOR YAZILIM VE
                       BİLİŞİM TEKNOLOJİLERİ SANAYİ TİCARET LİMİTED ŞİRKETİ.
 Additional Use Grant: You may make production use of the Licensed Work if
@@ -52,7 +52,7 @@ Additional Use Grant: You may make production use of the Licensed Work if
                       For any other production use, a commercial licence is
                       available from the Licensor (licensing@phimajor.com);
                       it may be included in a Licensor service subscription.
-Change Date:          2030-12-09
+Change Date:          2030-12-13
 Change License:       Apache License, Version 2.0
 
 For information about alternative licensing arrangements for the Licensed
