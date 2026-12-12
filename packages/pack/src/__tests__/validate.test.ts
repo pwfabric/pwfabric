@@ -214,6 +214,23 @@ describe('validatePack — app', () => {
     expect(issues([])).toEqual([])
   })
 
+  it("checks an aggregate rule's fields: declared, and never an identity field", () => {
+    const files = (rules: unknown[]): Record<string, string> => ({
+      'app/definitions/entities.json': JSON.stringify({
+        entities: [{ typeId: 'Vote', fields: [{ name: 'option', type: 'text' }, { name: 'voter', type: 'text' }, { name: 'by', type: 'text', server: 'owner' }] }],
+      }),
+      'app/definitions/auth.json': JSON.stringify({ topology: 'app', methods: ['password'], access: { rules } }),
+    })
+    const issues = (aggregate: unknown, rule = 'aggregate'): string[] =>
+      withIdentity({ id: 'x', version: '1' }, files([{ subject: 'public', model: 'Vote', rule, aggregate }])).issues.map((i) => `${i.severity}:${i.code}`)
+    expect(issues({ fields: ['option'], minGroup: 3 })).toEqual([])
+    expect(issues({ fields: ['voter'] })).toEqual(['error:APP_ACCESS_AGGREGATE'])
+    expect(issues({ fields: ['by'] })).toEqual(['error:APP_ACCESS_AGGREGATE'])
+    expect(issues({ fields: ['nope'] })).toEqual(['error:APP_ACCESS_AGGREGATE'])
+    expect(issues({ fields: ['option'], minGroup: 0 })).toEqual(['error:APP_ACCESS_AGGREGATE'])
+    expect(issues({ fields: ['option'] }, 'count')).toEqual(['warning:APP_ACCESS_AGGREGATE'])
+  })
+
   it("checks an access rule's match, and counts content it assigns as readable", () => {
     const id = '0b7d1c56-3f7e-4a52-9a0c-1f2e3d4c5b6a'
     const files = (rules: unknown[]): Record<string, string> => ({
