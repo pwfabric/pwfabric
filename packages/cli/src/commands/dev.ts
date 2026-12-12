@@ -104,6 +104,14 @@ export async function runDev(args: ParsedArgs, io: CommandIO, options: DevComman
     roles = named.filter((r) => r !== 'member')
   }
 
+  // --issuer stand-in|declared: where an external-topology app signs in.
+  const issuerFlag = args.flags['issuer']
+  if (issuerFlag !== undefined && issuerFlag !== 'stand-in' && issuerFlag !== 'declared') {
+    io.err('pwf dev: --issuer takes "stand-in" (the local issuer, default) or "declared" (the issuer auth.json names)')
+    return 2
+  }
+  const issuer = issuerFlag as 'stand-in' | 'declared' | undefined
+
   // Undefined lets the server decide from the app's declarations.
   const localHost = noHost ? false : forceHost ? true : undefined
   const internals: DevServerInternals = { createHost: createLocalHost, ...options.internals }
@@ -119,6 +127,7 @@ export async function runDev(args: ParsedArgs, io: CommandIO, options: DevComman
         ...(debug ? { debug } : {}),
         ...(localHost !== undefined ? { localHost } : {}),
         ...(roles !== undefined ? { roles } : {}),
+        ...(issuer !== undefined ? { issuer } : {}),
         ...(cors.length > 0 ? { cors } : {}),
         ...(routing.router !== 'hash' ? { router: routing.router, ...(routing.base !== undefined ? { base: routing.base } : {}) } : {}),
       },
@@ -149,7 +158,8 @@ export const devCommand: Command = {
   name: 'dev',
   summary: 'Serve the app locally and reload it on every change',
   usage: `pwf dev [dir] [--port <n>] [--host <name>] [--router <hash|path|auto>] [--base <path>]
-               [--local-host | --no-host] [--as <role>[,<role>]] [--cors <origin>]... [--debug]
+               [--local-host | --no-host] [--as <role>[,<role>]] [--issuer <stand-in|declared>]
+               [--cors <origin>]... [--debug]
 
   dir            the app folder (default: the current folder)
   --port <n>     port to listen on (default ${DEFAULT_PORT}; 0 picks a free one)
@@ -163,6 +173,13 @@ export const devCommand: Command = {
   --as <roles>   sign dev@localhost in with only these of the declared roles
                  (comma-separated), or as "member" with none — to try what
                  each role may do. Default: every declared role
+  --issuer <mode>
+                 for an app of topology "external": "stand-in" (default) signs
+                 in at the local stand-in issuer; "declared" at the issuer
+                 auth.json names, so the app's connections get a real token
+                 (register this address as the app's SPA redirect URI). The
+                 local host then accepts the issuer's door token when its
+                 signature, issuer, audience and expiry check out.
   --cors <origin>
                  let pages on this origin (scheme://host[:port], exact; repeat
                  for more) read the app's files and the local host across

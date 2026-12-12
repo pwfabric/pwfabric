@@ -1,0 +1,5 @@
+{ "data": [
+  { "id": "l1", "postId": "p1", "voter": "a@example.com" },
+  { "id": "l2", "postId": "p1", "voter": "b@example.com" },
+  { "id": "l3", "postId": "p2", "voter": "a@example.com" }
+] }

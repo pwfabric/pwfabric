@@ -29,6 +29,12 @@ export interface AuthDeclaration {
     readonly clientId: string
     readonly scopes: readonly string[]
     readonly audience?: string
+    /** The scope the door token is redeemed for (see runner `PwappAuth.doorScope`). */
+    readonly doorScope?: string
+    /** The token claim that holds the caller's stable id (default `sub`). */
+    readonly subjectClaim?: string
+    /** The token claim that holds the caller's e-mail (default `email`, believed only when `email_verified`). */
+    readonly emailClaim?: string
   }
   readonly access: {
     readonly roles: readonly string[]
@@ -50,6 +56,29 @@ export interface AccessRuleDeclaration {
   readonly model: string
   readonly rule: string
   readonly match?: { readonly field: string; readonly equals: MatchCaller } | 'invalid'
+  /**
+   * What an `aggregate` grant may count by (definitions, `access`): the
+   * fields a `groupBy`, a `filter` or a summed `field` may name, and the
+   * smallest group answered (`minGroup`, default 1). Without it the grant
+   * answers only the plain total. An identity field (owner, e-mail, a
+   * person) is never usable, listed or not.
+   */
+  readonly aggregate?: AggregateDeclaration
+}
+
+/** A rule's `aggregate` options, as written (unusable entries dropped). */
+export interface AggregateDeclaration {
+  readonly fields: readonly string[]
+  readonly minGroup: number
+}
+
+function aggregateOf(raw: unknown): AggregateDeclaration | undefined {
+  if (!isObject(raw)) return undefined
+  const min = raw.minGroup
+  return {
+    fields: strings(raw.fields),
+    minGroup: typeof min === 'number' && Number.isInteger(min) && min >= 1 ? min : 1,
+  }
 }
 
 const MATCH_CALLERS: ReadonlySet<string> = new Set(['$caller.email', '$caller.id'])
@@ -131,7 +160,14 @@ export function authDeclarationOf(raw: unknown): AuthDeclaration | undefined {
     .filter(isObject)
     .map((r): AccessRuleDeclaration => {
       const match = matchOf(r.match)
-      return { subject: String(r.subject ?? ''), model: String(r.model ?? ''), rule: String(r.rule ?? ''), ...(match ? { match } : {}) }
+      const aggregate = aggregateOf(r.aggregate)
+      return {
+        subject: String(r.subject ?? ''),
+        model: String(r.model ?? ''),
+        rule: String(r.rule ?? ''),
+        ...(match ? { match } : {}),
+        ...(aggregate ? { aggregate } : {}),
+      }
     })
   return {
     required: raw.required === true,
@@ -145,6 +181,9 @@ export function authDeclarationOf(raw: unknown): AuthDeclaration | undefined {
             clientId: iss.clientId,
             scopes: Array.isArray(iss.scopes) ? strings(iss.scopes) : ['openid', 'profile', 'email'],
             ...(typeof iss.audience === 'string' && iss.audience ? { audience: iss.audience } : {}),
+            ...(typeof iss.doorScope === 'string' && iss.doorScope ? { doorScope: iss.doorScope } : {}),
+            ...(typeof iss.subjectClaim === 'string' && iss.subjectClaim ? { subjectClaim: iss.subjectClaim } : {}),
+            ...(typeof iss.emailClaim === 'string' && iss.emailClaim ? { emailClaim: iss.emailClaim } : {}),
           },
         }
       : {}),

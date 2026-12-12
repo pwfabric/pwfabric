@@ -244,6 +244,7 @@ export function manifestProps(manifest: unknown): DynamicBlockProp[] | undefined
       name: p.name,
       ...(typeof d['bindable'] === 'boolean' ? { bindable: d['bindable'] } : {}),
       ...(d['required'] === true ? { required: true } : {}),
+      ...(d['siteEditable'] === true || isRecord(d['siteEditable']) ? { siteEditable: d['siteEditable'] as boolean | PropShape } : {}),
       ...(d['default'] !== undefined ? { default: d['default'] } : {}),
       ...(isRecord(d['jsonSchema']) ? { jsonSchema: withoutProse(d['jsonSchema']) as PropShape } : {}),
     }

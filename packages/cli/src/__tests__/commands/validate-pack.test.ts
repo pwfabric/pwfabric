@@ -345,7 +345,7 @@ describe('pwf validate', () => {
     const { root } = await created()
     await mkdir(join(root, 'app', 'definitions'), { recursive: true })
     await mkdir(join(root, 'atoms', 'connectors'), { recursive: true })
-    await writeFile(join(root, 'app', 'definitions', 'connections.json'), JSON.stringify({ connections: [{ name: 'tasks', connector: 'graph-tasks' }] }))
+    await writeFile(join(root, 'app', 'definitions', 'connections.json'), JSON.stringify({ connections: [{ name: 'tasks', connector: 'acme-tasks' }] }))
     const engine = (entities: unknown) =>
       JSON.stringify({
         id: 'Tasks',
@@ -354,7 +354,7 @@ describe('pwf validate', () => {
         name: 'Tasks',
         state: 'stable',
         knowledge: { summary: 'Tasks.' },
-        connection: 'graph-tasks',
+        connection: 'acme-tasks',
         ...(entities !== undefined ? { entities } : {}),
       })
     await writeFile(join(root, 'atoms', 'connectors', 'Tasks.knowledge.json'), engine([{ entityType: 'TodoTasks', fields: [{ name: 'title', type: 'text' }] }]))
@@ -383,7 +383,7 @@ describe('pwf validate', () => {
       ),
     ])
     // A connector the app does not declare as a connection: not checked.
-    await write(receipt('dueDate', 'graph-tasks'))
+    await write(receipt('dueDate', 'acme-tasks'))
     expect(await findings()).toEqual([])
     // An engine that declares no entities: its row fields are unknown.
     await write(receipt('dueDate'))

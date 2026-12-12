@@ -58,6 +58,7 @@ import {
   type EntityDeclaration,
 } from './definitions.js'
 import { RecordStore, type Target } from './records.js'
+import { IssuerKeys, verifyIssuerToken } from './issuer-jwt.js'
 import { rewriteEntitySources } from './receipts.js'
 import { declaredRecordFields, withRecordFields } from './record-fields.js'
 import { withSessionSources } from './session-sources.js'
@@ -74,7 +75,7 @@ const SESSION_TTL_MS = 8 * 3600_000
 const TRANSACTION_TTL_MS = 5 * 60_000
 
 /** The provider buttons a session server can name (envelope `auth.json` `providers[].method`). */
-const PROVIDER_METHODS = new Set(['phiwebs', 'google', 'github', 'microsoft'])
+const PROVIDER_METHODS = new Set(['phiwebs', 'google', 'github'])
 
 function normalisePrefix(prefix: string): string {
   const trimmed = prefix.replace(/^\/+|\/+$/g, '')
@@ -100,7 +101,11 @@ function providersOf(auth: AuthDeclaration): string[] {
  *  - Either: `apiBase`, the base itself — where the app's records live, and
  *    the only address the runner sends the visitor's session to.
  */
-export function authAddresses(auth: AuthDeclaration | undefined, base: string): Record<string, unknown> | undefined {
+export function authAddresses(
+  auth: AuthDeclaration | undefined,
+  base: string,
+  issuerMode: 'stand-in' | 'declared' = 'stand-in'
+): Record<string, unknown> | undefined {
   if (!auth) return undefined
   if (auth.topology === 'external') {
     if (!auth.issuer) return undefined
@@ -110,10 +115,11 @@ export function authAddresses(auth: AuthDeclaration | undefined, base: string): 
     return {
       provider: 'oauth2-pkce',
       apiBase: base,
-      issuer: `${base}/oidc`,
+      issuer: issuerMode === 'declared' ? auth.issuer.issuer : `${base}/oidc`,
       clientId: auth.issuer.clientId,
       scopes,
       ...(auth.issuer.audience ? { audience: auth.issuer.audience } : {}),
+      ...(auth.issuer.doorScope ? { doorScope: auth.issuer.doorScope } : {}),
     }
   }
   const door: Record<string, unknown> = {}
@@ -184,6 +190,33 @@ export const createLocalHost: CreateLocalHost = (options: LocalHostOptions): Loc
   const originOf = (req: IncomingMessage): string => `http://${req.headers.host ?? 'localhost'}`
 
   const principalOf = (req: IncomingMessage): Principal | undefined => bearer.get(credentialOf(req))?.principal
+
+  /**
+   * `--issuer declared`: a bearer the host did not mint may be the declared
+   * issuer's door token. Verified once (signature, issuer, audience, expiry)
+   * and then remembered like a token of the host's own, until it expires.
+   */
+  const issuerMode = options.issuer ?? 'stand-in'
+  const issuerKeys = new IssuerKeys()
+  async function admitIssuerToken(req: IncomingMessage): Promise<void> {
+    if (issuerMode !== 'declared') return
+    const token = credentialOf(req)
+    if (!token || bearer.get(token)) return
+    const auth = readAuth(root)
+    if (!auth || auth.topology !== 'external' || !auth.issuer) return
+    const verified = await verifyIssuerToken(
+      token,
+      {
+        issuer: auth.issuer.issuer,
+        clientId: auth.issuer.clientId,
+        ...(auth.issuer.audience ? { audience: auth.issuer.audience } : {}),
+        ...(auth.issuer.subjectClaim ? { subjectClaim: auth.issuer.subjectClaim } : {}),
+        ...(auth.issuer.emailClaim ? { emailClaim: auth.issuer.emailClaim } : {}),
+      },
+      issuerKeys
+    )
+    if (verified) bearer.put(token, { principal: verified.principal, kind: 'door', expiresAt: verified.expiresAt })
+  }
 
   /**
    * The principal as a door answers it: with its `roles` (session-protocol
@@ -464,7 +497,7 @@ export const createLocalHost: CreateLocalHost = (options: LocalHostOptions): Loc
     envelopeEntries(origin: string): Readonly<Record<string, unknown>> {
       const base = origin.replace(/\/+$/, '') + prefix
       const out: Record<string, unknown> = {}
-      const auth = authAddresses(readAuth(root), base)
+      const auth = authAddresses(readAuth(root), base, issuerMode)
       if (auth) out['auth.json'] = auth
       for (const key of surfaceKeys(root)) {
         const receipt = receiptFor(key, base)
@@ -486,6 +519,7 @@ export const createLocalHost: CreateLocalHost = (options: LocalHostOptions): Loc
       const path = url.pathname
       if (path !== prefix && !path.startsWith(`${prefix}/`)) return false
       try {
+        await admitIssuerToken(req)
         await route(req, res, url, path.slice(prefix.length))
       } catch (err) {
         if (res.headersSent) {

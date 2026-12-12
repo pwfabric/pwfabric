@@ -273,6 +273,15 @@ export function deriveCsp(input: CspInputs): AppCsp {
       const o = engineHostOrigin(host, configOf.get(e.connection))
       if (o) connect.add(o)
       else unresolved.push({ source: `connection:${e.connection}`, value: host, reason: 'the engine host names config the connection does not provide' })
+      // Authenticated media may be redirected to a signed download URL on another host (media.hosts).
+      const media = isRecord(e.engine) && isRecord(e.engine['media']) ? e.engine['media'] : undefined
+      const hosts = media && Array.isArray(media['hosts']) ? media['hosts'] : []
+      for (const h of hosts) {
+        if (typeof h !== 'string') continue
+        const mo = engineHostOrigin(h, configOf.get(e.connection))
+        if (mo) connect.add(mo)
+        else unresolved.push({ source: `connection:${e.connection}`, value: h, reason: 'a media host names config the connection does not provide' })
+      }
     } else if (e.moduleUrl) {
       unresolved.push({
         source: `engine:${e.atomId}`,

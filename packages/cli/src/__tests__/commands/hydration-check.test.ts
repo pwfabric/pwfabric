@@ -111,6 +111,18 @@ describe('checkPage', () => {
     expect(gone.problems).toEqual(['2 painted node(s) drawn again: p in text#a ×2'])
   })
 
+  it('does not count the loading frame of a block waiting on a derived seed, or its clones, and counts the rest', async () => {
+    const r = await checkPage(
+      browser({ seen: { gone: ['style in repeater#r', 'div in repeater#r', 'p in text#rt--0', 'p in text#t'], goneBlocks: ['r', 'r', 'rt--0', 't'] } }),
+      'o',
+      'cart',
+      { ...plain, seedBlocks: new Set(['r', 'rt']) },
+      390,
+      '/'
+    )
+    expect(r.problems).toEqual(['1 painted node(s) drawn again: p in text#t ×1'])
+  })
+
   it('without a known not-found page, takes another page’s receipt fetched for not-found', async () => {
     const r = await checkPage(browser({ requests: ['o/pwpack/surfaces/other.receipt.json'], seen: { kept: false } }), 'o', 'home', plain, 390, '/')
     expect(r.problems).toEqual(['the page drew the not-found page where home was expected'])
@@ -223,5 +235,19 @@ describe('recordPageInfo', () => {
       },
     })
     expect([...(recordPageInfo(out, 'account', null).sessionBlocks ?? [])].sort()).toEqual(['card', 'inner'])
+  })
+
+  it('names the blocks that read a derived seed, and those inside them; a plain seed names none', async () => {
+    const cart = (seed: unknown) => ({
+      capabilities: [{ config: { initialState: { cart: [], cartRead: seed } } }],
+      blocks: [
+        { id: 'r', type: 'repeater', props: { loadingWhen: '{{!state.cartRead && length(state.cart) == 0}}' }, children: [{ id: 'rt', type: 'text' }] },
+        { id: 'count', type: 'text', props: { content: '{{length(state.cart)}}' } },
+        { id: 'near', type: 'text', props: { content: '{{state.cartReadMore}}' } },
+      ],
+    })
+    const { out } = await built({ derived: cart('{{true}}'), plainSeed: cart(true) })
+    expect([...(recordPageInfo(out, 'derived', null).seedBlocks ?? [])].sort()).toEqual(['r', 'rt'])
+    expect([...(recordPageInfo(out, 'plainSeed', null).seedBlocks ?? [])]).toEqual([])
   })
 })

@@ -32,6 +32,11 @@ export class TokenStore<T extends { readonly expiresAt: number }> {
     return token
   }
 
+  /** Records `entry` under a token minted elsewhere (a verified issuer token). */
+  put(token: string, entry: T): void {
+    this.entries.set(digest(token), entry)
+  }
+
   /** The live entry for `token`, or undefined (unknown or expired). */
   get(token: string | undefined): T | undefined {
     if (!token) return undefined

@@ -28,6 +28,7 @@ import {
   type LocaleDeclaration,
 } from '@pwfabric/contracts'
 import { atomKindMeta } from '@pwfabric/contracts/pack'
+import { editPolicyProblems } from '@pwfabric/contracts/edit-policy'
 import { safeParseBlockOrigins } from '@pwfabric/contracts/schemas'
 import { compileProviderBundle, compileSources, createCompileCache, providerFacetOf, type CompileCache, type CompiledAtom } from './compile.js'
 import { hasErrors, sortDiagnostics, type AssembleDiagnostic } from './diagnostics.js'
@@ -760,6 +761,11 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   const appearanceDoc = definition('appearance')
   const connectionsDoc = definition('connections')
   const authDoc = definition('auth')
+  // The edit policy (app files kept in a library): carried to the envelope as written, checked here.
+  const editPolicyDoc = definition('edit-policy')
+  if (editPolicyDoc !== undefined) {
+    for (const message of editPolicyProblems(editPolicyDoc)) diagnostics.push({ severity: 'error', code: 'EDIT_POLICY_INVALID', message, path: 'app/definitions/edit-policy.json' })
+  }
   // Each own-records source carries its type's field names, so a write sends
   // those only (host/record-fields.ts).
   const entitiesDoc = definition('entities')
@@ -1290,6 +1296,11 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   if (layoutPage) {
     const declared = withoutAuthoring(withSessionSources(withRecordFields(layoutPage.receipt, recordFields), entityDeclarations, authDeclaration))
     files.set(`pwpack/${LAYOUT_RECEIPT_FILE}`, declared === layoutPage.receipt ? layoutPage.bytes : json(declared))
+  }
+  if (isRecord(editPolicyDoc)) {
+    files.set('pwpack/edit-policy.json', json(editPolicyDoc))
+    const project = JSON.parse(new TextDecoder().decode(files.get('pwpack/project.json'))) as Record<string, unknown>
+    files.set('pwpack/project.json', json({ ...project, editPolicy: true }))
   }
   files.set('pwpack/navigation.json', json(isRecord(navigationDoc) ? navigationDoc : deriveNavigation(routes, entry)))
   if (appearance) files.set('pwpack/appearance.json', json(appearance))
