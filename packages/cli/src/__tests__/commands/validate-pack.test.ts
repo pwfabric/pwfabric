@@ -496,3 +496,20 @@ describe('pwf validate: the words placed blocks read', () => {
     expect(after.text()).not.toContain('MESSAGES_MISSING')
   })
 })
+
+describe('pwf validate: the app’s sign-in', () => {
+  it('warns AUTH_NO_WAY_IN for member rules without methods, without failing', async () => {
+    const { root } = await created()
+    const authPath = join(root, 'app', 'definitions', 'auth.json')
+    await mkdir(join(root, 'app', 'definitions'), { recursive: true })
+    await writeFile(authPath, JSON.stringify({ access: { rules: [{ subject: 'member', model: 'Note', rule: 'read' }] } }))
+    const c = capture(root)
+    expect(await main(['validate'], c.io)).toBe(0)
+    expect(c.text()).toContain('AUTH_NO_WAY_IN app/definitions/auth.json')
+
+    await writeFile(authPath, JSON.stringify({ methods: ['password'], registration: 'open', access: { rules: [{ subject: 'member', model: 'Note', rule: 'read' }] } }))
+    const after = capture(root)
+    await main(['validate'], after.io)
+    expect(after.text()).not.toContain('AUTH_NO_WAY_IN')
+  })
+})

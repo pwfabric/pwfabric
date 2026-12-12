@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
-import { checkAccess, checkSignedOutSources, checkEntities, checkMessages, checkReservedSources, checkSourceLimits, checkSeeds, checkFontMetrics, checkPlanScripts, checkStatusKeys, checkTitleTemplate, injectedProps, reachableMessageIds } from '../../commands/lib/report.js'
+import { checkAccess, checkSignIn, checkSignedOutSources, checkEntities, checkMessages, checkReservedSources, checkSourceLimits, checkSeeds, checkFontMetrics, checkPlanScripts, checkStatusKeys, checkTitleTemplate, injectedProps, reachableMessageIds } from '../../commands/lib/report.js'
 import { tempDir } from './helpers.js'
 
 async function project(files: Record<string, unknown>): Promise<string> {
@@ -292,7 +292,7 @@ describe('MESSAGES_MISSING', () => {
   it('the runner injects account into the placement’s block types only when the app has a way in', async () => {
     const withDoor = await project({
       'app/plan.json': plan(),
-      'app/definitions/auth.json': { methods: ['phiwebs'] },
+      'app/definitions/auth.json': { methods: ['google'] },
       'app/definitions/navigation.json': { account: { placement: ['navbar', 'app-rail'] } },
     })
     expect(injectedProps(withDoor)('navbar')).toEqual(['account'])
@@ -521,5 +521,73 @@ describe('FONT_METRICS_UNREADABLE', () => {
     const bad = packFromRecord({ 'media/fonts/x.woff2': 'wOF2' + 'x'.repeat(60) })
     expect(codes(checkFontMetrics(root, bad))).toEqual(['FONT_METRICS_UNREADABLE'])
     expect(checkFontMetrics(root, packFromRecord({}))).toEqual([])
+  })
+})
+
+describe('checkSignIn', () => {
+  const auth = async (body: Record<string, unknown>) => checkSignIn(await project({ 'app/definitions/auth.json': body }))
+  const member = { subject: 'member', model: 'Chore', rule: 'read' }
+
+  it('says nothing about an app with no auth.json, a public app, or one with a way in', async () => {
+    expect(checkSignIn(await project({}))).toEqual([])
+    expect(await auth({ access: { rules: [{ subject: 'public', model: 'Menu', rule: 'read' }] } })).toEqual([])
+    expect(await auth({ methods: ['password'], registration: 'invite', access: { rules: [member] } })).toEqual([])
+    expect(await auth({ methods: ['google'], access: { rules: [member] } })).toEqual([])
+    expect(
+      await auth({ topology: 'external', issuer: { issuer: 'https://login.example', clientId: 'c' }, access: { rules: [member] } })
+    ).toEqual([])
+  })
+
+  it('AUTH_NO_WAY_IN: a member, role, own or match rule (or required) with no methods', async () => {
+    for (const rule of [
+      member,
+      { subject: 'parent', model: 'Completion', rule: 'create' },
+      { subject: 'public', model: 'Note', rule: 'create, read own' },
+      { subject: 'public', model: 'Task', rule: 'read', match: { field: 'assignee', equals: '$caller.email' } },
+    ]) {
+      const issues = await auth({ access: { rules: [rule] } })
+      expect(issues.map((i) => [i.code, i.severity, i.path])).toEqual([['AUTH_NO_WAY_IN', 'warning', 'app/definitions/auth.json']])
+      expect(issues[0]?.message).toContain(`"${rule.subject}" ${rule.model}`)
+      expect(issues[0]?.message).toContain('"methods": ["password"]')
+    }
+    expect(codes(await auth({ required: true, methods: [] }))).toEqual(['AUTH_NO_WAY_IN'])
+    expect((await auth({ required: true }))[0]?.message).toContain('sign-in is required')
+  })
+
+  it('AUTH_NO_WAY_IN is not judged for an external topology (its issuer is its way in)', async () => {
+    expect(await auth({ topology: 'external', required: true, access: { rules: [member] } })).toEqual([])
+  })
+
+  it('REGISTRATION_UNSTATED: a password door that leaves registration to the default, which it names', async () => {
+    const optional = await auth({ methods: ['password'], access: { rules: [member] } })
+    expect(optional.map((i) => [i.code, i.severity])).toEqual([['REGISTRATION_UNSTATED', 'warning']])
+    expect(optional[0]?.message).toContain('"open" by default')
+    expect(optional[0]?.message).toContain('every "member" rule is open')
+    const required = await auth({ required: true, methods: ['password'] })
+    expect(required[0]?.message).toContain('"closed" by default')
+    for (const registration of ['open', 'invite', 'closed']) expect(await auth({ methods: ['password'], registration })).toEqual([])
+    // No password door, no account form: registration is not asked for.
+    expect(await auth({ methods: ['github'] })).toEqual([])
+  })
+})
+
+describe('MESSAGES_MISSING: gate.noProvider', () => {
+  const ids = async (body: Record<string, unknown>) =>
+    reachableMessageIds(await project({ 'app/plan.json': { title: 'Ev', locale: 'tr-TR' }, 'app/definitions/auth.json': body }))
+
+  it('a door of providers alone reaches the gate’s "no way in yet" line; a password door does not', async () => {
+    expect(await ids({ methods: ['google'] })).toContain('gate.noProvider')
+    expect(await ids({ methods: ['password', 'google'], registration: 'open' })).not.toContain('gate.noProvider')
+    expect(await ids({ topology: 'external', issuer: { issuer: 'https://login.example', clientId: 'c' } })).not.toContain('gate.noProvider')
+  })
+
+  it('is reported when the app does not set it', async () => {
+    const root = await project({
+      'pwpack.json': APP,
+      'app/plan.json': { title: 'Ev', locale: 'tr-TR', messages: {} },
+      'app/definitions/auth.json': { methods: ['google'] },
+    })
+    const [issue] = checkMessages(root).filter((i) => i.code === 'MESSAGES_MISSING')
+    expect(issue?.message).toContain('gate.noProvider')
   })
 })
