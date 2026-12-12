@@ -96,8 +96,8 @@ describe('{{state.x}} in a connector query', () => {
       }
     })
     const connections: SurfaceConnectionsValue = {
-      connections: [{ name: 'graph-mail', connector: 'graph-mail', config: {} }],
-      engines: stubRegistry({ 'graph-mail': { status: { state: 'ready' }, engine: { name: 'graph-mail', query: engineQuery as never } } }),
+      connections: [{ name: 'acme-mail', connector: 'acme-mail', config: {} }],
+      engines: stubRegistry({ 'acme-mail': { status: { state: 'ready' }, engine: { name: 'acme-mail', query: engineQuery as never } } }),
     }
     render(
       <DataBoundSurfaceRenderer
@@ -109,7 +109,7 @@ describe('{{state.x}} in a connector query', () => {
                 id: 'mail',
                 kind: 'entity',
                 entityType: 'Messages',
-                connector: 'graph-mail',
+                connector: 'acme-mail',
                 query: {
                   filter: { field: 'isRead', operator: 'eq', value: false },
                   pagination: { offset: '{{state.page}}', limit: 1 },
@@ -151,7 +151,7 @@ describe('fallback payload', () => {
     render(
       <DataBoundSurfaceRenderer
         surface={surfaceWith(
-          { dataSources: [{ id: 'alerts', kind: 'entity', entityType: 'SecurityAlerts', connector: 'graph-security', fallback }] },
+          { dataSources: [{ id: 'alerts', kind: 'entity', entityType: 'SecurityAlerts', connector: 'acme-security', fallback }] },
           blocks
         )}
         components={components as never}
@@ -174,7 +174,7 @@ describe('fallback payload', () => {
                 id: 'alerts',
                 kind: 'entity',
                 entityType: 'SecurityAlerts',
-                connector: 'graph-security',
+                connector: 'acme-security',
                 fallback,
                 query: { filter: { field: 'id', operator: 'eq', value: '{{state.id}}' } },
               },
@@ -200,8 +200,8 @@ describe('fallback payload', () => {
               {
                 id: 'alerts',
                 kind: 'entity',
-                entityType: 'DriveItems',
-                connector: 'graph-drive',
+                entityType: 'Items',
+                connector: 'acme-drive',
                 fallback: [{ id: 'a', kind: 'file' }, { id: 'b', kind: 'folder' }, { id: 'c', kind: 'file' }],
                 query: {
                   filter: {
@@ -227,19 +227,19 @@ describe('fallback payload', () => {
 
   it('binds NO fallback when a connected engine refuses — the code is its status', async () => {
     const engine: ConnectorEngine = {
-      name: 'graph-security',
+      name: 'acme-security',
       query: async () => ({ success: false as const, error: 'HTTP 403 Forbidden', code: 403 }),
     }
     render(
       <DataBoundSurfaceRenderer
         surface={surfaceWith(
-          { dataSources: [{ id: 'alerts', kind: 'entity', entityType: 'SecurityAlerts', connector: 'graph-security', fallback }] },
+          { dataSources: [{ id: 'alerts', kind: 'entity', entityType: 'SecurityAlerts', connector: 'acme-security', fallback }] },
           blocks
         )}
         components={components as never}
         connections={{
-          connections: [{ name: 'graph-security', connector: 'graph-security', config: {} }],
-          engines: stubRegistry({ 'graph-security': { status: { state: 'ready' }, engine } }),
+          connections: [{ name: 'acme-security', connector: 'acme-security', config: {} }],
+          engines: stubRegistry({ 'acme-security': { status: { state: 'ready' }, engine } }),
         }}
         interactionMode="live"
       />
@@ -250,14 +250,14 @@ describe('fallback payload', () => {
   })
 
   it('without a fallback the failure still yields an empty bind plus the error (unchanged law)', async () => {
-    const engine: ConnectorEngine = { name: 'graph-security', query: async () => ({ success: false as const, error: 'boom' }) }
+    const engine: ConnectorEngine = { name: 'acme-security', query: async () => ({ success: false as const, error: 'boom' }) }
     render(
       <DataBoundSurfaceRenderer
-        surface={surfaceWith({ dataSources: [{ id: 'alerts', kind: 'entity', entityType: 'SecurityAlerts', connector: 'graph-security' }] }, blocks)}
+        surface={surfaceWith({ dataSources: [{ id: 'alerts', kind: 'entity', entityType: 'SecurityAlerts', connector: 'acme-security' }] }, blocks)}
         components={components as never}
         connections={{
-          connections: [{ name: 'graph-security', connector: 'graph-security', config: {} }],
-          engines: stubRegistry({ 'graph-security': { status: { state: 'ready' }, engine } }),
+          connections: [{ name: 'acme-security', connector: 'acme-security', config: {} }],
+          engines: stubRegistry({ 'acme-security': { status: { state: 'ready' }, engine } }),
         }}
         interactionMode="live"
       />

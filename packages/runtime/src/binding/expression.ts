@@ -1078,6 +1078,23 @@ export const DEFAULT_BINDING_HELPERS: Record<string, (...args: unknown[]) => unk
     return items.map((it) => (it !== null && typeof it === 'object' ? (it as Record<string, unknown>)[f] : undefined))
   },
 
+  /**
+   * The distinct values of a list, in order of first appearance, without the empty ones
+   * (`undefined`, `null`, `''`) — `unique(pluck(posts, 'CategoryRefId'))` is the ids a query
+   * must ask for, once each. `[]` for a non-list.
+   */
+  unique: (items: unknown) => {
+    if (!Array.isArray(items)) return []
+    const seen = new Set<unknown>()
+    const out: unknown[] = []
+    for (const v of items) {
+      if (v === undefined || v === null || v === '' || seen.has(v)) continue
+      seen.add(v)
+      out.push(v)
+    }
+    return out
+  },
+
   // Array helpers
   // A list or a string has a length; anything else — a source that has not
   // answered (`undefined`), `null`, a number — has none, and `String(v).length`

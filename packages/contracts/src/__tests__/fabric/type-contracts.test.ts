@@ -365,12 +365,12 @@ describe('SurfaceDoc contract types', () => {
       id: 'tasks',
       kind: 'entity',
       entityType: 'Task',
-      connector: 'graph-lists',
-      authProviderRef: 'example-entra',
+      connector: 'rest-lists',
+      authProviderRef: 'example-idp',
     }
     const withoutEngine: SurfaceDataSource = { id: 'ds-1', kind: 'state' }
-    expect(withEngine.connector).toBe('graph-lists')
-    expect(withEngine.authProviderRef).toBe('example-entra')
+    expect(withEngine.connector).toBe('rest-lists')
+    expect(withEngine.authProviderRef).toBe('example-idp')
     expect(withoutEngine.connector).toBeUndefined()
     expect(withoutEngine.authProviderRef).toBeUndefined()
   })

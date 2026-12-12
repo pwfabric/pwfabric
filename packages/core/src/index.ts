@@ -70,11 +70,6 @@ export { ContractBuilder, defineContract, anySchema, objectSchema } from './cont
 // Canonical contracts
 export { passthroughContract } from './contracts/passthrough.js'
 
-// Delegated OAuth scope lists — the ONE reader. Three copies of a
-// tolerant reader once split a JSON string into scope-shaped garbage and sent
-// it to Microsoft; consumers import this instead of remembering the rule.
-export { isScopeToken, readScopeList, type ScopeListReading } from './oauth-scopes.js'
-
 export { CapabilityBuilder, defineCapability } from './capability-builder.js'
 
 // The config-schema builder (`defineConfigSchema`) is `@pwfabric/core/config-schema`:

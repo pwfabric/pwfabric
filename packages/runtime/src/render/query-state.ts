@@ -29,8 +29,14 @@ const WHOLE = /^\s*\{\{\s*([^{}]+?)\s*\}\}\s*$/
 /** An expression that reads the signed-in visitor. */
 const READS_ME = /(?:^|[^\w.$])me\b/
 
-export function resolveQueryState<T>(query: T, state: Readonly<Record<string, unknown>>, me?: unknown): T {
-  const ctx = createExpressionContext({ state, me: me ?? null })
+/**
+ * `scope` is the rows of the OTHER sources of the page, by source id: a query
+ * value may read them (`{{slice(pluck(ann, 'id'), 0, 40)}}`), so a likes source
+ * asks for the items the list above it shows and not for every like there is.
+ * `state` and `me` always win over a source of the same id.
+ */
+export function resolveQueryState<T>(query: T, state: Readonly<Record<string, unknown>>, me?: unknown, scope?: Readonly<Record<string, unknown>>): T {
+  const ctx = createExpressionContext({ ...(scope ?? {}), state, me: me ?? null })
   const walk = (v: unknown): unknown => {
     if (typeof v === 'string') {
       if (!v.includes('{{')) return v
@@ -91,13 +97,27 @@ export function queryAsksForNothing(
   query: unknown,
   state: Readonly<Record<string, unknown>>,
   notFoundWhenEmpty = false,
-  me?: unknown
+  me?: unknown,
+  scope?: Readonly<Record<string, unknown>>
 ): boolean {
   if (!query || typeof query !== 'object') return false
   const filter = (query as { filter?: unknown }).filter
   if (!filter || typeof filter !== 'object') return false
-  const ctx = createExpressionContext({ state, me: me ?? null })
+  const ctx = createExpressionContext({ ...(scope ?? {}), state, me: me ?? null })
   const emptyKey = (n: Record<string, unknown>): boolean => {
+    // `in` of nothing (a list of ids that came out empty) matches no row: asking the host for it
+    // would pull the whole collection for the browser to throw away.
+    if (n.operator === 'in' && typeof n.field === 'string' && n.field !== '') {
+      if (Array.isArray(n.value)) return n.value.length === 0
+      if (typeof n.value === 'string') {
+        const w = WHOLE.exec(n.value)
+        if (w && w[1] !== undefined) {
+          const r = evaluate(w[1], ctx)
+          return r.success && Array.isArray(r.value) && r.value.length === 0
+        }
+      }
+      return false
+    }
     if (typeof n.field !== 'string' || n.field === '' || typeof n.value !== 'string') return false
     const whole = WHOLE.exec(n.value)
     if (!whole || whole[1] === undefined) return false

@@ -754,12 +754,12 @@ export interface AtomManifestConfig {
  * WHY THIS IS A RECORD AND NOT A STRING.
  *
  * Stated in prose, inside an atom's own `knowledge.configSchema` description
- * (e.g. *"permission: delegated Sites.Read.All is enough"*), three facts are
+ * (e.g. *"permission: delegated Records.Read is enough"*), three facts are
  * buried in a sentence and none is machine-readable: WHICH permission,
  * whether an ADMINISTRATOR of the identity provider's organisation must consent
  * to it, and WHY the atom needs it. Each
  * is a field here, because each has a consumer: the first builds the consent
- * request, the second warns before the user meets an opaque Microsoft error,
+ * request, the second warns before the user meets an opaque provider error,
  * the third answers "why does this app want to read all my sites?" on the
  * canvas card.
  *
@@ -769,11 +769,11 @@ export interface AtomManifestConfig {
  * supplies the input that request never had: where the need came from.
  */
 export interface AtomScopeDeclaration {
-  /** The scope itself, verbatim as the provider spells it (`Sites.Read.All`). */
+  /** The scope itself, verbatim as the provider spells it (`Records.Read`). */
   readonly name: string
   /**
-   * True when an administrator of the identity provider's organisation (in
-   * Microsoft Entra terms, a tenant admin) must consent — the user cannot grant it
+   * True when an administrator of the identity provider's organisation (a tenant
+   * administrator, say) must consent — the user cannot grant it
    * alone. Absent means "not stated", which is deliberately not the same as
    * `false`: an atom that has not been audited for admin consent should not
    * claim it needs none.
@@ -981,7 +981,7 @@ export interface AtomFileManifest {
    * The connection's config-schema. Same shape as a
    * capability's `config` — one definition of "what a config schema is" —
    * and, like `connection`, already present in production data
-   * (a first-party connector's `sites.knowledge.json`) but undeclared until
+   * (a first-party connector's `lists.knowledge.json`) but undeclared until
    * this field existed.
    */
   readonly configSchema?: AtomManifestConfig
@@ -1057,7 +1057,7 @@ export interface ConnectorEntityField {
  * A DECLARATION FOR HOSTS, NOT A FILTER. A composer binds the declared fields
  * and a validator checks reads against them; the engine does not read it. A
  * row MAY carry fields beyond the declared ones; the declared ones are the
- * contract. A connector whose entity types are not fixed (a SharePoint list
+ * contract. A connector whose entity types are not fixed (a list
  * the user names) declares none.
  */
 export interface ConnectorEntityDeclaration {

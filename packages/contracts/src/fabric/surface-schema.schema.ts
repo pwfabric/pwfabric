@@ -262,7 +262,7 @@ export const dataSourceSchema = z.object({
    * rows as answered. The own-records rewrite writes it.
    */
   serverQuery: z.boolean().optional(),
-  // which connection serves this source (e.g. 'graph-lists'); absent =
+  // which connection serves this source (e.g. 'rest-lists'); absent =
   // the app's own records of `entityType` (data-protocol §2.2).
   connector: z.string().optional(),
   // reference to the world connection/auth binding BY NAME;
@@ -325,6 +325,9 @@ export const dataSourceSchema = z.object({
       fn: z.enum(['count', 'sum', 'avg']),
       field: z.string().optional(),
       filter: z.record(z.string(), z.unknown()).optional(),
+      // One number per value of this field: the source binds `groups`,
+      // `[{ key, value, count }]`, beside `value` and `count`.
+      groupBy: z.string().optional(),
     })
     .optional(),
 })

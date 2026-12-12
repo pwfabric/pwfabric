@@ -3,18 +3,18 @@
  *
  * A REST engine is not a class. A class has a call signature, and a
  * hand-written engine that takes one options object where the runtime passes
- * two positional arguments ends up asking SharePoint for `lists/undefined`.
+ * two positional arguments ends up asking the API for `lists/undefined`.
  * A declaration has no signature to get wrong.
  *
  * WHAT THIS MODULE IS ALLOWED TO KNOW: how to turn seven declared facts into
  * an `HttpEntityConnector`. It must not know a vendor's name, and the
  * placement test measures exactly that — no provider name anywhere in
- * `packages/runtime`. Everything SharePoint-shaped lives in the declaration,
+ * `packages/runtime`. Everything specific to one API lives in the declaration,
  * which lives in the pack that ships the connector.
  *
  * WHAT THE BASE DOES NOT LEARN. `entityPathMapper` and `responseMapper` stay
  * plain functions on `HttpConnectorConfig`; this builds them. The pre-flight —
- * Graph cannot address a list before its site id is resolved — is handled by
+ * an API that cannot address a collection before an id is resolved — is handled by
  * constructing ONE base per resolved binding, so the mapper stays synchronous.
  * Making it asynchronous would teach a shared contract one vendor's
  * addressing dance.
@@ -27,11 +27,15 @@ import type { EngineDeclaration } from '@pwfabric/contracts'
 import { HttpEntityConnector } from '../entity/http-connector.js'
 import type {
   ConnectorQueryResult,
+  ConnectorFailureCode,
   ConnectorResult,
   EntityConnector,
 } from '../entity/connector.js'
 import type { EntityInstanceId, EntityQuery, EntityTypeId } from '../entity/types.js'
-import { applyEntityQuery } from '../entity/apply-query.js'
+import { applyEntityQuery, paginationOf } from '../entity/apply-query.js'
+import { expandRows } from '../entity/expand.js'
+import { registerLazyMedia } from './lazy-media.js'
+import { planDeclaredQuery, type DeclaredQueryPlan } from './declared-query.js'
 
 // ============================================================
 // VALUE TRANSFORMS — a CLOSED registry
@@ -50,19 +54,22 @@ import { applyEntityQuery } from '../entity/apply-query.js'
  * These two are named for what they DO, not for who needs them: the runtime
  * must not learn a vendor's name.
  */
-export const VALUE_TRANSFORMS: Readonly<Record<string, (value: unknown) => unknown>> = {
+export const VALUE_TRANSFORMS: Readonly<Record<string, (value: unknown, spec?: { readonly parts?: readonly string[] }) => unknown>> = {
   /**
-   * A field whose value is a JSON STRING describing a hosted file becomes the
-   * absolute URL. Image/Thumbnail-typed columns serialise this way and a
-   * consumer binding it into an `image` block needs a real URL.
+   * A field whose value is a JSON STRING holding an address in two members
+   * (an origin and a path: the declaration names them in `parts`) becomes the
+   * absolute URL. A column that serialises a picture this way needs this for a
+   * consumer binding it into an `image` block.
    */
-  'hosted-file-url': (value) => {
+  'json-url': (value, spec) => {
+    const parts = spec?.parts
+    if (!parts || parts.length !== 2) return value
     if (typeof value !== 'string' || !value.startsWith('{')) return value
     try {
-      const parsed = JSON.parse(value) as { serverUrl?: string; serverRelativeUrl?: string }
-      return parsed.serverUrl && parsed.serverRelativeUrl
-        ? `${parsed.serverUrl}${parsed.serverRelativeUrl}`
-        : value
+      const parsed = JSON.parse(value) as Record<string, unknown>
+      const origin = parsed[parts[0] as string]
+      const path = parsed[parts[1] as string]
+      return typeof origin === 'string' && origin && typeof path === 'string' && path ? `${origin}${path}` : value
     } catch {
       return value
     }
@@ -75,7 +82,7 @@ export const VALUE_TRANSFORMS: Readonly<Record<string, (value: unknown) => unkno
     typeof value === 'string' && value !== '' && !Number.isNaN(Number(value)) ? Number(value) : value,
 }
 
-function resolveTransform(use: string): (value: unknown) => unknown {
+function resolveTransform(use: string): (value: unknown, spec?: { readonly parts?: readonly string[] }) => unknown {
   const fn = VALUE_TRANSFORMS[use]
   if (!fn) {
     throw new Error(
@@ -94,11 +101,107 @@ function fill(template: string, bindings: Readonly<Record<string, string>>): str
   return template.replace(/\{(\w+)\}/g, (whole, key: string) => bindings[key] ?? whole)
 }
 
+/** A search argument that may take the place of a whole `{key}` value: text, number, boolean or a list of texts. */
+function wholeArg(v: unknown): v is string | number | boolean | string[] {
+  return typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean' || (Array.isArray(v) && v.every((e) => typeof e === 'string'))
+}
+
+/** An argument put INSIDE a longer string: quotes and backslashes removed so it can not break out of a quoted template or a JSON string. */
+function embeddedArg(v: unknown): string {
+  const text = typeof v === 'string' ? v : typeof v === 'number' || typeof v === 'boolean' ? String(v) : Array.isArray(v) && v.every((e) => typeof e === 'string') ? v.join(',') : ''
+  // eslint-disable-next-line no-control-regex
+  return text.replace(/["\\\x00-\x1f]/g, ' ')
+}
+
+/** A JSON template filled: strings take `{name}`; a string that is only `{from}`/`{size}` becomes the number. Bindings and from/size always win over `args`. */
+function fillJson(value: unknown, bindings: Readonly<Record<string, string>>, numbers: Readonly<Record<string, number>>, args: Readonly<Record<string, unknown>> = {}): unknown {
+  if (typeof value === 'string') {
+    const only = /^\{(\w+)\}$/.exec(value)
+    const key = only?.[1]
+    if (key !== undefined && Object.hasOwn(numbers, key)) return numbers[key]
+    if (key !== undefined && !Object.hasOwn(bindings, key) && Object.hasOwn(args, key) && wholeArg(args[key])) return args[key]
+    const argText: Record<string, string> = {}
+    for (const [k, v] of Object.entries(args)) argText[k] = embeddedArg(v)
+    return fill(value, { ...argText, ...bindings })
+  }
+  if (Array.isArray(value)) return value.map((v) => fillJson(v, bindings, numbers, args))
+  if (value && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([k, v]) => [k, fillJson(v, bindings, numbers, args)]))
+  }
+  return value
+}
+
+/**
+ * A search text that is a JSON object: its keys (see `engine.search`); anything else is plain text.
+ * Only `allowed` keys are kept when the declaration lists them; otherwise every key that does not
+ * collide with a bound/config key, `q`, `from` or `size` (the engine's own) is kept.
+ */
+function searchArgs(text: string, allowed: readonly string[] | undefined, reserved: ReadonlySet<string>): Record<string, unknown> | undefined {
+  if (!text.startsWith('{')) return undefined
+  try {
+    const v = JSON.parse(text) as unknown
+    if (!v || typeof v !== 'object' || Array.isArray(v)) return undefined
+    const out: Record<string, unknown> = {}
+    for (const [k, val] of Object.entries(v as Record<string, unknown>)) {
+      if (allowed ? !allowed.includes(k) : reserved.has(k)) continue
+      if (k === 'q' || k === 'size' || reserved.has(k) || !/^\w+$/.test(k)) continue
+      out[k] = val
+    }
+    return out
+  } catch {
+    return undefined
+  }
+}
+
+/** A row value fit to be ONE path segment: not `.`/`..`, no slash or backslash (also after decoding), no control characters. */
+function isSafeSegment(value: string): boolean {
+  let text = value
+  for (let i = 0; i < 3; i++) {
+    let next: string
+    try {
+      next = decodeURIComponent(text)
+    } catch {
+      return false
+    }
+    if (next === text) break
+    text = next
+  }
+  const t = text.trim()
+  // eslint-disable-next-line no-control-regex
+  return t !== '' && t !== '.' && t !== '..' && !/[\\/\x00-\x1f]/.test(t) && !/^\.+$/.test(t)
+}
+
 function readPath(source: unknown, path: string): unknown {
   return path.split('.').reduce<unknown>((acc, key) => {
     if (acc && typeof acc === 'object') return (acc as Record<string, unknown>)[key]
     return undefined
   }, source)
+}
+
+/** A failed read, carrying the status (or `network`) the transport reported. */
+class ReadFailure extends Error {
+  constructor(
+    message: string,
+    readonly code?: ConnectorFailureCode
+  ) {
+    super(message)
+  }
+}
+
+/** base64url of a text's UTF-8 bytes, no padding (a share id's encoding). */
+/**
+ * A value read along path SEGMENTS: for a key that itself holds dots or an `@`, which a dotted path cannot name.
+ * A segment indexes an object by key and a list by position (`'0'`).
+ */
+function readSegments(source: unknown, segments: readonly string[]): unknown {
+  return segments.reduce<unknown>((acc, seg) => (acc && typeof acc === 'object' ? (acc as Record<string, unknown>)[seg] : undefined), source)
+}
+
+function base64Url(text: string): string {
+  const bytes = new TextEncoder().encode(text)
+  let bin = ''
+  for (const b of bytes) bin += String.fromCharCode(b)
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
 }
 
 // ============================================================
@@ -154,7 +257,7 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
 
   // Fail at construction, not at the first read: a declaration naming a
   // transform nobody implements is broken whether or not anyone calls it.
-  const transforms = (d.transforms ?? []).map((t) => ({ field: t.field, fn: resolveTransform(t.use) }))
+  const transforms = (d.transforms ?? []).map((t) => ({ field: t.field, fn: resolveTransform(t.use), spec: t.parts ? { parts: t.parts } : undefined }))
 
   const stringConfig: Record<string, string> = {}
   for (const [k, v] of Object.entries(config)) {
@@ -166,7 +269,7 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
    * without, and the one this function used to compute before the config it
    * would have drawn on even existed.
    *
-   * `graph.microsoft.com/v1.0` is a constant because Graph is one address for
+   * `api.example.com/v1.0` is a constant when the API is one address for
    * everyone. A connection to the user's OWN API has no constant to state: the
    * address IS the thing the user supplies. `host: "{baseUrl}"` is how they
    * supply it, and the scheme is stripped after filling so a pasted
@@ -191,8 +294,7 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
    * record rather than code".
    *
    * `fill` on a string carrying no `{name}` returns that string, so a
-   * declaration without templates behaves as a literal one. `graph-lists`
-   * is the proof and has a test that says so.
+   * declaration without templates behaves as a literal one; a test says so.
    */
   const readItems = fill(d.read.items, stringConfig)
   const readId = fill(d.read.id, stringConfig)
@@ -234,8 +336,8 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
   function applyTransforms(row: Record<string, unknown>): Record<string, unknown> {
     if (transforms.length === 0) return row
     const out = { ...row }
-    for (const { field, fn } of transforms) {
-      if (field in out) out[field] = fn(out[field])
+    for (const { field, fn, spec } of transforms) {
+      if (field in out) out[field] = fn(out[field], spec)
     }
     return out
   }
@@ -251,7 +353,7 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
      * `flatten: "*"` means THE ITEM ITSELF IS THE BAG.
      *
      * `mapRow` starts from `{ id }` and only grows when `flatten` names a
-     * nested bag. Graph's bag is `fields`; flat REST has no bag because the
+     * nested bag. A list API's bag may be `fields`; flat REST has no bag because the
      * item is already the row — so without this a plain REST read produced
      * rows carrying nothing but `id`, and the panels rendered empty for a
      * reason no warning named.
@@ -265,6 +367,12 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
      */
     const bag = readFlatten === '*' ? item : readFlatten ? readPath(item, readFlatten) : undefined
     if (bag && typeof bag === 'object') Object.assign(row, bag as Record<string, unknown>)
+    // `read.rename`: a row key read from a path given as SEGMENTS, for a key that itself holds dots or an `@`
+    // (`{ link: ['item', '@api.link'] }`), which no dotted path can name and a page binding cannot read.
+    for (const [key, segments] of Object.entries(d.read.rename ?? {})) {
+      const v = readSegments(item, segments)
+      if (v !== undefined) row[key] = v
+    }
     return applyTransforms(row)
   }
 
@@ -332,6 +440,502 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
     return pending
   }
 
+  /** The fields a write never sends: the id and the platform's bookkeeping. */
+  function stripKeys(data: Record<string, unknown>): Record<string, unknown> {
+    const out: Record<string, unknown> = {}
+    for (const [k, v] of Object.entries(data)) {
+      if (k === 'id' || k === 'entityType' || k === 'createdAt' || k === 'updatedAt') continue
+      out[k] = v
+    }
+    return out
+  }
+
+  /** One development warning per key (never in a production build). */
+  function devWarn(key: string, message: string): void {
+    const nodeEnv = typeof process !== 'undefined' ? process.env?.['NODE_ENV'] : undefined
+    if (nodeEnv === 'production' || warned.has(key)) return
+    if (warned.size > 300) warned.clear()
+    warned.add(key)
+    console.warn(`[engine] ${message}`)
+  }
+
+  /**
+   * The headers of one read: the declaration's fixed `headers` (a mapped read
+   * only), plus `nonIndexed.headers` ONLY when the read filters or sorts on a
+   * column the declaration lists as unindexed (`nonIndexed.fields`, per entity
+   * type, `*` for every one). Never by default: an indexed query needs no
+   * switch, and the switch makes the host answer a threshold breach unreliably.
+   */
+  function readHeaders(entityType: EntityTypeId, plan: DeclaredQueryPlan): Record<string, string> | undefined {
+    const out: Record<string, string> = plan.mapped && d.query?.headers ? { ...d.query.headers } : {}
+    const ni = d.query?.nonIndexed
+    if (ni && plan.mapped) {
+      const listed = new Set([...(ni.fields['*'] ?? []), ...(ni.fields[String(entityType)] ?? [])])
+      const hit = plan.fieldsUsed.filter((f) => listed.has(f))
+      if (hit.length > 0) {
+        Object.assign(out, ni.headers)
+        devWarn(
+          `ni:${String(entityType)}:${hit.join(',')}`,
+          `"${name}" ${String(entityType)}: filters or sorts on non-indexed column(s) ${hit.join(', ')}; the read carries ${Object.keys(ni.headers).join(', ')} and may fail past the list-view threshold. Index the column(s) on the host.`
+        )
+      }
+    }
+    return Object.keys(out).length > 0 ? out : undefined
+  }
+
+  /**
+   * The rows of one read: the first page at the collection address with the
+   * declaration's params and the mapped query, then — when `query.next` is
+   * declared — each next-page link the answer names, ON THE DECLARED HOST
+   * ONLY (the token must not follow a link elsewhere), until there is none,
+   * `maxPages` pages were read, or the server-paged read has the rows it was
+   * asked for. `more` says rows were left unread.
+   */
+  const warned = new Set<string>()
+
+  /**
+   * ONE RECORD BY ITS ADDRESS (`query.recordKey`): `GET <collection>/<id>`. The
+   * host answers the record itself, not a list; a record that is not there
+   * (404) is no row.
+   */
+  async function readRecord(
+    base: HttpEntityConnector,
+    entityType: EntityTypeId,
+    overrides: Readonly<Record<string, string>>,
+    id: string,
+    query: EntityQuery
+  ): Promise<Record<string, unknown>[]> {
+    const bound = await resolveBindings(overrides)
+    const sel = planDeclaredQuery(d.query, query.select ? { select: query.select } : {})
+    const params = new URLSearchParams({ ...(d.params ?? {}), ...sel.params })
+    const qs = params.toString()
+    const url = origin + fill(d.path, { ...bound, entityType: String(entityType) }) + '/' + encodeURIComponent(id) + (qs ? `?${qs}` : '')
+    const answer = await base.exchange('GET', url, undefined, d.query?.headers)
+    if (!answer.success) {
+      if (answer.code === 404 || /not ?found/i.test(answer.error ?? '')) return []
+      throw new ReadFailure(answer.error, answer.code)
+    }
+    return answer.data && typeof answer.data === 'object' && !Array.isArray(answer.data) ? [mapRow(answer.data)] : []
+  }
+
+  /**
+   * The reader `expand` joins through. With a `recordKey` and few ids it fetches
+   * each target record by its address (a handful of tiny reads); with many ids
+   * it reads the target collection once (and says so in development).
+   */
+  function expandReader(base: HttpEntityConnector, overrides: Readonly<Record<string, string>>) {
+    return async (target: string, ids: readonly string[], key: string): Promise<Record<string, unknown>[]> => {
+      if (d.query?.recordKey && key === d.query.recordKey && ids.length <= 25) {
+        const rows = await Promise.all(ids.map((id) => readRecord(base, target as EntityTypeId, overrides, id, {})))
+        return rows.flat()
+      }
+      if (d.query?.recordKey && key === d.query.recordKey) {
+        devWarn(`exp:${target}`, `"${name}" ${target}: ${ids.length} ids to join; the whole target list is read once (more than 25 distinct ids).`)
+      }
+      const r = await readPages(base, target as EntityTypeId, overrides, planDeclaredQuery(undefined, {}), {})
+      return r.rows
+    }
+  }
+
+  async function readPages(
+    base: HttpEntityConnector,
+    entityType: EntityTypeId,
+    overrides: Readonly<Record<string, string>>,
+    plan: DeclaredQueryPlan,
+    query: EntityQuery
+  ): Promise<{ rows: Record<string, unknown>[]; more: boolean }> {
+    const bound = await resolveBindings(overrides)
+    const params = new URLSearchParams({ ...(d.params ?? {}), ...plan.params })
+    const qs = params.toString()
+    const first = origin + fill(d.path, { ...bound, entityType: String(entityType) }) + (qs ? `?${qs}` : '')
+    const headers = readHeaders(entityType, plan)
+    const nextLink = d.query?.next?.link
+    const maxPages = d.query?.next?.maxPages ?? 10
+    const cut = paginationOf(query.pagination)
+    const enough = plan.pagedByServer && cut?.limit !== undefined ? cut.limit : plan.wanted
+    const rows: Record<string, unknown>[] = []
+    let url: string | undefined = first
+    let pages = 0
+    while (url) {
+      const answer = await base.exchange('GET', url, undefined, headers)
+      if (!answer.success) throw new ReadFailure(answer.error, answer.code)
+      rows.push(...readList(answer.data).map(mapRow))
+      pages++
+      // `@odata.nextLink` is ONE key with a dot in it: the key as written is
+      // tried before the dotted path.
+      const body = answer.data as Record<string, unknown>
+      const next = nextLink ? (!Array.isArray(body) && nextLink in body ? body[nextLink] : readPath(body, nextLink)) : undefined
+      url = undefined
+      if (typeof next === 'string' && next) {
+        let sameHost = false
+        try {
+          sameHost = new URL(next, origin).origin === new URL(origin).origin
+        } catch {
+          sameHost = false
+        }
+        if (!sameHost) return { rows, more: true }
+        if (pages >= maxPages || (enough !== undefined && rows.length >= enough)) {
+          if (pages >= maxPages && (enough === undefined || rows.length < enough)) {
+            devWarn(`cap:${String(entityType)}`, `"${name}" ${String(entityType)}: stopped at the ${maxPages}-page cap with rows left unread; narrow the query (filter, top) instead of raising the cap.`)
+          }
+          return { rows, more: true }
+        }
+        url = new URL(next, origin).toString()
+      }
+    }
+    return { rows, more: false }
+  }
+
+  /**
+   * AUTHENTICATED MEDIA (`media`). A picture the API keeps behind the
+   * connection's token cannot be drawn by an `<img>`: the browser sends no
+   * token. Each declared field's URL is fetched here, with the token, and
+   * replaced by a `blob:` URL (a `data:` URL where the platform makes no
+   * blob URLs). The token goes to the declared host only: a URL elsewhere is
+   * reached through `via` on the declared host, or left as it is.
+   * Memoised per URL for the engine's life. A failed fetch leaves the value —
+   * except where `via` routes the picture through the connection: the stored
+   * address is then one the page cannot draw (no token, often a stale host),
+   * and an `<img>` pointing at it only earns a CSP error, so it becomes ''.
+   */
+  const mediaCache = new Map<string, Promise<string>>()
+  function mediaAddress(value: string, anyFile = false, viaTemplate: string | undefined = d.media?.via): string | undefined {
+    // Only an address: a text column that happens to sit in a media field
+    // ("hr-icon", "850") is not one, and would otherwise resolve against the
+    // API's host and spend a request (and a 403) on nothing.
+    if (!/^(https?:\/\/|\/(?!\/))/i.test(value.trim())) return undefined
+    let url: URL
+    try {
+      url = new URL(value, origin)
+    } catch {
+      return undefined
+    }
+    if (d.media?.rebase) {
+      try {
+        const home = new URL(fill(d.media.rebase, stringConfig))
+        if (url.origin !== home.origin) url = new URL(url.pathname + url.search, home.origin)
+      } catch {
+        return undefined
+      }
+    }
+    const extensions = d.media?.extensions
+    if (!anyFile && extensions && extensions.length > 0) {
+      const ext = /\.([a-z0-9]+)$/i.exec(url.pathname)?.[1]?.toLowerCase()
+      if (!ext || !extensions.some((e) => e.toLowerCase() === ext)) return undefined
+    }
+    if (url.protocol === 'blob:' || url.protocol === 'data:') return undefined
+    if (viaTemplate) {
+      return origin + fill(viaTemplate, { url: encodeURIComponent(url.toString()), urlBase64Url: base64Url(url.toString()) })
+    }
+    return url.origin === new URL(origin).origin ? url.toString() : undefined
+  }
+  function fetchMedia(value: string, anyFile = false, derived = false): Promise<string> {
+    // A derived picture is addressed by the declaration itself (declared host): no address check, and no stored value to fall back to.
+    const address = derived ? value : mediaAddress(value, anyFile)
+    if (!address) return Promise.resolve(value)
+    const failed = derived || d.media?.via ? '' : value
+    let pending = mediaCache.get(address)
+    if (!pending) {
+      pending = (async () => {
+        try {
+          let res: Response | undefined
+          const dl = d.media?.downloadUrl
+          if (dl && !derived) {
+            // The signed address is CORS-enabled where the redirect to it is not: look it up (token), then fetch it plain.
+            const rendition = dl.thumbnail
+            const lookup = mediaAddress(value, anyFile, rendition ? rendition.via.split('{size}').join(rendition.size) : dl.via)
+            try {
+              const info = lookup ? await fetch(lookup, { headers: await authHeaders() }) : undefined
+              const body = info && info.ok ? ((await info.json()) as Record<string, unknown>) : undefined
+              // the smaller rendition when the answer names one (a few KB), else the file itself
+              const thumb = rendition && body ? readSegments(body, rendition.path.map((s) => s.split('{size}').join(rendition.size))) : undefined
+              if (typeof thumb === 'string' && thumb.toLowerCase().startsWith('https://')) {
+                try {
+                  const small = await fetch(thumb)
+                  if (small.ok) res = small
+                } catch {
+                  /* the file itself, below */
+                }
+              }
+              const signed = body ? readSegments(body, dl.path) : undefined
+              if (!res && typeof signed === 'string' && signed.toLowerCase().startsWith('https://')) {
+                const direct = await fetch(signed)
+                if (direct.ok) res = direct
+              }
+            } catch {
+              /* falls back to the declared path */
+            }
+          }
+          if (!res) res = await fetch(address, { headers: await authHeaders() })
+          if (!res.ok) return failed
+          const blob = await res.blob()
+          if (d.media?.maxBytes !== undefined && blob.size > d.media.maxBytes) return failed
+          if (typeof URL.createObjectURL === 'function') return URL.createObjectURL(blob)
+          const bytes = new Uint8Array(await blob.arrayBuffer())
+          let bin = ''
+          for (const b of bytes) bin += String.fromCharCode(b)
+          return `data:${blob.type || 'application/octet-stream'};base64,${btoa(bin)}`
+        } catch {
+          return failed
+        }
+      })()
+      // A failure is not remembered: the next read tries again.
+      pending.then((v) => {
+        if (v === failed && !derived) mediaCache.delete(address)
+      })
+      mediaCache.set(address, pending)
+    }
+    return pending
+  }
+  /**
+   * ENRICHMENT (`enrich`): fields only a read per row returns (an API that
+   * returns `birthday`). Answers are kept per row id; a failed read leaves '' and is
+   * not retried within the page.
+   */
+  const enriched = new Map<string, Promise<Record<string, unknown>>>()
+  async function withEnrichment<T extends Record<string, unknown>>(rows: readonly T[]): Promise<T[]> {
+    const e = d.enrich
+    if (!e || d.auth.type === 'none') return [...rows]
+    const wanted = rows.filter((r) => typeof r['id'] === 'string' && (!e.when || r[e.when.field] === e.when.equals)).slice(0, e.max ?? 200)
+    const urlOf = (r: Record<string, unknown>): string => {
+      const own: Record<string, string> = {}
+      for (const [k, v] of Object.entries(r)) if (typeof v === 'string' || typeof v === 'number') own[k] = encodeURIComponent(String(v))
+      return fill(e.path, own)
+    }
+    const pick = (body: unknown): Record<string, unknown> => {
+      const out: Record<string, unknown> = {}
+      for (const f of e.fields) {
+        const v = body && typeof body === 'object' ? (body as Record<string, unknown>)[f] : undefined
+        out[f] = typeof v === 'string' || typeof v === 'number' ? v : ''
+      }
+      return out
+    }
+    const blank = pick(undefined)
+    const todo = wanted.filter((r) => !enriched.has(String(r['id'])))
+    const settle = (r: Record<string, unknown>, p: Promise<Record<string, unknown>>): void => {
+      enriched.set(String(r['id']), p)
+    }
+    if (e.batch) {
+      const size = e.batch.size ?? 20
+      for (let i = 0; i < todo.length; i += size) {
+        const chunk = todo.slice(i, i + size)
+        const answer: Promise<Map<string, Record<string, unknown>>> = (async () => {
+          const got = new Map<string, Record<string, unknown>>()
+          try {
+            const res = await fetch(origin + e.batch!.path, {
+              method: 'POST',
+              headers: { ...(await authHeaders()), 'Content-Type': 'application/json' },
+              body: JSON.stringify({ requests: chunk.map((r, n) => ({ id: String(n), method: 'GET', url: urlOf(r) })) }),
+            })
+            if (!res.ok) return got
+            const body = (await res.json()) as { responses?: { id?: string; status?: number; body?: unknown }[] }
+            for (const x of body.responses ?? []) if (x.status === 200 && x.id !== undefined) got.set(x.id, pick(x.body))
+          } catch {
+            // left blank
+          }
+          return got
+        })()
+        chunk.forEach((r, n) => settle(r, answer.then((m) => m.get(String(n)) ?? blank)))
+      }
+    } else {
+      for (const r of todo) {
+        settle(r, (async () => {
+          try {
+            const res = await fetch(origin + urlOf(r), { headers: await authHeaders() })
+            return res.ok ? pick(await res.json()) : blank
+          } catch {
+            return blank
+          }
+        })())
+      }
+    }
+    return Promise.all(
+      rows.map(async (r) => {
+        const got = enriched.get(String(r['id']))
+        return got && wanted.includes(r) ? ({ ...r, ...(await got) } as T) : r
+      })
+    )
+  }
+  /** A filled derived-media address stays on the connector's origin and under the template's fixed prefix (the part before its first placeholder). */
+  function staysUnder(address: string, template: string): boolean {
+    try {
+      const home = new URL(origin)
+      const url = new URL(address)
+      if (url.origin !== home.origin) return false
+      const fixed = new URL(origin + template.slice(0, Math.max(0, template.indexOf('{') === -1 ? template.length : template.indexOf('{')))).pathname
+      return url.pathname.startsWith(fixed)
+    } catch {
+      return false
+    }
+  }
+  async function withMedia<T extends Record<string, unknown>>(rows: readonly T[]): Promise<T[]> {
+    const fields = d.media?.fields ?? []
+    const derived = d.media?.derived ?? []
+    if ((fields.length === 0 && derived.length === 0) || d.auth.type === 'none') return [...rows]
+    return Promise.all(
+      rows.map(async (row) => {
+        const out: Record<string, unknown> = { ...row }
+        const lazyFields = new Set(d.media?.lazy ?? [])
+        for (const f of fields) {
+          const v = out[f]
+          if (typeof v !== 'string' || !v) continue
+          // A lazy field leaves a token (only for a value that is a picture address): the picture is fetched when a block asks.
+          if (lazyFields.has(f) && mediaAddress(v)) out[f] = registerLazyMedia(() => fetchMedia(v))
+          else out[f] = await fetchMedia(v)
+        }
+        for (const dv of derived) {
+          const own: Record<string, string> = {}
+          let safe = true
+          for (const k of dv.path.matchAll(/\{(\w+)\}/g)) {
+            const v = row[k[1]!]
+            if ((typeof v === 'string' || typeof v === 'number') && !isSafeSegment(String(v))) safe = false
+          }
+          for (const [k, v] of Object.entries(row)) if (typeof v === 'string' || typeof v === 'number') own[k] = encodeURIComponent(String(v))
+          const address = origin + fill(dv.path, own)
+          if (!safe || !staysUnder(address, dv.path)) {
+            out[dv.field] = ''
+            continue
+          }
+          out[dv.field] = dv.lazy ? registerLazyMedia(() => fetchMedia(address, true, true)) : await fetchMedia(address, true, true)
+        }
+        for (const f of d.media?.jsonFields ?? []) {
+          const v = out[f]
+          if (typeof v !== 'string' || !v.startsWith('[')) continue
+          try {
+            const list = JSON.parse(v) as unknown
+            if (!Array.isArray(list)) continue
+            const bound = await Promise.all(
+              list.map(async (e: unknown) => {
+                const entry = e as { url?: unknown }
+                if (!entry || typeof entry !== 'object' || typeof entry.url !== 'string') return e
+                const url = entry.url
+                return { ...entry, url: lazyFields.has(f) && mediaAddress(url, true) ? registerLazyMedia(() => fetchMedia(url, true)) : await fetchMedia(url, true) }
+              })
+            )
+            out[f] = JSON.stringify(bound)
+          } catch {
+            // not JSON: left as it is
+          }
+        }
+        return out as T
+      })
+    )
+  }
+
+  /**
+   * FILES OF A WRITE (`write.upload`). `$files` (the writer's reserved key)
+   * holds `File`s: each is checked against `maxBytes`, then sent with one
+   * `PUT` to the declared path (name made safe, a taken name renamed by the
+   * API), and the record's `field` receives the JSON list of what was stored
+   * (after any list it already holds).
+   *
+   * A CHANGE THAT NAMES THE LIST (`id` given, `rest[field]` a JSON list) keeps
+   * only those entries the record really holds, matched by `id` (else by
+   * `name`) and written back as STORED: a page reads the list with its
+   * addresses bound to blob: URLs, which must never be written back. So a
+   * change can drop entries and add `$files` without overwriting the rest.
+   */
+  async function uploadedWith(
+    entityType: EntityTypeId,
+    data: Record<string, unknown>,
+    id?: EntityInstanceId
+  ): Promise<{ ok: true; data: Record<string, unknown>; pictures?: Record<string, string> } | { ok: false; error: string }> {
+    const { $files: files, $images: images, $imageFields: imageFields, $imageAlts: imageAlts, ...rest } = data
+    const how = d.write?.upload
+    if (how && id !== undefined && typeof rest[how.field] === 'string' && String(rest[how.field]).startsWith('[')) {
+      let given: Array<{ id?: unknown; name?: unknown }> = []
+      try {
+        given = JSON.parse(String(rest[how.field])) as typeof given
+      } catch {
+        return { ok: false, error: `The list "${how.field}" is not valid JSON.` }
+      }
+      const bound = await resolveBindings({})
+      const base = await baseFor({})
+      const answer = await base.exchange('GET', origin + fill(d.path, { ...bound, entityType: String(entityType) }) + '/' + encodeURIComponent(String(id)) + (d.params?.['expand'] ? `?expand=${d.params['expand']}` : ''))
+      if (!answer.success) return { ok: false, error: answer.error }
+      const raw = (Array.isArray(answer.data) ? {} : answer.data) as Record<string, unknown>
+      const flat = readFlatten && readFlatten !== '*' ? (raw[readFlatten] as Record<string, unknown> | undefined) : raw
+      let held: Array<{ id?: unknown; name?: unknown }> = []
+      try {
+        const text = flat?.[how.field]
+        held = typeof text === 'string' && text.startsWith('[') ? (JSON.parse(text) as typeof held) : []
+      } catch {
+        held = []
+      }
+      const kept = given
+        .map((g) => held.find((h) => (g.id !== undefined && g.id !== '' ? h.id === g.id : h.name === g.name)))
+        .filter((h): h is NonNullable<typeof h> => h !== undefined)
+      rest[how.field] = JSON.stringify(kept)
+    }
+    if (files === undefined && images === undefined) return { ok: true, data: rest }
+    if (!how) return { ok: false, error: `engine "${name}" declares no upload (write.upload)` }
+    if (images !== undefined && !how.pictureValue) return { ok: false, error: `engine "${name}" declares no picture value (write.upload.pictureValue)` }
+    // PICTURE COLUMNS (`$images` + `$imageFields`, parallel lists): each file is stored like a `$files` one, and the
+    // record's column NAMED at the same position receives the picture value the declaration builds
+    // (`upload.pictureValue`, with the alt text when `$imageAlts` names one) instead of joining the `field` list.
+    const pictures: Array<{ field: string; file: Blob }> = []
+    if (images !== undefined) {
+      const fl = (Array.isArray(images) ? images : [images]) as Blob[]
+      const names = (Array.isArray(imageFields) ? imageFields : [imageFields]) as unknown[]
+      if (fl.length !== names.length || names.some((n) => typeof n !== 'string' || n === '')) {
+        return { ok: false, error: '$images and $imageFields must be lists of the same length, the second one of column names.' }
+      }
+      fl.forEach((file, i) => pictures.push({ field: names[i] as string, file }))
+    }
+    if (files === undefined && pictures.length === 0) return { ok: true, data: rest }
+    const list = (files === undefined ? [] : Array.isArray(files) ? files : [files]) as Blob[]
+    const all = [...list, ...pictures.map((p) => p.file)]
+    const named = all.map((f) => ({ file: f, name: safeFileName((f as { name?: string }).name ?? 'file') }))
+    for (const { file, name: fileName } of named) {
+      if (file.size > how.maxBytes) {
+        return { ok: false, error: `FILE_TOO_LARGE: "${fileName}" is ${file.size} bytes; the limit is ${how.maxBytes}.` }
+      }
+    }
+    const bound = await resolveBindings({})
+    const stored: Array<{ url: string; name: string; type: string; id?: string }> = []
+    const pictureValues: Record<string, string> = {}
+    const alts = (Array.isArray(imageAlts) ? imageAlts : []) as unknown[]
+    for (const [index, { file, name: fileName }] of named.entries()) {
+      const template = how.paths?.[String(entityType)] ?? how.path
+      const url = origin + fill(template, { ...bound, name: encodeURIComponent(fileName) }) + (how.query ? (template.includes('?') ? '&' : '?') + how.query : '')
+      const res = await fetch(url, { method: 'PUT', headers: { ...(await authHeaders()), 'Content-Type': file.type || 'application/octet-stream' }, body: file })
+      if (!res.ok) return { ok: false, error: `UPLOAD_FAILED: "${fileName}" (${res.status})` }
+      const answer = (await res.json()) as Record<string, unknown>
+      const text = (key: string): string | undefined => (typeof answer[key] === 'string' ? (answer[key] as string) : undefined)
+      const item = { id: text(how.response?.id ?? 'id'), name: text(how.response?.name ?? 'name'), webUrl: text(how.response?.address ?? 'url') }
+      let rel = ''
+      let host = ''
+      try {
+        const u = new URL(item.webUrl ?? '')
+        rel = decodeURIComponent(u.pathname)
+        host = u.origin
+      } catch {
+        return { ok: false, error: `UPLOAD_FAILED: "${fileName}" (no address answered)` }
+      }
+      if (index >= list.length) {
+        const alt = alts[index - list.length]
+        const hasAlt = typeof alt === 'string' && alt !== ''
+        const value: Record<string, string> = {}
+        for (const [key, template] of Object.entries(how.pictureValue!)) {
+          if (template.includes('{alt}') && !hasAlt) continue
+          value[key] = template.split('{name}').join(item.name ?? fileName).split('{origin}').join(host).split('{path}').join(rel).split('{alt}').join(hasAlt ? alt : '')
+        }
+        pictureValues[pictures[index - list.length]!.field] = JSON.stringify(value)
+        continue
+      }
+      const type = /^image\//.test(file.type) ? 'image' : /^video\//.test(file.type) ? 'video' : 'file'
+      stored.push({ url: rel, name: item.name ?? fileName, type, ...(item.id ? { id: item.id } : {}) })
+    }
+    // The picture values are the host's own shape: they go to the record AFTER the read-direction transforms (hosted-file-url would turn them into addresses).
+    if (list.length === 0) return { ok: true, data: rest, pictures: pictureValues }
+    const before = typeof rest[how.field] === 'string' && String(rest[how.field]).startsWith('[') ? (JSON.parse(String(rest[how.field])) as unknown[]) : []
+    return { ok: true, data: { ...rest, [how.field]: JSON.stringify([...before, ...stored]) }, pictures: pictureValues }
+  }
+  function safeFileName(raw: string): string {
+    const cleaned = raw.replace(/[\\/:*?"<>|#%]/g, '_').replace(/^\.+/, '').trim()
+    return cleaned || 'file'
+  }
+
   /** A query may name its own binding overrides (e.g. a different site). */
   function overridesFrom(query: EntityQuery | undefined): Record<string, string> {
     const out: Record<string, string> = {}
@@ -341,41 +945,129 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
     return out
   }
 
+  /** A declared search (`search`): the text POSTed as the declaration's body, hits read into rows. */
+  async function searchQuery(_entityType: EntityTypeId, query: EntityQuery): Promise<ConnectorQueryResult> {
+    const how = d.search!
+    try {
+      const rawText = typeof query.search === 'string' ? query.search.trim() : ''
+      const args = searchArgs(rawText, how.args, new Set(Object.keys(await resolveBindings({}))))
+      const text = args ? rawText : rawText.replace(/["\\]/g, ' ').trim()
+      const cut = paginationOf(query.pagination)
+      const wanted = cut?.limit ?? 25
+      if (text === '') return { success: true, result: { items: [], total: 0, offset: 0, limit: wanted, hasMore: false } }
+      const bound = await resolveBindings({})
+      const size = Math.min(how.pageSize ?? 25, wanted)
+      const maxPages = how.maxPages ?? 4
+      const base = await baseFor({})
+      const rows: Record<string, unknown>[] = []
+      let more = false
+      let from = cut?.offset ?? 0
+      for (let page = 0; page < maxPages; page++) {
+        const body = fillJson(how.body, { ...bound, q: args ? '' : text }, { from, size }, args)
+        const answer = await base.exchange(how.method, origin + fill(how.path, bound), body as Record<string, unknown>)
+        if (!answer.success) return { success: false, error: answer.error, ...(answer.code !== undefined ? { code: answer.code } : {}) }
+        const hits = readPath(answer.data, how.items)
+        const list = Array.isArray(hits) ? hits : []
+        for (const hit of list) {
+          const row: Record<string, unknown> = {}
+          for (const [key, path] of Object.entries(how.map)) {
+            const v = readPath(hit, path)
+            if (v !== undefined) row[key] = v
+          }
+          rows.push(row)
+        }
+        more = how.more ? readPath(answer.data, how.more) === true : false
+        from += size
+        if (!more || list.length === 0 || rows.length >= wanted) break
+      }
+      const items = rows.slice(0, wanted)
+      return { success: true, result: { items, total: (cut?.offset ?? 0) + items.length + (more || rows.length > wanted ? 1 : 0), offset: cut?.offset ?? 0, limit: wanted, hasMore: more || rows.length > wanted } }
+    } catch (err) {
+      return { success: false, error: err instanceof Error ? err.message : 'engine search failed' }
+    }
+  }
+
   return {
     name,
     type: 'custom' as const,
 
     async query(entityType: EntityTypeId, query: EntityQuery): Promise<ConnectorQueryResult> {
+      if (d.search) return searchQuery(entityType, query)
       try {
-        const base = await baseFor(overridesFrom(query))
+        const overrides = overridesFrom(query)
+        const base = await baseFor(overrides)
         // A declared engine talks to a FOREIGN API. The base connector would
         // serialise the surface's query as the platform's own wire params —
         // `filter=<json>&sort=&limit=&offset=` — which mean nothing there:
-        // Microsoft Graph answers 400 to any list read carrying `filter=`
-        // (sort-only reads happen to pass, so half the pages would be live and
-        // half fallback). Fetch with the declaration's own params only and apply the query
-        // here, where every declared engine speaks the same query language.
-        const res = await base.query(entityType, {})
-        if (!res.success) return res
-        return { success: true, result: applyEntityQuery(res.result.items, query) }
+        // A foreign API may answer 400 to any list read carrying `filter=`.
+        // What the declaration MAPS (`query`) is put to the API in its own
+        // words; everything is then applied here as well, where every
+        // declared engine speaks the same query language. Re-applying a
+        // filter the API already applied keeps the same rows; pagination is
+        // re-applied only where the API did not page.
+        const plan = planDeclaredQuery(d.query, query)
+        if (plan.matchesNothing) {
+          // `in` of nothing: no row can match, so nothing is read (reading the list to drop every row would be the whole-list pull this mapping exists to avoid).
+          const cutNone = paginationOf(query.pagination)
+          return { success: true, result: { items: [], total: 0, offset: cutNone?.offset ?? 0, limit: cutNone?.limit ?? 0, hasMore: false } }
+        }
+        if (plan.recordId !== undefined) {
+          const one = await readRecord(base, entityType, overrides, plan.recordId, query)
+          const kept = applyEntityQuery(one, { ...(query.filter ? { filter: query.filter } : {}) }).items
+          const expandedOne = await expandRows(kept, query.expand, expandReader(base, overrides))
+          const itemsOne = await withMedia(await withEnrichment(expandedOne))
+          return { success: true, result: { items: itemsOne, total: itemsOne.length, offset: 0, limit: itemsOne.length, hasMore: false } }
+        }
+        if (plan.clientSide.length > 0) {
+          devWarn(
+            `cs:${String(entityType)}:${plan.clientSide.join('|')}`,
+            `"${name}" ${String(entityType)}: part of the query is applied in the browser, after the API sent more rows than the page needs: ${plan.clientSide.join('; ')}.`
+          )
+        }
+        const read = await readPages(base, entityType, overrides, plan, query)
+        const local: EntityQuery = {
+          ...(query.filter ? { filter: query.filter } : {}),
+          ...(query.search && !plan.searchMapped ? { search: query.search } : {}),
+          ...(query.sort ? { sort: query.sort } : {}),
+          ...(plan.pagedByServer ? {} : query.pagination ? { pagination: query.pagination } : {}),
+        }
+        const applied = applyEntityQuery(read.rows, local)
+        const cut = paginationOf(query.pagination)
+        const result = plan.pagedByServer
+          ? {
+              items: applied.items,
+              total: (cut?.offset ?? 0) + applied.items.length + (read.more ? 1 : 0),
+              offset: cut?.offset ?? 0,
+              limit: cut?.limit ?? applied.items.length,
+              hasMore: read.more,
+            }
+          : { ...applied, hasMore: applied.hasMore || read.more }
+        const expanded = await expandRows(result.items, query.expand, expandReader(base, overrides))
+        const items = await withMedia(await withEnrichment(expanded))
+        return { success: true, result: { ...result, items } }
       } catch (err) {
+        if (err instanceof ReadFailure) return { success: false, error: err.message, ...(err.code !== undefined ? { code: err.code } : {}) }
         return { success: false, error: err instanceof Error ? err.message : 'engine query failed' }
       }
     },
 
     async read(entityType: EntityTypeId, instanceId: EntityInstanceId): Promise<ConnectorResult> {
-      const result = await this.query(entityType, {})
+      const result = await this.query(entityType, { filter: { field: d.query?.recordKey ?? 'id', operator: 'eq', value: String(instanceId) } })
       if (!result.success) return { success: false, error: result.error }
       const match = result.result.items.find((i) => (i as { id?: unknown }).id === instanceId)
       return match ? { success: true, data: match } : { success: false, error: 'Not found' }
     },
 
-    async create(entityType: EntityTypeId, data: Record<string, unknown>): Promise<ConnectorResult> {
+    async create(entityType: EntityTypeId, rawData: Record<string, unknown>): Promise<ConnectorResult> {
       try {
+        const sent = await uploadedWith(entityType, rawData)
+        if (!sent.ok) return { success: false, error: sent.error }
+        const data = sent.data
         const base = await baseFor({})
         // The wrap belongs to the LAYER: the base posts whatever it is handed,
         // and the declaration says what shape to hand it.
-        const body = d.write?.bodyWrap ? { [d.write.bodyWrap]: applyTransforms(data) } : applyTransforms(data)
+        const written = { ...applyTransforms(data), ...(sent.pictures ?? {}) }
+        const body = d.write?.bodyWrap ? { [d.write.bodyWrap]: written } : written
         const result = await base.create(entityType, body)
         return result.success ? { success: true, data: mapRow(result.data) } : result
       } catch (err) {
@@ -383,8 +1075,42 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
       }
     },
 
-    async update(): Promise<ConnectorResult> {
-      return { success: false, error: 'declared engines do not support update yet' }
+    /**
+     * A change, AS DECLARED (`write.update`): its method, its path below the
+     * collection (`{id}` filled; default `/{id}`) and its own body wrap. A
+     * declaration without `write.update` still refuses, naming why — an API
+     * whose update shape nobody stated is not guessed at.
+     */
+    async update(
+      entityType: EntityTypeId,
+      instanceId: EntityInstanceId,
+      rawData: Record<string, unknown>
+    ): Promise<ConnectorResult> {
+      const how = d.write?.update
+      if (!how) {
+        return { success: false, error: `engine "${name}" declares no update (write.update)` }
+      }
+      try {
+        const sent = await uploadedWith(entityType, rawData, instanceId)
+        if (!sent.ok) return { success: false, error: sent.error }
+        const data = sent.data
+        const bound = await resolveBindings({})
+        const collection = origin + fill(d.path, { ...bound, entityType: String(entityType) })
+        const suffix = fill(how.path ?? '/{id}', { id: encodeURIComponent(String(instanceId)) })
+        const fields = { ...applyTransforms(stripKeys(data)), ...(sent.pictures ?? {}) }
+        const body = how.bodyWrap ? { [how.bodyWrap]: fields } : fields
+        const base = await baseFor({})
+        const answer = await base.exchange(how.method, collection + suffix, body)
+        if (!answer.success) return answer
+        const raw = Array.isArray(answer.data) ? {} : answer.data
+        // An API answers a change with the whole item, the changed bag alone
+        // (a `…/fields` bag) or nothing (204): the row is built from what
+        // came back, over the id that was changed.
+        const mapped = readFlatten && raw[readFlatten] ? mapRow(raw) : applyTransforms({ ...raw })
+        return { success: true, data: { ...fields, ...mapped, id: instanceId } }
+      } catch (err) {
+        return { success: false, error: err instanceof Error ? err.message : 'engine update failed' }
+      }
     },
 
     async delete(entityType: EntityTypeId, instanceId: EntityInstanceId): Promise<ConnectorResult> {

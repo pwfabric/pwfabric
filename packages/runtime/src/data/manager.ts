@@ -139,6 +139,7 @@ function withListParams(url: string, query: EntityQuery | undefined): string {
         .map((s) => `${s.field}:${s.direction === 'desc' ? 'desc' : 'asc'}`)
     : []
   if (sort.length > 0) params.set('sort', sort.join(','))
+  if (typeof query.search === 'string' && query.search.trim()) params.set('search', query.search.trim())
   const cut = paginationOf(query.pagination)
   if (cut) {
     if (cut.offset > 0) params.set('offset', String(cut.offset))

@@ -5,7 +5,7 @@
  *
  * Runtime spine implementation
  * Surface rendering pipeline, layout system, primitives
- * Binding engine, auth, cache, graph resolver
+ * Binding engine, auth, cache
  *
  * @module @pwfabric/runtime
  */
@@ -51,14 +51,12 @@ export * from './executor.js'
 // Surface rendering pipeline
 export * from './surface/index.js'
 
-// Binding, cache. The Microsoft Graph resolver is `@pwfabric/runtime/graph`:
-// no page draws through it, and this root is what every visitor's page carries
-// (embed.js exposes it whole to blocks).
+// Binding, cache. This root is what every visitor's page carries (embed.js exposes it whole to blocks).
 export * from './binding/index.js'
 export * from './cache/index.js'
 
 // Auth is intentionally NOT part of the default export: it holds the
-// MSAL/API-key providers, and pulling them into the default barrel would make
+// OAuth2/API-key providers, and pulling them into the default barrel would make
 // every consumer of `.` — including `@pwfabric/embed`'s browser-facing IIFE
 // build — carry them along. Available explicitly via `@pwfabric/runtime/auth`.
 

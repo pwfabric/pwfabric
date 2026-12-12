@@ -217,3 +217,11 @@ describe('contains / startsWith fold Turkish text (3.11)', () => {
     expect(find('contains', 'levrek')).toEqual(['Izgara Levrek'])
   })
 })
+
+describe('applyEntityQuery: slash paths', () => {
+  it('reads a nested field written as a slash path (start/dateTime) like a dotted one', () => {
+    const rows = [{ id: '1', start: { dateTime: '2026-12-10T10:00:00' } }, { id: '2', start: { dateTime: '2026-12-01T10:00:00' } }]
+    const out = applyEntityQuery(rows, { filter: { field: 'start/dateTime', operator: 'gte', value: '2026-12-05T00:00:00' } })
+    expect(out.items.map((r) => r['id'])).toEqual(['1'])
+  })
+})

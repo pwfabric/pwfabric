@@ -23,6 +23,7 @@
 import { foldForSearch } from '@pwfabric/contracts'
 import type {
   EntityAggregate,
+  EntityAggregateGroup,
   EntityAggregateResult,
   EntityFilter,
   EntityQuery,
@@ -34,9 +35,9 @@ type Row = Record<string, unknown>
 
 function readField(row: Row, field: string): unknown {
   if (field in row) return row[field]
-  // dotted path (`owner.displayName`)
+  // dotted path (`owner.displayName`), or a slash path (`start/dateTime`)
   let cur: unknown = row
-  for (const part of field.split('.')) {
+  for (const part of field.split(/[./]/)) {
     if (cur === null || cur === undefined || typeof cur !== 'object') return undefined
     cur = (cur as Row)[part]
   }
@@ -54,6 +55,9 @@ function toComparable(v: unknown): number | string | undefined {
 /** Loose equality for filter values: `'3' eq 3`, `true eq 'true'`, dates by time. */
 function looseEq(a: unknown, b: unknown): boolean {
   if (a === b) return true
+  // An absent field and a null are the same "empty": a host that omits an empty column answers a row without it,
+  // and `field eq null` (an open publish window) must keep it, as the host's own filter did.
+  if ((a === null || a === undefined) && (b === null || b === undefined)) return true
   if (a === null || a === undefined || b === null || b === undefined) return false
   if (a instanceof Date || b instanceof Date) {
     const ta = a instanceof Date ? a.getTime() : new Date(String(a)).getTime()
@@ -231,6 +235,39 @@ export function normalizeEntitySort(sort: unknown): EntitySortField[] {
 export function aggregateEntities(items: readonly Row[], aggregate: EntityAggregate): EntityAggregateResult {
   const filter = aggregate.filter
   const rows = filter ? items.filter((r) => matchesEntityFilter(r, filter)) : items
+  const overall = reduceRows(rows, aggregate)
+  if (!aggregate.groupBy) return overall
+  return { ...overall, groupBy: aggregate.groupBy, groups: groupRows(rows, aggregate.groupBy, aggregate) }
+}
+
+/**
+ * The text a grouped value is keyed by: a string as it is, a number or a
+ * boolean written out, nothing (null, undefined, '') as `''`. A list or an
+ * object is keyed by its JSON, so two equal lookups fall in one group.
+ */
+export function groupKeyOf(value: unknown): string {
+  if (value === null || value === undefined) return ''
+  if (typeof value === 'string') return value
+  if (typeof value === 'number' || typeof value === 'boolean') return String(value)
+  return JSON.stringify(value)
+}
+
+/** One `{ key, value, count }` per distinct `groupBy` value, in first-seen order. */
+function groupRows(rows: readonly Row[], groupBy: string, aggregate: EntityAggregate): EntityAggregateGroup[] {
+  const groups = new Map<string, Row[]>()
+  for (const r of rows) {
+    const key = groupKeyOf(readField(r, groupBy))
+    const list = groups.get(key)
+    if (list) list.push(r)
+    else groups.set(key, [r])
+  }
+  return [...groups].map(([key, members]) => {
+    const { value, count } = reduceRows(members, aggregate)
+    return { key, value, count }
+  })
+}
+
+function reduceRows(rows: readonly Row[], aggregate: EntityAggregate): EntityAggregateResult {
   const base = { fn: aggregate.fn, ...(aggregate.field ? { field: aggregate.field } : {}), count: rows.length }
   if (aggregate.fn === 'count') return { ...base, value: rows.length }
   if (!aggregate.field) return { ...base, value: null }
@@ -278,8 +315,38 @@ export function paginationOf(pagination: unknown): { readonly offset: number; re
   return { offset, ...(limit !== undefined ? { limit } : {}) }
 }
 
+/** The folded words of a free-text search; none for an empty or non-text one. */
+export function searchWordsOf(search: unknown): string[] {
+  if (typeof search !== 'string') return []
+  return foldForSearch(search)
+    .split(/\s+/)
+    .filter((w) => w.length > 0)
+}
+
 /**
- * Apply filter → sort → pagination to an in-memory list and return the
+ * Whether a row holds EVERY word of a search in its text: each word must be
+ * found in one of the row's string or number values (top level, and one level
+ * down in a lookup object or a list of them). `id` and the platform's
+ * bookkeeping fields are not searched.
+ */
+export function matchesSearch(row: Row, words: readonly string[]): boolean {
+  if (words.length === 0) return true
+  const texts: string[] = []
+  const take = (v: unknown, depth: number): void => {
+    if (typeof v === 'string') texts.push(foldForSearch(v))
+    else if (typeof v === 'number') texts.push(String(v))
+    else if (depth > 0 && Array.isArray(v)) v.forEach((x) => take(x, depth - 1))
+    else if (depth > 0 && v && typeof v === 'object') Object.values(v as Row).forEach((x) => take(x, depth - 1))
+  }
+  for (const [k, v] of Object.entries(row)) {
+    if (k === 'id' || k === 'entityType' || k === 'createdAt' || k === 'updatedAt') continue
+    take(v, 2)
+  }
+  return words.every((w) => texts.some((t) => t.includes(w)))
+}
+
+/**
+ * Apply filter → search → sort → pagination to an in-memory list and return the
  * paginated envelope. An empty/undefined query returns everything.
  */
 export function applyEntityQuery<T extends Row>(
@@ -291,6 +358,8 @@ export function applyEntityQuery<T extends Row>(
     const f = query.filter
     out = out.filter((row) => matchesEntityFilter(row, f))
   }
+  const words = searchWordsOf(query?.search)
+  if (words.length > 0) out = out.filter((row) => matchesSearch(row, words))
   const sort = normalizeEntitySort(query?.sort)
   if (sort.length > 0) out = sortEntities(out, sort)
   const total = out.length

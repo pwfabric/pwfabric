@@ -144,7 +144,7 @@ describe('PwpackRequirementsSchema', () => {
   })
 
   it('accepts full ids and several dependencies', () => {
-    const r = validatePwpackRequirements('@pwpack/microsoft', {
+    const r = validatePwpackRequirements('@pwpack/acme', {
       packs: [
         { id: '@pwpack/identity', range: '^1.1.0' },
         { id: 'records', range: '>=2.0.0 <3' },
@@ -214,21 +214,21 @@ describe('resolvePackClosure — ordering', () => {
   const interactive = pack('@pwpack/interactive', '1.0.0', [{ id: 'records', range: '^2.0.0' }])
   const identity = pack('@pwpack/identity', '1.1.0', [{ id: 'interactive', range: '^1.0.0' }])
   const workspace = pack('@pwpack/workspace', '1.0.0', [{ id: 'foundation', range: '^4.0.0' }])
-  const microsoft = pack('@pwpack/microsoft', '1.2.0', [
+  const acme = pack('@pwpack/acme', '1.2.0', [
     { id: 'identity', range: '^1.1.0' },
     { id: 'records', range: '^2.0.0' },
   ])
-  const all = [microsoft, workspace, identity, interactive, records, foundation]
+  const all = [acme, workspace, identity, interactive, records, foundation]
 
   const ids = (r: ReturnType<typeof resolvePackClosure>) => (r.ok ? r.order.map((p) => p.id) : r.error)
 
   it('installs dependencies before dependents, each once', () => {
-    expect(ids(resolvePackClosure(['microsoft'], all))).toEqual([
+    expect(ids(resolvePackClosure(['acme'], all))).toEqual([
       '@pwpack/foundation',
       '@pwpack/records',
       '@pwpack/interactive',
       '@pwpack/identity',
-      '@pwpack/microsoft',
+      '@pwpack/acme',
     ])
   })
 

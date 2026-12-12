@@ -96,16 +96,16 @@ describe('entity dataSource connector routing', () => {
         hasMore: false,
       },
     }))
-    const engine: ConnectorEngine = { name: 'graph-lists', query: engineQuery }
+    const engine: ConnectorEngine = { name: 'rest-lists', query: engineQuery }
     const connections: SurfaceConnectionsValue = {
-      connections: [{ name: 'graph-lists', connector: 'graph-lists', config: {} }],
-      engines: stubRegistry({ 'graph-lists': { status: { state: 'ready' }, engine } }),
+      connections: [{ name: 'rest-lists', connector: 'rest-lists', config: {} }],
+      engines: stubRegistry({ 'rest-lists': { status: { state: 'ready' }, engine } }),
     }
     const { facade, resolveBinding } = makeFacade()
 
     render(
       <DataBoundSurfaceRenderer
-        surface={makeSurface({ id: 'contacts', kind: 'entity', entityType: 'contact', connector: 'graph-lists' })}
+        surface={makeSurface({ id: 'contacts', kind: 'entity', entityType: 'contact', connector: 'rest-lists' })}
         components={components as never}
         entityFacade={facade}
         connections={connections}
@@ -127,7 +127,7 @@ describe('entity dataSource connector routing', () => {
 
     render(
       <DataBoundSurfaceRenderer
-        surface={makeSurface({ id: 'contacts', kind: 'entity', entityType: 'contact', connector: 'graph-mail' })}
+        surface={makeSurface({ id: 'contacts', kind: 'entity', entityType: 'contact', connector: 'acme-mail' })}
         components={components as never}
         entityFacade={facade}
         connections={connections}
@@ -144,7 +144,7 @@ describe('entity dataSource connector routing', () => {
 
     render(
       <DataBoundSurfaceRenderer
-        surface={makeSurface({ id: 'contacts', kind: 'entity', entityType: 'contact', connector: 'graph-lists' })}
+        surface={makeSurface({ id: 'contacts', kind: 'entity', entityType: 'contact', connector: 'rest-lists' })}
         components={components as never}
         entityFacade={facade}
         interactionMode="live"
@@ -157,10 +157,10 @@ describe('entity dataSource connector routing', () => {
 
   it('surfaces a failed engine as an honest per-source error — no crash, no fake empty success', async () => {
     const connections: SurfaceConnectionsValue = {
-      connections: [{ name: 'graph-lists', connector: 'graph-lists' }],
+      connections: [{ name: 'rest-lists', connector: 'rest-lists' }],
       engines: stubRegistry({
-        'graph-lists': {
-          status: { state: 'failed', reason: 'Integrity check failed for graph-lists' },
+        'rest-lists': {
+          status: { state: 'failed', reason: 'Integrity check failed for rest-lists' },
           engine: null,
         },
       }),
@@ -169,7 +169,7 @@ describe('entity dataSource connector routing', () => {
 
     render(
       <DataBoundSurfaceRenderer
-        surface={makeSurface({ id: 'contacts', kind: 'entity', entityType: 'contact', connector: 'graph-lists' })}
+        surface={makeSurface({ id: 'contacts', kind: 'entity', entityType: 'contact', connector: 'rest-lists' })}
         components={components as never}
         entityFacade={facade}
         connections={connections}
@@ -187,16 +187,16 @@ describe('entity dataSource connector routing', () => {
 
   it('propagates an engine query error into __errors', async () => {
     const engine: ConnectorEngine = {
-      query: async () => ({ success: false as const, error: 'Graph 403: insufficient scope', code: 403 }),
+      query: async () => ({ success: false as const, error: 'Acme 403: insufficient scope', code: 403 }),
     }
     const connections: SurfaceConnectionsValue = {
-      connections: [{ name: 'graph-lists' }],
-      engines: stubRegistry({ 'graph-lists': { status: { state: 'ready' }, engine } }),
+      connections: [{ name: 'rest-lists' }],
+      engines: stubRegistry({ 'rest-lists': { status: { state: 'ready' }, engine } }),
     }
 
     render(
       <DataBoundSurfaceRenderer
-        surface={makeSurface({ id: 'contacts', kind: 'entity', entityType: 'contact', connector: 'graph-lists' })}
+        surface={makeSurface({ id: 'contacts', kind: 'entity', entityType: 'contact', connector: 'rest-lists' })}
         components={components as never}
         connections={connections}
         interactionMode="live"
@@ -221,8 +221,8 @@ describe('SurfaceConnectionsContext plumb', () => {
   it('blocks see the connections context when the host provides it', async () => {
     const connections: SurfaceConnectionsValue = {
       connections: [
-        { name: 'graph-lists', connector: 'graph-lists', config: { siteHostname: 'x' } },
-        { name: 'graph-mail', connector: 'microsoft-graph' },
+        { name: 'rest-lists', connector: 'rest-lists', config: { storeHost: 'x' } },
+        { name: 'acme-mail', connector: 'acme-api' },
       ],
       engines: null,
     }
@@ -236,7 +236,7 @@ describe('SurfaceConnectionsContext plumb', () => {
     )
 
     await waitFor(() =>
-      expect(screen.getByTestId('probe').textContent).toBe('graph-lists,graph-mail')
+      expect(screen.getByTestId('probe').textContent).toBe('rest-lists,acme-mail')
     )
   })
 

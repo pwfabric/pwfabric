@@ -67,7 +67,7 @@ export interface SurfaceDataSourceDefinition {
   readonly requiresSession?: boolean
   /**
    * Contract parity with `dataSourceSchema.connector`: which
-   * data-plane engine serves this entity source (e.g. 'graph-lists').
+   * data-plane engine serves this entity source (e.g. 'rest-lists').
    * Routed through the host-provided `ConnectorEngineRegistry` when the
    * connection is registered there; absent/unregistered = the host's
    * entity facade, when it provides one. Absent means the app's own records
@@ -104,6 +104,8 @@ export interface SurfaceDataSourceDefinition {
     readonly fn: 'count' | 'sum' | 'avg'
     readonly field?: string
     readonly filter?: Readonly<Record<string, unknown>>
+    /** One number per value of this field: binds `groups`, `[{ key, value, count }]`. */
+    readonly groupBy?: string
   }
 }
 
@@ -162,7 +164,7 @@ export interface SurfaceAuthState {
   readonly user: SurfaceAuthUser | null
   /**
    * The ways in this app offers, in the host's order: `password`, a provider
-   * method (`google`, `microsoft`, …), `issuer` for an external issuer.
+   * method (`google`, `github`, …), `issuer` for an external issuer.
    * Empty: the app has no door, and `auth:*` actions do nothing.
    */
   readonly methods: readonly string[]

@@ -6,7 +6,7 @@
  * Three ways the rows of another moment survived next to `__errorCodes.<id>`:
  *  - a refresh of the same request that failed kept its last good answer;
  *  - rows seeded from the host's data cache (yesterday's) stayed when today's
- *    fetch failed — the conference session page and the m365 home showed a
+ *    fetch failed — the conference session page and the suite home showed a
  *    session or a list under a 500;
  *  - the entity store answered a failed connector query with an empty list,
  *    so the failure never reached the page at all.

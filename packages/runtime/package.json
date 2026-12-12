@@ -62,11 +62,6 @@
       "import": "./dist/analytics/index.js",
       "default": "./dist/analytics/index.js"
     },
-    "./graph": {
-      "types": "./dist/graph/index.d.ts",
-      "import": "./dist/graph/index.js",
-      "default": "./dist/graph/index.js"
-    },
     "./perf": {
       "types": "./dist/perf/index.d.ts",
       "import": "./dist/perf/index.js",
