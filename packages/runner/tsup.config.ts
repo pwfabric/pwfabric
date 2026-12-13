@@ -23,9 +23,8 @@ const reactDomServerString: Plugin = {
 /**
  * Two build outputs:
  *
- * 1. `dist/index.js` — ESM entry for bundler consumers. React, react-dom,
+ * 1. `dist/embed/index.js` — ESM entry for bundler consumers (`@pwfabric/runner/embed`). React, react-dom,
  *    and the runtime are EXTERNAL (peer deps) so the host app dedupes them.
- *    Type declarations are emitted here.
  *
  * 2. `dist/embed.js` — zero-dependency IIFE that exposes a global `PWFabric`.
  *    React + react-dom + the runtime are bundled IN (`noExternal: [/.* /]`)
@@ -40,7 +39,7 @@ export default defineConfig([
   // (see src/static-render.ts). Built from the same sources, in the same
   // build, as embed.js: its HTML is what embed.js hydrates.
   {
-    entry: { static: 'src/static-render.ts' },
+    entry: { static: 'src/embed/static-render.ts' },
     format: ['iife'],
     globalName: 'PWFabricStatic',
     platform: 'browser',
@@ -65,11 +64,13 @@ export default defineConfig([
   },
   // ── ESM library build (externalised React + runtime) ──────────────
   {
-    entry: { index: 'src/index.ts' },
+    entry: { 'embed/index': 'src/embed/index.ts' },
     format: ['esm'],
     platform: 'browser',
     target: 'es2022',
-    dts: { resolve: true, compilerOptions: { composite: false, incremental: false } },
+    // The declarations come from `tsc -p tsconfig.build.json`, which the build
+    // runs after this (dist/embed/*.d.ts).
+    dts: false,
     sourcemap: true,
     clean: false,
     splitting: false,
@@ -88,7 +89,7 @@ export default defineConfig([
   },
   // ── IIFE global build (everything bundled, zero external deps) ────
   {
-    entry: { embed: 'src/embed-global.ts' },
+    entry: { embed: 'src/embed/embed-global.ts' },
     format: ['iife'],
     globalName: 'PWFabric',
     platform: 'browser',

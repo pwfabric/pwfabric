@@ -54,7 +54,7 @@ describe('a built app', () => {
     const runner = names.find((n) => /^assets\/runner\.[0-9a-f]{8}\.js$/.test(n)) as string
     const embed = names.find((n) => /^assets\/embed\.[0-9a-f]{8}\.js$/.test(n)) as string
     expect(text(r.files.get(runner)).startsWith(licenceBanner('@pwfabric/runner', await versionOf('runner'), 'BUSL-1.1'))).toBe(true)
-    expect(text(r.files.get(embed)).startsWith(licenceBanner('@pwfabric/embed', await versionOf('embed'), 'BUSL-1.1'))).toBe(true)
+    expect(text(r.files.get(embed)).startsWith(licenceBanner('@pwfabric/runner', await versionOf('runner'), 'BUSL-1.1'))).toBe(true)
     // The names are content hashes of the files as served, and the shell asks for exactly those.
     const shell = text(r.files.get('index.html'))
     expect(shell).toContain(embed)
@@ -65,15 +65,15 @@ describe('a built app', () => {
     const a = await makeApp()
     cleanups.push(a.cleanup)
     const r = await assemblePwapp(a.root, { cacheDir: null })
-    for (const name of ['runner', 'embed', 'runtime', 'core']) {
+    for (const name of ['runner', 'runtime', 'core']) {
       const licence = text(r.files.get(`LICENSES/pwfabric-${name}-BUSL-1.1.txt`))
       expect(licence.startsWith('Business Source License 1.1'), name).toBe(true)
       expect(licence, name).toMatch(new RegExp(`^Licensed Work:\\s+@pwfabric/${name} ${(await versionOf(name)).replace(/\./g, '\\.')}$`, 'm'))
       expect(licence, name).toContain('Additional Use Grant:')
     }
-    for (const name of ['contracts', 'authoring']) {
-      expect(text(r.files.get(`LICENSES/pwfabric-${name}-Apache-2.0.txt`)), name).toContain('Apache License')
-    }
+    expect(text(r.files.get('LICENSES/pwfabric-contracts-Apache-2.0.txt'))).toContain('Apache License')
+    // Nothing of the frozen authoring package or of the embed shim is installed with pwf any more.
+    expect([...r.files.keys()].filter((n) => /pwfabric-(authoring|embed)-/.test(n))).toEqual([])
     const thirdParty = text(r.files.get('LICENSES/THIRD-PARTY-NOTICES.txt'))
     expect(thirdParty).toContain('react, react-dom, scheduler')
     expect(thirdParty).toContain('Copyright (c) Meta Platforms, Inc. and affiliates.')

@@ -1,8 +1,8 @@
 {
   "name": "pwfabric",
-  "version": "4.3.1",
+  "version": "4.4.0",
   "private": true,
-  "description": "PWFabric — the engine monorepo for the @pwfabric/* packages (contracts, core, runtime, embed, runner, pack, compiler, authoring, cli)",
+  "description": "PWFabric — the engine monorepo for the @pwfabric/* packages (contracts, core, runtime, runner, pack, compiler, cli; embed is a deprecated shim, authoring is frozen)",
   "type": "module",
   "scripts": {
     "build": "pnpm -r build",

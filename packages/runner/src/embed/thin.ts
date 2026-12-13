@@ -16,7 +16,7 @@
  *   - `definition.theme` / `styleVariables` → an `appearance` ref.
  *   - `definition.capabilities` normalised with `required: false` default.
  *
- * @module @pwfabric/embed/thin
+ * @module @pwfabric/runner/embed/thin
  */
 
 import { DEFAULT_BLOCK_LAYOUT } from '@pwfabric/core'

@@ -13,7 +13,7 @@
  * Never a reason not to draw: a module that fails or is slow is left to the
  * block's own wrapper (its skeleton, its error), and the wait is capped.
  *
- * @module @pwfabric/embed/load-blocks
+ * @module @pwfabric/runner/embed/load-blocks
  */
 
 import { BlockModuleLoader } from '@pwfabric/runtime'

@@ -18,9 +18,9 @@ import { gzipSync } from 'node:zlib'
 import { fileURLToPath } from 'node:url'
 import { afterAll, beforeAll, describe, expect, it } from 'vitest'
 import { build } from 'tsup'
-import { visitorBundlePlugins } from '../../visitor-bundle'
+import { visitorBundlePlugins } from '../../../visitor-bundle'
 
-const ROOT = fileURLToPath(new URL('../..', import.meta.url))
+const ROOT = fileURLToPath(new URL('../../..', import.meta.url))
 let out: string
 let code: string
 let seeded: Record<string, unknown>
@@ -32,7 +32,7 @@ let thirdParty: string[]
 beforeAll(async () => {
   out = await mkdtemp(join(tmpdir(), 'pw-embed-'))
   await build({
-    entry: { embed: join(ROOT, 'src/embed-global.ts') },
+    entry: { embed: join(ROOT, 'src/embed/embed-global.ts') },
     format: ['iife'],
     globalName: 'PWFabric',
     platform: 'browser',
@@ -54,7 +54,11 @@ beforeAll(async () => {
   code = await readFile(join(out, 'embed.js'), 'utf8')
   const meta = JSON.parse(await readFile(join(out, 'metafile-iife.json'), 'utf8')) as { inputs: Record<string, unknown> }
   bundled = Object.keys(meta.inputs).flatMap((p) => {
-    const m = p.replace(/\\/g, '/').match(/(?:^|\/)(runtime|core|contracts|authoring|embed)\/(?:dist|src)\/(.+)\.[cm]?[jt]sx?$/)
+    const path = p.replace(/\\/g, '/')
+    // This package's own renderer sources are `embed/<file>`, as they were when they were `@pwfabric/embed`.
+    const own = path.match(/(?:^|\/)runner\/src\/embed\/(.+)\.[cm]?[jt]sx?$/)
+    if (own) return [`embed/${own[1]}`]
+    const m = path.match(/(?:^|\/)(runtime|core|contracts|authoring)\/(?:dist|src)\/(.+)\.[cm]?[jt]sx?$/)
     return m ? [`${m[1]}/${m[2]}`] : []
   })
   thirdParty = [
@@ -87,7 +91,7 @@ describe('embed.js, the visitor bundle', () => {
     expect(code.includes('$ZodError')).toBe(false)
     expect(code.includes('ZodObject')).toBe(false)
     // Positive control: the plugin refuses a zod import outright.
-    const { noZod } = await import('../../visitor-bundle')
+    const { noZod } = await import('../../../visitor-bundle')
     let resolve: ((args: { path: string; importer: string }) => { errors?: { text: string }[] }) | undefined
     let filter: RegExp | undefined
     void noZod.setup({ onResolve: (o: { filter: RegExp }, cb: typeof resolve) => ((filter = o.filter), (resolve = cb)) } as never)

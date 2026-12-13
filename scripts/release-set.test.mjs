@@ -2,10 +2,10 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { currentLatest, decide } from './release-promote.mjs'
-import { cliFloor, compare, floorPlan, parseTag, planRelease, readPackages } from './release-set.mjs'
+import { CLI, FROZEN, cliFloor, compare, floorPlan, parseTag, planRelease, readPackages } from './release-set.mjs'
 
 const core = (v) =>
-  ['contracts', 'core', 'runtime', 'runner', 'compiler', 'pack', 'embed', 'authoring'].map((n) => ({
+  ['contracts', 'core', 'runtime', 'runner', 'compiler', 'pack', 'embed'].map((n) => ({
     name: `@pwfabric/${n}`,
     version: v,
     dir: `packages/${n}`,
@@ -29,7 +29,8 @@ test('tags', () => {
 test('a core tag publishes the core and promotes', () => {
   const p = planRelease('v4.3.0', false, pkgs('4.3.0', '4.2.0'))
   assert.equal(p.kind, 'core')
-  assert.equal(p.packages.length, 8)
+  assert.equal(p.packages.length, 7)
+  assert.ok(!p.packages.includes('@pwfabric/authoring'))
   assert.ok(!p.packages.includes('@pwfabric/cli'))
   assert.equal(p.distTag, 'next')
   assert.equal(p.promote, true)
@@ -66,7 +67,7 @@ test('the cli floor', () => {
   assert.throws(() => cliFloor(pkgs('4.2.0', '4.2.0', '4.3.0')), /no newer/)
   assert.throws(() => cliFloor(pkgs('5.0.0', '4.2.0', '4.2.0')), /5\.x/)
   const exact = pkgs('4.2.0', '4.2.0')
-  exact[8].deps['@pwfabric/core'] = 'workspace:*'
+  exact[7].deps['@pwfabric/core'] = 'workspace:*'
   assert.throws(() => cliFloor(exact), /workspace:\^/)
 })
 
@@ -77,11 +78,27 @@ test('compare', () => {
   assert.equal(compare('4.2.0', '4.2.0'), 0)
 })
 
+test('a frozen package is in no release and does not hold the lockstep back', () => {
+  const frozen = { name: '@pwfabric/authoring', version: '4.3.1', dir: 'packages/authoring', deps: {} }
+  assert.deepEqual(FROZEN, ['@pwfabric/authoring'])
+  const all = [...pkgs('4.4.0', '4.4.0', '4.4.0'), frozen]
+  const p = planRelease('v4.4.0', false, all)
+  assert.deepEqual(p.packages.sort(), core('4.4.0').map((c) => c.name).sort())
+  assert.equal(p.coreVersion, '4.4.0')
+  assert.equal(cliFloor(all), '4.4.0')
+  assert.deepEqual(planRelease('cli@4.4.0', false, all).packages, ['@pwfabric/cli'])
+  // frozen first in the list changes nothing
+  assert.equal(planRelease('v4.4.0', false, [frozen, ...pkgs('4.4.0', '4.4.0', '4.4.0')]).coreVersion, '4.4.0')
+})
+
 test('this repository: a tag for its own versions plans cleanly', () => {
   const packages = readPackages()
   const coreV = packages.find((p) => p.name === '@pwfabric/core').version
   const cliV = packages.find((p) => p.name === '@pwfabric/cli').version
-  assert.equal(planRelease(`v${coreV}`, false, packages).packages.length, packages.length - 1)
+  const plan = planRelease(`v${coreV}`, false, packages)
+  assert.equal(plan.packages.length, packages.length - 2)
+  assert.ok(!plan.packages.includes('@pwfabric/authoring'))
+  assert.ok(!plan.packages.includes(CLI))
   assert.deepEqual(planRelease(`cli@${cliV}`, false, packages).packages, ['@pwfabric/cli'])
 })
 

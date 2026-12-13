@@ -1,5 +1,14 @@
 # @pwfabric/cli
 
+## 4.4.0
+
+Depends on the core with `^4.4.0` (the floor moved: the CLI reads `@pwfabric/runner/embed.js` and `static.js`); ships with core 4.4.0.
+
+### Changed
+
+- No longer depends on `@pwfabric/embed` or `@pwfabric/authoring`. The dev shell, the build, the licence texts and the static first paint read the renderer from `@pwfabric/runner`, and the import map still serves `@pwfabric/authoring` for blocks that import it (the renderer seeds it).
+- A built app's `LICENSES/` no longer holds texts for `@pwfabric/embed` and `@pwfabric/authoring`; the renderer's licence banner names `@pwfabric/runner`.
+
 ## 4.3.1
 
 Depends on the core with `^4.3.1`; ships with core 4.3.1.

@@ -19,7 +19,7 @@
  * leaves the nodes alone. The markup written is unchanged — this only keeps
  * React from writing it twice.
  *
- * @module @pwfabric/embed/stable-html
+ * @module @pwfabric/runner/embed/stable-html
  */
 
 /** At most this many distinct markup strings are remembered (oldest dropped first). */

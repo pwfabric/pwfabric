@@ -34,8 +34,16 @@ GitHub Packages (`https://npm.pkg.github.com`, owner `pwfabric`); see
 
 | | packages | version | tag |
 |---|---|---|---|
-| **core** | `contracts`, `core`, `runtime`, `runner`, `compiler`, `pack`, `embed`, `authoring` | one version for all eight | `v<version>` |
+| **core** | `contracts`, `core`, `runtime`, `runner`, `compiler`, `pack`, `embed` (a deprecated shim) | one version for all seven | `v<version>` |
 | **CLI** | `cli` | its own | `cli@<version>` |
+
+Two packages are transitional and go in 5.0 (ADR-231). `@pwfabric/embed` moved
+into `@pwfabric/runner` (`@pwfabric/runner/embed`, `embed.js`, `static.js`) and
+stays as a thin shim that re-exports it; it is part of the core release and
+keeps the core version. `@pwfabric/authoring` is **frozen** at its last release
+(4.3.1): its source stays in `packages/authoring`, it is listed as frozen in
+`scripts/release-set.mjs` (`FROZEN`), and no tag publishes it, checks its
+version or counts it in the lockstep or the CLI floor. Do not bump it.
 
 The core is released in lockstep. The CLI depends on the core with caret
 ranges inside one major: `"workspace:^4.2.0"` in `packages/cli/package.json`,
@@ -72,8 +80,8 @@ range (`^5.0.0`) picks it up.
    released version under terms that version was not released with.
 2. Create a GitHub Release on that commit and publish it. The tag decides
    what is published (`node scripts/release-set.mjs --tag <tag>` shows it):
-   - `v4.3.0` publishes the eight core packages, all at `4.3.0`;
-   - `cli@4.3.1` publishes `@pwfabric/cli` alone, at `4.3.1`;
+   - `v4.4.0` publishes the seven core packages, all at `4.4.0`;
+   - `cli@4.4.1` publishes `@pwfabric/cli` alone, at `4.4.1`;
    - tick **Pre-release** for `X.Y.Z-next.N` and only then: the workflow
      refuses a mismatch either way.
 3. The `Release` workflow then runs four jobs:

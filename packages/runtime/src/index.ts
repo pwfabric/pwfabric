@@ -57,7 +57,7 @@ export * from './cache/index.js'
 
 // Auth is intentionally NOT part of the default export: it holds the
 // OAuth2/API-key providers, and pulling them into the default barrel would make
-// every consumer of `.` — including `@pwfabric/embed`'s browser-facing IIFE
+// every consumer of `.` — including `@pwfabric/runner`'s browser-facing IIFE (embed.js)
 // build — carry them along. Available explicitly via `@pwfabric/runtime/auth`.
 
 // State and forms capabilities

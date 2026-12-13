@@ -1,5 +1,9 @@
 # @pwfabric/authoring
 
+## 4.4.0 (not released)
+
+`@pwfabric/authoring` is frozen at 4.3.1, its last release, and is removed in 5.0 (ADR-231). It is in no release set: a core tag does not publish it. A block declares its props in `manifest.json`; the renderer still resolves `import { defineBlock } from '@pwfabric/authoring'` for blocks written that way, from a compatibility module in `@pwfabric/runner`'s `embed.js`.
+
 ## 4.3.1
 
 No changes in this package; released with the rest of the engine.

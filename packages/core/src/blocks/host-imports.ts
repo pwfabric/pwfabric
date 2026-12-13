@@ -55,7 +55,7 @@ export type HostImportKind = 'global'
  * deliberate decision a gap.
  *
  * `every-host`  — both the app host and the standalone export's IIFE
- *                 (`@pwfabric/embed`'s `embed-global.ts`) must seed it.
+ *                 (`@pwfabric/runner`'s `embed/embed-global.ts`) must seed it.
  * `app-host`    — the app host seeds it; the standalone export deliberately
  *                 does NOT. No entry is in this class today. The sdk global
  *                 was, until 1.0.0-rc.2: a block written the documented way
@@ -129,7 +129,7 @@ export const BLOCK_HOST_IMPORTS: readonly HostImport[] = [
     seeding: 'every-host',
     shim: 'react-dom.mjs',
     reason:
-      'Blocks that portal or measure reach for react-dom; same-instance rule as React. The renderer bundle (`@pwfabric/embed`) seeds it from its own react-dom, so the page needs no second script for it.',
+      'Blocks that portal or measure reach for react-dom; same-instance rule as React. The renderer bundle (embed.js in `@pwfabric/runner`) seeds it from its own react-dom, so the page needs no second script for it.',
   },
   {
     specifier: '@pwfabric/runtime',
@@ -182,7 +182,7 @@ export const BLOCK_HOST_IMPORTS: readonly HostImport[] = [
     seeding: 'every-host',
     shim: 'core.mjs',
     reason:
-      'Block layout helpers and breakpoint constants blocks resolve at render time. The renderer bundle (`@pwfabric/embed`) seeds it from its own copy of the package.',
+      'Block layout helpers and breakpoint constants blocks resolve at render time. The renderer bundle (embed.js in `@pwfabric/runner`) seeds it from its own copy of the package.',
   },
   {
     specifier: '@pwfabric/authoring',
@@ -191,7 +191,7 @@ export const BLOCK_HOST_IMPORTS: readonly HostImport[] = [
     seeding: 'every-host',
     shim: 'sdk@v1.mjs',
     reason:
-      'What the scaffolding emits and a third-party author reads first. A host that does not map it breaks every block that follows the documented path.',
+      'What the scaffolding emitted before 4.4 and a third-party author read first. A host that does not map it breaks every block that follows that path. The package is frozen (removed in 5.0): the renderer bundle seeds the global from a compatibility module, and a block declares its props in manifest.json.',
   },
 ] as const
 
@@ -317,7 +317,7 @@ export function shimSource(shim: string, global: string, names: readonly string[
     `// re-exports the instance the page seeded on globalThis.${global}.`,
   ]
   if (required) {
-    const message = `[pwfabric] globalThis.${global} is not seeded, so ${specifiers.join(', ') || shim} cannot be imported by a block. The host page must seed it before loading block bundles (@pwfabric/embed's embed.js does).`
+    const message = `[pwfabric] globalThis.${global} is not seeded, so ${specifiers.join(', ') || shim} cannot be imported by a block. The host page must seed it before loading block bundles (@pwfabric/runner's embed.js does).`
     lines.push(
       `const m = globalThis.${global}`,
       `if (m == null) throw new Error(${JSON.stringify(message)})`

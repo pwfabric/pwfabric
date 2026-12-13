@@ -3,7 +3,7 @@
  * rendered at build time, so a visitor sees the page before any script runs
  * and the renderer hydrates it instead of drawing it again.
  *
- * HOW. `@pwfabric/embed/static.js` — the renderer of `embed.js` plus React's
+ * HOW. `@pwfabric/runner/static.js` — the renderer of `embed.js` plus React's
  * string renderer, built from the same sources — is evaluated in an isolated
  * context, one per build (the block loader is a singleton: one app's blocks
  * must not reach another's render, nor a rebuild's stale ones). Each placed
@@ -61,7 +61,7 @@ let cachedStatic: Promise<string> | null = null
 
 /** The static renderer bundle from the installed engine (once per process). */
 export function loadStaticRenderer(): Promise<string> {
-  cachedStatic ??= readFile(require.resolve('@pwfabric/embed/static.js'), 'utf8')
+  cachedStatic ??= readFile(require.resolve('@pwfabric/runner/static.js'), 'utf8')
   cachedStatic.catch(() => {
     cachedStatic = null
   })
@@ -81,7 +81,7 @@ export interface StaticPage {
 }
 
 export interface StaticPaintInput {
-  /** `@pwfabric/embed/static.js`'s source. */
+  /** `@pwfabric/runner/static.js`'s source. */
   readonly staticJs: string
   /** Every placed block's descriptor (`blocks/manifest.json`). */
   readonly blockManifest: readonly { readonly blockType: string; readonly moduleUrl: string }[]

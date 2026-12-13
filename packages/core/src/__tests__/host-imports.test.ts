@@ -137,7 +137,7 @@ describe('derivations', () => {
   })
 
   it('records react-dom and @pwfabric/core as seeded by every host', () => {
-    // The renderer bundle (@pwfabric/embed embed-global.ts) seeds both, so a
+    // The renderer bundle (@pwfabric/runner embed/embed-global.ts) seeds both, so a
     // page that loads it serves them; the list said nothing seeded them.
     expect(unseededHostGlobals()).toEqual([])
     const standalone = blockHostGlobals('standalone')

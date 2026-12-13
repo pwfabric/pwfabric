@@ -11,7 +11,7 @@
  * them first (see `thin.ts`); fat mode passes inline descriptors (see
  * `fat.ts`).
  *
- * @module @pwfabric/embed/render-core
+ * @module @pwfabric/runner/embed/render-core
  */
 
 import * as React from 'react'

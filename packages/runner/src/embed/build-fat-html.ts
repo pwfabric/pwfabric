@@ -15,7 +15,7 @@
  * disk and passes its contents as `embedJs`; this module never touches the
  * filesystem.
  *
- * @module @pwfabric/embed/build-fat-html
+ * @module @pwfabric/runner/embed/build-fat-html
  */
 
 import type { DynamicBlockDescriptor } from '@pwfabric/contracts'

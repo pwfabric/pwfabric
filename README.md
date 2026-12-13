@@ -17,25 +17,33 @@ is not the same as open source for every package; see [Licence](#licence).
 | Package | What it is | Licence |
 |---|---|---|
 | `@pwfabric/contracts` | The types and schemas everything agrees on | Apache-2.0 |
-| `@pwfabric/authoring` | `defineBlock`, `defineFactory` — write your own blocks | Apache-2.0 |
 | `@pwfabric/core` | Primitives the other packages build on | BSL 1.1 |
 | `@pwfabric/runtime` | The renderer: blocks, bindings, capabilities, appearance | BSL 1.1 |
-| `@pwfabric/runner` | Runs a `pwapp` — routing, navigation, sign-in | BSL 1.1 |
-| `@pwfabric/embed` | Embeds a surface in a page you already have | BSL 1.1 |
+| `@pwfabric/runner` | Runs a `pwapp` — routing, navigation, sign-in — and the renderer it draws with: `@pwfabric/runner/embed` (embed a surface in a page you already have), `embed.js` and `static.js` | BSL 1.1 |
 | `@pwfabric/compiler` | Compiles a block or capability source into the module the runtime loads | BSL 1.1 |
 | `@pwfabric/pack` | Reads, validates, hashes and writes `pwpack` folders and archives | Apache-2.0 |
 | `@pwfabric/cli` | `pwf` — create, validate, pack, build and run apps from the command line | Apache-2.0 |
+
+Two more packages remain for a while, and both go in 5.0:
+
+| Package | Status |
+|---|---|
+| `@pwfabric/embed` | Deprecated shim. Since 4.4.0 its code is `@pwfabric/runner/embed`; the shim re-exports it, and its `embed.js` and `static.js` are copies of the runner's. Released with the core. |
+| `@pwfabric/authoring` | Frozen at 4.3.1, its last release. A block declares its props in `manifest.json`; the renderer still resolves `import { defineBlock } from '@pwfabric/authoring'` for blocks written that way. The source stays in `packages/authoring` and no release publishes it. |
+
+The core (contracts, core, runtime, runner, compiler, pack and the embed shim)
+is released as one version; the CLI has its own line.
 
 ## Licence
 
 PWFabric is licensed in two parts.
 
 **The interface and the tools are open source (Apache-2.0)**: `contracts`,
-`authoring`, `pack` and `cli`. Anything that has to agree with PWFabric should
+`pack` and `cli` (and the frozen `authoring`). Anything that has to agree with PWFabric should
 be free to do so without asking.
 
 **The engine is source-available (Business Source License 1.1), not open
-source**: `core`, `runtime`, `runner`, `embed` and `compiler`.
+source**: `core`, `runtime`, `runner`, `compiler` (and the `embed` shim).
 
 - **Non-production use is open to everyone**, businesses included: read it,
   change it, redistribute it, build apps with it, evaluate it and test with it.
@@ -53,7 +61,7 @@ The person who operates an app makes production use of the engine; a visitor of
 the app, and a provider who only hosts its files, do not.
 
 A built `pwapp` carries the engine (`pwf build` copies the runner into it), and
-`authoring` and `cli` depend on engine packages, so putting an app into
+`cli` depends on engine packages, so putting an app into
 production is production use of the Business Source License packages even
 though the command line that built it is Apache-2.0. `pwf build` writes the
 licence notice into the app: a header comment on the engine files and a
@@ -109,7 +117,7 @@ pack as a `.pwpack` file puts it:
 | Windows | `%APPDATA%\pwfabric\packs` |
 | macOS, Linux | `$XDG_CONFIG_HOME/pwfabric/packs`, or `~/.config/pwfabric/packs` |
 
-Writing your own block takes one function. Its props are declared once, as
+Blocks written before 4.4 take one function. `@pwfabric/authoring` is frozen at 4.3.1 and removed in 5.0; a block now declares its props in its `manifest.json`, and `pwf` and the renderer still run blocks written this way. Their props are declared once, as
 data (the same list its `manifest.json` carries in `definition.props`); the
 runtime fills in defaults and checks shapes before the block renders:
 
@@ -140,7 +148,7 @@ needs no validation library, and a block that imports `zod` is refused.
 ### Installing
 
 `npm install -g @pwfabric/cli`, `npx @pwfabric/cli` and
-`pnpm add @pwfabric/authoring` need no token. `latest` is a release that has
+`pnpm add @pwfabric/runner` need no token. `latest` is a release that has
 been installed and built from the public registry; `next` is a version still
 being checked. The CLI and the other packages have separate versions (the CLI
 accepts any core of the same major from the one it was tested with).

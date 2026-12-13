@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /** The visitor's token goes only to REST sources on the API's own origin. */
 import { describe, expect, it, vi } from 'vitest'
 import { loadThin } from '../thin.js'

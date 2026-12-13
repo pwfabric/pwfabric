@@ -1,3 +1,4 @@
+// @vitest-environment jsdom
 /**
  * A page's block modules are asked for all at once, and the page is drawn
  * when they are in. Before, a block's module was asked for only when the

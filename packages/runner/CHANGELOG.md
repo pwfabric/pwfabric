@@ -1,5 +1,20 @@
 # @pwfabric/runner
 
+## 4.4.0
+
+### Added
+
+- Absorbs `@pwfabric/embed` (ADR-231). Its source moved to `src/embed/` with its history, and the package exports:
+  - `@pwfabric/runner/embed`: everything `@pwfabric/embed` exported, under the same names (`render`, `renderFat`, `loadThin`, `autoload`, `buildFatHtml`, `mountSurface`, `loadBlocks`, the types, and the default `PWFabric`);
+  - `@pwfabric/runner/embed.js`: the self-contained browser bundle `dist/embed.js` (the same entry and esbuild options, with the same bytes as before apart from the module paths of the renderer's own sources);
+  - `@pwfabric/runner/static.js`: the build's static first paint, `dist/static.js`.
+- `react` and `react-dom` (18 or 19) are optional peer dependencies: only `@pwfabric/runner/embed` needs them. `runner.js` and `embed.js` need none.
+- `THIRD-PARTY-NOTICES.txt` (the renderer's bundled third-party notices) ships with this package.
+
+### Changed
+
+- The `@pwfabric/authoring` import map entry (`__pwfabric_sdk`) is seeded from a compatibility module inside the bundle (`src/embed/authoring-compat.ts`): the runtime plus `defineBlock`, as before. `@pwfabric/authoring` is frozen at 4.3.1 and removed in 5.0; nothing here installs it.
+
 ## 4.3.1
 
 ### Security

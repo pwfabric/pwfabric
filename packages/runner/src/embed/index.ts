@@ -1,5 +1,5 @@
 /**
- * @pwfabric/embed
+ * @pwfabric/runner/embed
  *
  * Portable embed runtime — renders a PWFabric CanonicalSurface anywhere, using
  * the REAL `SurfaceRenderer` from `@pwfabric/runtime`.
@@ -19,7 +19,7 @@
  * Public entry: `PWFabric.render(target, source, options?)`. A `data-pw-surface`
  * DOM auto-loader is also wired on load.
  *
- * @module @pwfabric/embed
+ * @module @pwfabric/runner/embed
  */
 
 import { mountSurface, type SurfaceMountHandle, type RenderCoreOptions } from './render-core.js'

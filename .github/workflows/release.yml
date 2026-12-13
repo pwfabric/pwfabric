@@ -5,8 +5,9 @@ name: Release
 # then promote to `latest`.
 #
 # Two kinds of release, told apart by the tag (scripts/release-set.mjs):
-#   v<version>      the core: contracts, core, runtime, runner, compiler, pack,
-#                   embed and authoring, one version for all of them
+#   v<version>      the core: contracts, core, runtime, runner, compiler, pack
+#                   and embed (the deprecated shim of the runner), one version
+#                   for all of them; the frozen authoring package is not in it
 #   cli@<version>   the CLI (@pwfabric/cli) alone, on its own version line
 # A prerelease is <version> = X.Y.Z-next.N (mark the GitHub Release as
 # Pre-release): it is published to `next` and never promoted. A stable core
