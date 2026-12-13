@@ -128,6 +128,16 @@ cards (`entries()`), checks (`check(appId)`), prefetches and opens an app
 (`open(appId, { target, … })`) with the hosted router, the host's session and
 the host's theme and language where the app asked to follow them.
 
+## Following the address from a block
+
+When the runtime changes the page's address (a link it follows, a route change, `popstate`), it dispatches one `pw-locationchange` event on `window`; `event.detail.href` is the new `location.href`. A block listens for it instead of patching `history.pushState`:
+
+```js
+window.addEventListener('pw-locationchange', (e) => read(e.detail.href))
+```
+
+Nothing is dispatched on a server, and the runtime never replaces the global `history` methods. An address changed by the page's own code, outside the runtime, is not announced.
+
 ## Editing an app's files from a block
 
 When the app declares an edit policy (`@pwfabric/contracts/edit-policy`) for files

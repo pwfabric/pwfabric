@@ -1,5 +1,11 @@
 # @pwfabric/runner
 
+## 4.2.0
+
+### Added
+
+- The path and hash routers and the hash and path address adapters dispatch `pw-locationchange` on `window` (`detail.href` is the new `location.href`) once per address change: a followed link, an in-page jump, a route change, `popstate`. See the README.
+
 ## 4.1.1
 
 No changes in this package; released with the rest of the engine.

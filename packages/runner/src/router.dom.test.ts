@@ -867,3 +867,54 @@ describe('an in-page jump moves focus to the element the anchor names', () => {
     expect(document.activeElement).toBe(a)
   })
 })
+
+describe('pw-locationchange', () => {
+  const BASE = '/apps/x'
+
+  function listening() {
+    const seen: string[] = []
+    const on = (e: Event): void => {
+      seen.push((e as CustomEvent<{ href: string }>).detail.href)
+    }
+    window.addEventListener('pw-locationchange', on)
+    return { seen, stop: () => window.removeEventListener('pw-locationchange', on) }
+  }
+
+  function startedPath(path: string) {
+    goTo(path)
+    const router = createRouter('path', PAGES, 'home', { basePath: `${BASE}/` })
+    router.current()
+    router.start(vi.fn())
+    return router
+  }
+
+  it('a followed link fires it once, with the new href, and history is not patched', () => {
+    const pushState = history.pushState
+    startedPath(`${BASE}/people`)
+    const { seen, stop } = listening()
+    click(link(`${BASE}/product?id=1`))
+    stop()
+    expect(seen).toEqual([`${location.origin}${BASE}/product?id=1`])
+    expect(history.pushState).toBe(pushState)
+  })
+
+  it('popstate fires it once', () => {
+    startedPath(`${BASE}/people`)
+    const { seen, stop } = listening()
+    window.dispatchEvent(new PopStateEvent('popstate'))
+    stop()
+    expect(seen).toEqual([`${location.origin}${BASE}/people`])
+  })
+
+  it('a hash-mode route change fires it once', () => {
+    goTo('/')
+    const router = createRouter('hash', PAGES, 'home')
+    router.current()
+    router.start(vi.fn())
+    const { seen, stop } = listening()
+    fireHashChange('#/people')
+    stop()
+    expect(seen).toHaveLength(1)
+    expect(seen[0]).toContain('#/people')
+  })
+})
