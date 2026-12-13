@@ -1,5 +1,11 @@
 # @pwfabric/runtime
 
+## 4.2.0
+
+### Added
+
+- A declared upload path (`write.upload.path` and `paths`) accepts `{entityType}`, the entity type URL-encoded as one segment like `{name}`, so files can go to a folder per entity type without a connector naming entity types. Backward compatible: a path without it is unchanged. An empty configuration value cannot stand for a path segment, so a path such as `/{uploadFolder}/{entityType}` needs a non-empty `uploadFolder`.
+
 ## 4.1.1
 
 No changes in this package; released with the rest of the engine.

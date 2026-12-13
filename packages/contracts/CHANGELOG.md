@@ -1,5 +1,11 @@
 # @pwfabric/contracts
 
+## 4.2.0
+
+### Changed
+
+- Documentation only: `write.upload` names the `{entityType}` placeholder for `path` and `paths`, and notes that a configuration value in an upload path must not be empty.
+
 ## 4.1.1
 
 No changes in this package; released with the rest of the engine.
