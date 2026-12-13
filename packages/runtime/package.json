@@ -1,6 +1,6 @@
 {
   "name": "@pwfabric/runtime",
-  "version": "4.4.0-next.1",
+  "version": "4.4.0-next.2",
   "description": "PWFabric runtime and execution engine",
   "type": "module",
   "license": "BUSL-1.1",

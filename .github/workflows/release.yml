@@ -203,7 +203,8 @@ jobs:
           for dep in $(node -e 'for (const n of Object.keys(require("./packages/cli/package.json").dependencies)) if (n.startsWith("@pwfabric/")) console.log(n)'); do
             # setup-node's .npmrc sends the @pwfabric scope to GitHub Packages, and a scoped
             # registry wins over --registry: name the scope's registry and read no other .npmrc.
-            npm view "$dep@$floor" version --registry="$reg" --@pwfabric:registry="$reg" --userconfig="$rc" >/dev/null \
+            # Only the @pwfabric scope goes to GitHub Packages; the default stays npmjs.
+            npm view "$dep@$floor" version --registry=https://registry.npmjs.org/ --@pwfabric:registry="$reg" --userconfig="$rc" >/dev/null \
               || { echo "$dep@$floor (the CLI's floor) is not on $reg: release the core first"; exit 1; }
           done
 
