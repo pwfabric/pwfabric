@@ -139,27 +139,11 @@ needs no validation library, and a block that imports `zod` is refused.
 
 ### Installing
 
-Every `@pwfabric` version released after 3.14.3 is published on
-[GitHub Packages](https://github.com/orgs/pwfabric/packages)
-(`https://npm.pkg.github.com`). Publishing to the npm public registry is
-paused: the versions up to 3.14.3 stay there, newer ones do not go there.
-
-GitHub Packages asks for a token to install any package, public ones
-included. Create a personal access token (classic) with the `read:packages`
-scope, then add the scope's registry and the token to your `~/.npmrc` (or the
-project's `.npmrc`, with the token in an environment variable rather than in
-the file):
-
-```ini
-@pwfabric:registry=https://npm.pkg.github.com
-//npm.pkg.github.com/:_authToken=${GITHUB_TOKEN}
-```
-
-After that, `npm install -g @pwfabric/cli`, `npx @pwfabric/cli` and
-`pnpm add @pwfabric/authoring` resolve from GitHub Packages. In GitHub Actions,
-a workflow's own `GITHUB_TOKEN` can install them only if its repository has
-been granted read access to the package; otherwise use a token with
-`read:packages`.
+The packages are on the npm public registry: `npm install -g @pwfabric/cli`,
+`npx @pwfabric/cli` and `pnpm add @pwfabric/authoring` need no token. 3.15.0
+and 4.0.0 were published on
+[GitHub Packages](https://github.com/orgs/pwfabric/packages) only; from 4.1.0
+every release is on both.
 
 Full documentation is at [pwfabric.com](https://pwfabric.com).
 

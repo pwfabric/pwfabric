@@ -1,8 +1,7 @@
 # @pwfabric/cli
 
-## Unreleased
+## 4.1.0
 
-Targets the next minor or major release; the version is decided when it is cut (nothing is bumped here).
 
 ### Breaking changes
 

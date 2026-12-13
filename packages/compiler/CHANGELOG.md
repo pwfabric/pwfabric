@@ -1,5 +1,9 @@
 # @pwfabric/compiler
 
+## 4.1.0
+
+No changes in this package; released with the rest of the engine.
+
 ## 4.0.0
 
 - Added: `scanSource`, `screenFromScan` and the types `SourceScan` and `ScannedImport`: the screening pass split into a scan (depends on the source text alone: safe to cache by content hash) and a judgement (the import allow-list and `allowRelativeImport`). `screenSource` is both, with the same verdicts as before.
