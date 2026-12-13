@@ -19,7 +19,9 @@
  * `formatVersion` is the version of THIS FILE'S CONTRACT and of the folder
  * layout it describes — it changes when the folder format changes, never
  * because the pack's content did. `engines.pwfabric` is a third, separate
- * thing: which engine releases can run the pack.
+ * thing: which engine releases can run the pack. `runtime` is the preferred
+ * way to say that: the runtime contract the pack binds to (see
+ * ./pwpack-runtime.ts).
  *
  * The schema strips unknown keys (it does not reject them), so a file written
  * against a newer format still parses here; check `formatVersion` to know
@@ -114,8 +116,19 @@ export interface PwpackIdentity {
    * it; a host's catalogue decides which slugs it understands.
    */
   readonly category?: string
-  /** Engine releases the pack runs on. Absent: no constraint is stated. */
+  /**
+   * Engine releases the pack runs on. Absent: no constraint is stated. Kept
+   * for packs that predate `runtime`; ignored when `runtime` is present.
+   */
   readonly engines?: PwpackEngines
+  /**
+   * The runtime contract the pack binds to: `"4"` (the major) or `"4.2"` (the
+   * major and the lowest minor that has a feature the pack uses). A pack runs
+   * on an engine whose contract has the same major and at least that minor
+   * (see `isRuntimeCompatible`). Format 1.3. When present it wins over
+   * `engines`.
+   */
+  readonly runtime?: string
   /** Names of what the pack needs from the host or from other packs. */
   readonly requires?: readonly (string | { readonly id: string; readonly range: string })[]
   /**

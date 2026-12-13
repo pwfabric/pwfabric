@@ -9,8 +9,8 @@
  */
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { localesOf } from '@pwfabric/contracts'
-import { satisfiesSemverRange } from '@pwfabric/contracts/pack'
+import { localesOf, RUNTIME_CONTRACT } from '@pwfabric/contracts'
+import { judgeCompatibility } from '../dev/sources.js'
 import type { Command, CommandIO, ParsedArgs } from './types.js'
 import { boolFlag, guard, stringFlag } from './lib/flags.js'
 import { cacheDir, cacheRelDir, readCachedPack, resolveFrom } from './lib/project.js'
@@ -37,6 +37,7 @@ export interface PinState {
   readonly cached: boolean
   readonly hashMatches?: boolean
   readonly engines?: string
+  readonly runtime?: string
   readonly runsOnThisEngine?: boolean
 }
 
@@ -50,6 +51,7 @@ export interface DoctorReport {
     readonly version: string
     readonly kind: 'app' | 'pack'
     readonly engines?: string
+    readonly runtime?: string
     readonly pins: readonly PinState[]
     readonly routing?: { readonly origin?: string; readonly redirects: number; readonly headers: number; readonly lastBuild?: string }
     readonly locales?: { readonly locales: readonly string[]; readonly defaultLocale: string } | { readonly locale: string | null }
@@ -59,7 +61,11 @@ export interface DoctorReport {
   readonly findings: readonly Finding[]
 }
 
-const releaseOf = (v: string): string => v.replace(/-.*$/, '')
+/** What an identity file says about the engine it needs: `runtime` and `engines.pwfabric`, each only when it is a string. */
+function declaredOf(identity: IdentityJson): { runtime?: string; engines?: { pwfabric?: string } } {
+  const engines = isObject(identity['engines']) && typeof identity['engines']['pwfabric'] === 'string' ? identity['engines']['pwfabric'] : undefined
+  return { ...(typeof identity['runtime'] === 'string' ? { runtime: identity['runtime'] } : {}), ...(engines ? { engines: { pwfabric: engines } } : {}) }
+}
 
 async function filesUnder(dir: string): Promise<{ files: number; bytes: number } | undefined> {
   const entries = await readdir(dir, { recursive: true, withFileTypes: true }).catch(() => null)
@@ -97,13 +103,22 @@ export async function doctor(root: string, env: StoreOptions['env'], deps: Docto
   if (identity) {
     const id = String(identity['id'])
     const version = String(identity['version'])
-    const engines = isObject(identity['engines']) && typeof identity['engines']['pwfabric'] === 'string' ? identity['engines']['pwfabric'] : undefined
-    if (engines && !satisfiesSemverRange(releaseOf(engine), engines)) {
+    const declared = declaredOf(identity)
+    const engines = declared.engines?.pwfabric
+    const own = judgeCompatibility(declared, engine)
+    if (own.code === 'RUNTIME_CONTRACT_EXCLUDED') {
+      findings.push({
+        severity: 'error',
+        code: 'RUNTIME_CONTRACT_EXCLUDED',
+        message: `${id} declares runtime "${own.declared}", which this engine does not implement (its runtime contract is ${RUNTIME_CONTRACT})`,
+        fix: `move the folder to an engine whose runtime contract is ${own.declared}, or set runtime to "${RUNTIME_CONTRACT.split('.')[0]}" in pwpack.json after checking it against this engine`,
+      })
+    } else if (own.code === 'ENGINE_RANGE_EXCLUDED') {
       findings.push({
         severity: 'error',
         code: 'ENGINE_RANGE_EXCLUDED',
-        message: `${id} declares engines.pwfabric "${engines}", which excludes this engine (${engine})`,
-        fix: `move the folder to this engine and set engines.pwfabric to "${engineRange(engine)}" in pwpack.json, or run it with a pwf whose engine the range names`,
+        message: `${id} declares engines.pwfabric "${own.declared}", which excludes this engine (${engine})`,
+        fix: `move the folder to this engine and set runtime to "${RUNTIME_CONTRACT.split('.')[0]}" in pwpack.json (and remove engines; engines.pwfabric "${engineRange(engine)}" also admits it), or run it with a pwf whose engine the range names`,
       })
     }
     const pins: PinState[] = []
@@ -128,17 +143,22 @@ export async function doctor(root: string, env: StoreOptions['env'], deps: Docto
       }
       const hashMatches = hashPack(pack) === pin.hash
       if (!hashMatches) findings.push({ severity: 'error', code: 'PIN_HASH_MISMATCH', message: `the cached ${pin.id}@${pin.version} is not the build the pin names`, fix: `pwf add the build you mean to pin again (it re-pins by its hash)` })
-      const packEngines = validatePack(pack).identity?.engines?.pwfabric
-      const runs = !packEngines || satisfiesSemverRange(releaseOf(engine), packEngines)
+      const packIdentity = validatePack(pack).identity
+      const packEngines = packIdentity?.engines?.pwfabric
+      const verdict = judgeCompatibility(packIdentity, engine)
+      const runs = verdict.ok
       if (!runs) {
         findings.push({
           severity: 'error',
-          code: 'ENGINE_RANGE_EXCLUDED',
-          message: `${pin.id}@${pin.version} declares engines.pwfabric "${packEngines}", which excludes this engine (${engine})`,
+          code: verdict.code ?? 'ENGINE_RANGE_EXCLUDED',
+          message:
+            verdict.code === 'RUNTIME_CONTRACT_EXCLUDED'
+              ? `${pin.id}@${pin.version} declares runtime "${verdict.declared}", which this engine does not implement (its runtime contract is ${RUNTIME_CONTRACT})`
+              : `${pin.id}@${pin.version} declares engines.pwfabric "${packEngines}", which excludes this engine (${engine})`,
           fix: `pin a version made for this engine: pwf upgrade --from <its newer .pwpack or folder>, or pwf add ${pin.id}@<version>`,
         })
       }
-      pins.push({ id: pin.id, version: pin.version, cached: true, hashMatches, ...(packEngines ? { engines: packEngines } : {}), runsOnThisEngine: runs })
+      pins.push({ id: pin.id, version: pin.version, cached: true, hashMatches, ...(packEngines ? { engines: packEngines } : {}), ...(packIdentity?.runtime ? { runtime: packIdentity.runtime } : {}), runsOnThisEngine: runs })
     }
     const isApp = isObject(identity['app'])
     let routing: NonNullable<DoctorReport['folder']>['routing']
@@ -159,7 +179,7 @@ export async function doctor(root: string, env: StoreOptions['env'], deps: Docto
       if (decl && lastBuild === 'hash') findings.push({ severity: 'info', message: 'the last build routes by hash: an app with locales is found per language only when built with --router path' })
     }
     const fonts = await filesUnder(join(root, 'media', 'fonts'))
-    folder = { path: root, id, version, kind: isApp ? 'app' : 'pack', ...(engines ? { engines } : {}), pins, ...(routing ? { routing } : {}), ...(locales ? { locales } : {}), ...(fonts ? { fonts } : {}) }
+    folder = { path: root, id, version, kind: isApp ? 'app' : 'pack', ...(engines ? { engines } : {}), ...(declared.runtime ? { runtime: declared.runtime } : {}), pins, ...(routing ? { routing } : {}), ...(locales ? { locales } : {}), ...(fonts ? { fonts } : {}) }
   } else {
     findings.push({ severity: 'info', message: `${root} is not a pwpack folder (no pwpack.json): only pwf itself is checked` })
   }
@@ -185,10 +205,10 @@ export async function runDoctor(args: ParsedArgs, io: CommandIO, deps: DoctorDep
   io.out(`pwf ${report.pwf}, engine ${report.engine}, Node ${report.node.version}${report.node.ok ? '' : ' (too old)'}`)
   const f = report.folder
   if (f) {
-    io.out(`${f.kind} ${f.id}@${f.version}${f.engines ? `, engines.pwfabric "${f.engines}"` : ''}`)
+    io.out(`${f.kind} ${f.id}@${f.version}${f.runtime ? `, runtime "${f.runtime}"` : ''}${f.engines ? `, engines.pwfabric "${f.engines}"${f.runtime ? ' (ignored)' : ''}` : ''}`)
     if (f.pins.length === 0) io.out('  pins: none')
     for (const p of f.pins) {
-      const state = !p.cached ? 'NOT CACHED' : p.hashMatches === false ? 'HASH DIFFERS' : p.runsOnThisEngine === false ? `excludes this engine ("${p.engines}")` : 'cached, matches its pin'
+      const state = !p.cached ? 'NOT CACHED' : p.hashMatches === false ? 'HASH DIFFERS' : p.runsOnThisEngine === false ? `excludes this engine (${p.runtime ? `runtime "${p.runtime}"` : `"${p.engines}"`})` : 'cached, matches its pin'
       io.out(`  pin ${p.id}@${p.version}: ${state}`)
     }
     if (f.routing) {
@@ -228,7 +248,7 @@ Prints the pwf and engine versions and Node's; for a pwpack folder, its
 engines.pwfabric range and each pinned pack — cached in .pwf/packs, its
 content hash the pin's, its own engines.pwfabric admitting this engine —
 with the command that fixes each problem (PIN_NOT_CACHED: pwf add;
-ENGINE_RANGE_EXCLUDED: the range to write, or pwf upgrade); for an app also
+RUNTIME_CONTRACT_EXCLUDED / ENGINE_RANGE_EXCLUDED: the runtime to write, or pwf upgrade); for an app also
 its routing (the last build's router, the plan's origin, redirects and
 header rules), its languages and its font files (media/fonts). Then whether
 pwf is signed in to PhiWebs, read from the saved session without a network

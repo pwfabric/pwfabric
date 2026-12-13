@@ -48,6 +48,10 @@ export const Quote = defineBlock<QuoteProps>({
 | `CustomBlockOptions`, `CustomBlockDefinition`, `InferBlockProps`, … | Types (`BlockPropDescriptor` and `PropShape` come from `@pwfabric/contracts`) |
 | everything from `@pwfabric/runtime` | Re-exported |
 
+## Which runtime a pack needs
+
+A pack's `pwpack.json` carries `"runtime": "4"`, the major of the runtime contract it is written for (`pwf create --pack` writes it). Add the minor, `"runtime": "4.2"`, when the pack uses something a later minor of `@pwfabric/runtime` added (see its changelog: `{entityType}` upload paths came in 4.2, the `pw-locationchange` event too). The pack then runs on that minor and later, and on no other major. This replaces the `engines.pwfabric` version range, which is still read for a pack that has no `runtime`.
+
 ## Entry points
 
 | Import | Contents |

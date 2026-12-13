@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { cp, mkdir, readFile, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
 import { join } from 'node:path'
+import { RUNTIME_CONTRACT } from '@pwfabric/contracts'
 import { hashPack, packContent, packFromRecord, readFolder, writePwpack } from '@pwfabric/pack'
 import { create, FOUNDATION_ENV, runCreate } from '../../commands/create.js'
 import { main } from '../../index.js'
@@ -18,17 +19,18 @@ describe('pwf create', () => {
     const root = join(cwd, 'my-shop')
     const identity = await readJson(join(root, 'pwpack.json'))
     const foundationHash = hashPack(await readFolder(FIXTURE_FOUNDATION))
-    expect(Object.keys(identity)).toEqual(['id', 'projectId', 'version', 'formatVersion', 'engines', 'requires', 'license', 'app', 'packs'])
+    expect(Object.keys(identity)).toEqual(['id', 'projectId', 'version', 'formatVersion', 'runtime', 'requires', 'license', 'app', 'packs'])
     expect(identity).toMatchObject({
       id: '@pwpack/local/my-shop',
       version: '0.1.0',
-      formatVersion: '1.1',
+      formatVersion: '1.3',
+      runtime: RUNTIME_CONTRACT.split('.')[0],
       requires: [{ id: '@pwpack/fixture/foundation', range: '^1.0.0' }],
       license: { fork: true, redistribute: true },
       app: { entry: 'home', surfaceOrder: ['home'] },
       packs: [{ id: '@pwpack/fixture/foundation', version: '1.2.0', hash: foundationHash }],
     })
-    expect(identity.engines.pwfabric).toMatch(/^>=\d+\.\d+ <\d+$/)
+    expect(identity.engines).toBeUndefined()
     expect(c.out.join('\n')).toContain('home page  heading, text, button; theme theme-plain')
     expect(c.out.join('\n')).toContain('cd my-shop')
   })
@@ -90,7 +92,7 @@ describe('pwf create', () => {
     const cwd = await tempDir()
     expect(await main(['create', 'demo', '--foundation', FIXTURE_FOUNDATION], capture(cwd).io)).toBe(0)
     const file = join(cwd, 'demo', 'pwpack.json')
-    await writeFile(file, JSON.stringify({ ...(await readJson(file)), engines: { pwfabric: '>=1.0 <2' } }))
+    await writeFile(file, JSON.stringify({ ...(await readJson(file)), runtime: undefined, engines: { pwfabric: '>=1.0 <2' } }))
     const c = capture(cwd)
     expect(await main(['validate', 'demo'], c.io)).toBe(1)
     expect(c.text()).toContain('ENGINE_RANGE_EXCLUDED')
@@ -240,10 +242,10 @@ describe('pwf create', () => {
     expect(e.err.join('\n')).toContain('no such file or folder')
   })
 
-  it('uses the engine version it is given for the engines range', async () => {
+  it('uses the engine version it is given for the runtime major', async () => {
     const cwd = await tempDir()
     await runCreate({ positionals: ['demo'], flags: { foundation: FIXTURE_FOUNDATION } }, capture(cwd).io, { engineVersion: '7.3.1' })
-    expect((await readJson(join(cwd, 'demo', 'pwpack.json'))).engines).toEqual({ pwfabric: '>=7.3 <8' })
+    expect((await readJson(join(cwd, 'demo', 'pwpack.json'))).runtime).toBe('7')
   })
 
   it('describes itself', () => {

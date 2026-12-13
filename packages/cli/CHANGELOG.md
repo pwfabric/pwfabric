@@ -1,5 +1,17 @@
 # @pwfabric/cli
 
+## Unreleased
+
+### Added
+
+- A pack or app binds to the runtime contract it needs with `pwpack.json` `"runtime": "4"` (or `"4.2"`) instead of an engine version range. `pwf validate`, `pwf build` and `pwf doctor` judge `runtime` against this engine's runtime contract and refuse a folder or pinned pack it does not fit with `RUNTIME_CONTRACT_EXCLUDED` (an error), the way `ENGINE_RANGE_EXCLUDED` refuses a range.
+- `pwf validate` warns `RUNTIME_NOT_DECLARED` when `pwpack.json` declares `engines.pwfabric` and no `runtime`: add `"runtime"` and remove `engines`. A folder with both is judged by `runtime`; `engines` is ignored, with an `ENGINES_IGNORED` note (info).
+
+### Changed
+
+- `pwf create` and `pwf create --pack` write `"runtime": "<major>"` and `"formatVersion": "1.3"` in place of `engines.pwfabric`.
+- Migration: in each `pwpack.json`, replace `"engines": { "pwfabric": ">=4.0 <5" }` with `"runtime": "4"` (add the minor, `"4.2"`, if the pack uses a feature added in that minor). A pack without `runtime` is judged by its range as before.
+
 ## 4.2.0
 
 No changes in this package; released with the rest of the engine.

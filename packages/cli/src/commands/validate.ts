@@ -112,9 +112,14 @@ default (open when sign-in is optional).
 ERROR_BOUND_AS_TEXT (warning): a receipt shows {{__errors.*}} or a
 statusKeys.reason/detail value as text instead of branching on it.
 STATUS_KEY_UNKNOWN (warning): a statusKeys names a member the runtime never
-writes (2.2's message). ENGINE_RANGE_EXCLUDED (error): the app or a pinned
-pack declares an engines.pwfabric range this engine is not in; \`pwf build\`
-refuses it too.
+writes (2.2's message). RUNTIME_CONTRACT_EXCLUDED (error): the app or a pinned
+pack declares a runtime contract this engine does not implement (another
+major, or a minor above the engine's); \`pwf build\` refuses it too.
+ENGINE_RANGE_EXCLUDED (error): the same for a folder with no runtime that
+declares an engines.pwfabric range this engine is not in. RUNTIME_NOT_DECLARED
+(warning): the folder declares engines.pwfabric and no runtime; add "runtime"
+(the major, e.g. "4") and remove engines. ENGINES_IGNORED (info): a folder
+declares both; runtime decides.
 Look and accessibility (report mode: all warnings, never a failure):
 THEME_CONTRAST_TEXT / THEME_CONTRAST_CONTROL: a pair of the app's theme or a
 page's own (light and dark, as its mode policy draws them) under its line —

@@ -106,6 +106,7 @@ export type * from './atom.js'
 export type * from './pack-requires.js'
 // pwpack.json — the identity file at a pwpack folder's root
 export * from './pwpack-json.js'
+export * from './pwpack-runtime.js'
 // media/provenance.json — where each exported media file came from
 export * from './media-provenance.js'
 // app/media/<key>.json — which image or file an app needs, and its page slots
