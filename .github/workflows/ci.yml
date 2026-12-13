@@ -2,9 +2,9 @@ name: CI
 
 on:
   push:
-    branches: [main]
+    branches: [main, next-major]
   pull_request:
-    branches: [main]
+    branches: [main, next-major]
 
 concurrency:
   group: ci-${{ github.workflow }}-${{ github.ref }}
@@ -204,6 +204,10 @@ jobs:
       - name: Spec conformance
         run: node scripts/spec-conformance.mjs
 
+      # The release machinery: tag to package set, verify, promote.
+      - name: Release scripts
+        run: node --test scripts/*.test.mjs
+
       # Each BSL package's LICENSE names the version it ships with.
       - name: Licences name their versions
         run: node scripts/check-licences.mjs
@@ -303,6 +307,80 @@ jobs:
           fi
           echo "content hash identical on all three: $LINUX"
 
+  # ── THE CLI AGAINST ITS CORE RANGES ─────────────────────────────────────
+  # The CLI has its own version and depends on the core with caret ranges
+  # (`workspace:^<floor>` in its package.json, published as `^<floor>`). Two
+  # legs install the CLI of this checkout from its tarball, as a user gets it:
+  #   current  next to the core of this checkout
+  #   floor    next to the core built from the tag `v<floor>`, the oldest core
+  #            the ranges allow (`node scripts/release-set.mjs --floor`)
+  # and run the CLI smoke (create, validate, pack twice, build) through the
+  # installed `pwf`. The CLI's unit tests need the sources of the core they
+  # were written against, so they run in cli-os; this is the installed-package
+  # subset. Raise the floor by hand when the CLI starts to need a newer core.
+  cli-compat:
+    name: cli on core ${{ matrix.core }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        core: [current, floor]
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          fetch-depth: 0
+          fetch-tags: true
+
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          cache: pnpm
+
+      - run: pnpm install --frozen-lockfile
+
+      - name: Check out the specification
+        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          repository: pwfabric/spec
+          persist-credentials: false
+          path: spec
+
+      - name: Build and pack the CLI of this checkout
+        run: |
+          set -euo pipefail
+          pnpm -r --filter "@pwfabric/cli..." build
+          mkdir -p "$RUNNER_TEMP/cli-tgz"
+          (cd packages/cli && pnpm pack --pack-destination "$RUNNER_TEMP/cli-tgz")
+
+      - name: Build and pack the core (this checkout, or the floor's tag)
+        env:
+          LEG: ${{ matrix.core }}
+        run: |
+          set -euo pipefail
+          src="$PWD"
+          if [ "$LEG" = floor ]; then
+            floor=$(node scripts/release-set.mjs --floor)
+            echo "oldest core the CLI allows: $floor" | tee -a "$GITHUB_STEP_SUMMARY"
+            git worktree add "$RUNNER_TEMP/floor" "v$floor"
+            src="$RUNNER_TEMP/floor"
+            (cd "$src" && pnpm install --frozen-lockfile)
+          fi
+          cd "$src"
+          pnpm -r --filter "./packages/*" --filter "!@pwfabric/cli" build
+          mkdir -p "$RUNNER_TEMP/core-tgz"
+          for d in packages/*; do
+            [ "$d" = packages/cli ] && continue
+            (cd "$d" && pnpm pack --pack-destination "$RUNNER_TEMP/core-tgz")
+          done
+
+      - name: Install the CLI tarball on that core and run the smoke
+        run: |
+          set -euo pipefail
+          bin=$(node scripts/cli-compat.mjs --cli "$(ls "$RUNNER_TEMP"/cli-tgz/*.tgz)" --core "$RUNNER_TEMP/core-tgz" --out "$RUNNER_TEMP/compat" | tail -n 1)
+          node "$bin" --version
+          PWF_BIN="$bin" node scripts/cli-smoke.mjs
+
   # ESLint in every package: errors fail the run, warnings do not.
   lint:
     runs-on: ubuntu-latest
@@ -327,7 +405,7 @@ jobs:
   # failed is caught through that earlier job, which is listed here too.
   ci:
     if: always()
-    needs: [scope, build, test, lint, scripts, cli-os, cli-os-hash]
+    needs: [scope, build, test, lint, scripts, cli-os, cli-os-hash, cli-compat]
     runs-on: ubuntu-latest
     steps:
       - name: Every job succeeded

@@ -1,5 +1,12 @@
 # @pwfabric/cli
 
+## Unreleased
+
+### Changed
+
+- The CLI has its own version line and its own release tag, `cli@<version>`; the core packages keep releasing together under `v<version>`. The CLI depends on the core with caret ranges inside one major (`@pwfabric/core: ^4.2.0` and so on, the oldest core it is tested with), where it used to pin the exact core version, so a core release no longer needs a CLI release.
+- Releases are published to the dist-tag `next`, verified on npmjs from a clean machine, and only then promoted to `latest` (see `RELEASING.md`).
+
 ## 4.2.0
 
 No changes in this package; released with the rest of the engine.

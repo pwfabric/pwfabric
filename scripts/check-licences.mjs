@@ -15,10 +15,18 @@
  * notice of the official Business Source License 1.1 (the licence may be used
  * under that name only with its text unchanged).
  *
- * Usage: node scripts/check-licences.mjs [--release YYYY-MM-DD]
+ * The packages release in two groups with their own versions: the core
+ * (every package but the CLI, in lockstep) and the CLI (release.yml,
+ * scripts/release-set.mjs). Each LICENSE names its own package's version, so
+ * a CLI release does not touch the core's LICENSE files and the other way
+ * round; the core's packages must all carry the same version.
+ *
+ * Usage: node scripts/check-licences.mjs [--release YYYY-MM-DD] [--group core|cli]
  *   --release  the publication date to check the Change Date against
  *              (the release workflow passes the tag's date); without it,
  *              only the version and the date's shape are checked
+ *   --group    with --release, check the Change Date of that group's
+ *              LICENSE files only (the group being released); default: all
  */
 import { readFileSync, readdirSync, existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
@@ -27,6 +35,15 @@ import { fileURLToPath } from 'node:url'
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const at = process.argv.indexOf('--release')
 const release = at > 0 ? process.argv[at + 1] : undefined
+const groupAt = process.argv.indexOf('--group')
+const only = groupAt > 0 ? process.argv[groupAt + 1] : undefined
+if (only !== undefined && only !== 'core' && only !== 'cli') {
+  console.error('check-licences: --group is core or cli')
+  process.exit(1)
+}
+const groupOf = (name) => (name === '@pwfabric/cli' ? 'cli' : 'core')
+/** Version of every public package of the core group, by name. */
+const coreVersions = new Map()
 const problems = []
 /** Each BSL LICENSE with its "Licensed Work" line taken out, by package folder. */
 const bodies = new Map()
@@ -39,6 +56,11 @@ const OFFICIAL = [
 const flat = (s) => s.replace(/\s+/g, ' ')
 
 for (const dir of readdirSync(join(ROOT, 'packages'))) {
+  const manifest = join(ROOT, 'packages', dir, 'package.json')
+  if (existsSync(manifest)) {
+    const pkg = JSON.parse(readFileSync(manifest, 'utf8'))
+    if (!pkg.private && groupOf(pkg.name) === 'core') coreVersions.set(pkg.name, pkg.version)
+  }
   const licence = join(ROOT, 'packages', dir, 'LICENSE')
   if (!existsSync(licence)) continue
   const text = readFileSync(licence, 'utf8')
@@ -55,7 +77,7 @@ for (const dir of readdirSync(join(ROOT, 'packages'))) {
   }
   if (!change || Number.isNaN(Date.parse(change[1]))) {
     problems.push(`${dir}/LICENSE has no valid Change Date`)
-  } else if (release) {
+  } else if (release && (only === undefined || only === groupOf(name))) {
     // The workflow passes the publication day in UTC. The Licensor works in
     // Istanbul (UTC+3), whose calendar day can already be the next one, so a
     // Change Date one day later than UTC-day + 4 years is accepted too: it only
@@ -69,6 +91,10 @@ for (const dir of readdirSync(join(ROOT, 'packages'))) {
       problems.push(`${dir}/LICENSE Change Date is ${change[1]}; four years after ${release} (UTC) is ${ok[0]} (or ${ok[1]})`)
     }
   }
+}
+
+if (new Set(coreVersions.values()).size > 1) {
+  problems.push(`the core packages are released in lockstep but carry different versions: ${[...coreVersions].map(([n, v]) => `${n}@${v}`).join(', ')}`)
 }
 
 const [first, ...rest] = [...bodies]

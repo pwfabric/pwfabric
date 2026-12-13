@@ -139,9 +139,12 @@ needs no validation library, and a block that imports `zod` is refused.
 
 ### Installing
 
-The packages are on the npm public registry: `npm install -g @pwfabric/cli`,
-`npx @pwfabric/cli` and `pnpm add @pwfabric/authoring` need no token. 3.15.0
-and 4.0.0 were published on
+`npm install -g @pwfabric/cli`, `npx @pwfabric/cli` and
+`pnpm add @pwfabric/authoring` need no token. `latest` is a release that has
+been installed and built from the public registry; `next` is a version still
+being checked. The CLI and the other packages have separate versions (the CLI
+accepts any core of the same major from the one it was tested with).
+3.15.0 and 4.0.0 were published on
 [GitHub Packages](https://github.com/orgs/pwfabric/packages) only; from 4.1.0
 every release is on both.
 
