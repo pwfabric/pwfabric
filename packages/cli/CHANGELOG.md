@@ -2,6 +2,8 @@
 
 ## 4.4.0
 
+Prerelease 4.4.0-next.1 (GitHub Packages).
+
 Depends on the core with `^4.4.0` (the floor moved: the CLI reads `@pwfabric/runner/embed.js` and `static.js`); ships with core 4.4.0.
 
 ### Release machinery

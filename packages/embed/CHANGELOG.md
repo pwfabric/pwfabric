@@ -2,6 +2,8 @@
 
 ## 4.4.0
 
+Prerelease 4.4.0-next.1 (GitHub Packages).
+
 ### Deprecated
 
 - **`@pwfabric/embed` is a deprecated shim of `@pwfabric/runner`** (ADR-231). Its code is `@pwfabric/runner/embed`. Move to the runner:

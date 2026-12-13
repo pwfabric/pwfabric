@@ -2,6 +2,8 @@
 
 ## 4.4.0
 
+Prerelease 4.4.0-next.1 (GitHub Packages).
+
 ### Added
 
 - Absorbs `@pwfabric/embed` (ADR-231). Its source moved to `src/embed/` with its history, and the package exports:
