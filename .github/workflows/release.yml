@@ -70,22 +70,28 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/release-set.mjs --tag "$TAG" --prerelease "$PRERELEASE" --github-output
-          git fetch --no-tags origin main next-major || git fetch --no-tags origin main
+          # Explicit refspecs and fully qualified refs: a tag or branch that
+          # happens to be called origin/main cannot stand in for main.
+          main_ref=refs/remotes/origin/main
+          next_ref=refs/remotes/origin/next-major
+          git fetch --no-tags origin "+refs/heads/main:$main_ref"
+          # next-major may not exist yet: then it is simply not allowed.
+          git fetch --no-tags origin "+refs/heads/next-major:$next_ref" || echo "no next-major branch"
           case "$TAG" in
             *-next.*)
               # A core prerelease sits on main or on the next-major branch, a
               # CLI prerelease on main.
               ok=no
-              refs="origin/main origin/next-major"
-              case "$TAG" in cli@*) refs="origin/main" ;; esac
+              refs="$main_ref $next_ref"
+              case "$TAG" in cli@*) refs="$main_ref" ;; esac
               for ref in $refs; do
-                if git rev-parse --verify -q "$ref" >/dev/null && git merge-base --is-ancestor HEAD "$ref"; then ok=yes; fi
+                if git rev-parse --verify -q "$ref^{commit}" >/dev/null && git merge-base --is-ancestor HEAD "$ref"; then ok=yes; fi
               done
               [ "$ok" = yes ] || { echo "$TAG is not on an allowed branch ($refs)"; exit 1; }
               ;;
             *)
               # A stable release comes from main, never from a side branch.
-              git merge-base --is-ancestor HEAD origin/main || { echo "$TAG is not on main"; exit 1; }
+              git merge-base --is-ancestor HEAD "$main_ref" || { echo "$TAG is not on main"; exit 1; }
               ;;
           esac
 
