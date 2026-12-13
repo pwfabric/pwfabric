@@ -28,10 +28,28 @@ name: Release
 #
 # npmjs: needs the secret NPM_TOKEN in the `release` environment, an npm
 # automation token with publish AND dist-tag rights on the @pwfabric scope.
+#
+# Verify and promote an existing version (workflow_dispatch, from `main` only):
+# inputs `kind` (core|cli) and `version` (X.Y.Z). It never publishes: the
+# package set (scripts/release-set.mjs, the same plan the tag gives) must
+# already be on npmjs, otherwise verify fails at once. It runs the same verify
+# and then promote (environment `release`, which needs approval). For a version
+# whose verify failed for a reason outside the package (RELEASING.md).
 
 on:
   release:
     types: [published]
+  workflow_dispatch:
+    inputs:
+      kind:
+        description: Which package set is on npmjs already
+        type: choice
+        options: [core, cli]
+        required: true
+      version:
+        description: The stable version (X.Y.Z); main must carry this version
+        type: string
+        required: true
 
 permissions:
   contents: read
@@ -45,24 +63,39 @@ jobs:
   plan:
     runs-on: ubuntu-latest
     outputs:
-      kind: ${{ steps.plan.outputs.kind }}
-      version: ${{ steps.plan.outputs.version }}
-      packages: ${{ steps.plan.outputs.packages }}
-      promote: ${{ steps.plan.outputs.promote }}
-      cli_version: ${{ steps.plan.outputs.cliVersion }}
-      exercise_cli: ${{ steps.plan.outputs.exerciseCli }}
+      kind: ${{ steps.plan.outputs.kind || steps.plan_dispatch.outputs.kind }}
+      version: ${{ steps.plan.outputs.version || steps.plan_dispatch.outputs.version }}
+      packages: ${{ steps.plan.outputs.packages || steps.plan_dispatch.outputs.packages }}
+      promote: ${{ steps.plan.outputs.promote || steps.plan_dispatch.outputs.promote }}
+      cli_version: ${{ steps.plan.outputs.cliVersion || steps.plan_dispatch.outputs.cliVersion }}
+      exercise_cli: ${{ steps.plan.outputs.exerciseCli || steps.plan_dispatch.outputs.exerciseCli }}
       sha: ${{ steps.sha.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.release.tag_name }}
+          # A release: the tag. The dispatch: the commit of `main` it runs on.
+          ref: ${{ github.event.release.tag_name || github.sha }}
           fetch-depth: 0
 
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
 
+      # The dispatch names an existing version: same plan as its tag would give,
+      # on the commit of main this run was started on. Nothing is published.
+      - name: The inputs name the package set (verify and promote an existing version)
+        if: github.event_name == 'workflow_dispatch'
+        id: plan_dispatch
+        env:
+          KIND_INPUT: ${{ inputs.kind }}
+          VERSION_INPUT: ${{ inputs.version }}
+        run: |
+          set -euo pipefail
+          [ "$GITHUB_REF" = refs/heads/main ] || { echo "verify and promote runs from main only (this run: $GITHUB_REF)"; exit 1; }
+          node scripts/release-set.mjs --kind "$KIND_INPUT" --version "$VERSION_INPUT" --prerelease false --github-output
+
       - name: The tag names the package set and the version it carries
+        if: github.event_name == 'release'
         id: plan
         env:
           TAG: ${{ github.event.release.tag_name }}
@@ -101,8 +134,10 @@ jobs:
         id: sha
         run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
+  # A release only: the dispatch never publishes.
   publish:
     needs: plan
+    if: github.event_name == 'release'
     runs-on: ubuntu-latest
     environment: release
     permissions:
@@ -150,7 +185,9 @@ jobs:
           set -euo pipefail
           floor=$(node scripts/release-set.mjs --floor)
           for dep in $(node -e 'for (const n of Object.keys(require("./packages/cli/package.json").dependencies)) if (n.startsWith("@pwfabric/")) console.log(n)'); do
-            NPM_CONFIG_REGISTRY=https://registry.npmjs.org/ npm view "$dep@$floor" version >/dev/null \
+            # setup-node's .npmrc sends the @pwfabric scope to GitHub Packages, and a scoped
+            # registry wins over --registry: name the scope's registry and read no .npmrc.
+            npm view "$dep@$floor" version --registry=https://registry.npmjs.org/ --@pwfabric:registry=https://registry.npmjs.org/ --userconfig=/dev/null >/dev/null \
               || { echo "$dep@$floor (the CLI's floor) is not on npmjs: release the core first"; exit 1; }
           done
 
@@ -194,31 +231,54 @@ jobs:
   # when this job fails, it stays where it was.
   verify:
     needs: [plan, publish]
+    # After a publish, or (dispatch) with the publish skipped: then the set must
+    # already be on npmjs, and verify does not wait for it.
+    if: >-
+      ${{ !cancelled() && needs.plan.result == 'success' &&
+      (needs.publish.result == 'success' || (github.event_name == 'workflow_dispatch' && needs.publish.result == 'skipped')) }}
     runs-on: ubuntu-latest
     env:
       VERSION: ${{ needs.plan.outputs.version }}
       PACKAGES: ${{ needs.plan.outputs.packages }}
       CLI_VERSION: ${{ needs.plan.outputs.cli_version }}
       EXERCISE_CLI: ${{ needs.plan.outputs.exercise_cli }}
+      KIND: ${{ needs.plan.outputs.kind }}
+      # A dispatch publishes nothing: what is not on npmjs yet is an error, not a wait.
+      TIMEOUT_MIN: ${{ github.event_name == 'workflow_dispatch' && '0' || '30' }}
     steps:
+      # The whole tree: a core release packs the CLI of this checkout (below).
+      # The verification itself runs in a clean temp project against npmjs.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.plan.outputs.sha }}
-          sparse-checkout: |
-            scripts
-            packages/cli/src/__fixtures__/j-foundation
-          sparse-checkout-cone-mode: false
 
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: env.KIND == 'core'
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
 
+      # The CLI is released after the core, so a core release is verified with
+      # the CLI of this checkout: packed here (its core ranges are
+      # ^<core version>), installed by the verify script on npmjs.
+      - name: Pack the CLI of this checkout (core releases)
+        if: env.KIND == 'core'
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile
+          pnpm -r --filter "@pwfabric/cli..." build
+          mkdir -p "$RUNNER_TEMP/cli-tgz"
+          (cd packages/cli && pnpm pack --pack-destination "$RUNNER_TEMP/cli-tgz")
+
       - name: Every package is served by npmjs, then the CLI builds an app
         run: |
           set -euo pipefail
-          args=(--version "$VERSION" --packages "$PACKAGES")
+          args=(--version "$VERSION" --packages "$PACKAGES" --kind "$KIND" --timeout-min "$TIMEOUT_MIN")
           if [ "$EXERCISE_CLI" = true ]; then
             args+=(--cli-version "$CLI_VERSION" --foundation packages/cli/src/__fixtures__/j-foundation)
+            if [ "$KIND" = core ]; then
+              args+=(--cli-tarball "$(ls "$RUNNER_TEMP"/cli-tgz/*.tgz)")
+            fi
           fi
           node scripts/release-verify.mjs "${args[@]}"
 

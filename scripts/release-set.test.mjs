@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { currentLatest, decide } from './release-promote.mjs'
-import { cliFloor, compare, floorPlan, parseTag, planRelease, readPackages } from './release-set.mjs'
+import { cliFloor, compare, floorPlan, tagFromInputs, parseTag, planRelease, readPackages } from './release-set.mjs'
 
 const core = (v) =>
   ['contracts', 'core', 'runtime', 'runner', 'compiler', 'pack', 'embed', 'authoring'].map((n) => ({
@@ -110,4 +110,15 @@ test('promote fails closed', () => {
 test('the floor leg: this checkout\'s core when the floor is its own version, else the floor\'s tag', () => {
   assert.deepEqual(floorPlan(pkgs('4.3.0', '4.3.0', '4.3.0')), { floor: '4.3.0', coreVersion: '4.3.0', current: true, tag: 'v4.3.0' })
   assert.deepEqual(floorPlan(pkgs('4.3.0', '4.3.0', '4.2.0')), { floor: '4.2.0', coreVersion: '4.3.0', current: false, tag: 'v4.2.0' })
+})
+
+test('the dispatch inputs name an existing stable version, nothing else', () => {
+  assert.equal(tagFromInputs('core', '4.3.0'), 'v4.3.0')
+  assert.equal(tagFromInputs('cli', '4.3.0'), 'cli@4.3.0')
+  for (const [k, v] of [['core', '5.0.0-next.1'], ['core', 'v4.3.0'], ['core', '4.3'], ['core', '4.3.0; rm -rf /'], ['core', ''], ['core', undefined], ['both', '4.3.0'], ['', '4.3.0'], [undefined, '4.3.0']]) {
+    assert.throws(() => tagFromInputs(k, v), `${k} ${v}`)
+  }
+  // the plan is the one the tag would give, so a version the checkout does not carry is refused
+  assert.equal(planRelease(tagFromInputs('core', '4.3.0'), undefined, pkgs('4.3.0', '4.3.0', '4.3.0')).kind, 'core')
+  assert.throws(() => planRelease(tagFromInputs('core', '4.3.0'), undefined, pkgs('4.4.0', '4.3.0', '4.3.0')))
 })

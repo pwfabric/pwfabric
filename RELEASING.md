@@ -90,11 +90,17 @@ range (`^5.0.0`) picks it up.
       30 seconds, until `npm view @pwfabric/<pkg>@<version>` succeeds for every
       published package and its tarball URL answers 200 (a registry can list a
       version minutes before it serves the file; on 2.1.0 `core` answered 404
-      for ten minutes after a green run). Then it runs `npx --yes
-      @pwfabric/cli@<cli version> --version` on an empty npm cache and creates,
-      validates and builds a minimal app with that CLI (the small foundation
-      fixture of the CLI's tests, no download, no login). For a core release
-      the CLI is the version in the checkout; for a core prerelease the CLI
+      for ten minutes after a green run). Then it creates, validates and builds
+      a minimal app with a CLI, on an empty npm cache (the small foundation
+      fixture of the CLI's tests, no download, no login). For a CLI release
+      that is `npx --yes @pwfabric/cli@<version>` from npmjs. For a core
+      release the CLI of the same version does not exist yet (it is released
+      later), so the CLI of the checkout is packed (its core ranges are
+      `^<core version>`) and installed in a clean project against npmjs: npm
+      resolves the core from npmjs, which tests exactly the core just
+      published. Every npm call names the `@pwfabric` registry and an empty
+      user config itself: a scoped registry (which setup-node writes for
+      GitHub Packages) wins over `--registry`. For a core prerelease the CLI
       steps are skipped (no CLI range of the stable line matches it).
    4. **promote** (environment `release`, a second approval) runs `npm
       dist-tag add @pwfabric/<pkg>@<version> latest` for each package on
@@ -111,6 +117,18 @@ range (`^5.0.0`) picks it up.
    previous release.
 5. A re-run after a partial failure publishes only what is not on a registry
    yet.
+6. **Verify and promote an existing version** (Actions, "Release", Run
+   workflow, branch `main`; inputs `kind` = core or cli, `version` = X.Y.Z).
+   This is the way to promote a version whose verify failed for a reason
+   outside the package (the release machinery, a registry that was down): the
+   version is on `next` and unchanged, so nothing is published again. It
+   resolves the package set like the tag would (`release-set.mjs --kind
+   --version`; the checkout of `main` must carry that version), runs the same
+   verify without waiting (a package that is not on npmjs yet fails it at
+   once), then promote in the `release` environment, which needs approval.
+   It never publishes, runs from `main` only, never moves `latest` backwards
+   and treats only an explicit E404 as "no `latest` yet". A real defect in the
+   package is not a reason to use it: fix forward with the next version.
 
 A **prerelease** is published to `next` and verified, and the promote job is
 skipped: it never becomes `latest`. Users ask for it by name

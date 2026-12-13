@@ -1,5 +1,9 @@
 # @pwfabric/cli
 
+## Unreleased
+
+- Release machinery only: npmjs-only lookups ignore the scoped GitHub Packages registry, a core release is verified with the CLI of its own checkout, and a version whose verify failed can be verified and promoted by a dispatch (`RELEASING.md`). No change to the CLI's behaviour.
+
 ## 4.3.0
 
 Depends on the core with `^4.3.0`; ships with core 4.3.0.
