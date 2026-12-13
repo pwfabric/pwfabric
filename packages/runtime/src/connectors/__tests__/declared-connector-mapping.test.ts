@@ -457,6 +457,16 @@ describe('declared upload: a path per entity type', () => {
     expect(puts[1]).toContain('/drive/root:/Files/a%20b.png:/content')
   })
 
+  it('offers {entityType} in an upload path, URL-encoded as one segment like {name}', async () => {
+    stub(route)
+    const T: EngineDeclaration = { ...API, write: { ...API.write!, upload: { path: '/sites/{siteId}/drive/root:/Media/{entityType}/{name}:/content', paths: { 'Ads': '/sites/{siteId}/drive/root:/Ads/{entityType}/{name}:/content' }, field: 'FilesJson', maxBytes: 1000, response: { address: 'webUrl' }, pictureValue: PICTURE_VALUE } } }
+    await engine(T).create('Ads' as EntityTypeId, { Title: 't', $files: [file] })
+    await engine(T).create('Team News' as EntityTypeId, { Title: 't', $files: [file] })
+    const puts = calls.filter((c) => c.method === 'PUT').map((c) => new URL(c.url).pathname)
+    expect(puts[0]).toContain('/drive/root:/Ads/Ads/a%20b.png:/content')
+    expect(puts[1]).toContain('/drive/root:/Media/Team%20News/a%20b.png:/content')
+  })
+
   it('a change that names the list keeps only held entries, as stored (not as the page saw them), and adds new files', async () => {
     const held = [{ url: '/stores/dev/Shared Documents/Ads/one.png', name: 'one.png', type: 'image', id: 'A' }, { url: '/stores/dev/Shared Documents/Ads/two.png', name: 'two.png', type: 'image', id: 'B' }]
     stub((u, init) => {

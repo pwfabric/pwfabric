@@ -342,7 +342,7 @@ export const engineDeclarationSchema = z
          * How a FILE is stored with a record. A write that carries `$files`
          * (an array of `File`) uploads each one with one request — `PUT` of
          * the bytes to `path` (a template; `{name}` is the file's name, made
-         * safe) — then writes the record with `field` holding the JSON list
+         * safe, and `{entityType}` the entity type, URL-encoded as one segment) — then writes the record with `field` holding the JSON list
          * `[{ url, name, type }]` (`url` is the file's server-relative
          * address, `type` is `image`, `video` or `file`). A file over
          * `maxBytes` is refused before anything is sent, naming the file.

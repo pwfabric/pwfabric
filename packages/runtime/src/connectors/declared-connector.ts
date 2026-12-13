@@ -968,7 +968,7 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
     const alts = (Array.isArray(imageAlts) ? imageAlts : []) as unknown[]
     for (const [index, { file, name: fileName }] of named.entries()) {
       const template = how.paths?.[String(entityType)] ?? how.path
-      const url = origin + fill(template, { ...bound, name: encodeURIComponent(fileName) }) + (how.query ? (template.includes('?') ? '&' : '?') + how.query : '')
+      const url = origin + fill(template, { ...bound, entityType: encodeURIComponent(String(entityType)), name: encodeURIComponent(fileName) }) + (how.query ? (template.includes('?') ? '&' : '?') + how.query : '')
       const res = await fetch(url, { method: 'PUT', headers: { ...(await authHeaders()), 'Content-Type': file.type || 'application/octet-stream' }, body: file })
       if (!res.ok) return { ok: false, error: `UPLOAD_FAILED: "${fileName}" (${res.status})` }
       const answer = (await res.json()) as Record<string, unknown>
