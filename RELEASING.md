@@ -9,68 +9,133 @@ GitHub Packages (`https://npm.pkg.github.com`, owner `pwfabric`); see
 1. **Branch protection on `main`:** require the `ci` status check and one
    approving review.
 2. **Environment `release`:** add required reviewers (the maintainers who may
-   publish) and the secret `NPM_TOKEN`, an npm automation token with publish
-   rights on the `@pwfabric` scope. Only the release job can read it; no pull
-   request, from a fork or not, ever does.
-3. **The other repository:** `pwfabric/spec` checks this repository out in
+   publish and promote) and the secret `NPM_TOKEN`, an npm automation token
+   with **publish and dist-tag rights** on the `@pwfabric` scope (the promote
+   job runs `npm dist-tag add`). Only the `publish` and `promote` jobs can
+   read it; no pull request, from a fork or not, ever does.
+3. **Tags and the environment (founder action).** Protect the tags `v*` and
+   `cli@*` with a ruleset that blocks updates and deletions, so a tag cannot
+   be moved or re-created after a release was approved; and restrict the
+   `release` environment's deployment tags to `v*` and `cli@*`. (Rulesets and
+   environment protection rules may not be available on the organisation's
+   current GitHub plan for private repositories; this repository is public,
+   so check the settings page.) The workflow does not rely on the tag staying
+   put: the `plan` job resolves it to a commit, checks that commit, and
+   `publish`, `verify` and `promote` all check out that exact commit. A
+   stable tag has to be on `main`, a core prerelease tag on `main` or `next-major`,
+   a CLI prerelease tag on `main`; anything else fails in `plan`. A tag on
+   `next-major` publishes, so that branch needs the same review rules as
+   `main` (founder action).
+4. **The other repository:** `pwfabric/spec` checks this repository out in
    its CI, and this one checks the spec out. Both are public, so the default
    CI token reads them.
 
+## Two version lines
+
+| | packages | version | tag |
+|---|---|---|---|
+| **core** | `contracts`, `core`, `runtime`, `runner`, `compiler`, `pack`, `embed`, `authoring` | one version for all eight | `v<version>` |
+| **CLI** | `cli` | its own | `cli@<version>` |
+
+The core is released in lockstep. The CLI depends on the core with caret
+ranges inside one major: `"workspace:^4.2.0"` in `packages/cli/package.json`,
+which `pnpm publish` writes as `^4.2.0`. That version is the **floor**, the
+oldest core the CLI is built and tested against. Raise it by hand, in the same
+change, when the CLI starts to need something a newer core brought. A core
+release therefore does not force a CLI release, and a CLI release works with
+every later core of the same major.
+
+CI keeps the floor honest: the `cli-compat` job installs the CLI of the
+branch from its tarball next to the core built from this branch and next to
+the core built from the tag `v<floor>` (`node scripts/release-set.mjs
+--floor`), and runs the CLI smoke through the installed `pwf`. (The CLI's
+unit tests need the sources of the core they were written against, so they run
+in `cli-os`; `cli-compat` is the installed-package subset.)
+
 ## Cutting a release
 
-Versions follow semver; a prerelease carries its channel and a counter after
-a dash, with a dot between them: `1.0.0-rc.0`, `1.0.0-rc.1`, `1.1.0-beta.0`
-(the dot makes `rc.10` sort after `rc.9`). A prerelease always sorts before
-its release, and no ordinary range (`^1.0.0`) picks one up.
+Versions follow semver. A prerelease is `X.Y.Z-next.N` (`5.0.0-next.0`,
+`5.0.0-next.1`; nothing else). It sorts before its release and no ordinary
+range (`^5.0.0`) picks it up.
 
-1. Every package in `packages/` carries the version being released (the
-   `version` field), on a commit of `main` whose `ci` is green.
-   Each BSL package's `LICENSE` names that version (`Licensed Work`) and a
-   `Change Date` four years after the day the release is published (the UTC day,
-   or the next day, since the Licensor's local day may already be ahead of UTC);
-   `node scripts/check-licences.mjs --release <YYYY-MM-DD>` checks both, and
-   the release workflow runs it with the day it publishes.
-   A change to the licence terms themselves (the Additional Use Grant, the
-   Licensor) is made only in the same change as the version bump: a `LICENSE`
-   never names a released version under terms that version was not released
-   with.
-2. Create a GitHub Release with the tag `v<version>` (for example
-   `v1.0.0-rc.0`) on that commit and publish it. Tick **Pre-release** for a
-   prerelease version, and only then: the workflow refuses a mismatch either
-   way, so a release candidate is never shown as the latest release.
-3. The `Release` workflow waits for an approval in the `release` environment.
-   Once approved it checks that the tag matches every package, builds, tests
-   and publishes to GitHub Packages with the job's `GITHUB_TOKEN` (and to npm
-   with provenance only while npm publishing is turned on, see
-   [Registries](#registries)). The dist-tag is the channel's
-   name — `1.0.0-rc.0` goes to `rc`, `1.1.0-beta.0` to `beta` — and a
-   stable version goes to `latest`. Users ask for a channel by name
-   (`npm install @pwfabric/runtime@rc`); the channels the workflow knows are
-   `alpha`, `beta`, `rc`, `next` and `canary`.
-4. A re-run after a partial failure publishes only what is not on the
-   registry yet.
-5. A green workflow does not mean every tarball can be downloaded yet: a
-   registry can take minutes after that before it serves all of them. On
-   2.1.0, npm answered 404 for `@pwfabric/core-2.1.0.tgz` for ten minutes
-   after the run went green and installs failed. `npm view` shows the version
-   before its tarball is served, so before a downstream repository (the
-   packs, a consumer) installs the release, check the
-   tarballs themselves:
+1. Put the version in every package of the group being released (the
+   `version` field), on a commit whose `ci` is green: a stable release on
+   `main`, a core prerelease on `main` or on the `next-major` branch.
+   Each BSL package's `LICENSE` names its own package's version
+   (`Licensed Work`) and a `Change Date` four years after the day the release
+   is published (the UTC day, or the next day, since the Licensor's local day
+   may already be ahead of UTC); `node scripts/check-licences.mjs --release
+   <YYYY-MM-DD> --group core|cli` checks the group being released, and the
+   release workflow runs it with the day it publishes. A change to the
+   licence terms themselves (the Additional Use Grant, the Licensor) is made
+   only in the same change as the version bump: a `LICENSE` never names a
+   released version under terms that version was not released with.
+2. Create a GitHub Release on that commit and publish it. The tag decides
+   what is published (`node scripts/release-set.mjs --tag <tag>` shows it):
+   - `v4.3.0` publishes the eight core packages, all at `4.3.0`;
+   - `cli@4.3.1` publishes `@pwfabric/cli` alone, at `4.3.1`;
+   - tick **Pre-release** for `X.Y.Z-next.N` and only then: the workflow
+     refuses a mismatch either way.
+3. The `Release` workflow then runs four jobs:
+   1. **plan** checks the tag against the packages' versions (every package
+      of the group at the tag's version, the CLI's floor consistent with the
+      core), that a stable tag is on `main`, a core prerelease tag on `main` or
+      `next-major` and a CLI prerelease tag on `main`, and pins the commit (`sha`) the other jobs build.
+   2. **publish** (environment `release`, waits for a reviewer) checks the
+      licences, builds, tests, and publishes the group to **GitHub Packages
+      and npmjs under the dist-tag `next`**, npmjs with provenance. Before a
+      CLI release it checks that the CLI's floor core is on npmjs.
+   3. **verify**, on a clean runner that only reads npmjs (no token, no
+      `node_modules` of this repository), retries for up to 30 minutes, every
+      30 seconds, until `npm view @pwfabric/<pkg>@<version>` succeeds for every
+      published package and its tarball URL answers 200 (a registry can list a
+      version minutes before it serves the file; on 2.1.0 `core` answered 404
+      for ten minutes after a green run). Then it runs `npx --yes
+      @pwfabric/cli@<cli version> --version` on an empty npm cache and creates,
+      validates and builds a minimal app with that CLI (the small foundation
+      fixture of the CLI's tests, no download, no login). For a core release
+      the CLI is the version in the checkout; for a core prerelease the CLI
+      steps are skipped (no CLI range of the stable line matches it).
+   4. **promote** (environment `release`, a second approval) runs `npm
+      dist-tag add @pwfabric/<pkg>@<version> latest` for each package on
+      npmjs. It never moves `latest` backwards: a package whose `latest` is
+      already newer is left alone and reported. It fails closed: when the
+      registry lookup of the current `latest` fails (other than npm's explicit
+      E404 for a package without that tag), or answers something
+      that is not a version, the run fails and that package is not touched.
+4. **If verify fails, `latest` stays where it was.** The run is red, the job
+   summary says what was not served or which command failed, and the version
+   stays on `next`. A slow registry: re-run the failed job. A real defect: a
+   published version cannot be replaced, so fix forward with the next
+   version. Until then everyone who installs without a version still gets the
+   previous release.
+5. A re-run after a partial failure publishes only what is not on a registry
+   yet.
 
-   ```sh
-   # needs the .npmrc of "Installing from GitHub Packages" below, and a
-   # gh token with read:packages
-   v=3.15.0
-   for p in contracts core runtime runner embed authoring pack compiler cli; do
-     url=$(npm view "@pwfabric/$p@$v" dist.tarball 2>/dev/null) &&
-       curl -sfL -o /dev/null -H "Authorization: Bearer $(gh auth token)" "$url" &&
-       echo "ok $p" || echo "MISSING $p"
-   done
-   ```
+A **prerelease** is published to `next` and verified, and the promote job is
+skipped: it never becomes `latest`. Users ask for it by name
+(`npm install @pwfabric/core@next`) or by version.
+
+Note what a dist-tag does and does not gate. `npm install @pwfabric/cli`
+(no version) follows `latest`, so a release that failed verification is not
+installed by default. A range (`^4.2.0`, which the CLI uses for the core) takes
+the highest stable version that satisfies it, whatever its tags, so a core
+published to `next` is already picked up by a CLI install before it is
+promoted. That is why verify installs the CLI against the new core straight
+after publishing.
 
 The first version npm ever sees of a package also becomes its `latest`,
-even when it is a release candidate; the first stable release takes `latest`
-over.
+even when it is a prerelease; the first stable release takes `latest` over.
+
+### `next-major` branch
+
+A major release is prepared on the long-lived branch `next-major`; CI runs
+for pushes and pull requests there too. On that branch the CLI's floor is
+raised to the new major's prerelease (`workspace:^5.0.0-next.0`), because
+the workspace core is no longer in the old major. Pushing the tag
+`v5.0.0-next.1` (a GitHub Release marked Pre-release) from the branch publishes
+the core prereleases to `next`, verifies them in the registry and skips
+promote. The stable `v5.0.0` is cut from `main` after the branch is merged.
 
 ## After the engine release
 
@@ -84,7 +149,7 @@ over.
 
 ## Registries
 
-### GitHub Packages (where releases go)
+### GitHub Packages
 
 The release job publishes every package to `https://npm.pkg.github.com` with
 its own `GITHUB_TOKEN` (`permissions: packages: write`); no secret is needed.
@@ -94,6 +159,11 @@ packages' `publishConfig` carries only `access`, and moving between registries
 never touches the nine `package.json` files. Each package is linked to this
 repository by the `repository` field of its `package.json`. Provenance is an
 npm feature and is not used here.
+
+GitHub Packages carries the versions. Its npm registry has no dist-tag
+management (`npm dist-tag add` is not supported there), so `latest` is moved
+on npmjs only and the promote job does not touch GitHub Packages; whatever tag
+the publish passes is not a channel there. Install from it by exact version.
 
 GitHub Packages makes a package private the first time it is published,
 whatever the visibility of the repository. After the first release of a
@@ -120,8 +190,9 @@ repository has been granted read access to that package (the package's
 
 ### npm
 
-Every release is published to `registry.npmjs.org` as well, with provenance.
-Publishing there was paused from 2026-12-09 to 2026-12-13, so 3.15.0 and 4.0.0
-are on GitHub Packages only; npm goes from 3.14.3 to 4.1.0. The `release`
-environment must hold `NPM_TOKEN`, an npm automation token with publish rights
-on the `@pwfabric` scope.
+Every release is published to `registry.npmjs.org` as well, with provenance,
+first to `next`, then to `latest` after verification. Publishing there was
+paused from 2026-12-09 to 2026-12-13, so 3.15.0 and 4.0.0 are on GitHub
+Packages only; npm goes from 3.14.3 to 4.1.0. The `release` environment must
+hold `NPM_TOKEN`, an npm automation token with publish and dist-tag rights on
+the `@pwfabric` scope.

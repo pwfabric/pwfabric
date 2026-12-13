@@ -1,24 +1,33 @@
 name: Release
 
-# Publishes the @pwfabric packages to npmjs and to GitHub Packages
-# (https://npm.pkg.github.com, owner pwfabric) when a GitHub Release is
-# published.
+# Publishes the @pwfabric packages when a GitHub Release is published, in
+# three stages: publish to the dist-tag `next`, verify from a clean machine,
+# then promote to `latest`.
 #
-# Cutting a release is a maintainer action: create the release (tag
-# `v<version>`, the version every package in packages/ carries) on a commit of
-# `main` whose CI is green. This workflow then waits in the `release`
-# environment until a required reviewer approves, and only that job can
-# publish. A pull request — from a fork or not — never reaches it.
+# Two kinds of release, told apart by the tag (scripts/release-set.mjs):
+#   v<version>      the core: contracts, core, runtime, runner, compiler, pack,
+#                   embed and authoring, one version for all of them
+#   cli@<version>   the CLI (@pwfabric/cli) alone, on its own version line
+# A prerelease is <version> = X.Y.Z-next.N (mark the GitHub Release as
+# Pre-release): it is published to `next` and never promoted. A stable core
+# tag has to sit on a commit of `main`; a core prerelease on a commit of `main` or
+# of `next-major`, a CLI prerelease on `main`. The plan job resolves the tag to a commit once, after those
+# checks, and every later job checks out that exact commit (`sha`), not the
+# tag name. The tags `v*` and `cli@*` must be protected against update and
+# deletion, and the `release` environment limited to them (RELEASING.md).
+#
+# Cutting a release is a maintainer action. Both gated jobs (publish, promote)
+# wait in the `release` environment until a required reviewer approves. A pull
+# request, from a fork or not, never reaches them.
 #
 # GitHub Packages: the job's own GITHUB_TOKEN publishes (`packages: write`);
 # no secret is needed. Each package is linked to this repository through the
-# `repository` field of its package.json.
+# `repository` field of its package.json. It carries versions (and whatever
+# tag the registry honours); `latest` is managed on npmjs only, see
+# RELEASING.md.
 #
-# npmjs: publishing resumed with 4.1.0 (founder decision of 2026-12-13; it was
-# paused from 2026-12-09, so 3.15.0 and 4.0.0 are on GitHub Packages only). It
-# needs the secret NPM_TOKEN in the `release` environment (an npm automation
-# token with publish rights on the @pwfabric scope) and publishes with
-# provenance.
+# npmjs: needs the secret NPM_TOKEN in the `release` environment, an npm
+# automation token with publish AND dist-tag rights on the @pwfabric scope.
 
 on:
   release:
@@ -32,7 +41,68 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
+  # What does this tag publish? No secrets, no environment.
+  plan:
+    runs-on: ubuntu-latest
+    outputs:
+      kind: ${{ steps.plan.outputs.kind }}
+      version: ${{ steps.plan.outputs.version }}
+      packages: ${{ steps.plan.outputs.packages }}
+      promote: ${{ steps.plan.outputs.promote }}
+      cli_version: ${{ steps.plan.outputs.cliVersion }}
+      exercise_cli: ${{ steps.plan.outputs.exerciseCli }}
+      sha: ${{ steps.sha.outputs.sha }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ github.event.release.tag_name }}
+          fetch-depth: 0
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      - name: The tag names the package set and the version it carries
+        id: plan
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+          PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          set -euo pipefail
+          node scripts/release-set.mjs --tag "$TAG" --prerelease "$PRERELEASE" --github-output
+          # Explicit refspecs and fully qualified refs: a tag or branch that
+          # happens to be called origin/main cannot stand in for main.
+          main_ref=refs/remotes/origin/main
+          next_ref=refs/remotes/origin/next-major
+          git fetch --no-tags origin "+refs/heads/main:$main_ref"
+          # next-major may not exist yet: then it is simply not allowed.
+          git fetch --no-tags origin "+refs/heads/next-major:$next_ref" || echo "no next-major branch"
+          case "$TAG" in
+            *-next.*)
+              # A core prerelease sits on main or on the next-major branch, a
+              # CLI prerelease on main.
+              ok=no
+              refs="$main_ref $next_ref"
+              case "$TAG" in cli@*) refs="$main_ref" ;; esac
+              for ref in $refs; do
+                if git rev-parse --verify -q "$ref^{commit}" >/dev/null && git merge-base --is-ancestor HEAD "$ref"; then ok=yes; fi
+              done
+              [ "$ok" = yes ] || { echo "$TAG is not on an allowed branch ($refs)"; exit 1; }
+              ;;
+            *)
+              # A stable release comes from main, never from a side branch.
+              git merge-base --is-ancestor HEAD "$main_ref" || { echo "$TAG is not on main"; exit 1; }
+              ;;
+          esac
+
+      # The commit that passed the checks above. Later jobs build and publish
+      # exactly this commit, so a tag moved afterwards changes nothing.
+      - name: Pin the verified commit
+        id: sha
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
+
   publish:
+    needs: plan
     runs-on: ubuntu-latest
     environment: release
     permissions:
@@ -42,14 +112,19 @@ jobs:
       # npm provenance (npmjs path): the registry records which
       # workflow run built each tarball, from which commit.
       id-token: write
+    env:
+      KIND: ${{ needs.plan.outputs.kind }}
+      VERSION: ${{ needs.plan.outputs.version }}
+      PACKAGES: ${{ needs.plan.outputs.packages }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ needs.plan.outputs.sha }}
 
-      # The BSL Change Date is four years after this release (LICENCE.md).
-      - name: Licences name this version and its Change Date
-        run: node scripts/check-licences.mjs --release "$(date -u +%F)"
+      # The BSL Change Date is four years after this release (LICENCE.md); the
+      # group being released is the one whose Change Dates are checked.
+      - name: Licences name their versions and the Change Date
+        run: node scripts/check-licences.mjs --release "$(date -u +%F)" --group "$KIND"
 
       - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
@@ -59,52 +134,6 @@ jobs:
           registry-url: https://npm.pkg.github.com
           scope: '@pwfabric'
 
-      - name: The tag names the version every package carries
-        id: version
-        env:
-          TAG: ${{ github.event.release.tag_name }}
-          PRERELEASE: ${{ github.event.release.prerelease }}
-        run: |
-          set -euo pipefail
-          version="${TAG#v}"
-          # shellcheck disable=SC2016 # the quoted text is JavaScript
-          node -e '
-            const fs = require("fs"), path = require("path")
-            const want = process.argv[1]
-            const bad = []
-            for (const dir of fs.readdirSync("packages")) {
-              const file = path.join("packages", dir, "package.json")
-              if (!fs.existsSync(file)) continue
-              const pkg = JSON.parse(fs.readFileSync(file, "utf8"))
-              if (pkg.private) continue
-              if (pkg.version !== want) bad.push(`${pkg.name}@${pkg.version}`)
-            }
-            if (bad.length) { console.error(`tag v${want} but: ${bad.join(", ")}`); process.exit(1) }
-          ' "$version"
-          # The dist-tag is the prerelease's own name: 1.0.0-rc.0 → `rc`,
-          # 1.1.0-beta.2 → `beta`; a version without one → `latest`. A user
-          # asks for a channel by name (`npm install @pwfabric/runtime@rc`), and
-          # `npm install @pwfabric/runtime` keeps resolving to the last stable.
-          case "$version" in
-            *-*) tag="${version#*-}"; tag="${tag%%.*}" ;;
-            *)   tag=latest ;;
-          esac
-          case "$tag" in
-            latest|alpha|beta|rc|next|canary) ;;
-            *) echo "unknown prerelease channel '$tag' in $version"; exit 1 ;;
-          esac
-          # The GitHub Release says the same: a prerelease version is marked
-          # Pre-release (so the repository never shows it as the latest
-          # release), and a stable one is not.
-          if [ "$tag" = latest ] && [ "$PRERELEASE" = true ]; then
-            echo "v$version is a stable version but the release is marked Pre-release"; exit 1
-          fi
-          if [ "$tag" != latest ] && [ "$PRERELEASE" != true ]; then
-            echo "v$version is a prerelease: mark the GitHub Release as Pre-release"; exit 1
-          fi
-          echo "dist_tag=$tag" >> "$GITHUB_OUTPUT"
-          echo "Publishing $version to GitHub Packages (dist-tag: $tag)" >> "$GITHUB_STEP_SUMMARY"
-
       - run: pnpm install --frozen-lockfile
 
       - name: Build
@@ -113,30 +142,40 @@ jobs:
       - name: Test
         run: pnpm -r --filter "./packages/*" test
 
-      # pnpm publishes in dependency order, skips private packages and any
-      # version already on the registry, so a re-run after a partial failure
-      # finishes the job instead of failing on the packages that made it.
-      # The .npmrc that setup-node wrote sends @pwfabric to GitHub Packages and
-      # authenticates with NODE_AUTH_TOKEN. Provenance is an npmjs feature and
-      # stays off here.
-      - name: Publish to GitHub Packages
+      # A CLI release is only installable when the oldest core its ranges allow
+      # is on npmjs. Check before publishing anything.
+      - name: The CLI's core floor is on npmjs
+        if: env.KIND == 'cli'
+        run: |
+          set -euo pipefail
+          floor=$(node scripts/release-set.mjs --floor)
+          for dep in $(node -e 'for (const n of Object.keys(require("./packages/cli/package.json").dependencies)) if (n.startsWith("@pwfabric/")) console.log(n)'); do
+            NPM_CONFIG_REGISTRY=https://registry.npmjs.org/ npm view "$dep@$floor" version >/dev/null \
+              || { echo "$dep@$floor (the CLI's floor) is not on npmjs: release the core first"; exit 1; }
+          done
+
+      # pnpm publishes in dependency order and skips any version already on
+      # the registry, so a re-run after a partial failure finishes the job
+      # instead of failing on the packages that made it. Only the package set
+      # of the tag is published. The .npmrc that setup-node wrote sends
+      # @pwfabric to GitHub Packages and authenticates with NODE_AUTH_TOKEN.
+      # Provenance is an npmjs feature and stays off here.
+      - name: Publish to GitHub Packages (dist-tag next)
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NPM_CONFIG_PROVENANCE: 'false'
-        run: >-
-          pnpm -r --filter "./packages/*" publish
-          --access public
-          --no-git-checks
-          --tag ${{ steps.version.outputs.dist_tag }}
+        run: |
+          set -euo pipefail
+          filters=(); for p in $PACKAGES; do filters+=(--filter "$p"); done
+          pnpm -r "${filters[@]}" publish --access public --no-git-checks --tag next
+          echo "Published $PACKAGES $VERSION to GitHub Packages (dist-tag next)" >> "$GITHUB_STEP_SUMMARY"
 
-      # npmjs (resumed 2026-12-13). It writes its own .npmrc so @pwfabric goes
-      # to npmjs for this step only, and skips any version already on npm,
-      # like the step above.
-      - name: Publish to npm
+      # npmjs. It writes its own .npmrc so @pwfabric goes to npmjs for this
+      # step only, and skips any version already on npm, like the step above.
+      - name: Publish to npm (dist-tag next)
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           NPM_CONFIG_PROVENANCE: 'true'
-          DIST_TAG: ${{ steps.version.outputs.dist_tag }}
         run: |
           set -euo pipefail
           npmrc="$RUNNER_TEMP/npmjs.npmrc"
@@ -146,5 +185,67 @@ jobs:
             # shellcheck disable=SC2016
             echo '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}'
           } > "$npmrc"
-          NPM_CONFIG_USERCONFIG="$npmrc" pnpm -r --filter "./packages/*" publish             --access public             --no-git-checks             --tag "$DIST_TAG"
-          echo "Also published to npm" >> "$GITHUB_STEP_SUMMARY"
+          filters=(); for p in $PACKAGES; do filters+=(--filter "$p"); done
+          NPM_CONFIG_USERCONFIG="$npmrc" pnpm -r "${filters[@]}" publish --access public --no-git-checks --tag next
+          echo "Published $PACKAGES $VERSION to npmjs (dist-tag next)" >> "$GITHUB_STEP_SUMMARY"
+
+  # A clean runner, npmjs only, no node_modules of this repository (only the
+  # scripts and one small fixture are checked out). `latest` has not moved:
+  # when this job fails, it stays where it was.
+  verify:
+    needs: [plan, publish]
+    runs-on: ubuntu-latest
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      PACKAGES: ${{ needs.plan.outputs.packages }}
+      CLI_VERSION: ${{ needs.plan.outputs.cli_version }}
+      EXERCISE_CLI: ${{ needs.plan.outputs.exercise_cli }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          sparse-checkout: |
+            scripts
+            packages/cli/src/__fixtures__/j-foundation
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+
+      - name: Every package is served by npmjs, then the CLI builds an app
+        run: |
+          set -euo pipefail
+          args=(--version "$VERSION" --packages "$PACKAGES")
+          if [ "$EXERCISE_CLI" = true ]; then
+            args+=(--cli-version "$CLI_VERSION" --foundation packages/cli/src/__fixtures__/j-foundation)
+          fi
+          node scripts/release-verify.mjs "${args[@]}"
+
+  # `latest` moves only after verify passed, and never for a prerelease.
+  promote:
+    needs: [plan, verify]
+    if: needs.plan.outputs.promote == 'true'
+    runs-on: ubuntu-latest
+    environment: release
+    env:
+      VERSION: ${{ needs.plan.outputs.version }}
+      PACKAGES: ${{ needs.plan.outputs.packages }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          ref: ${{ needs.plan.outputs.sha }}
+          sparse-checkout: scripts
+          sparse-checkout-cone-mode: false
+
+      - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
+        with:
+          node-version: 22
+          registry-url: https://registry.npmjs.org
+
+      # GitHub Packages is not touched: its npm registry has no dist-tag
+      # management, so it carries versions only (RELEASING.md).
+      - name: Move latest to this version on npmjs
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+        run: node scripts/release-promote.mjs --version "$VERSION" --packages "$PACKAGES"

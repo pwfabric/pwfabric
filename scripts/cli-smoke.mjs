@@ -14,7 +14,7 @@
  * compares across operating systems; the archive SHA-256 is reported too but
  * only compared within one run (DEFLATE output may differ between zlib builds).
  *
- * Usage: node scripts/cli-smoke.mjs [--keep]
+ * Usage: [PWF_BIN=<path to bin.js>] node scripts/cli-smoke.mjs [--keep]
  *
  * Needs `packages/cli/dist` built (`pnpm -r --filter "@pwfabric/cli..." build`).
  * In GitHub Actions it appends `hash=` and `archive=` to $GITHUB_OUTPUT and a
@@ -28,8 +28,9 @@ import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 
 const REPO = join(dirname(fileURLToPath(import.meta.url)), '..')
-const BIN = join(REPO, 'packages', 'cli', 'dist', 'bin.js')
-const FOUNDATION = join(REPO, 'spec', 'roundtrip', '_foundation', 'input')
+// PWF_BIN: smoke another build of the CLI (cli-compat installs it from tarballs).
+const BIN = process.env.PWF_BIN ?? join(REPO, 'packages', 'cli', 'dist', 'bin.js')
+const FOUNDATION = process.env.PWF_FOUNDATION ?? join(REPO, 'spec', 'roundtrip', '_foundation', 'input')
 const keep = process.argv.includes('--keep')
 
 const work = mkdtempSync(join(tmpdir(), 'pwf-smoke-'))
