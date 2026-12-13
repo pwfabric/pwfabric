@@ -9,6 +9,8 @@
  * @module @pwfabric/runner/address-adapters
  */
 
+import { announceLocation, writeHistory } from './location-event.js'
+
 export type WriteHow = 'push' | 'replace'
 
 export interface AddressAdapter {
@@ -71,7 +73,10 @@ export function hashAddress(prefix = ''): AddressAdapter {
     if (started) return
     started = true
     window.addEventListener('hashchange', () => subs.fire())
-    window.addEventListener('popstate', () => subs.fire())
+    window.addEventListener('popstate', () => {
+      announceLocation()
+      subs.fire()
+    })
   }
   const read = (): string => {
     const m = /^#(\/.*)$/.exec(location.hash)
@@ -81,8 +86,7 @@ export function hashAddress(prefix = ''): AddressAdapter {
     read,
     write(address, how) {
       const url = `${location.pathname}${location.search}#${prefix}${address === '/' ? '' : normalise(address)}`
-      if (how === 'push') history.pushState(null, '', url)
-      else history.replaceState(null, '', url)
+      writeHistory(how, null, url)
       subs.fire()
     },
     subscribe(l) {
@@ -101,7 +105,10 @@ export function pathAddress(base: string, prefix = ''): AddressAdapter {
   const start = (): void => {
     if (started) return
     started = true
-    window.addEventListener('popstate', () => subs.fire())
+    window.addEventListener('popstate', () => {
+      announceLocation()
+      subs.fire()
+    })
   }
   const root = base.replace(/\/+$/, '')
   const full = (address: string): string => `${root}${prefix}${address === '/' ? '' : normalise(address)}` || '/'
@@ -112,8 +119,7 @@ export function pathAddress(base: string, prefix = ''): AddressAdapter {
   return {
     read,
     write(address, how) {
-      if (how === 'push') history.pushState(null, '', full(address))
-      else history.replaceState(null, '', full(address))
+      writeHistory(how, null, full(address))
       subs.fire()
     },
     subscribe(l) {

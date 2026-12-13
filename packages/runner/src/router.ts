@@ -32,6 +32,7 @@
  */
 
 import type { RouterMode } from './types.js'
+import { announceLocation, writeHistory } from './location-event.js'
 import type { ToHref } from './helpers.js'
 import { strayPageKeyOf } from './helpers.js'
 import { focusJumpTarget } from './page-arrival.js'
@@ -458,13 +459,15 @@ function createHashRouter(pages: readonly string[], entry: string, locales?: Rou
         if (!ROUTE_HASH.test(location.hash)) {
           const anchor = location.hash.slice(1)
           if (anchor === '') {
+            announceLocation()
             if (resolvedId() !== (locales ? pageId(entry, locales.declaration.defaultLocale) : entry)) onChange()
             return
           }
-          history.replaceState(history.state, '', inPageAddress(anchor))
+          writeHistory('replace', history.state, inPageAddress(anchor))
           jumpToAnchor(anchor)
           return
         }
+        announceLocation()
         noteRoute(ROUTE_HASH.exec(location.hash) as RegExpExecArray)
         // A COMPOUND `#/route#anchor` on the page already shown changed the
         // address, not the surface. Re-rendering would replace the DOM under
@@ -492,8 +495,8 @@ function createHashRouter(pages: readonly string[], entry: string, locales?: Rou
           ev.preventDefault()
           const anchor = written.slice(1)
           const address = inPageAddress(anchor)
-          if (address === location.hash) history.replaceState(history.state, '', address)
-          else history.pushState(null, '', address)
+          if (address === location.hash) writeHistory('replace', history.state, address)
+          else writeHistory('push', null, address)
           jumpToAnchor(anchor)
           return
         }
@@ -515,8 +518,7 @@ function createHashRouter(pages: readonly string[], entry: string, locales?: Rou
 /** Moves the address without a navigation; a no-op when it would not change. */
 function writeLocation(url: string, how: 'push' | 'replace'): void {
   if (url === location.pathname + location.search + location.hash) return
-  if (how === 'push') history.pushState(null, '', url)
-  else history.replaceState(history.state, '', url)
+  writeHistory(how, how === 'push' ? null : history.state, url)
 }
 
 // ============================================================
@@ -605,7 +607,10 @@ function createPathRouter(
     anchored: () => anchoredBy(location.hash.startsWith('#') ? location.hash.slice(1) : null),
     follow: followAsLink,
     start(onChange) {
-      window.addEventListener('popstate', () => onChange())
+      window.addEventListener('popstate', () => {
+        announceLocation()
+        onChange()
+      })
       // Link interception: a same-origin link naming ONE OF THIS APP'S PAGES
       // (or the base itself, the entry page) navigates via pushState instead
       // of a full document load. Any other address is the browser's — even one
@@ -624,7 +629,7 @@ function createPathRouter(
         // current address instead.
         if (written.startsWith('#')) {
           ev.preventDefault()
-          history.pushState(null, '', location.pathname + location.search + written)
+          writeHistory('push', null, location.pathname + location.search + written)
           jumpToAnchor(written.slice(1) || null)
           return
         }
@@ -638,7 +643,7 @@ function createPathRouter(
           const stray = strayLinkOf(written, pages)
           if (stray === null) return
           ev.preventDefault()
-          history.pushState(null, '', `${locales ? hrefIn(shownLocale, stray.key) : `${base}/${stray.key}`}${stray.suffix}`)
+          writeHistory('push', null, `${locales ? hrefIn(shownLocale, stray.key) : `${base}/${stray.key}`}${stray.suffix}`)
           // AN ANCHOR ON THE SAME PAGE DOES NOT RE-RENDER HERE EITHER. The
           // sibling branch below guards this with `sameSurface`; without the
           // guard here, a `/people#top` link on `/people` would fetch the
@@ -654,7 +659,7 @@ function createPathRouter(
         // In an app with locales the same page in another locale is another page.
         const sameSurface = key === resolved && (!locales || pageOfPath(url.pathname)?.locale === shownLocale)
         const sameQuery = url.search === location.search
-        history.pushState(null, '', url.pathname + url.search + url.hash)
+        writeHistory('push', null, url.pathname + url.search + url.hash)
         // SAME PAGE, NEW QUERY (`/product?id=12` → `?id=13`). Comparing only
         // the page key would make this a mere scroll: the address would say
         // 13 and the page keep showing 12.

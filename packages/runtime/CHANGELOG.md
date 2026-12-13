@@ -5,6 +5,7 @@
 ### Added
 
 - A declared upload path (`write.upload.path` and `paths`) accepts `{entityType}`, the entity type URL-encoded as one segment like `{name}`, so files can go to a folder per entity type without a connector naming entity types. Backward compatible: a path without it is unchanged. An empty configuration value cannot stand for a path segment, so a path such as `/{uploadFolder}/{entityType}` needs a non-empty `uploadFolder`.
+- The runtime tells the page when it changes the address: one `pw-locationchange` event on `window` (`detail.href` is the new `location.href`) for a link it follows, a route change or `popstate`, from the runner's routers and address adapters and from `documentAddress()`. Blocks can follow the address without patching `history`. Nothing is sent on a server; the global `history` methods are not replaced.
 
 ## 4.1.1
 

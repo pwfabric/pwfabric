@@ -56,6 +56,8 @@ export function documentAddress(): SurfaceAddress {
       if (url.href === window.location.href) return
       if (how === 'push') window.history.pushState({}, '', url)
       else window.history.replaceState(window.history.state, '', url)
+      // Tell the page the address moved (`pw-locationchange`, `detail.href`), so a block need not patch `history`.
+      window.dispatchEvent(new window.CustomEvent('pw-locationchange', { detail: { href: window.location.href } }))
     },
     notFound() {},
   }

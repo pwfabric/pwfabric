@@ -43,6 +43,16 @@ leaves the declared host is refused before any request). The renderer's
 entity type: a source names its connection, and the second connection to bind a
 type holds `<connection>::<type>` (`entityKeyFor`).
 
+## Following the address from a block
+
+When the runtime changes the page's address (a link it follows, a route change, `popstate`), it dispatches one `pw-locationchange` event on `window`; `event.detail.href` is the new `location.href`. A block listens for it instead of patching `history.pushState`:
+
+```js
+window.addEventListener('pw-locationchange', (e) => read(e.detail.href))
+```
+
+Nothing is dispatched on a server, and the runtime never replaces the global `history` methods. An address changed by the page's own code, outside the runtime, is not announced.
+
 ## Entry points
 
 | Import | Contents |
