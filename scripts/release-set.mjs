@@ -150,6 +150,8 @@ export function planRelease(tag, prereleaseFlag, packages) {
     prerelease,
     // Every publish lands on `next`; promotion to `latest` is a later job.
     distTag: 'next',
+    // Prereleases are internal: GitHub Packages only, never npmjs. A stable release goes to npmjs only.
+    registry: prerelease ? 'github' : 'npmjs',
     promote: !prerelease,
     packages: group.map((p) => p.name),
     // The CLI version the verify job runs: the one published now, or for a

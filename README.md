@@ -79,8 +79,8 @@ the exact terms, and
 ## Getting started
 
 The shortest way to an app is the command line. It needs Node 22 and, once,
-the registry setup in [Installing](#installing): new versions of the packages
-are published on GitHub Packages.
+[Installing](#installing): the packages are on the public npm registry (stable
+releases) and, for internal prereleases, on GitHub Packages.
 
 ```bash
 npm install -g @pwfabric/cli
@@ -152,9 +152,10 @@ needs no validation library, and a block that imports `zod` is refused.
 been installed and built from the public registry; `next` is a version still
 being checked. The CLI and the other packages have separate versions (the CLI
 accepts any core of the same major from the one it was tested with).
-3.15.0 and 4.0.0 were published on
-[GitHub Packages](https://github.com/orgs/pwfabric/packages) only; from 4.1.0
-every release is on both.
+Stable releases are on npmjs only. The internal prereleases (`X.Y.Z-next.N`)
+are on [GitHub Packages](https://github.com/orgs/pwfabric/packages) only and
+need a token (`@pwfabric:registry=https://npm.pkg.github.com`); 3.15.0 and
+4.0.0, and the releases up to 4.3.x, stay there too.
 
 Full documentation is at [pwfabric.com](https://pwfabric.com).
 

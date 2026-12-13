@@ -1,10 +1,18 @@
 #!/usr/bin/env node
 /**
- * Verify a release on the public npm registry, from a clean machine.
+ * Verify a release from a clean machine: on the public npm registry (a stable
+ * release, which is published to npmjs only) or on GitHub Packages (a
+ * prerelease, which is published there only and never to npmjs).
  *
  *   node scripts/release-verify.mjs --version 4.3.0 --packages "@pwfabric/core @pwfabric/pack"
  *        [--kind core|cli] [--cli-version 4.3.0] [--cli-tarball <file>] [--foundation <folder>]
- *        [--timeout-min 30] [--interval-s 30]
+ *        [--timeout-min 30] [--interval-s 30] [--registry github|npmjs]
+ *
+ * --registry defaults to what the version says (`registryFor`): a prerelease
+ * (`X.Y.Z-next.N`) is read from GitHub Packages with $NODE_AUTH_TOKEN or
+ * $GITHUB_TOKEN (`packages: read`) through a temporary user config that points
+ * `@pwfabric` at npm.pkg.github.com; a stable version from npmjs, with no token.
+ * Everything below applies to either registry.
  *
  * 1. Waits (default: up to 30 minutes, every 30 s) until `npm view
  *    <pkg>@<version>` answers for every package AND its tarball URL answers 200:
@@ -23,7 +31,7 @@
  *    read: any package of the release that is not exactly the released version
  *    (and a CLI that is not exactly <cli-version>) fails the verification.
  *
- * Only the public npm registry is used: no token, no project .npmrc, no
+ * One registry only per run (npmjs: no token), no project .npmrc, no
  * node_modules of this repository. A scoped registry (`@pwfabric:registry`, which
  * setup-node writes for GitHub Packages) wins over `registry`, so every npm call
  * names the scope's registry itself and reads an empty user config. Exit 0 = the release can be promoted.
@@ -37,6 +45,7 @@ import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
 
 const REGISTRY = 'https://registry.npmjs.org/'
+const GITHUB_REGISTRY = 'https://npm.pkg.github.com/'
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms))
 
 /** Retry `attempt` (returns null when done, else why not yet) until it is done or the time is up. */
@@ -60,6 +69,33 @@ export function cliSource(kind) {
 /** The flags that make one npm call read npmjs only, whatever .npmrc files and variables the runner has. */
 export function npmjsFlags(userconfig) {
   return [`--registry=${REGISTRY}`, `--@pwfabric:registry=${REGISTRY}`, `--userconfig=${userconfig}`]
+}
+
+/** The registry a version is verified on: a prerelease lives on GitHub Packages only, a stable version on npmjs only. */
+export function registryFor(version, explicit) {
+  if (explicit !== undefined) {
+    if (explicit !== 'github' && explicit !== 'npmjs') throw new Error(`--registry must be github or npmjs (got "${explicit}")`)
+    return explicit
+  }
+  return /-next\.\d+$/.test(version) ? 'github' : 'npmjs'
+}
+
+/** The flags that make one npm call read `registry` alone (its user config holds the token). */
+export function registryFlags(registry, userconfig) {
+  if (registry === 'npmjs') return npmjsFlags(userconfig)
+  return [`--registry=${GITHUB_REGISTRY}`, `--@pwfabric:registry=${GITHUB_REGISTRY}`, `--userconfig=${userconfig}`]
+}
+
+/** The text of the temporary user config for `registry` (npmjs: nothing, no token). */
+export function userconfigText(registry, token) {
+  if (registry === 'npmjs') return ''
+  if (!token) throw new Error('verifying on GitHub Packages needs a token with packages: read (NODE_AUTH_TOKEN or GITHUB_TOKEN)')
+  return `@pwfabric:registry=${GITHUB_REGISTRY}\n//npm.pkg.github.com/:_authToken=${token}\n`
+}
+
+/** The hosts a verify run on `registry` contacts. */
+export function registryHosts(registry) {
+  return registry === 'npmjs' ? ['registry.npmjs.org'] : ['npm.pkg.github.com']
 }
 
 /** Every @pwfabric/* package under `root`'s node_modules, nested copies included: [{ name, version, dir }]. */
@@ -110,11 +146,11 @@ function run(cmd, args, options = {}) {
 }
 
 /** Environment of every npm call: npmjs only, no auth, no project config. */
-function cleanEnv(cache) {
+function cleanEnv(cache, registry) {
   const env = { ...process.env }
   // Every npm setting of the runner goes (setup-node sets NPM_CONFIG_USERCONFIG, any case), then ours.
   for (const key of Object.keys(env)) if (/^npm_config_/i.test(key) || key === 'NODE_AUTH_TOKEN') delete env[key]
-  return { ...env, npm_config_registry: REGISTRY, npm_config_cache: cache, npm_config_userconfig: join(cache, 'none.npmrc') }
+  return { ...env, npm_config_registry: registry === 'npmjs' ? REGISTRY : GITHUB_REGISTRY, npm_config_cache: cache, npm_config_userconfig: join(cache, 'none.npmrc') }
 }
 
 /** null when `pkg@version` is listed and its tarball is served, else why not. */
@@ -131,8 +167,8 @@ export async function servedReason(pkg, version, env, { view = npmView, get = fe
   return res.status === 200 ? null : `${url} answers ${res.status}`
 }
 
-function npmView(spec, env) {
-  const r = run('npm', ['view', spec, 'dist.tarball', ...npmjsFlags(env.npm_config_userconfig)], { env })
+function npmView(spec, env, registry = 'npmjs') {
+  const r = run('npm', ['view', spec, 'dist.tarball', ...registryFlags(registry, env.npm_config_userconfig)], { env })
   return r.ok && /^https?:\/\//.test(r.stdout) ? r.stdout.split(/\s+/)[0] : ''
 }
 
@@ -147,13 +183,19 @@ async function main(argv) {
   const foundation = arg('--foundation')
   const cliTarball = arg('--cli-tarball')
   const kind = arg('--kind') ?? 'cli'
+  const registry = registryFor(version ?? '', arg('--registry'))
+  const where = registry === 'npmjs' ? 'npmjs' : 'GitHub Packages'
+  const token = process.env.NODE_AUTH_TOKEN || process.env.GITHUB_TOKEN
   if (!version || !packages.length) throw new Error('usage: release-verify.mjs --version <v> --packages "<names>" [--cli-version <v> --foundation <dir>]')
   if (cliVersion && !foundation) throw new Error('--cli-version needs --foundation <folder>')
   const source = cliVersion ? cliSource(kind) : undefined
   if (source === 'checkout' && !cliTarball) throw new Error('a core release needs --cli-tarball <file>: the CLI of this checkout, packed')
 
   const work = mkdtempSync(join(tmpdir(), 'pwf-verify-'))
-  const env = cleanEnv(join(work, 'npm-cache'))
+  const env = cleanEnv(join(work, 'npm-cache'), registry)
+  mkdirSync(join(work, 'npm-cache'), { recursive: true })
+  writeFileSync(env.npm_config_userconfig, userconfigText(registry, token))
+  const get = (url) => fetch(url, registry === 'github' ? { headers: { authorization: `Bearer ${token}` } } : {})
   const steps = []
   const fail = (what, detail) => {
     const text = `### Release ${version} FAILED verification\n\n**${what}**\n\n\`\`\`\n${detail}\n\`\`\`\n\n` +
@@ -172,18 +214,18 @@ async function main(argv) {
     const why = await until(
       async () => {
         for (const pkg of [...pending]) {
-          const reason = await servedReason(pkg, version, env)
+          const reason = await servedReason(pkg, version, env, { view: (spec, e) => npmView(spec, e, registry), get })
           if (reason === null) pending.delete(pkg)
         }
         return pending.size ? `not served yet: ${[...pending].join(', ')}` : null
       },
       { timeoutMs, intervalMs, log: (m) => console.log(m) }
     )
-    if (why) return fail(`Not on npmjs after waiting: ${why}`, [...pending].map((p) => `${p}@${version}`).join('\n'))
-    steps.push(`${packages.length} package(s) listed on npmjs with a tarball that answers 200`)
+    if (why) return fail(`Not on ${where} after waiting: ${why}`, [...pending].map((p) => `${p}@${version}`).join('\n'))
+    steps.push(`${packages.length} package(s) listed on ${where} with a tarball that answers 200`)
 
     if (cliVersion) {
-      const flags = npmjsFlags(env.npm_config_userconfig)
+      const flags = registryFlags(registry, env.npm_config_userconfig)
       // A clean project. Every package of the release is pinned to exactly the released version
       // (`overrides` reach nested copies, the explicit installs the top level), so a `^` range of
       // the CLI cannot pull a newer core: the gate tests what was published.
@@ -193,7 +235,7 @@ async function main(argv) {
       writeFileSync(join(proj, 'package.json'), JSON.stringify({ name: 'verify-cli', version: '0.0.0', private: true, overrides: pinned }) + '\n')
       const wanted = source === 'checkout' ? [resolve(cliTarball), ...packages.map((p) => `${p}@${version}`)] : [`@pwfabric/cli@${cliVersion}`]
       const inst = run('npm', ['install', '--no-audit', '--no-fund', ...wanted, ...flags], { env, cwd: proj })
-      const label = source === 'checkout' ? 'the CLI of this checkout, installed from its tarball against npmjs' : `@pwfabric/cli@${cliVersion} from npmjs`
+      const label = source === 'checkout' ? 'the CLI of this checkout, installed from its tarball against ' + where : `@pwfabric/cli@${cliVersion} from ${where}`
       if (!inst.ok) return fail(`installing ${label} failed`, inst.out)
       const expected = { '@pwfabric/cli': cliVersion, ...(source === 'checkout' ? pinned : {}) }
       const wrong = versionMismatches(collectPwfabric(proj), expected)
@@ -217,7 +259,7 @@ async function main(argv) {
   } finally {
     rmSync(work, { recursive: true, force: true })
   }
-  const text = `### Release ${version} verified on npmjs\n\n${steps.map((s) => `- ${s}`).join('\n')}\n`
+  const text = `### Release ${version} verified on ${where}\n\n${steps.map((s) => `- ${s}`).join('\n')}\n`
   console.log(text)
   if (process.env.GITHUB_STEP_SUMMARY) appendFileSync(process.env.GITHUB_STEP_SUMMARY, text)
 }
