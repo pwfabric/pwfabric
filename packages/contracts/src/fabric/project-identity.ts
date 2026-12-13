@@ -7,8 +7,8 @@
  * project, shown on the card, and enforced nowhere. Everything past that
  * boolean was hardcoded: the runner built its authorize URL by concatenating
  * one provider's hostname, so the only identity a generated app could have
- * was that provider's, and "let people sign in with GitHub" had no answer at
- * any layer.
+ * was that provider's, and "let people sign in with another provider" had no
+ * answer at any layer.
  *
  * THE DISTINCTION THIS CONTRACT KEEPS. Identity says WHO THE VISITOR IS. A
  * connection's credential says WHAT THE APP MAY REACH. Today one provider token
@@ -20,12 +20,11 @@
  * TWO TOPOLOGIES, AND THE PROJECT PICKS ONE.
  *
  *  - `app` — the app keeps its own accounts, and the host brokers the sign-in.
- *    `methods` is the list of login buttons the visitor sees: an email and a
- *    password, or a social provider.
- *    The code exchange always happens on the server; the browser never spends
- *    a code. Each social method may name a `connection` — the host's shared
- *    registration (the default) or the project's own OAuth client, whose
- *    secret is stored encrypted on the server and never enters this contract.
+ *    `methods` is the list of built-in login buttons (`password`); `providers`
+ *    declares the third-party sign-ins (OpenID Connect or plain OAuth 2.0) by
+ *    configuration. The code exchange always happens on the server; the browser
+ *    never spends a code. A provider's client secret, when it has one, is
+ *    stored encrypted on the server and never enters this contract.
  *
  *  - `external` — the project names its own OIDC issuer, and the host is not in
  *    the login path at all. The API validates the presented token against the
@@ -47,6 +46,8 @@
 // TOPOLOGY
 // ============================================================
 
+import type { IdentityProvider } from './identity-provider.js'
+
 export const IDENTITY_TOPOLOGIES = ['app', 'external'] as const
 
 /** Who runs the login: the host, or an issuer the project names. */
@@ -55,47 +56,17 @@ export type IdentityTopology = (typeof IDENTITY_TOPOLOGIES)[number]
 // ============================================================
 
 /**
- * What the visitor clicks at the HOST's door.
+ * What the visitor clicks at the HOST's door, besides the declared providers.
  *
- * These are values, not engines — the closed set the platform's authorization
- * server actually implements, which is why the set is closed rather than free
- * text. The host's sign-in routes once declared the same three social names
- * inline in three places; a project declaring `methods` and the route
- * validating a callback now read one list.
+ * `password` is the one built-in method: the app's own accounts. Every
+ * third-party sign-in is a declared {@link IdentityProvider} (see
+ * `identity-provider.ts`), never a name the engine knows.
  */
-export const IDENTITY_METHODS = ['password', 'google', 'github'] as const
+export const IDENTITY_METHODS = ['password'] as const
 
 export type IdentityMethod = (typeof IDENTITY_METHODS)[number]
 
-/**
- * The methods that run at a third-party provider — the ones a CONNECTION can
- * be declared for. `password` has no provider, so it never takes one.
- */
-export const SOCIAL_METHODS = ['google', 'github'] as const
-
-export type SocialMethod = (typeof SOCIAL_METHODS)[number]
-
 // ============================================================
-
-/** Whose OAuth registration answers: the host's shared one, or the project's own. */
-export type IdentityConnectionOwner = 'shared' | 'own'
-
-/**
- * How one social method reaches its provider.
- *
- * NO SECRET FIELD, ON PURPOSE. An `own` client's secret is written to the
- * server through its own endpoint and stored encrypted; it is never part of a
- * plan, a receipt or a package. `.strict()` makes an attempt to put one here a
- * parse error rather than a silent leak.
- */
-export interface IdentityConnection {
-  readonly owner: IdentityConnectionOwner
-  /** The project's own client id. Required when `owner` is `own`. */
-  readonly clientId?: string | undefined
-}
-
-/** Per-method connections. Absent key = the shared registration. */
-export type IdentityConnections = Readonly<Partial<Record<SocialMethod, IdentityConnection>>>
 
 // ============================================================
 // EXTERNAL ISSUER
@@ -211,12 +182,12 @@ export interface ProjectIdentity {
   /** Sign-in is required to open the app at all. */
   readonly required: boolean
   readonly topology: IdentityTopology
-  /** `app` only — the buttons the visitor sees. */
+  /** `app` only — the built-in buttons the visitor sees (`password`). */
   readonly methods: readonly IdentityMethod[]
+  /** `app` only — the third-party sign-ins, each a button whose `method` is its `id`. */
+  readonly providers: readonly IdentityProvider[]
   /** `app` only — who may make an account; absent: see `registrationOf`. */
   readonly registration?: IdentityRegistration | undefined
-  /** `app` only — which registration each declared social method uses. */
-  readonly connections: IdentityConnections
   /** `external` only. */
   readonly issuer?: ProjectIdentityIssuer | undefined
   readonly claims: ProjectIdentityClaims
@@ -233,6 +204,6 @@ export const ANONYMOUS_IDENTITY: ProjectIdentity = {
   required: false,
   topology: 'app',
   methods: [],
-  connections: {},
+  providers: [],
   claims: { subject: 'sub', email: 'email', name: 'name' },
 }

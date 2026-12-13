@@ -34,8 +34,8 @@ members' own `Order`, public-create `Booking` read by `staff`), `l-members` (sig
 
 ## App door (providers)
 
-7. **Provider round trip.** On `l-social`, press "GitHub". The browser goes to
-   `<base>/_auth/start/github?returnTo=…`, then `<base>/_auth/callback/github`,
+7. **Provider round trip.** On `l-social`, press "Beta". The browser goes to
+   `<base>/_auth/start/beta?returnTo=…`, then `<base>/_auth/callback/beta`,
    then back to the page it started on (hash included). A `pwf_dev_session`
    cookie is set, `HttpOnly`, scoped to `<prefix>/_auth`. The page is signed in
    after one `GET <base>/_auth/session`.
@@ -43,7 +43,7 @@ members' own `Order`, public-create `Booking` read by `staff`), `l-members` (sig
    no password door, the account control's "Sign in" goes straight to the
    provider (no wall).
 9. **A failed round trip is shown.** Open
-   `<base>/_auth/start/google?returnTo=/` on `l-social` (undeclared provider).
+   `<base>/_auth/start/unknown?returnTo=/` on `l-social` (undeclared provider).
    The app loads with the wall showing the "provider unavailable" message and
    `auth_error` is gone from the address bar.
 10. **Cross-site read is refused.** From another origin, `fetch` with

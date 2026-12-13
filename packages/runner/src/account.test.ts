@@ -364,20 +364,20 @@ describe('createAccountController — sign-in', () => {
     regate: vi.fn(),
     rerender: vi.fn(),
   }
-  const google = { method: 'google' as const }
+  const alpha = { method: 'alpha' as const }
 
   it('one provider and no password door: straight to the provider', () => {
     const deps = {
       ...base,
       bridge: null,
-      auth: { provider: 'password', providers: [google] } as PwappAuth,
+      auth: { provider: 'password', providers: [alpha] } as PwappAuth,
       openSignIn: vi.fn(),
       startProvider: vi.fn(),
       onSignedIn: vi.fn(),
       onFailed: vi.fn(),
     }
     createAccountController(deps).signIn()
-    expect(deps.startProvider).toHaveBeenCalledWith('google')
+    expect(deps.startProvider).toHaveBeenCalledWith('alpha')
     expect(deps.openSignIn).not.toHaveBeenCalled()
   })
 
@@ -401,7 +401,7 @@ describe('createAccountController — sign-in', () => {
     const deps = {
       ...base,
       bridge: null,
-      auth: { provider: 'password', loginUrl: 'https://api/x/login', providers: [google] } as PwappAuth,
+      auth: { provider: 'password', loginUrl: 'https://api/x/login', providers: [alpha] } as PwappAuth,
       openSignIn: vi.fn(),
       startProvider: vi.fn(),
       onSignedIn: vi.fn(),
@@ -416,7 +416,7 @@ describe('createAccountController — sign-in', () => {
     const deps = {
       ...base,
       bridge: null,
-      auth: { provider: 'password', providers: [google, { method: 'github' }] } as PwappAuth,
+      auth: { provider: 'password', providers: [alpha, { method: 'beta' }] } as PwappAuth,
       openSignIn: vi.fn(),
       startProvider: vi.fn(),
       onSignedIn: vi.fn(),
@@ -488,12 +488,12 @@ describe('createAccountController — the auth:* actions any block fires', () =>
 
   it('a method names the way in: a provider, the issuer — or one the app does not offer', () => {
     const bridge = fakeBridge()
-    const deps = make({ ...PASSWORD, providers: [{ method: 'google' }] } as PwappAuth, bridge)
+    const deps = make({ ...PASSWORD, providers: [{ method: 'alpha' }] } as PwappAuth, bridge)
     const c = createAccountController(deps)
-    c.perform({ type: 'auth:signIn', method: 'google' })
+    c.perform({ type: 'auth:signIn', method: 'alpha' })
     c.perform({ type: 'auth:signIn', method: 'issuer' })
-    c.perform({ type: 'auth:signIn', method: 'github' })
-    expect(deps.startProvider).toHaveBeenCalledWith('google')
+    c.perform({ type: 'auth:signIn', method: 'beta' })
+    expect(deps.startProvider).toHaveBeenCalledWith('alpha')
     expect(bridge.loginWithPkce).toHaveBeenCalled()
     expect(deps.onFailed).toHaveBeenCalledWith('unavailable')
   })
@@ -577,7 +577,7 @@ describe('withProfile — the platform session learns who it is, once', () => {
 // "Sign in" button that opened onto "no provider is configured".
 
 describe('hasDoor — any way in at all', () => {
-  const google = { method: 'google' as const }
+  const alpha = { method: 'alpha' as const }
 
   it('no auth.json is no door', () => {
     expect(hasDoor({ project: PROJECT, auth: null, bridge: null })).toBe(false)
@@ -598,7 +598,7 @@ describe('hasDoor — any way in at all', () => {
   })
 
   it('provider buttons are a door', () => {
-    const auth = { provider: 'password', providers: [google] } as PwappAuth
+    const auth = { provider: 'password', providers: [alpha] } as PwappAuth
     expect(hasDoor({ project: PROJECT, auth, bridge: null })).toBe(true)
   })
 

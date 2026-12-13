@@ -78,11 +78,11 @@ describe('envelopeEntries', () => {
       registerUrl: `${base}/register`,
       logoutUrl: `${base}/logout`,
       sessionUrl: `${base}/session`,
-      providers: [{ method: 'google' }],
+      providers: [{ method: 'alpha', label: 'Alpha' }],
       startUrl: `${base}/_auth/start`,
       gatewaySessionUrl: `${base}/_auth/session`,
       gatewayLogoutUrl: `${base}/_auth/logout`,
-      methods: ['password', 'google'],
+      methods: ['password', 'alpha'],
       registration: 'open',
       apiBase: base,
     })
@@ -138,11 +138,11 @@ describe('envelopeEntries', () => {
     expect(entries).toEqual({
       'auth.json': {
         provider: 'platform',
-        providers: [{ method: 'github' }, { method: 'google' }],
+        providers: [{ method: 'alpha', label: 'Alpha' }, { method: 'beta', label: 'Beta' }],
         startUrl: 'http://x/h/_auth/start',
         gatewaySessionUrl: 'http://x/h/_auth/session',
         gatewayLogoutUrl: 'http://x/h/_auth/logout',
-        methods: ['github', 'google'],
+        methods: ['alpha', 'beta'],
         apiBase: 'http://x/h',
       },
     })
@@ -181,6 +181,7 @@ describe('envelopeEntries', () => {
       topology: 'external' as const,
       methods: [] as string[],
       registration: 'open' as const,
+      providers: [],
       access: { roles: [], rules: [] },
       issuer: {
         issuer: 'https://id.example',
@@ -387,7 +388,7 @@ describe('provider sign-in through the gateway', () => {
 
   it('leaves an HttpOnly cookie on the way back and reads the session out of it', async () => {
     const s = await start('l-social')
-    const { location, cookie } = await roundTrip(s, 'github', '/app/#/orders')
+    const { location, cookie } = await roundTrip(s, 'beta', '/app/#/orders')
     expect(location).toBe('/app/#/orders')
     expect(cookie).toMatch(new RegExp(`^${SESSION_COOKIE}=[A-Za-z0-9_-]+; Path=${PREFIX}/_auth; HttpOnly; SameSite=Lax; Max-Age=28800$`))
     const pair = cookie!.split(';')[0]!
@@ -412,20 +413,44 @@ describe('provider sign-in through the gateway', () => {
 
   it('keeps returnTo on this origin and reports an undeclared provider', async () => {
     const s = await start('l-social')
-    expect((await roundTrip(s, 'github', '//evil.example/x')).location).toBe('/')
-    expect((await roundTrip(s, 'github', '/\\evil')).location).toBe('/')
-    expect((await roundTrip(s, 'github', 'relative')).location).toBe('/')
+    expect((await roundTrip(s, 'beta', '//evil.example/x')).location).toBe('/')
+    expect((await roundTrip(s, 'beta', '/\\evil')).location).toBe('/')
+    expect((await roundTrip(s, 'beta', 'relative')).location).toBe('/')
     expect((await roundTrip(s, 'unknown', '/p?x=1#/a')).location).toBe('/p?x=1&auth_error=method_unavailable#/a')
     const plain = await serve('l-badseed')
-    expect((await roundTrip(plain, 'github', '/')).location).toBe('/?auth_error=method_unavailable')
+    expect((await roundTrip(plain, 'beta', '/')).location).toBe('/?auth_error=method_unavailable')
     await plain.close()
+  })
+
+  it('plays both declared kinds (oidc and oauth2) as buttons of the same door', async () => {
+    const s = await start('l-social')
+    for (const id of ['alpha', 'beta']) {
+      const r = await roundTrip(s, id, '/')
+      expect(r.location).toBe('/')
+      expect(r.cookie).toContain(SESSION_COOKIE)
+    }
+  })
+
+  it('brings a declined consent back to the app with a reason and no session', async () => {
+    const s = await start('l-social')
+    const startRes = await fetch(`${s.base}/_auth/start/beta?returnTo=${encodeURIComponent('/p#/a')}`, { redirect: 'manual' })
+    const callback = startRes.headers.get('location')!
+    const back = await fetch(`${s.origin}${callback}&error=access_denied&error_description=no`, { redirect: 'manual' })
+    expect(back.headers.get('location')).toBe('/p?auth_error=access_denied#/a')
+    expect(back.headers.get('set-cookie')).toBeNull()
+    // Another refusal is a provider error; either way the transaction is spent.
+    const again = await fetch(`${s.origin}${callback}`, { redirect: 'manual' })
+    expect(again.headers.get('location')).toBe('/?auth_error=invalid_state')
+    const second = await fetch(`${s.base}/_auth/start/alpha?returnTo=/`, { redirect: 'manual' })
+    const other = await fetch(`${s.origin}${second.headers.get('location')!}&error=server_gone`, { redirect: 'manual' })
+    expect(other.headers.get('location')).toBe('/?auth_error=provider_error')
   })
 
   it('refuses a replayed or mismatched transaction', async () => {
     const s = await start('l-social')
-    const startRes = await fetch(`${s.base}/_auth/start/github?returnTo=/`, { redirect: 'manual' })
+    const startRes = await fetch(`${s.base}/_auth/start/beta?returnTo=/`, { redirect: 'manual' })
     const callback = startRes.headers.get('location')!
-    const wrong = await fetch(s.origin + callback.replace('/github?', '/host?'), { redirect: 'manual' })
+    const wrong = await fetch(s.origin + callback.replace('/beta?', '/host?'), { redirect: 'manual' })
     expect(wrong.headers.get('location')).toBe('/?auth_error=invalid_state')
     // The mismatched attempt spent the transaction.
     const replay = await fetch(s.origin + callback, { redirect: 'manual' })
@@ -442,7 +467,7 @@ describe('provider sign-in through the gateway', () => {
     }
     expect((await fetch(`${s.base}/_auth/session`, { method: 'POST' })).status).toBe(405)
     expect((await fetch(`${s.base}/_auth/logout`)).status).toBe(405)
-    expect((await fetch(`${s.base}/_auth/start/github`, { method: 'POST' })).status).toBe(405)
+    expect((await fetch(`${s.base}/_auth/start/beta`, { method: 'POST' })).status).toBe(405)
     expect((await fetch(`${s.base}/_auth/start`)).status).toBe(404)
     expect((await fetch(`${s.base}/_auth/session/x`)).status).toBe(404)
     expect((await fetch(`${s.base}/_auth/other`)).status).toBe(404)

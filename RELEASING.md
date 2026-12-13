@@ -1,8 +1,8 @@
 # Releasing
 
-The `@pwfabric` packages are published to GitHub Packages
-(`https://npm.pkg.github.com`, owner `pwfabric`). Publishing to npm is paused
-but kept in the workflow; see [Registries](#registries).
+The `@pwfabric` packages are published to the npm public registry and to
+GitHub Packages (`https://npm.pkg.github.com`, owner `pwfabric`); see
+[Registries](#registries).
 
 ## One-time repository setup
 
@@ -118,18 +118,10 @@ repository has been granted read access to that package (the package's
 **Manage Actions access**); otherwise give the workflow a token with
 `read:packages`.
 
-### npm (paused, 2026-12-09)
+### npm
 
-Publishing to `registry.npmjs.org` is paused: nothing was unpublished or
-deprecated there, and versions up to 3.14.3 stay installable from npm. The
-step is kept in `release.yml`, with provenance, and runs only when the
-variable `NPMJS_PUBLISH` (repository or `release` environment) is `true`. To
-turn it back on:
-
-1. Make sure the `release` environment still holds `NPM_TOKEN`, an npm
-   automation token with publish rights on the `@pwfabric` scope.
-2. Set the variable: `gh variable set NPMJS_PUBLISH --body true -R pwfabric/pwfabric`.
-3. Publish the next release as usual; both registries get it. A version
-   released while npm was paused can be brought over by re-running that
-   release's workflow once the variable is set (check the run's summary for
-   "Also published to npm"): GitHub Packages skips what it already has.
+Every release is published to `registry.npmjs.org` as well, with provenance.
+Publishing there was paused from 2026-12-09 to 2026-12-13, so 3.15.0 and 4.0.0
+are on GitHub Packages only; npm goes from 3.14.3 to 4.1.0. The `release`
+environment must hold `NPM_TOKEN`, an npm automation token with publish rights
+on the `@pwfabric` scope.

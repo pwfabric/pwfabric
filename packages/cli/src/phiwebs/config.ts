@@ -1,6 +1,6 @@
 /**
- * Where `pwf login` keeps what it knows: which PhiWebs server, the OAuth
- * client registered with it, and the tokens. Everything lives in the user's
+ * Where `pwf login` keeps what it knows: the auth service it signed in to and
+ * the tokens. Everything lives in the user's
  * config folder — `%APPDATA%\pwfabric` on Windows, `$XDG_CONFIG_HOME/pwfabric`
  * or `~/.config/pwfabric` elsewhere — in files only the user may read.
  *
@@ -11,33 +11,33 @@ import { homedir } from 'node:os'
 import { isAbsolute, join } from 'node:path'
 import { CommandFailure } from '../commands/lib/failure.js'
 
-/** The PhiWebs API `pwf login` signs in to unless told otherwise. */
-export const DEFAULT_PHIWEBS_URL = 'https://api.phiwebs.com'
-/** Environment variable naming another server (local or staging work); `--server` wins over it. */
-export const PHIWEBS_URL_ENV = 'PWF_PHIWEBS_URL'
+/** The PhiWebs auth service `pwf login` signs in to unless told otherwise (OIDC issuer). */
+export const DEFAULT_AUTH_URL = 'https://auth.phiwebs.com'
+/** Environment variable naming another auth service (local or staging work); `--auth-url` wins over it. */
+export const AUTH_URL_ENV = 'PWF_AUTH_URL'
 
+/** The PhiWebs market API (packs, licences, downloads) unless told otherwise. */
+export const DEFAULT_API_URL = 'https://api.phiwebs.com'
+/** Environment variable naming another market API; `--api-url` wins over it. */
+export const API_URL_ENV = 'PWF_API_URL'
+
+/** The OIDC client registered for pwf at the auth service (a native client, PKCE, loopback redirect). */
+export const DEFAULT_CLIENT_ID = 'pwf-cli'
+/** The resource (RFC 8707) pwf's tokens are for: the market API. */
+export const DEFAULT_RESOURCE = 'urn:phiwebs:market'
 /**
- * The PhiWebs studio as a RESOURCE: the audience of its tokens and the host of
- * its MCP endpoint (`<resource>/mcp`), unless told otherwise or the API names
- * its own (`studio_resource`).
+ * The audience of a market token (`aud`). The auth service also issues a
+ * read-only `platform` token, for its own account panel only; pwf neither asks
+ * for it nor keeps one: downloads take the market's own audience.
  */
-export const DEFAULT_STUDIO_RESOURCE = 'https://mcp.phiwebs.com'
-/** Environment variable naming another studio resource; `--studio` wins over it. */
-export const STUDIO_RESOURCE_ENV = 'PWF_PHIWEBS_STUDIO_URL'
+export const MARKET_AUDIENCE = 'market'
+/** What pwf asks the market for: list packs and versions, read licences, download. */
+export const MARKET_SCOPES: readonly string[] = ['packs:read', 'licences:read', 'downloads:read']
 
-/**
- * The PhiWebs studio's WEB ORIGIN: where its `/s/*` routes are (`pwf publish`
- * imports and publishes there) and the address a person opens. Not always the
- * resource's host: PhiWebs' own resource answers only `/mcp`.
- */
-export const DEFAULT_STUDIO_WEB = 'https://studio.phiwebs.com'
-/** Environment variable naming another studio origin; `--studio-url` wins over it. */
-export const STUDIO_WEB_ENV = 'PWF_PHIWEBS_STUDIO_WEB'
-
-/** Tokens saved per server. */
+/** Tokens saved per auth service. */
 export const CREDENTIALS_FILE = 'credentials.json'
-/** OAuth clients registered per server (no secrets: public clients with PKCE). */
-export const CLIENTS_FILE = 'clients.json'
+/** The licence public key, saved per API, so a licence file verifies offline afterwards. */
+export const LICENCE_KEY_FILE = 'licence-keys.json'
 
 export type Env = Readonly<Record<string, string | undefined>>
 
@@ -55,38 +55,14 @@ export function isLoopback(url: URL): boolean {
   return LOOPBACK.has(url.hostname)
 }
 
-/**
- * The server to talk to: `flag`, else `PWF_PHIWEBS_URL`, else the default —
- * normalised to origin plus path, without a trailing slash. Only https is
- * accepted, except http on this machine.
- */
-export function serverUrl(flag: string | undefined, env: Env): string {
-  return normalisedUrl(flag ?? env[PHIWEBS_URL_ENV] ?? DEFAULT_PHIWEBS_URL)
+/** The auth service to sign in to: `flag`, else `PWF_AUTH_URL`, else the default; https only (http on this machine). */
+export function authUrl(flag: string | undefined, env: Env): string {
+  return normalisedUrl(flag ?? env[AUTH_URL_ENV] ?? DEFAULT_AUTH_URL)
 }
 
-/**
- * The studio resource the user named: `flag`, else `PWF_PHIWEBS_STUDIO_URL`,
- * else undefined (login then takes the one the API names, else the default).
- * Normalised and checked like {@link serverUrl}.
- */
-export function namedStudioResource(flag: string | undefined, env: Env): string | undefined {
-  const raw = flag ?? env[STUDIO_RESOURCE_ENV]
-  return raw === undefined || raw === '' ? undefined : normalisedUrl(raw)
-}
-
-/** The studio origin the user named: `flag` (`--studio-url`), else `PWF_PHIWEBS_STUDIO_WEB`, else undefined. */
-export function namedStudioWeb(flag: string | undefined, env: Env): string | undefined {
-  const raw = flag ?? env[STUDIO_WEB_ENV]
-  return raw === undefined || raw === '' ? undefined : normalisedUrl(raw)
-}
-
-/**
- * The studio origin when nobody named one: PhiWebs' own for PhiWebs' own
- * resource, else the resource itself (a local or self-hosted studio serves
- * `/s/*` and `/mcp` on one host).
- */
-export function defaultStudioWeb(resource: string): string {
-  return resource === DEFAULT_STUDIO_RESOURCE ? DEFAULT_STUDIO_WEB : resource
+/** The market API to talk to: `flag`, else `PWF_API_URL`, else the default; https only (http on this machine). */
+export function apiUrl(flag: string | undefined, env: Env): string {
+  return normalisedUrl(flag ?? env[API_URL_ENV] ?? DEFAULT_API_URL)
 }
 
 /** `raw` as origin plus path without a trailing slash; https only, except http on this machine. */
@@ -115,30 +91,7 @@ export function configDir(options: StoreOptions): string {
   return join(xdg && isAbsolute(xdg) ? xdg : join(home, '.config'), 'pwfabric')
 }
 
-/** A client registered with a server's registration endpoint (RFC 7591). */
-export interface SavedClient {
-  readonly clientId: string
-  /** The one redirect address registered for it: the server compares it exactly. */
-  readonly redirectUri: string
-  readonly registrationEndpoint: string
-}
-
-/** The access token for the studio, obtained with the same grant (one refresh token for both). */
-export interface SavedStudioToken {
-  /** The studio resource: its tokens' audience, and the host of `<resource>/mcp`. */
-  readonly resource: string
-  /** The studio's web origin (`/s/*`, the address a person opens); absent in sessions from an earlier pwf. */
-  readonly url?: string
-  readonly accessToken: string
-  /** Epoch milliseconds; absent when the server said nothing about expiry. */
-  readonly expiresAt?: number
-}
-
-/**
- * A signed-in session with one server. The top-level access token is the
- * API's; `studio` holds the studio's. A session saved before pwf signed in to
- * the studio has no `studio`: `pwf login` again adds it.
- */
+/** A signed-in session with one auth service. */
 export interface SavedTokens {
   readonly accessToken: string
   readonly refreshToken?: string
@@ -146,9 +99,14 @@ export interface SavedTokens {
   readonly expiresAt?: number
   readonly scope?: string
   readonly clientId: string
+  readonly resource: string
+  /** The market API these tokens were made for: they are never sent to another origin. */
+  readonly apiUrl: string
   readonly tokenEndpoint: string
   readonly revocationEndpoint?: string
-  readonly studio?: SavedStudioToken
+  /** Who the tokens are for, as the server's tokens said at sign-in and at every refresh. */
+  readonly email?: string
+  readonly organisationId?: string
 }
 
 type Store<T> = { [server: string]: T }
@@ -199,23 +157,19 @@ export async function deleteTokens(server: string, options: StoreOptions): Promi
   else await writeStore(dir, CREDENTIALS_FILE, all)
 }
 
-export async function readClient(server: string, options: StoreOptions): Promise<SavedClient | null> {
-  return (await readStore<SavedClient>(join(configDir(options), CLIENTS_FILE)))[server] ?? null
+/** A licence public key as the market serves it (`/.well-known/licence-public-key`), saved per API. */
+export interface SavedLicenceKey {
+  readonly keyId: string
+  readonly publicKeyPem: string
 }
 
-/** Forgets one server's saved client (the server no longer knows it). */
-export async function deleteClient(server: string, options: StoreOptions): Promise<void> {
-  const dir = configDir(options)
-  const all = await readStore<SavedClient>(join(dir, CLIENTS_FILE))
-  if (!(server in all)) return
-  delete all[server]
-  if (Object.keys(all).length === 0) await rm(join(dir, CLIENTS_FILE), { force: true })
-  else await writeStore(dir, CLIENTS_FILE, all)
+export async function readLicenceKey(api: string, options: StoreOptions): Promise<SavedLicenceKey | null> {
+  return (await readStore<SavedLicenceKey>(join(configDir(options), LICENCE_KEY_FILE)))[api] ?? null
 }
 
-export async function saveClient(server: string, client: SavedClient, options: StoreOptions): Promise<void> {
+export async function saveLicenceKey(api: string, key: SavedLicenceKey, options: StoreOptions): Promise<void> {
   const dir = configDir(options)
-  const all = await readStore<SavedClient>(join(dir, CLIENTS_FILE))
-  all[server] = client
-  await writeStore(dir, CLIENTS_FILE, all)
+  const all = await readStore<SavedLicenceKey>(join(dir, LICENCE_KEY_FILE))
+  all[api] = key
+  await writeStore(dir, LICENCE_KEY_FILE, all)
 }

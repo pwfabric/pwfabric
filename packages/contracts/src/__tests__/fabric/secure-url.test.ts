@@ -1,0 +1,70 @@
+import { describe, expect, it } from 'vitest'
+import { insecureTokenUrlReason, isLoopbackHost, isSafeBoundSegment, isTokenSafeUrl, wholeAddressProblem } from '../../fabric/secure-url.js'
+import { engineDeclarationSchema } from '../../fabric/atom.schema.js'
+import { ProjectIdentityIssuerSchema } from '../../fabric/project-identity.schema.js'
+import { IdentityProviderSchema } from '../../fabric/identity-provider.schema.js'
+
+describe('no token over plain http', () => {
+  it('allows https and loopback http only', () => {
+    for (const ok of ['https://api.example/v1', 'http://localhost:3000', 'http://127.0.0.1:8080/x', 'http://[::1]:4000', 'http://app.localhost/x', 'http://APP.LOCALHOST./x']) expect(isTokenSafeUrl(ok), ok).toBe(true)
+    for (const no of ['http://api.example', 'http://localhost.example.com', 'http://127.0.0.2', 'http://0.0.0.0', 'ftp://localhost', 'https://user:pw@api.example', 'not an address', '', 'javascript:alert(1)']) expect(isTokenSafeUrl(no), no).toBe(false)
+  })
+
+  it('reads a relative address against the page', () => {
+    expect(isTokenSafeUrl('/records', 'https://app.example/')).toBe(true)
+    expect(isTokenSafeUrl('/records', 'http://app.example/')).toBe(false)
+    expect(isTokenSafeUrl('/records', 'http://localhost:5173/')).toBe(true)
+    expect(isTokenSafeUrl('/records')).toBe(false)
+  })
+
+  it('names the address in the reason', () => {
+    expect(insecureTokenUrlReason('https://x.example', 'apiBase')).toBeUndefined()
+    expect(insecureTokenUrlReason('http://x.example/a', 'apiBase')).toMatch(/apiBase must be an https address.*http:\/\/x\.example\/a/)
+    expect(isLoopbackHost('localhost')).toBe(true)
+  })
+
+  it('is enforced by the issuer schema on every address that receives a token', () => {
+    const base = { issuer: 'https://id.example', clientId: 'c' }
+    expect(ProjectIdentityIssuerSchema.safeParse({ ...base, apiBase: 'http://localhost:4000/api', tokenUrl: 'http://127.0.0.1:9/t' }).success).toBe(true)
+    for (const k of ['issuer', 'authorizeUrl', 'tokenUrl', 'jwksUri', 'apiBase']) {
+      const r = ProjectIdentityIssuerSchema.safeParse({ ...base, [k]: 'http://id.example/x' })
+      expect(r.success, k).toBe(false)
+      expect(r.success ? '' : r.error.issues[0]?.message).toContain(`${k} must be an https address`)
+    }
+  })
+
+  it('is enforced by the provider schema, the e-mail lookup included', () => {
+    const oauth2 = { id: 'beta', label: 'Beta', kind: 'oauth2', clientId: 'c', authorizeUrl: 'https://id.example/a', tokenUrl: 'https://id.example/t', userinfoUrl: 'https://id.example/u' }
+    expect(IdentityProviderSchema.safeParse(oauth2).success).toBe(true)
+    expect(IdentityProviderSchema.safeParse({ ...oauth2, tokenUrl: 'http://localhost:9/t' }).success).toBe(true)
+    for (const k of ['authorizeUrl', 'tokenUrl', 'userinfoUrl']) expect(IdentityProviderSchema.safeParse({ ...oauth2, [k]: 'http://id.example/x' }).success, k).toBe(false)
+    expect(IdentityProviderSchema.safeParse({ ...oauth2, emailLookup: { url: 'http://id.example/emails' } }).success).toBe(false)
+    expect(IdentityProviderSchema.safeParse({ id: 'alpha', label: 'A', kind: 'oidc', clientId: 'c', issuer: 'http://id.example' }).success).toBe(false)
+  })
+})
+
+describe('values bound into an address', () => {
+  it('a path segment is one safe segment: no slash, backslash, dots, ?, #, %, whitespace or control character', () => {
+    for (const ok of ['u1', 'ada@x.example', '2026-12-10T09:00:00Z', '2026-12-10T09:00:00+01:00', '0b7d1c56-3f7e', 'a.b', '42']) expect(isSafeBoundSegment(ok), ok).toBe(true)
+    for (const no of ['', '.', '..', 'a/b', 'a\\b', 'a\\/b', '%2f', '%252f', 'a?b', 'a#b', 'a b', 'a\tb', 'a\u0000b', '\u007f']) expect(isSafeBoundSegment(no), JSON.stringify(no)).toBe(false)
+  })
+
+  it('a template that begins with a placeholder takes its whole address from a value', () => {
+    expect(wholeAddressProblem('{x}', 'p')).toMatch(/whole address/)
+    expect(wholeAddressProblem('{x}/more', 'p')).toMatch(/whole address/)
+    expect(wholeAddressProblem('/users/{x}', 'p')).toBeUndefined()
+    expect(wholeAddressProblem('https://api.example/{x}', 'p')).toBeUndefined()
+  })
+
+  const decl = (extra: Record<string, unknown>) => ({ host: 'api.example.com', path: '/{entityType}', auth: { type: 'bearer' }, read: { items: 'value', id: 'id' }, ...extra })
+  it('the engine declaration schema refuses a whole-address template (search, enrich, batch, derived media, an address key in the body)', () => {
+    const search = (path: string, body: unknown) => ({ search: { method: 'POST', path, body, items: 'value', map: { id: 'id' } } })
+    expect(engineDeclarationSchema.safeParse(decl(search('/q', { requests: [{ url: '/users/{id}' }] }))).success).toBe(true)
+    expect(engineDeclarationSchema.safeParse(decl(search('{target}', {}))).success).toBe(false)
+    expect(engineDeclarationSchema.safeParse(decl(search('/q', { requests: [{ url: '{target}' }] }))).success).toBe(false)
+    expect(engineDeclarationSchema.safeParse(decl({ enrich: { path: '{u}', fields: ['a'] } })).success).toBe(false)
+    expect(engineDeclarationSchema.safeParse(decl({ enrich: { path: '/u/{id}', fields: ['a'], batch: { path: '{b}' } } })).success).toBe(false)
+    expect(engineDeclarationSchema.safeParse(decl({ media: { derived: [{ field: 'p', path: '{p}' }] } })).success).toBe(false)
+    expect(engineDeclarationSchema.safeParse(decl({ enrich: { path: '/u/{id}', fields: ['a'] } })).success).toBe(true)
+  })
+})

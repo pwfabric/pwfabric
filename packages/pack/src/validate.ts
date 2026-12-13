@@ -8,6 +8,7 @@ import {
   addressTable,
   checkPropValue,
   FONT_FALLBACKS,
+  insecureTokenUrlReason,
   layoutSlotProblems,
   localePrefix,
   localesOf,
@@ -199,6 +200,7 @@ const RECEIPT_SUFFIX = '.receipt.json'
 const APP_CONTENT = 'app/content/'
 const ENTITIES_FILE = 'app/definitions/entities.json'
 const AUTH_FILE = 'app/definitions/auth.json'
+const CONNECTIONS_FILE = 'app/definitions/connections.json'
 /** The fields a `match` of a rule on `model` names: they hold the caller's id or e-mail. */
 function matchedFieldsOf(rules: unknown[], model: string): Set<string> {
   const out = new Set<string>()
@@ -710,7 +712,7 @@ export function validatePack(pack: PackFolder): PackValidation {
           }
           const min = agg['minGroup']
           if (min !== undefined && !(typeof min === 'number' && Number.isInteger(min) && min >= 1)) {
-            add('error', 'APP_ACCESS_AGGREGATE', `${at} aggregate.minGroup must be a whole number ≥ 1 (3 or more hides small groups of people)`, AUTH_FILE)
+            add('error', 'APP_ACCESS_AGGREGATE', `${at} aggregate.minGroup must be a whole number ≥ 1 (above 1, no answer covers fewer than that many records: small groups are left out, filters are refused, and the plain total is withheld while a small group exists; 3 or more hides small groups of people)`, AUTH_FILE)
           }
         }
       }
@@ -722,6 +724,38 @@ export function validatePack(pack: PackFolder): PackValidation {
         ruled.set(typeId, (ruled.get(typeId) ?? false) || listsWhole || reachesByMatch)
         if (subject === 'public' && words.some((w) => w === 'create' || w === 'write')) publicCreate.add(typeId)
       }
+    })
+  }
+
+  // ---- no token over plain http (INSECURE_TOKEN_URL) ----
+  // An address that receives a token, a code or a client credential is https; only a loopback
+  // address (localhost, 127.0.0.1, [::1], *.localhost) may be http, for local development.
+  const checkTokenUrl = (value: unknown, what: string, file: string, onlyPlainHttp = false): void => {
+    if (typeof value !== 'string' || value === '') return
+    // A connection's `resource` may be an opaque audience (`api://…`) and its base a bare host (https is added): only an explicit http:// is judged.
+    if (onlyPlainHttp && !/^http:\/\//i.test(value)) return
+    const reason = insecureTokenUrlReason(value, `${file} ${what}`)
+    if (reason) add('error', 'INSECURE_TOKEN_URL', reason, file)
+  }
+  if (authDoc?.ok && isRecord(authDoc.value)) {
+    const issuerDoc = authDoc.value['issuer']
+    if (isRecord(issuerDoc)) for (const k of ['issuer', 'authorizeUrl', 'tokenUrl', 'jwksUri', 'apiBase', 'resource']) checkTokenUrl(issuerDoc[k], `issuer.${k}`, AUTH_FILE)
+    const providerList = authDoc.value['providers']
+    if (Array.isArray(providerList)) {
+      providerList.forEach((p: unknown, i: number) => {
+        if (!isRecord(p)) return
+        for (const k of ['issuer', 'authorizeUrl', 'tokenUrl', 'userinfoUrl']) checkTokenUrl(p[k], `providers[${i}].${k}`, AUTH_FILE)
+        if (isRecord(p['emailLookup'])) checkTokenUrl(p['emailLookup']['url'], `providers[${i}].emailLookup.url`, AUTH_FILE)
+      })
+    }
+  }
+  const connectionsFile = pack.files.get(CONNECTIONS_FILE)
+  const connectionsDoc = connectionsFile ? parseJson(connectionsFile) : undefined
+  if (connectionsDoc?.ok && isRecord(connectionsDoc.value) && Array.isArray(connectionsDoc.value['connections'])) {
+    connectionsDoc.value['connections'].forEach((c: unknown, i: number) => {
+      if (!isRecord(c)) return
+      checkTokenUrl(c['resource'], `connections[${i}].resource`, CONNECTIONS_FILE, true)
+      if (isRecord(c['config'])) for (const k of ['baseUrl', 'apiBase', 'base']) checkTokenUrl(c['config'][k], `connections[${i}].config.${k}`, CONNECTIONS_FILE, true)
     })
   }
 

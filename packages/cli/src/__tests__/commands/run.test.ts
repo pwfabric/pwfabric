@@ -422,7 +422,7 @@ describe('pwf run serves the app records read-only', () => {
     // What `pwf build` writes for an app whose door it cannot ship.
     await writeFile(
       join(app, '.pwf', 'out', 'pwpack', 'project.json'),
-      JSON.stringify({ entrySurfaceId: 'home', surfaceOrder: ['home'], identity: { required: false, topology: 'app', methods: ['password', 'google'], door: false } })
+      JSON.stringify({ entrySurfaceId: 'home', surfaceOrder: ['home'], identity: { required: false, topology: 'app', methods: ['password', 'alpha'], door: false } })
     )
     const c = capture(dirname(app))
     const code = await runRun({ positionals: [app], flags: { port: '0' } }, c.io, {
@@ -444,7 +444,7 @@ describe('pwf run serves the app records read-only', () => {
         expect(((await who.json()) as { data: { principal: { email: string } } }).data.principal.email).toBe('dev@localhost')
         // The build's "no door" is taken back, or the runner would never ask.
         const project = (await (await fetch(new URL('pwpack/project.json', server.url))).json()) as { identity: Record<string, unknown> }
-        expect(project.identity).toEqual({ required: false, topology: 'app', methods: ['password', 'google'] })
+        expect(project.identity).toEqual({ required: false, topology: 'app', methods: ['password', 'alpha'] })
         // A file neither built nor the host's is still a 404.
         expect((await fetch(new URL('pwpack/nothing.json', server.url))).status).toBe(404)
       },

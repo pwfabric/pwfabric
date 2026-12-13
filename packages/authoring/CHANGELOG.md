@@ -1,5 +1,9 @@
 # @pwfabric/authoring
 
+## 4.1.0
+
+No changes in this package; released with the rest of the engine.
+
 ## 4.0.0
 
 - Added: the new runtime exports are re-exported (`expandRows`, `isIdentityField`, `searchWordsOf`, `matchesSearch`, `loadLazyMedia`, `registerLazyMedia`, `groupKeyOf`, `EntityExpand`, `EntityAggregateGroup`).

@@ -32,9 +32,9 @@ const PROJECT: PwappProject = {
   id: APP,
   entrySurfaceId: 'home',
   surfaceOrder: ['home'],
-  identity: { required: true, topology: 'app', methods: ['google'] },
+  identity: { required: true, topology: 'app', methods: ['alpha'] },
 }
-const AUTH = { provider: 'password', providers: [{ method: 'google' }] } as unknown as PwappAuth
+const AUTH = { provider: 'password', providers: [{ method: 'alpha' }] } as unknown as PwappAuth
 
 function gateway(status: number, body: unknown = {}): ReturnType<typeof vi.fn> {
   return vi.fn(async () => ({ ok: status === 200, status, json: async () => body }))

@@ -1,4 +1,4 @@
-import { describe, expect, it } from 'vitest'
+import { describe, expect, it, vi } from 'vitest'
 import { declaredBaseOf, declaredBasesOf, isOwnApiRef, ownApiBaseOf } from './api-base.js'
 import type { PwappAuth } from './types.js'
 
@@ -15,7 +15,7 @@ describe('ownApiBaseOf', () => {
   it('reads the same base out of a provider-only door whose gateway listens under it', () => {
     const gateway = {
       provider: 'platform',
-      providers: [{ method: 'google' }],
+      providers: [{ method: 'alpha' }],
       startUrl: 'https://api.example/apps/a/_auth/start',
       gatewaySessionUrl: 'https://api.example/apps/a/_auth/session',
       gatewayLogoutUrl: 'https://api.example/apps/a/_auth/logout',
@@ -63,6 +63,14 @@ describe('declared bases: where the visitor\'s token may follow a request', () =
       { base: 'https://api.example/v1', resource: undefined },
       { base: 'https://billing.example/v2', resource: 'https://billing.example/v2' },
     ])
+  })
+
+  it('skips a base that is plain http (the token never follows it), but keeps a loopback one', () => {
+    const quiet = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const bases = declaredBasesOf({ provider: 'oauth2-pkce', apiBase: 'http://api.example/v1' } as PwappAuth, [{ resource: 'http://billing.example/v2' }, { resource: 'http://localhost:4000/v2' }, { resource: 'http://[::1]:4000' }])
+    expect(bases.map((b) => b.base)).toEqual(['http://localhost:4000/v2', 'http://[::1]:4000'])
+    expect(quiet).toHaveBeenCalledWith(expect.stringContaining('would carry a token in the clear'))
+    quiet.mockRestore()
   })
 
   it('an app door\'s apiBase is the host\'s own and is not a declared base', () => {

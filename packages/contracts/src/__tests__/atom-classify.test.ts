@@ -147,7 +147,7 @@ describe('classifyAtom — one auth-provider atom per identity method', () => {
 
   it('only the knowledge file is the method atom — its source is not a second one', () => {
     expect(classifyAtom('auth/password.tsx')).toBeNull()
-    expect(classifyAtom('auth/google.ts')).toBeNull()
+    expect(classifyAtom('auth/alpha.ts')).toBeNull()
   })
 
   it('a method file must sit directly under auth/', () => {
@@ -172,7 +172,7 @@ describe('classifyAtom — one auth-provider atom per identity method', () => {
 describe('identityMethodOfAtomId — the inverse of the method rule', () => {
   it('reads the method back out of a method atom id', () => {
     expect(identityMethodOfAtomId('auth.password')).toBe('password')
-    expect(identityMethodOfAtomId('auth.github')).toBe('github')
+    expect(identityMethodOfAtomId('auth.password')).toBe('password')
   })
 
   it('the runtime atom is not a method', () => {

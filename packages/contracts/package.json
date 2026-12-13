@@ -1,6 +1,6 @@
 {
   "name": "@pwfabric/contracts",
-  "version": "4.0.0",
+  "version": "4.1.0",
   "description": "PWFabric contract definitions and interfaces",
   "type": "module",
   "license": "Apache-2.0",
@@ -31,6 +31,16 @@
       "types": "./dist/fabric/record-write.d.ts",
       "import": "./dist/fabric/record-write.js",
       "default": "./dist/fabric/record-write.js"
+    },
+    "./secure-url": {
+      "types": "./dist/fabric/secure-url.d.ts",
+      "import": "./dist/fabric/secure-url.js",
+      "default": "./dist/fabric/secure-url.js"
+    },
+    "./identity-provider-flow": {
+      "types": "./dist/fabric/identity-provider-flow.d.ts",
+      "import": "./dist/fabric/identity-provider-flow.js",
+      "default": "./dist/fabric/identity-provider-flow.js"
     },
     "./edit-policy": {
       "types": "./dist/fabric/edit-policy.d.ts",

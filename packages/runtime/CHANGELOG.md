@@ -1,5 +1,13 @@
 # @pwfabric/runtime
 
+## 4.1.0
+
+
+### Security
+
+- A data source (`DataService`), a declared connector and an `HttpEntityConnector` refuse to send a bearer token to a non-loopback `http:` address: the request is not made and the result is an error naming the address. Loopback stays allowed for local development.
+- A value bound into a URL inside a JSON body (a `search` body, for example a `$batch` sub-request `url`) is checked by position. In a path it must be one safe segment (`isSafeBoundSegment`) and is then `encodeURIComponent`-encoded; after `?` or `#` it is encoded as a query value; a refused value sends nothing and the search fails with a message naming the key. This closes a path injection: `a\/b` lost its backslash and became `a/b` after JSON parsing, so a crafted page value could reach another path with the visitor's token. A body address that is only a bound value (`{x}`) is refused at runtime. Enrichment (`enrich`, single and `$batch`) leaves a row whose bound value is not one safe segment blank and sends nothing for it.
+
 ## 4.0.0
 
 ### Breaking changes

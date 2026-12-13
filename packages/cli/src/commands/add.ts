@@ -1,12 +1,12 @@
 /**
  * `pwf add <pack>` — install a pack build into the project cache and pin it:
- * a local `.pwpack` or folder, or a pack of the signed-in PhiWebs workspace by id.
+ * a local `.pwpack` or folder, or a pack of the PhiWebs market by id.
  * `pwf add block <category>/<type>` — write a new block into the folder.
  * `pwf add connection <name>` — declare a connection to an outside API.
  */
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { hashPack, packContent, readPwpack, validatePack, type PackFolder } from '@pwfabric/pack'
+import { hashPack, packContent, validatePack, type PackFolder } from '@pwfabric/pack'
 import type { Command, CommandIO, ParsedArgs } from './types.js'
 import { guard, stringFlag, UsageError } from './lib/flags.js'
 import { cacheDir, cacheRelDir, readPackSource, resolveFrom, writePackFolder } from './lib/project.js'
@@ -14,11 +14,12 @@ import { caretRange, readIdentityFile, type IdentityJson, upsertPin, upsertRequi
 import { CommandFailure } from './lib/failure.js'
 import { addBlock } from './lib/scaffold.js'
 import { addConnection } from './lib/connection.js'
-import type { StoreOptions } from '../phiwebs/config.js'
+import { apiUrl, authUrl, readTokens, type StoreOptions } from '../phiwebs/config.js'
 import type { Fetch } from '../phiwebs/oauth.js'
-import { downloadPackSource, packSourceFailure, parsePackRef, type PackRef } from '../phiwebs/pack-sources.js'
+import { chooseVersion, downloadVersion, marketFailure, openDownloaded, packVersions, parsePackRef, type MarketOptions, type PackRef } from '../phiwebs/market.js'
 import { readSession, refreshSession } from '../phiwebs/session.js'
-import { SERVER_HELP } from './login.js'
+import { ensureProjectId, withoutProjectId } from './lib/project-id.js'
+import { URL_HELP } from './login.js'
 
 /** The word that turns `pwf add` into `pwf add block`. A pack folder named so is given as `./block`. */
 export const ADD_BLOCK = 'block'
@@ -93,9 +94,9 @@ export interface AddedPack {
  * requirement in `pwpack.json`. Throws a {@link CommandFailure} for an
  * invalid pack or the project itself.
  */
-export async function addPack(root: string, sourceAbs: string): Promise<AddedPack> {
+export async function addPack(root: string, sourceAbs: string, expected?: { id: string; version: string }): Promise<AddedPack> {
   const doc = await readIdentityFile(root)
-  return installPack(root, doc, await readPackSource(sourceAbs), sourceAbs)
+  return installPack(root, doc, await readPackSource(sourceAbs), sourceAbs, expected)
 }
 
 /**
@@ -116,7 +117,7 @@ async function installPack(root: string, doc: IdentityJson, incoming: PackFolder
   }
   if (id === doc.id) throw new CommandFailure('PACK_IS_PROJECT', `${id} is this project itself`)
   // Only the pack content is installed; the pin is the hash of exactly that.
-  const content = packContent(incoming)
+  const content = withoutProjectId(packContent(incoming))
   const hash = hashPack(content)
   await writePackFolder(cacheDir(root, id, version), content)
   upsertPin(doc, { id, version, hash })
@@ -125,31 +126,57 @@ async function installPack(root: string, doc: IdentityJson, incoming: PackFolder
   return { id, version, hash, cachedIn: cacheRelDir(id, version), range: caretRange(version) }
 }
 
-/** Where the PhiWebs session lives, for a pack named by its id; tests replace each. */
+/** Where the PhiWebs session lives and which services it talks to, for a pack named by its id; tests replace each. */
 export interface AddPackDeps extends StoreOptions {
-  /** The `--server` flag, when given; else `PWF_PHIWEBS_URL`, else PhiWebs' own. */
-  readonly server?: string
+  /** The `--auth-url` flag, when given; else `PWF_AUTH_URL`, else PhiWebs' own. */
+  readonly authUrl?: string
+  /** The `--api-url` flag, when given; else `PWF_API_URL`, else PhiWebs' own. */
+  readonly apiUrl?: string
   readonly fetch?: Fetch
   readonly now?: () => number
 }
 
 /**
+ * The market connection of a signed-in session: the API, the access token and
+ * how to renew it. Fails with NOT_SIGNED_IN when pwf is not signed in (or
+ * `deps` is absent: there is no session to read).
+ */
+export async function marketOf(deps: AddPackDeps | undefined, what: string): Promise<MarketOptions> {
+  if (!deps) throw marketFailure('NOT_SIGNED_IN', `${what} needs PhiWebs, and pwf is not signed in`)
+  const api = apiUrl(deps.apiUrl, deps.env)
+  // The tokens were made for one market API; they go to no other origin.
+  const saved = await readTokens(authUrl(deps.authUrl, deps.env), deps)
+  if (saved && new URL(saved.apiUrl ?? 'null:').origin !== new URL(api).origin) {
+    throw marketFailure('API_MISMATCH', `${what}: you signed in for ${saved.apiUrl ?? 'another API'}, not ${api}; run \`pwf login --api-url ${api}\` to sign in for it`)
+  }
+  const session = await readSession(deps)
+  if (!session) throw marketFailure('NOT_SIGNED_IN', `${what} needs PhiWebs, and pwf is not signed in`)
+  const refresh = async (): Promise<string> => {
+    const renewed = await refreshSession(deps)
+    if (!renewed) throw marketFailure('NOT_SIGNED_IN', `${what} needs PhiWebs, and pwf is not signed in`)
+    return renewed.accessToken
+  }
+  return { api, accessToken: session.accessToken, refresh, ...(deps.fetch ? { fetch: deps.fetch } : {}) }
+}
+
+/**
  * Installs the pack `arg` names into the project at `root`. A path (absolute,
  * or relative to `base`) that exists is a local `.pwpack` or folder; else an
- * argument starting with `@pwpack/` (optional `@<version>`) is a pack of the signed-in PhiWebs
- * workspace, downloaded, checked against its sha256 and installed the same way.
- * Without `deps` there is no session to read: a pack id fails as signed out.
+ * argument starting with `@pwpack/` (optional `@<version>`) is a pack of the
+ * PhiWebs market, downloaded with the signed-in organisation's licence,
+ * checked against its sha256 and installed the same way. Without `deps`
+ * there is no session to read: a pack id fails as signed out.
  */
 export async function addPackFrom(root: string, base: string, arg: string, deps?: AddPackDeps): Promise<AddedPack> {
   const local = resolve(base, arg)
   const ref = existsSync(local) ? null : parsePackRef(arg)
   if (!ref) return addPack(root, local)
   const doc = await readIdentityFile(root)
-  const fetched = await packFromPhiWebs(arg, ref, deps)
+  const fetched = await packFromPhiWebs(arg, ref, deps, await ensureProjectId(root, doc))
   return installPack(root, doc, fetched.folder, fetched.named, fetched.expected)
 }
 
-/** A pack downloaded from the signed-in PhiWebs workspace, read but not yet validated. */
+/** A pack downloaded from the PhiWebs market, read but not yet validated. */
 export interface PhiWebsPack {
   readonly folder: PackFolder
   /** What failures call it: `<id>@<version> from PhiWebs`. */
@@ -159,33 +186,21 @@ export interface PhiWebsPack {
 }
 
 /**
- * Downloads the pack `ref` names (`arg` as the user wrote it) from the
- * signed-in PhiWebs workspace, checks it against its sha256 and reads it.
- * Without `deps` there is no session to read: it fails as signed out.
+ * Downloads the pack `ref` names (`arg` as the user wrote it) from the market
+ * for the project `projectId`: the version asked for, else the newest the
+ * organisation's licence covers. Checks it against its sha256 and reads it.
  */
-export async function packFromPhiWebs(arg: string, ref: PackRef, deps?: AddPackDeps): Promise<PhiWebsPack> {
-  const session = deps ? await readSession(deps) : null
-  if (!session) throw packSourceFailure('NOT_SIGNED_IN', `${arg} is a PhiWebs pack id, and pwf is not signed in to PhiWebs`)
-  const refresh = async (): Promise<string> => {
-    const renewed = deps ? await refreshSession(deps) : null
-    if (!renewed) throw packSourceFailure('NOT_SIGNED_IN', `${arg} is a PhiWebs pack id, and pwf is not signed in to PhiWebs`)
-    return renewed.accessToken
-  }
-  const source = await downloadPackSource(ref, {
-    server: session.server,
-    accessToken: session.accessToken,
-    refresh,
-    ...(deps?.fetch ? { fetch: deps.fetch } : {}),
-  })
+export async function packFromPhiWebs(arg: string, ref: PackRef, deps: AddPackDeps | undefined, projectId: string): Promise<PhiWebsPack> {
+  const market = await marketOf(deps, arg)
+  const chosen = chooseVersion(ref, await packVersions(ref.id, market))
+  const source = await downloadVersion(ref.id, chosen, projectId, market)
   const name = `${source.id}@${source.version}`
-  const folder = await readPwpack(source.bytes).catch((e: unknown) => {
-    throw new CommandFailure('PACK_INVALID', `${name} from PhiWebs is not a readable .pwpack: ${(e as Error).message}`)
-  })
+  const folder = await openDownloaded(source)
   return { folder, named: `${name} from PhiWebs`, expected: { id: source.id, version: source.version } }
 }
 
 /** What `pwf add` reaches outside the process for a PhiWebs pack; tests replace each. */
-export type AddDeps = Omit<AddPackDeps, 'env' | 'server'>
+export type AddDeps = Omit<AddPackDeps, 'env' | 'authUrl' | 'apiUrl'>
 
 export async function runAdd(args: ParsedArgs, io: CommandIO, deps: AddDeps = {}): Promise<number> {
   if (args.positionals[0] === ADD_BLOCK) return runAddBlock(args, io)
@@ -193,8 +208,9 @@ export async function runAdd(args: ParsedArgs, io: CommandIO, deps: AddDeps = {}
   const source = args.positionals[0]
   if (source === undefined) throw new UsageError('missing <path-to.pwpack|dir|pack id>')
   const root = resolveFrom(io.cwd, stringFlag(args, 'dir'))
-  const server = stringFlag(args, 'server')
-  const added = await addPackFrom(root, io.cwd, source, { ...deps, env: io.env, ...(server ? { server } : {}) })
+  const authUrl = stringFlag(args, 'auth-url')
+  const api = stringFlag(args, 'api-url')
+  const added = await addPackFrom(root, io.cwd, source, { ...deps, env: io.env, ...(authUrl ? { authUrl } : {}), ...(api ? { apiUrl: api } : {}) })
   io.out(`Added ${added.id}@${added.version}`)
   io.out(`  cached in ${added.cachedIn}`)
   io.out(`  pinned    ${added.hash}`)
@@ -206,28 +222,32 @@ export const add: Command = {
   name: 'add',
   summary: 'Install a pack (.pwpack, folder, or PhiWebs pack id) into the project and pin it, add a new block, or declare a connection',
   usage: `pwf add <path-to.pwpack|dir> [--dir <project>]
-pwf add @pwpack/[<handle>/]<name>[@<version>] [--dir <project>] [--server <url>]
+pwf add @pwpack/[<handle>/]<name>[@<version>] [--dir <project>] [--auth-url <url>] [--api-url <url>]
 pwf add block <category>/<type> [--dir <project>]
 pwf add connection <name> --origin <url> --auth <bearer|api-key|basic|none>
     [--header <name>] [--items <path>] [--id <field>]
     [--page <key> --source <id> --path </collection>] [--dir <project>]
 
   <path>         a .pwpack (or .tgz) archive, or a pwpack folder
-  <pack id>      a pack installed in your PhiWebs workspace (needs pwf login)
+  <pack id>      a pack of the PhiWebs market your organisation is licensed for (needs pwf login)
   --dir <path>   the project folder (default: the current folder)
-${SERVER_HELP}
+${URL_HELP}
 
 Validates the pack, copies its pack content (no tooling) to
 .pwf/packs/<id>@<version>/, pins it in
 pwpack.json packs[] by content hash and adds { id, range: ^<major>.0.0 } to
 requires.
 
-A pack id that is not an existing path is fetched from PhiWebs: the packs
-your signed-in workspace may use locally (its marketplace installs whose
-source it may read), at the version given or the one installed. pwf checks
-the download against its sha256, then installs it as a local file. A pack
-PhiWebs keeps to the studio (a pattern pack, a licence without the source)
-is refused with the reason. Resolving packs from npm is not supported.
+A pack id that is not an existing path is fetched from the PhiWebs market:
+pwf lists the pack's versions, picks the one given or else the newest your
+organisation's licence covers, asks for a signed download address (sending
+this project's id, a UUID kept in pwpack.json as projectId), fetches it and
+checks the bytes against the sha256 the market gave, then installs it as a
+local file. The market's refusals are reported with what to do: NOT_ENTITLED
+(no licence for the pack), VERSION_OUTSIDE_WINDOW (the version is newer than
+the licence covers), DOWNLOADS_SUSPENDED (the organisation's downloads are
+suspended), and not being signed in.
+Resolving packs from npm is not supported.
 
 \`pwf add block <category>/<type>\` writes a new block into the pack or app
 folder instead: atoms/blocks/<category>/<type>/manifest.json (id

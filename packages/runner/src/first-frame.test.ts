@@ -73,8 +73,8 @@ describe('the first frame (pwapp-format §2.5)', () => {
 
   it('the door is the app’s declaration (project.json identity), never the deployment’s auth.json', () => {
     // conference-companion: a password door the build has no auth.json for.
-    const declared = project({ identity: { required: false, topology: 'app', methods: ['google', 'password'], registration: 'closed', door: false } })
-    expect(firstFrameDoorOf(declared)).toEqual({ door: true, methods: ['password', 'google'], registration: 'closed' })
+    const declared = project({ identity: { required: false, topology: 'app', methods: ['alpha', 'password'], registration: 'closed', door: false } })
+    expect(firstFrameDoorOf(declared)).toEqual({ door: true, methods: ['password', 'alpha'], registration: 'closed' })
     expect(firstFrameDoorOf(project({ identity: { required: true, topology: 'external' } }))).toEqual({
       door: true,
       methods: ['issuer'],

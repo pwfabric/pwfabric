@@ -1,5 +1,52 @@
 # @pwfabric/cli
 
+## 4.1.0
+
+
+### Breaking changes
+
+- `pwf dev`'s local host no longer knows `google` and `github` as sign-in methods (follows `IDENTITY_METHODS`); `auth.json` `methods` lists `password` only, and the third-party sign-ins are `providers`. The local fixtures `l-social` and `l-shop` declare providers. `pwf validate` no longer suggests a provider by name.
+- Migration, `google` (an OpenID Connect issuer): replace `"methods": ["password", "google"]` with `"methods": ["password"]` and declare the provider. The issuer address and the client id come from the provider's own registration; `https://id.example` stands for it:
+  ```json
+  "providers": [
+    { "id": "google", "label": "Google", "kind": "oidc", "issuer": "https://id.example",
+      "clientId": "<client id>", "scopes": ["openid", "email", "profile"], "clientType": "confidential" }
+  ]
+  ```
+  `clientType: "confidential"` when the registration has a secret (it is stored on the host, never in the file); `"public"` (the default) when it has none, and the code is redeemed with PKCE. The button's `method` is the provider `id`, so `gate.provider.google` becomes the app's own message (`labelKey`) or the `label`. The `connections` member is gone: `connections.google.clientId` is `clientId`, and `owner: "shared"` means the host holds the registration under that provider `id`.
+- Migration, `github` (plain OAuth 2.0, no discovery, no PKCE, a secret, a second request for the e-mail): replace `"github"` in `methods` with:
+  ```json
+  "providers": [
+    { "id": "github", "label": "GitHub", "kind": "oauth2", "clientType": "confidential",
+      "clientId": "<client id>",
+      "authorizeUrl": "https://id.example/authorize", "tokenUrl": "https://id.example/token", "userinfoUrl": "https://id.example/user",
+      "scopes": ["read:user", "user:email"], "scopeSeparator": ",", "pkce": false,
+      "profile": { "subject": "id", "email": "email", "name": "login" },
+      "emailLookup": { "url": "https://id.example/user/emails", "list": "", "address": "email", "primary": "primary", "verified": "verified" } }
+  ]
+  ```
+  with the provider's own addresses in place of `https://id.example`. `profile` maps fields of the userinfo response by dotted or indexed path (`data.id`, `emails[0].value`); `emailLookup` is asked only when the profile has no e-mail, and takes the primary verified entry of the list.
+
+### Changes
+
+- Added: the local host's provider stand-in plays every declared provider of either kind (`oidc`, `oauth2`) as a button of the app door: `{startUrl}/{id}` opens a transaction (the `state`), the callback redeems it once and leaves the HttpOnly session cookie, and a callback carrying `error=access_denied` (a declined consent) or another provider error returns to the app with `?auth_error=` and no session. The envelope `auth.json` carries `providers: [{ method, label, labelKey }]` and lists the provider ids in `methods`. The stand-in makes no network call to a provider; the token, userinfo and e-mail steps are `completeProviderSignIn` in contracts, tested against a fake provider.
+- Added: `pwf validate` reports `PROVIDER_INVALID` (error) for a `providers` entry that is not a valid declaration (a missing address, a public client without PKCE, a secret written into the file, a duplicate id), and counts a provider as a way in (`AUTH_NO_WAY_IN`).
+- Added: `AuthDeclaration.providers` (optional) and `AuthProviderDeclaration`.
+
+### Security
+
+- The local host's `aggregate` answers hold `minGroup` for every answer, not only grouped ones. Under `minGroup` above 1 an `aggregate`-only caller never gets a number covering fewer than `minGroup` records: a group that small is left out of a grouped answer (whose total is recounted from the groups kept), a filter is refused, and the plain, ungrouped total is now WITHHELD (no value, count 0) when the rows are fewer than `minGroup` or when any field the caller may group by has a group that small, because the total minus the groups shown would give that group away. Migration: an app that read the plain total next to a grouped answer gets a blank total while a small group exists; show the grouped answer's own total.
+- `pwf validate` reports `INSECURE_TOKEN_URL` (error), and the edit policy check refuses security-bearing files (see contracts and pack).
+
+### Platform client
+
+- Changed: `pwf login` signs in to the new PhiWebs platform: OIDC discovery from `PWF_AUTH_URL` (default `https://auth.phiwebs.com`, `--auth-url`), authorization code with PKCE S256 as the client `pwf-cli`, a loopback redirect on a random port, `resource=urn:phiwebs:market`, a checked `state`, and `offline_access` where the server offers it. The access token is refreshed when it expires; `pwf logout` revokes the refresh and access tokens; `pwf whoami` shows the e-mail and organisation from the token. The market API is `PWF_API_URL` (default `https://api.phiwebs.com`, `--api-url`).
+- Changed: `pwf add @pwpack/<name>` and `@pwpack/<handle>/<name>` (also `pwf create --foundation`, `pwf_add_pack`, `pwf_create_app`) list the pack's versions, take the version given or the newest the organisation's licence covers, download through a signed address with `X-Project-Id`, check the sha256 and pin as before. `NOT_ENTITLED`, `VERSION_OUTSIDE_WINDOW`, `DOWNLOADS_SUSPENDED` and a missing sign-in are reported with their fix. A project id (a UUID) is made once per app folder and kept in `pwpack.json` as `projectId`; `pwf create` writes one.
+- Added: `pwf outdated` (pinned, newest and newest licensed version of each pinned market pack), `pwf update [<pack id>] [--check]` (moves pins to the newest licensed version with the checks of `pwf upgrade`), and `pwf licence verify <file> [--key <pem>]` (verifies a `phiwebs-licence/1` file offline; the public key is fetched once from `/.well-known/licence-public-key` and cached, or given with `--key`).
+- Removed: publishing to PhiWebs. `pwf publish` and `pwf publish --status` are gone: pwf no longer publishes an app or a pack to PhiWebs, and the studio is not used. Also removed: `pwf publish` and `pwf publish --status`, the `phiwebs_sign_in` tool, the studio tools `pwf mcp` forwarded and `pwf_publish_pack`, and the `--local-only`, `--server`, `--studio` and `--studio-url` flags with `PWF_PHIWEBS_URL`, `PWF_PHIWEBS_STUDIO_URL` and `PWF_PHIWEBS_STUDIO_WEB`: the old `/api/pwpacks/sources` client, the dynamic client registration and the studio token are gone. A session of an earlier pwf is not read: run `pwf login` again.
+- Changed: `pwf update` picks the newest licensed version this engine can run, walking down the licensed versions; it says why when none can. A downloaded archive must hold the pack id and version that were asked for (`PACK_IDENTITY_MISMATCH`), and only the pack named moves. The session is bound to its market API (`API_MISMATCH` otherwise; sign in with `pwf login --api-url`). `pwf pack` leaves `projectId` out of the archive. Versions from the market must be strict semver, and text from the market or a licence file is shown without control characters.
+- Added: `pwf login` (and every refresh) refuses an access token whose `aud` is not the market's (`market`), such as the read-only `platform` token of the account panel, with `TOKEN_AUDIENCE`, and saves nothing; an opaque token is left to the market. `pwf add @pwpack/<id>@<version>` takes a version with build metadata (`1.2.0+b.7`), as the market's strict semver does.
+
 ## 4.0.0
 
 ### Breaking changes

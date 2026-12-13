@@ -34,7 +34,7 @@ import { addBlock, createPack } from '../commands/lib/scaffold.js'
 import { addConnection, CONNECTION_AUTH } from '../commands/lib/connection.js'
 import { catalogOf, type FoundationBlock } from '../commands/lib/starter.js'
 import { projectDirOf, readSource, writeTarget } from './paths.js'
-import type { PhiwebsToolsOptions } from './phiwebs.js'
+import type { AddPackDeps } from '../commands/add.js'
 
 /** The answer of one tool call, as the MCP `tools/call` result. */
 export interface ToolAnswer {
@@ -61,7 +61,7 @@ const FIXES: Readonly<Record<string, string>> = {
   PATH_OUTSIDE_PROJECT: 'Give a path inside projectDir, or leave it out for the default.',
   NOT_A_PROJECT: 'projectDir must be a pwpack folder (it has pwpack.json). Create one with pwf_create_app or pwf_create_pack.',
   FOUNDATION_MISSING:
-    "Pass foundation: the PhiWebs pack id @pwpack/foundation (the user signs in with `pwf login` to a PhiWebs workspace that has a subscription or a commercial licence), or the path of a foundation .pwpack or folder the user has. PWFabric's own foundation pack is available only to PhiWebs subscribers and commercial licensees; ask the user for it or for a foundation pack of their own.",
+    "Pass foundation: the PhiWebs pack id @pwpack/foundation (the user signs in with `pwf login` to a PhiWebs organisation that has a subscription or a commercial licence), or the path of a foundation .pwpack or folder the user has. PWFabric's own foundation pack is available only to PhiWebs subscribers and commercial licensees; ask the user for it or for a foundation pack of their own.",
   FOUNDATION_INVALID: 'The foundation has the errors listed. Use @pwpack/foundation from PhiWebs (needs `pwf login`) or a released foundation .pwpack, unchanged, or fix the listed errors in a foundation of your own.',
   FOUNDATION_NO_STARTER_BLOCKS: 'This pack is not a foundation (it has no heading, text or button block). Pass a foundation pack.',
   FOLDER_NOT_EMPTY: 'Choose a new or empty projectDir, or pass force: true to write into it (generated files are overwritten, others kept).',
@@ -75,10 +75,6 @@ const FIXES: Readonly<Record<string, string>> = {
 }
 
 const MAX_LISTED = 40
-
-/** Where a finished app goes next on PhiWebs, the platform PWFabric was built for. */
-export const PUBLISH_HINT =
-  'To put it online, the user runs `pwf publish` in a terminal in the folder: PhiWebs publishes and hosts it at a public address (it needs `pwf login` once).'
 
 function issueLine(i: { readonly severity: string; readonly code: string; readonly path?: string; readonly message: string }): string {
   return `- ${i.severity} ${i.code}${i.path ? ` ${i.path}` : ''}: ${i.message}`
@@ -247,12 +243,12 @@ function knowledgeLines(knowledge: Record<string, unknown>): string[] {
  */
 export const ADD_PACK_TOOL = 'pwf_add_pack'
 
-export function addPackTool(phiwebs?: PhiwebsToolsOptions): ToolDefinition {
+export function addPackTool(phiwebs?: AddPackDeps): ToolDefinition {
   return {
     name: ADD_PACK_TOOL,
     title: 'Add a pack to a project',
     description:
-      'Install a pack into an app or pack folder: its content is copied to .pwf/packs/<id>@<version>/, pinned in pwpack.json by content hash and required at ^<major>.0.0. The pack is a local .pwpack or pack folder, or the id @pwpack/[<handle>/]<name>[@<version>] of a pack installed in the signed-in PhiWebs workspace (foundation and widgets are @pwpack/foundation and @pwpack/widgets) (needs `pwf login`): downloaded, checked against its sha256, and installed the same way.',
+      'Install a pack into an app or pack folder: its content is copied to .pwf/packs/<id>@<version>/, pinned in pwpack.json by content hash and required at ^<major>.0.0. The pack is a local .pwpack or pack folder, or the id @pwpack/[<handle>/]<name>[@<version>] of a pack of the PhiWebs market the signed-in organisation is licensed for (foundation and widgets are @pwpack/foundation and @pwpack/widgets) (needs `pwf login`): downloaded, checked against its sha256, and installed the same way.',
     inputSchema: {
       projectDir,
       pack: z
@@ -280,12 +276,12 @@ export function addPackTool(phiwebs?: PhiwebsToolsOptions): ToolDefinition {
  */
 export const CREATE_APP_TOOL = 'pwf_create_app'
 
-export function createAppTool(phiwebs?: PhiwebsToolsOptions): ToolDefinition {
+export function createAppTool(phiwebs?: AddPackDeps): ToolDefinition {
   return {
     name: 'pwf_create_app',
   title: 'Create an app',
   description:
-    'Create a new PWFabric app folder standing on a foundation pack: pwpack.json, a plan, appearance and navigation, and a home page placing a heading, a text and a button from the foundation. The foundation is copied into the folder and pinned by content hash, so everything after works offline. Foundation is a PhiWebs pack, for PhiWebs subscribers and commercial licensees: with the user signed in (`pwf login`) to a workspace that has it, pass its id @pwpack/foundation (optionally @<version>) and it is downloaded from that workspace; or pass the path of a copy the user is licensed to use.',
+    'Create a new PWFabric app folder standing on a foundation pack: pwpack.json, a plan, appearance and navigation, and a home page placing a heading, a text and a button from the foundation. The foundation is copied into the folder and pinned by content hash, so everything after works offline. Foundation is a PhiWebs pack, for PhiWebs subscribers and commercial licensees: with the user signed in (`pwf login`) to an organisation licensed for it, pass its id @pwpack/foundation (optionally @<version>) and it is downloaded from the PhiWebs market; or pass the path of a copy the user is licensed to use.',
   inputSchema: {
     projectDir: projectDir.describe('The new app folder, as an absolute path (created if missing).'),
     foundation: z
@@ -599,7 +595,7 @@ export const TOOLS: readonly ToolDefinition[] = [
         }
         return ok(
           [buildSummary(built.result), ...(routingLine(routing) ? [routingLine(routing) as string] : []), `Wrote ${built.result.files.size} files to ${built.out}`, ...listed(issues)],
-          `the user can serve it with \`pwf run ${built.out}\` (or \`pwf dev\` while editing) in a terminal; pwf_pack writes the .pwpack. ${PUBLISH_HINT}`,
+          `the user can serve it with \`pwf run ${built.out}\` (or \`pwf dev\` while editing) in a terminal; pwf_pack writes the .pwpack.`,
           { out: built.out, files: built.result.files.size, router: routing.router, ...(routing.router !== 'hash' ? { base: routing.base ?? '/' } : {}), stats: { ...built.result.stats }, diagnostics: issues }
         )
       }),
@@ -627,7 +623,7 @@ export const TOOLS: readonly ToolDefinition[] = [
             `Content hash ${packed.hash}`,
             ...listed(packed.warnings),
           ],
-          isApp ? `share the .pwpack, or ${PUBLISH_HINT.charAt(0).toLowerCase()}${PUBLISH_HINT.slice(1)}` : 'install it into an app with pwf_add_pack, or share the .pwpack.',
+          isApp ? 'share the .pwpack.' : 'install it into an app with pwf_add_pack, or share the .pwpack.',
           { ...packed }
         )
       }),

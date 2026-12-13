@@ -18,7 +18,7 @@ import { engineRange, engineVersion, pinsOf, readIdentityFile, type IdentityJson
 import { isObject, PLAN_FILE, readJsonObject } from './lib/app-files.js'
 import { hashPack, validatePack } from '@pwfabric/pack'
 import { cliVersion } from '../version.js'
-import { readTokens, serverUrl, type StoreOptions } from '../phiwebs/config.js'
+import { authUrl, readTokens, type StoreOptions } from '../phiwebs/config.js'
 import { whoamiCommand } from './login.js'
 
 /** The Node release pwf needs (package.json engines.node). */
@@ -55,7 +55,7 @@ export interface DoctorReport {
     readonly locales?: { readonly locales: readonly string[]; readonly defaultLocale: string } | { readonly locale: string | null }
     readonly fonts?: { readonly files: number; readonly bytes: number }
   }
-  readonly phiwebs: { readonly server: string; readonly signedIn: boolean; readonly studio: boolean; readonly expired?: boolean }
+  readonly phiwebs: { readonly server: string; readonly signedIn: boolean; readonly expired?: boolean }
   readonly findings: readonly Finding[]
 }
 
@@ -122,7 +122,7 @@ export async function doctor(root: string, env: StoreOptions['env'], deps: Docto
           severity: 'error',
           code: 'PIN_NOT_CACHED',
           message: `${pin.id}@${pin.version} is pinned but not in ${cacheRelDir(pin.id, pin.version)}/`,
-          fix: /^@pwpack\//.test(pin.id) ? `pwf add ${pin.id}@${pin.version} (from your PhiWebs workspace, after pwf login), or pwf add <its .pwpack or folder>` : `pwf add <the .pwpack or folder of ${pin.id}@${pin.version}>`,
+          fix: /^@pwpack\//.test(pin.id) ? `pwf add ${pin.id}@${pin.version} (from the PhiWebs market, after pwf login), or pwf add <its .pwpack or folder>` : `pwf add <the .pwpack or folder of ${pin.id}@${pin.version}>`,
         })
         continue
       }
@@ -164,13 +164,12 @@ export async function doctor(root: string, env: StoreOptions['env'], deps: Docto
     findings.push({ severity: 'info', message: `${root} is not a pwpack folder (no pwpack.json): only pwf itself is checked` })
   }
 
-  const server = serverUrl(undefined, env)
+  const server = authUrl(undefined, env)
   const store: StoreOptions = { env, ...(deps.platform ? { platform: deps.platform } : {}), ...(deps.home ? { home: deps.home } : {}) }
   const tokens = await readTokens(server, store).catch(() => null)
   const now = (deps.now ?? Date.now)()
   const expired = tokens?.expiresAt !== undefined && tokens.expiresAt < now && !tokens.refreshToken
-  const phiwebs = { server, signedIn: tokens !== null, studio: tokens?.studio !== undefined, ...(tokens ? { expired } : {}) }
-  if (tokens && !tokens.studio) findings.push({ severity: 'warning', message: 'the PhiWebs session has no studio sign-in: pwf publish needs one', fix: 'pwf login' })
+  const phiwebs = { server, signedIn: tokens !== null, ...(tokens ? { expired } : {}) }
   if (expired) findings.push({ severity: 'warning', message: 'the PhiWebs session has expired and cannot be renewed', fix: 'pwf login' })
   return { pwf: cliVersion(), engine, node: { version: nodeVersion, ok: nodeOk }, ...(folder ? { folder } : {}), phiwebs, findings }
 }
@@ -198,7 +197,7 @@ export async function runDoctor(args: ParsedArgs, io: CommandIO, deps: DoctorDep
     if (f.locales) io.out(`  languages: ${'locales' in f.locales ? `${f.locales.locales.join(', ')} (default ${f.locales.defaultLocale})` : (f.locales.locale ?? 'none named')}`)
     if (f.fonts) io.out(`  fonts: ${f.fonts.files} file${f.fonts.files === 1 ? '' : 's'} in media/fonts (${(f.fonts.bytes / 1024).toFixed(1)} KB)`)
   }
-  io.out(`PhiWebs (${report.phiwebs.server}): ${report.phiwebs.signedIn ? `signed in${report.phiwebs.studio ? ', with the studio' : ''}` : 'not signed in (pwf login; only pwf publish, pwf add <pack id> and the PhiWebs tools of pwf mcp need it)'}`)
+  io.out(`PhiWebs (${report.phiwebs.server}): ${report.phiwebs.signedIn ? `signed in` : 'not signed in (pwf login; only the PhiWebs pack commands need it)'}`)
   for (const finding of report.findings) {
     const line = `${finding.severity === 'error' ? 'ERROR' : finding.severity === 'warning' ? 'warning' : 'note'}${finding.code ? ` ${finding.code}` : ''}: ${finding.message}`
     if (finding.severity === 'error') io.err(line)

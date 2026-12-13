@@ -124,10 +124,16 @@ describe('authErrorMessage', () => {
 })
 
 describe('providerLabel', () => {
-  it('labels a known method from gate.provider.<method> and names an unknown one as itself', () => {
-    const say = runnerMessages({ 'gate.provider.google': 'Google ile devam et' })
-    expect(providerLabel(say, 'google')).toBe('Google ile devam et')
-    expect(providerLabel(say, 'github')).toBe('')
+  it('words password from gate.provider.password, a declared provider from its labelKey, then its label, else names it by id', () => {
+    const say = runnerMessages({ 'gate.provider.password': 'E-posta', 'provider.alpha': 'Alpha ile devam et' })
+    expect(providerLabel(say, 'password')).toBe('E-posta')
+    expect(providerLabel(say, 'alpha', { label: 'Alpha', labelKey: 'provider.alpha' })).toBe('Alpha ile devam et')
+    expect(providerLabel(say, 'alpha', { label: 'Alpha', labelKey: 'provider.missing' })).toBe('Alpha')
+    expect(providerLabel(say, 'alpha', { label: 'Alpha' })).toBe('Alpha')
     expect(providerLabel(say, 'okta')).toBe('okta')
+  })
+
+  it('has email_missing among the words for a refused sign-in', () => {
+    expect(authErrorMessage(runnerMessages({ 'auth.error.email_missing': 'No e-mail' }), 'EMAIL_MISSING')).toBe('No e-mail')
   })
 })

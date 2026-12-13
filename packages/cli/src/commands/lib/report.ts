@@ -26,7 +26,8 @@ import {
   type PageReceipt,
 } from '@pwfabric/pack'
 import { checkDarkPalette, checkThemeBlocks, checkThemeReach } from '@pwfabric/pack'
-import { isTitleTemplate, pluralProblems, PROVIDER_LABEL_METHODS, RENDERER_MESSAGE_IDS, RUNNER_MESSAGE_IDS } from '@pwfabric/runner'
+import { IdentityProviderSchema } from '@pwfabric/contracts/schemas'
+import { isTitleTemplate, pluralProblems, RENDERER_MESSAGE_IDS, RUNNER_MESSAGE_IDS } from '@pwfabric/runner'
 import { localesOf, PAGE_SLOT_TYPE } from '@pwfabric/contracts'
 import { checkLook, servedPages } from './look.js'
 import { cacheDir, cacheRelDir, readCachedPack } from './project.js'
@@ -448,7 +449,7 @@ export function checkSignedOutSources(root: string): PackIssue[] {
     return [] // not valid JSON: reported by the pack validation
   }
   if (entities.length === 0 || auth?.required === true) return []
-  const door = auth !== undefined && (auth.topology === 'external' ? auth.issuer !== undefined : auth.methods.length > 0)
+  const door = auth !== undefined && (auth.topology === 'external' ? auth.issuer !== undefined : auth.methods.length > 0 || (auth.providers ?? []).length > 0)
   const navigation = readJsonFile(join(root, 'app', 'definitions', 'navigation.json'))
   const layout = readJsonFile(join(root, 'app', 'layout.receipt.json'))
   const signInOn = (text: string): boolean => door && (isObj(navigation) && navigation['account'] !== undefined || text.includes('auth:signIn'))
@@ -515,6 +516,9 @@ function needsCaller(rule: AccessRuleDeclaration): boolean {
  *    to a signed-in visitor (`member`, a role, `own`, a `match` on the
  *    caller), but the `app` topology names no `methods`. Nobody can sign in,
  *    so those records reach nobody.
+ *  - `PROVIDER_INVALID` (error): a `providers` entry that is not a valid
+ *    declaration (see `IdentityProviderSchema`): a missing address, a public
+ *    client without PKCE, a secret written into the file, a duplicate id.
  *  - `REGISTRATION_UNSTATED`: a password door with no `registration`. The
  *    default (`registrationOf`: `closed` when sign-in is required, else
  *    `open`) decides who may make an account, and with `open` every `member`
@@ -527,7 +531,19 @@ export function checkSignIn(root: string): PackIssue[] {
   const auth = authDeclarationOf(raw)
   if (!auth || !isObj(raw)) return []
   const issues: PackIssue[] = []
-  if (auth.topology === 'app' && auth.methods.length === 0) {
+  const declared: unknown[] = Array.isArray(raw['providers']) ? raw['providers'] : []
+  const seen = new Set<string>()
+  declared.forEach((entry, i) => {
+    const parsed = IdentityProviderSchema.safeParse(entry)
+    const id = isObj(entry) && typeof entry['id'] === 'string' ? entry['id'] : undefined
+    const problems = parsed.success ? [] : parsed.error.issues.map((x) => `${x.path.join('.') || 'provider'}: ${x.message}`)
+    if (id && seen.has(id)) problems.push(`id: "${id}" is declared twice`)
+    if (id) seen.add(id)
+    if (problems.length > 0) {
+      issues.push({ severity: 'error', code: 'PROVIDER_INVALID', path, message: `providers[${i}]${id ? ` ("${id}")` : ''} is not a valid provider: ${problems.join('; ')}` })
+    }
+  })
+  if (auth.topology === 'app' && auth.methods.length === 0 && (auth.providers ?? []).length === 0) {
     const callers = auth.access.rules.filter(needsCaller)
     if (auth.required || callers.length > 0) {
       const named = [...new Set(callers.map((r) => `"${r.subject}" ${r.model}: ${r.rule}${r.match ? ' (match)' : ''}`))]
@@ -541,7 +557,7 @@ export function checkSignIn(root: string): PackIssue[] {
         message:
           `${why}, but "methods" names no way to sign in, so no visitor can ever be one of them. ` +
           `Add "methods": ["password"] (the app's own accounts, with "registration": "open", "invite" or "closed"), ` +
-          `a provider such as "google", or "topology": "external" with your own "issuer"`,
+          `a declared "providers" entry (OpenID Connect or OAuth 2.0), or "topology": "external" with your own "issuer"`,
       })
     }
   }
@@ -613,10 +629,10 @@ export function reachableMessageIds(root: string): string[] {
   if (!named(app['notFound'])) all('notFound.')
   // A way in: an issuer, or at least one method. An auth.json that only
   // carries access rules signs nobody in, so the runner draws none of these.
-  const door = auth !== undefined && (auth.topology === 'external' ? auth.issuer !== undefined : auth.methods.length > 0)
+  const door = auth !== undefined && (auth.topology === 'external' ? auth.issuer !== undefined : auth.methods.length > 0 || (auth.providers ?? []).length > 0)
   if (auth && door) {
     const password = auth.topology === 'app' && auth.methods.includes('password')
-    const providers = auth.methods.filter((m) => m !== 'password')
+    const providers = auth.providers ?? []
     // `?auth_error=` comes back from a provider or an issuer only.
     if (providers.length > 0 || auth.topology === 'external') all('auth.error.')
     // The password door's answers are the runner's to word whichever screen
@@ -638,7 +654,6 @@ export function reachableMessageIds(root: string): string[] {
       // A door of providers alone, on a host that runs none of them (one that
       // ships no provider registration): the gate's one line says there is no way in yet.
       if (!password && auth.topology === 'app') ids.add('gate.noProvider')
-      for (const m of providers) if ((PROVIDER_LABEL_METHODS as readonly string[]).includes(m)) ids.add(`gate.provider.${m}`)
     }
     const account = isObj(navigation) && isObj(navigation['account']) ? navigation['account'] : undefined
     if (account) {
@@ -670,7 +685,7 @@ export function injectedProps(root: string): (type: string) => readonly string[]
   } catch {
     auth = undefined
   }
-  const door = auth !== undefined && (auth.topology === 'external' ? auth.issuer !== undefined : auth.methods.length > 0)
+  const door = auth !== undefined && (auth.topology === 'external' ? auth.issuer !== undefined : auth.methods.length > 0 || (auth.providers ?? []).length > 0)
   if (!door) return () => []
   const placement = account['placement']
   const types = new Set((Array.isArray(placement) ? placement : [placement]).filter((t): t is string => typeof t === 'string'))

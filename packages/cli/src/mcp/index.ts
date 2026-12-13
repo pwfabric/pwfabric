@@ -9,20 +9,17 @@
  * from here — the server instructions, each tool's description, and each
  * answer's next step.
  *
- * Next to the pwf_* tools it lists PhiWebs': the studio's tools when the user
- * is signed in (each call forwarded to the studio), else phiwebs_sign_in.
  */
 import { Server } from '@modelcontextprotocol/sdk/server/index.js'
 import { StdioServerTransport } from '@modelcontextprotocol/sdk/server/stdio.js'
 import { CallToolRequestSchema, ErrorCode, ListToolsRequestSchema, McpError } from '@modelcontextprotocol/sdk/types.js'
 import { z } from 'zod'
 import { SERVER_INSTRUCTIONS } from './instructions.js'
-import { PhiwebsTools, publishPackTool, SIGN_IN_TOOL, type PhiwebsToolsOptions } from './phiwebs.js'
+import type { AddPackDeps } from '../commands/add.js'
 import { ADD_PACK_TOOL, addPackTool, CREATE_APP_TOOL, createAppTool, TOOLS, type ToolAnswer, type ToolDefinition } from './tools.js'
 
 export { SERVER_INSTRUCTIONS } from './instructions.js'
 export { addPackTool, createAppTool, TOOLS, failureAnswer, type ToolAnswer, type ToolDefinition } from './tools.js'
-export { PhiwebsTools, publishPackTool, SIGN_IN_TOOL, type PhiwebsToolsOptions, type RemoteTool } from './phiwebs.js'
 
 export interface PwfMcpServerOptions {
   /** The version the server reports; `pwf mcp` passes the CLI's. */
@@ -31,15 +28,10 @@ export interface PwfMcpServerOptions {
   readonly tools?: readonly ToolDefinition[]
   /**
    * Where the PhiWebs session lives; `pwf mcp` passes the process's
-   * environment. Absent: the server lists the local tools only.
+   * environment. With it, pwf_add_pack and pwf_create_app also take a PhiWebs
+   * pack id. Absent: a pack id fails as signed out.
    */
-  readonly phiwebs?: PhiwebsToolsOptions
-  /**
-   * Serve the local tools only (pwf_*, pwf_publish_pack included): no studio
-   * tools and no phiwebs_sign_in, for a client that connects to the studio's
-   * MCP endpoint itself.
-   */
-  readonly localOnly?: boolean
+  readonly phiwebs?: AddPackDeps
 }
 
 /** A local tool as `tools/list` lists it: its input schema as JSON Schema. */
@@ -74,36 +66,27 @@ async function runLocal(tool: ToolDefinition, args: unknown): Promise<ToolAnswer
   }
 }
 
-/** A server with the pwf tools (and, given `phiwebs`, PhiWebs'), not yet connected to a transport. */
+/** A server with the pwf tools, not yet connected to a transport. */
 export function createPwfMcpServer(options: PwfMcpServerOptions): Server {
   // With a PhiWebs session, pwf_add_pack and pwf_create_app also take a PhiWebs pack id.
   const phiwebsOptions = options.phiwebs
   const base = (options.tools ?? TOOLS).map((t) =>
     !phiwebsOptions ? t : t.name === ADD_PACK_TOOL ? addPackTool(phiwebsOptions) : t.name === CREATE_APP_TOOL ? createAppTool(phiwebsOptions) : t
   )
-  const tools = [...base, ...(phiwebsOptions ? [publishPackTool(phiwebsOptions)] : [])]
-  const local = new Map(tools.map((t) => [t.name, t]))
-  const phiwebs = options.phiwebs && !options.localOnly ? new PhiwebsTools(options.phiwebs, new Set(local.keys())) : null
+  const local = new Map(base.map((t) => [t.name, t]))
   const server = new Server(
     { name: 'pwfabric', title: 'PWFabric', version: options.version },
-    { capabilities: { tools: { listChanged: true } }, instructions: SERVER_INSTRUCTIONS }
+    { capabilities: { tools: {} }, instructions: SERVER_INSTRUCTIONS }
   )
 
   server.setRequestHandler(ListToolsRequestSchema, async () => ({
-    tools: [...tools.map(listed), ...(phiwebs ? await phiwebs.list() : [])],
+    tools: base.map(listed),
   }))
 
   server.setRequestHandler(CallToolRequestSchema, async (request) => {
     const { name, arguments: args } = request.params
     const tool = local.get(name)
     if (tool) return runLocal(tool, args)
-    if (phiwebs && name === SIGN_IN_TOOL) {
-      const { answer, changed } = await phiwebs.signIn()
-      if (changed) await server.sendToolListChanged().catch(() => {})
-      return answer
-    }
-    const forwarded = phiwebs ? await phiwebs.call(name, (args ?? {}) as Record<string, unknown>) : null
-    if (forwarded) return forwarded
     throw new McpError(ErrorCode.InvalidParams, `Tool ${name} not found`)
   })
   return server

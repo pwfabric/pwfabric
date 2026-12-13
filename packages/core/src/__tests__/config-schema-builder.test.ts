@@ -38,7 +38,7 @@ describe('defineConfigSchema', () => {
         f
           .multiSelect([
             { value: 'email', label: 'Email' },
-            { value: 'google', label: 'Google' },
+            { value: 'alpha', label: 'Alpha' },
           ])
           .label('Providers')
       )

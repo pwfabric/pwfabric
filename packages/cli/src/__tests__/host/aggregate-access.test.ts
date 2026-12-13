@@ -152,6 +152,42 @@ describe('what an aggregate-only grant may count by (aggregate.fields)', () => {
     expect(() => ask({ field: 'postId', operator: 'eq', value: ['p1', 'p2'] })).toThrow(refused)
   })
 
+  it('withholds the plain total when a listed field has a group smaller than minGroup, so total minus groups gives nobody away', () => {
+    const root = fixture('l-likes')
+    const like = readEntities(root).find((e) => e.typeId === 'Like')!
+    const auth = authDeclarationOf({
+      access: { rules: [{ subject: 'public', model: 'Like', rule: 'aggregate', aggregate: { fields: ['postId'], minGroup: 2 } }] },
+    })
+    const store = new RecordStore(root, DEV)
+    const target = { entity: like, auth, caller: { principal: undefined } }
+    // p2 has one like: the grouped answer leaves it out and totals what it shows (2) ...
+    expect(store.aggregate(target, new URLSearchParams({ fn: 'count', groupBy: 'postId' }), false).data).toMatchObject({ value: 2, count: 2 })
+    // ... so the ungrouped total (3) is withheld: 3 - 2 would be p2's one like.
+    for (const plain of [true, false]) {
+      const total = store.aggregate(target, new URLSearchParams(plain ? {} : { fn: 'count' }), plain).data
+      expect(total).toMatchObject({ value: null, count: 0 })
+    }
+  })
+
+  it('withholds a sum or an average the same way, and answers a total no group of which is small', () => {
+    const root = fixture('l-likes')
+    const like = readEntities(root).find((e) => e.typeId === 'Like')!
+    const rule = (minGroup: number, fields: string[]) =>
+      authDeclarationOf({ access: { rules: [{ subject: 'public', model: 'Like', rule: 'aggregate', aggregate: { fields, minGroup } }] } })
+    const store = new RecordStore(root, DEV)
+    const at = (auth: ReturnType<typeof rule>) => ({ entity: like, auth, caller: { principal: undefined } })
+    const withField = readEntities(root).find((e) => e.typeId === 'Like')!.fields.find((f) => f.type === 'number')?.name
+    if (withField) {
+      const secret = at(rule(2, ['postId', withField]))
+      expect(store.aggregate(secret, new URLSearchParams({ fn: 'sum', field: withField }), false).data.value).toBeNull()
+      expect(store.aggregate(secret, new URLSearchParams({ fn: 'avg', field: withField }), false).data.value).toBeNull()
+    }
+    // A rule that lists no field to group by has no group to give away: the total (3 rows >= 2) is answered.
+    expect(store.aggregate(at(rule(2, [])), new URLSearchParams(), true).data).toMatchObject({ value: 3, count: 3 })
+    // Fewer rows than minGroup: nothing is answered.
+    expect(store.aggregate(at(rule(4, [])), new URLSearchParams(), true).data).toMatchObject({ value: null, count: 0 })
+  })
+
   it('leaves a caller who may list every row every query', () => {
     const root = fixture('l-likes')
     const like = readEntities(root).find((e) => e.typeId === 'Like')!

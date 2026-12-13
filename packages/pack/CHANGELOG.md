@@ -1,5 +1,12 @@
 # @pwfabric/pack
 
+## 4.1.0
+
+
+### Security
+
+- `validatePack` reports `INSECURE_TOKEN_URL` (error) for an address that would receive a token, a code or a client credential over plain http: `auth.json` `issuer.*` (`issuer`, `authorizeUrl`, `tokenUrl`, `jwksUri`, `apiBase`, `resource`), each provider's `issuer`, `authorizeUrl`, `tokenUrl`, `userinfoUrl` and `emailLookup.url`, and a connection's `resource` and `config.baseUrl`/`apiBase`/`base`. Loopback addresses are allowed.
+
 ## 4.0.0
 
 - Added: `aggregate` is an access verb; `APP_ACCESS_AGGREGATE`: a rule's `aggregate` must be `{ fields: [...], minGroup? }`; a field that is not declared, or that says who a record is about or by, and a `minGroup` that is not a whole number >= 1, are errors.

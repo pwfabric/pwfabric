@@ -31,7 +31,7 @@ const TR = runnerMessages({
   'gate.or': 'ya da',
   'gate.close': 'Kapat',
   'gate.noProvider': 'Bu uygulama oturum açma gerektiriyor ama bir kimlik sağlayıcı tanımlanmamış.',
-  'gate.provider.google': 'Google ile devam edin',
+  'provider.alpha': 'Alpha ile devam edin',
 })
 
 const OPEN: PwappProject = { entrySurfaceId: 'home', surfaceOrder: ['home'] }
@@ -532,60 +532,47 @@ describe('the gate speaks the app’s language', () => {
   })
 })
 
-describe('the gate’s social buttons', () => {
+describe('the gate’s provider buttons', () => {
   const SOCIAL = {
     provider: 'password',
     loginUrl: 'https://api.example/login',
-    providers: [{ method: 'github' }, { method: 'google' }],
+    providers: [{ method: 'beta', label: 'Beta' }, { method: 'alpha', label: 'Alpha', labelKey: 'provider.alpha' }],
   } as PwappAuth
 
   function buttons(): HTMLButtonElement[] {
     return Array.from(container.querySelectorAll<HTMLButtonElement>('[data-gate-provider]'))
   }
 
-  it('orders them Google, GitHub whatever order they were shipped in', () => {
+  it('stands them in the order the app declared them', () => {
     mountSignInGate(container, GATED, null, { auth: SOCIAL, onProviderSignIn: vi.fn() })
-    expect(buttons().map((b) => b.getAttribute('data-gate-provider'))).toEqual([
-      'google',
-      'github',
-    ])
+    expect(buttons().map((b) => b.getAttribute('data-gate-provider'))).toEqual(['beta', 'alpha'])
   })
 
-  it('labels them with the app’s words, or names them by id', () => {
+  it('words a button with the app’s message under its labelKey, else its label, else its id', () => {
     mountSignInGate(container, GATED, null, { auth: SOCIAL, onProviderSignIn: vi.fn() })
-    expect(buttons().map((b) => [b.textContent, b.getAttribute('aria-label')])).toEqual([
-      ['', 'gate.provider.google'],
-      ['', 'gate.provider.github'],
-    ])
+    expect(buttons().map((b) => b.textContent)).toEqual(['Beta', 'Alpha'])
+    container.innerHTML = ''
+    mountSignInGate(container, GATED, null, { auth: SOCIAL, onProviderSignIn: vi.fn(), messages: TR })
+    expect(buttons().map((b) => b.textContent)).toEqual(['Beta', 'Alpha ile devam edin'])
+    expect(container.querySelector('.pwapp-gate-or')?.textContent).toBe('ya da')
     container.innerHTML = ''
     mountSignInGate(container, GATED, null, {
-      auth: SOCIAL,
+      auth: { ...SOCIAL, providers: [{ method: 'okta' }] } as PwappAuth,
       onProviderSignIn: vi.fn(),
-      messages: TR,
     })
-    expect(buttons()[0]?.textContent).toBe('Google ile devam edin')
-    expect(container.querySelector('.pwapp-gate-or')?.textContent).toBe('ya da')
+    expect(buttons().map((b) => [b.textContent, b.getAttribute('aria-label')])).toEqual([['okta', null]])
   })
 
-  it('reports only the method when a button is pressed', () => {
+  it('reports only the method (the provider id) when a button is pressed', () => {
     const onProviderSignIn = vi.fn()
     mountSignInGate(container, GATED, null, { auth: SOCIAL, onProviderSignIn })
-    buttons()[0]?.click()
-    expect(onProviderSignIn).toHaveBeenCalledWith('google')
+    buttons()[1]?.click()
+    expect(onProviderSignIn).toHaveBeenCalledWith('alpha')
   })
 
-  it('keeps an unknown method at the end, under its own name', () => {
+  it('a provider-only door offers its buttons, not a dead button and a complaint', () => {
     mountSignInGate(container, GATED, null, {
-      auth: { ...SOCIAL, providers: [{ method: 'okta' as never }, { method: 'google' }] },
-      onProviderSignIn: vi.fn(),
-      messages: runnerMessages({ 'gate.provider.google': 'Google ile' }),
-    })
-    expect(buttons().map((b) => b.textContent)).toEqual(['Google ile', 'okta'])
-  })
-
-  it('a social-only door offers its buttons, not a dead button and a complaint', () => {
-    mountSignInGate(container, GATED, null, {
-      auth: { provider: 'password', providers: [{ method: 'google' }] } as PwappAuth,
+      auth: { provider: 'password', providers: [{ method: 'alpha', label: 'Alpha' }] } as PwappAuth,
       onProviderSignIn: vi.fn(),
     })
     const gate = container.querySelector('#pwapp-sign-in-gate') as HTMLElement

@@ -43,6 +43,7 @@ export const AUTH_ERROR_CODES = [
   'invalid_request',
   'invalid_state',
   'expired',
+  'email_missing',
   'provider_error',
   'method_unavailable',
   'server_error',
@@ -51,7 +52,7 @@ export const AUTH_ERROR_CODES = [
 export type AuthErrorCode = (typeof AUTH_ERROR_CODES)[number]
 
 /** The sign-in methods the gate has a label for (`gate.provider.<method>`). */
-export const PROVIDER_LABEL_METHODS = ['password', 'google', 'github'] as const
+export const PROVIDER_LABEL_METHODS = ['password'] as const
 
 /**
  * The runner's message ids — every word it can draw, all of them the app's.
@@ -77,8 +78,6 @@ export const RUNNER_MESSAGE_IDS = [
   'gate.close',
   'gate.noProvider',
   'gate.provider.password',
-  'gate.provider.google',
-  'gate.provider.github',
   'pill.region',
   'pill.signedIn',
   'pill.signIn',
@@ -105,6 +104,7 @@ export const RUNNER_MESSAGE_IDS = [
   'auth.error.invalid_request',
   'auth.error.invalid_state',
   'auth.error.expired',
+  'auth.error.email_missing',
   'auth.error.provider_error',
   'auth.error.method_unavailable',
   'auth.error.server_error',
@@ -158,11 +158,18 @@ export function authErrorMessage(say: RunnerMessages, code: string): string {
   return QUOTABLE.test(code) ? say('auth.error.unknown', { code }) : say('auth.error.generic')
 }
 
-/** The gate's label for a sign-in method; an unknown method is named as itself. */
-export function providerLabel(say: RunnerMessages, method: string): string {
-  return (PROVIDER_LABEL_METHODS as readonly string[]).includes(method)
-    ? say(`gate.provider.${method as (typeof PROVIDER_LABEL_METHODS)[number]}`)
-    : method
+/**
+ * The gate's label for a sign-in method: the built-in `password` word, else a
+ * declared provider's — the app's word under its `labelKey`, then its `label`
+ * — and an unlabelled method is named as itself.
+ */
+export function providerLabel(say: RunnerMessages, method: string, button?: { readonly label?: string | undefined; readonly labelKey?: string | undefined }): string {
+  if ((PROVIDER_LABEL_METHODS as readonly string[]).includes(method)) {
+    return say(`gate.provider.${method as (typeof PROVIDER_LABEL_METHODS)[number]}`)
+  }
+  // The app's own message ids are open-ended (a provider's `labelKey`); the lookup is the same.
+  const worded = button?.labelKey ? say(button.labelKey as RunnerMessageId) : ''
+  return worded || button?.label || method
 }
 
 /**

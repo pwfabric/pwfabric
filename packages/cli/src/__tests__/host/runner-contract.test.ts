@@ -216,8 +216,8 @@ describe('the app door, end to end', () => {
     const assigned: string[] = []
     vi.stubGlobal('location', { assign: (u: string) => assigned.push(u) })
 
-    startSocialSignIn(auth, 'github', '/#/home')
-    expect(assigned).toEqual([`${s.base}/_auth/start/github?returnTo=${encodeURIComponent('/#/home')}`])
+    startSocialSignIn(auth, 'beta', '/#/home')
+    expect(assigned).toEqual([`${s.base}/_auth/start/beta?returnTo=${encodeURIComponent('/#/home')}`])
 
     // The browser follows the redirects; the cookie lands on the app origin.
     const toCallback = await fetch(assigned[0]!, { redirect: 'manual' })
@@ -269,7 +269,7 @@ describe('a provider-only door reaches the records', () => {
     expect(ownApiBaseOf({ ...auth, apiBase: undefined })).toBe(s.base)
 
     // The provider round trip, then boot reads the session off the gateway.
-    const start = await fetch(`${auth.startUrl}/github?returnTo=${encodeURIComponent('/#/home')}`, { redirect: 'manual' })
+    const start = await fetch(`${auth.startUrl}/beta?returnTo=${encodeURIComponent('/#/home')}`, { redirect: 'manual' })
     const back = await fetch(s.origin + start.headers.get('location')!, { redirect: 'manual' })
     const cookie = back.headers.get('set-cookie')!.split(';')[0]!
     const nativeFetch = globalThis.fetch

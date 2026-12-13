@@ -9,7 +9,7 @@
  * @module @pwfabric/runner/types
  */
 
-import type { DynamicBlockDescriptor, SocialMethod } from '@pwfabric/contracts'
+import type { DynamicBlockDescriptor } from '@pwfabric/contracts'
 import type { PreviewBridgeOptions } from './preview-bridge.js'
 
 // ============================================================
@@ -226,7 +226,7 @@ export interface AccountProp {
  * `tenantId` is gone. It named one provider's tenant, and the runner turned it into
  * that provider's authorize address by string
  * concatenation — which meant one vendor was the only identity a published app
- * could ever have, and "let people sign in with GitHub" had no place to be
+ * could ever have, and "let people sign in with another provider" had no place to be
  * written down. What sits here now is an ISSUER: an address the app was told,
  * the same way a data source is an address the app was told. The runner does
  * not know whose it is, and the platform's own door arrives here as a URL like
@@ -330,7 +330,12 @@ export interface PwappAuth {
 
 /** One social sign-in button: a provider. */
 export interface PwappProviderButton {
-  readonly method: SocialMethod
+  /** The declared provider's `id`: the gateway starts the flow at `{startUrl}/{method}`. */
+  readonly method: string
+  /** The words on the button, when the app words none under `labelKey`. */
+  readonly label?: string
+  /** The app's message id for the button's words; wins over `label` when the app sets it. */
+  readonly labelKey?: string
 }
 
 /** One configured connection inside `connections.json`. */

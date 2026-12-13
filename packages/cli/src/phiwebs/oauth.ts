@@ -1,63 +1,31 @@
 /**
- * OAuth 2.1 for a command-line client: authorization code with PKCE (S256),
- * the code delivered to a loopback address on this machine, the client
- * registered dynamically (RFC 7591), the endpoints discovered from the
- * server's metadata (RFC 8414). Public client: no secret anywhere.
+ * OIDC for a command-line client: endpoints discovered from the issuer's
+ * `/.well-known/openid-configuration`, authorization code with PKCE (S256),
+ * the code delivered to a loopback address on this machine, the client a
+ * fixed public one (no secret anywhere), tokens bound to one resource
+ * (RFC 8707).
  */
 import { createHash, randomBytes } from 'node:crypto'
 import { createServer, type Server } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { CommandFailure } from '../commands/lib/failure.js'
+import { printable } from '../commands/lib/printable.js'
 import { isLoopback } from './config.js'
 
 export type Fetch = typeof fetch
 
-/**
- * The scopes `pwf login` asks for: who you are (`openid`, `email`) and which
- * workspace (`world:read`) — what `pwf whoami` shows; reading the marketplace
- * (`marketplace:read`: the workspace tools `pwf mcp` lists, such as
- * `list_marketplace`, `get_listing` and `list_pack_sources`); publishing a pack
- * folder to the marketplace (`marketplace:publish`); and the studio's:
- * see projects (`studio:read`), import and build them (`studio:build`), and
- * publish them (`studio:publish`), for `pwf publish` and the PhiWebs tools of
- * `pwf mcp`. Every PhiWebs command adds its scope here, in this one place.
- */
-export const LOGIN_SCOPES: readonly string[] = [
-  'openid',
-  'email',
-  'world:read',
-  'marketplace:read',
-  'marketplace:publish',
-  'studio:read',
-  'studio:build',
-  'studio:publish',
-]
-
-/**
- * The failure code for a client the token endpoint does not know
- * (`invalid_client`, RFC 6749 §5.2): the registration a session was made with
- * is gone. A refresh that meets it forgets the session and the saved client;
- * `pwf login` registers a new client every time anyway.
- */
+/** The failure code for a client the token endpoint does not know (`invalid_client`). */
 export const CLIENT_UNKNOWN = 'CLIENT_UNKNOWN'
-
-/** The name the server shows on its consent screen. */
-export const CLIENT_NAME = 'PWFabric CLI'
 
 const HTTP_TIMEOUT_MS = 30_000
 
-/** The members of RFC 8414 metadata `pwf login` uses. */
+/** The members of the issuer's OIDC metadata `pwf login` uses. */
 export interface ServerMetadata {
-  /** The API's issuer; also the resource its own tokens are for. */
   readonly issuer?: string
-  /** The studio resource this API issues tokens for, when the API names it. */
-  readonly studio_resource?: string
-  /** The studio's web origin (its `/s/*` routes), when the API names it. */
-  readonly studio_url?: string
   readonly authorization_endpoint: string
   readonly token_endpoint: string
-  readonly registration_endpoint: string
   readonly revocation_endpoint?: string
+  readonly scopes_supported?: readonly string[]
   readonly code_challenge_methods_supported?: readonly string[]
 }
 
@@ -67,11 +35,16 @@ export interface TokenResponse {
   readonly token_type?: string
   readonly expires_in?: number
   readonly refresh_token?: string
+  readonly id_token?: string
   readonly scope?: string
 }
 
 /** The error a server sent, in either shape: RFC 6749 (`error`, `error_description`) or `{ error: { code, message } }`. */
 export function serverError(body: unknown, status: number): string {
+  return printable(rawServerError(body, status))
+}
+
+function rawServerError(body: unknown, status: number): string {
   const b = body as { error?: unknown; error_description?: unknown; message?: unknown } | null
   if (b && typeof b.error === 'string') return typeof b.error_description === 'string' ? `${b.error}: ${b.error_description}` : b.error
   if (b && b.error && typeof b.error === 'object') {
@@ -104,9 +77,9 @@ function safeEndpoint(value: unknown, member: string, server: string): string {
   return value
 }
 
-/** Reads `<server>/.well-known/oauth-authorization-server` and checks it offers what login needs. */
+/** Reads `<auth>/.well-known/openid-configuration` and checks it offers what login needs. */
 export async function discover(server: string, fetchImpl: Fetch): Promise<ServerMetadata> {
-  const url = `${server}/.well-known/oauth-authorization-server`
+  const url = `${server}/.well-known/openid-configuration`
   let res: Response
   try {
     res = await fetchImpl(url, { headers: { accept: 'application/json' }, signal: AbortSignal.timeout(HTTP_TIMEOUT_MS) })
@@ -115,50 +88,23 @@ export async function discover(server: string, fetchImpl: Fetch): Promise<Server
   }
   const body = (await bodyOf(res)) as Record<string, unknown>
   if (!res.ok || typeof body !== 'object' || body === null) {
-    throw new CommandFailure('SERVER_UNSUPPORTED', `${url} answered ${res.status}; is ${server} a PhiWebs API?`)
+    throw new CommandFailure('SERVER_UNSUPPORTED', `${url} answered ${res.status}; is ${server} a PhiWebs auth service?`)
   }
   const methods = body['code_challenge_methods_supported']
   if (Array.isArray(methods) && !methods.includes('S256')) {
     throw new CommandFailure('SERVER_UNSUPPORTED', `${server} does not support PKCE with S256`)
   }
+  const scopes = body['scopes_supported']
   return {
     ...(typeof body['issuer'] === 'string' ? { issuer: body['issuer'] } : {}),
-    ...(typeof body['studio_resource'] === 'string'
-      ? { studio_resource: safeEndpoint(body['studio_resource'], 'studio_resource', server).replace(/\/+$/, '') }
-      : {}),
-    ...(typeof body['studio_url'] === 'string'
-      ? { studio_url: safeEndpoint(body['studio_url'], 'studio_url', server).replace(/\/+$/, '') }
-      : {}),
     authorization_endpoint: safeEndpoint(body['authorization_endpoint'], 'authorization_endpoint', server),
     token_endpoint: safeEndpoint(body['token_endpoint'], 'token_endpoint', server),
-    registration_endpoint: safeEndpoint(body['registration_endpoint'], 'registration_endpoint (dynamic client registration)', server),
     ...(typeof body['revocation_endpoint'] === 'string'
       ? { revocation_endpoint: safeEndpoint(body['revocation_endpoint'], 'revocation_endpoint', server) }
       : {}),
+    ...(Array.isArray(scopes) ? { scopes_supported: scopes.filter((s): s is string => typeof s === 'string') } : {}),
     ...(Array.isArray(methods) ? { code_challenge_methods_supported: methods as string[] } : {}),
   }
-}
-
-/** Registers a public client for one redirect address; returns its client_id. */
-export async function registerClient(endpoint: string, redirectUri: string, fetchImpl: Fetch): Promise<string> {
-  const res = await fetchImpl(endpoint, {
-    method: 'POST',
-    headers: { 'content-type': 'application/json', accept: 'application/json' },
-    body: JSON.stringify({
-      client_name: CLIENT_NAME,
-      redirect_uris: [redirectUri],
-      grant_types: ['authorization_code', 'refresh_token'],
-      response_types: ['code'],
-      token_endpoint_auth_method: 'none',
-      scope: LOGIN_SCOPES.join(' '),
-    }),
-    signal: AbortSignal.timeout(HTTP_TIMEOUT_MS),
-  })
-  const body = (await bodyOf(res)) as { client_id?: unknown }
-  if (!res.ok || typeof body?.client_id !== 'string') {
-    throw new CommandFailure('REGISTRATION_REFUSED', `the server refused to register this client: ${serverError(body, res.status)}`)
-  }
-  return body.client_id
 }
 
 const base64url = (bytes: Buffer): string => bytes.toString('base64url')
@@ -177,15 +123,7 @@ export function newState(): string {
 /** The address the browser opens. */
 export function authorizationUrl(
   meta: ServerMetadata,
-  params: {
-    clientId: string
-    redirectUri: string
-    state: string
-    challenge: string
-    scopes: readonly string[]
-    /** The resources (RFC 8707) the grant is for, the first being the one a plain token request gets. */
-    resources?: readonly string[]
-  }
+  params: { clientId: string; redirectUri: string; state: string; challenge: string; scopes: readonly string[]; resource: string }
 ): string {
   const url = new URL(meta.authorization_endpoint)
   url.searchParams.set('response_type', 'code')
@@ -195,7 +133,7 @@ export function authorizationUrl(
   url.searchParams.set('state', params.state)
   url.searchParams.set('code_challenge', params.challenge)
   url.searchParams.set('code_challenge_method', 'S256')
-  for (const resource of params.resources ?? []) url.searchParams.append('resource', resource)
+  url.searchParams.set('resource', params.resource)
   return url.toString()
 }
 
@@ -209,7 +147,12 @@ async function postForm(endpoint: string, form: Record<string, string>, fetchImp
 }
 
 async function tokenRequest(endpoint: string, form: Record<string, string>, fetchImpl: Fetch, code: string): Promise<TokenResponse> {
-  const res = await postForm(endpoint, form, fetchImpl)
+  let res: Response
+  try {
+    res = await postForm(endpoint, form, fetchImpl)
+  } catch (e) {
+    throw new CommandFailure('SERVER_UNREACHABLE', `cannot reach ${endpoint}: ${(e as Error).message}`)
+  }
   const body = (await bodyOf(res)) as Partial<TokenResponse>
   if (!res.ok || typeof body?.access_token !== 'string') {
     const unknownClient = (body as { error?: unknown } | null)?.error === 'invalid_client'
@@ -221,7 +164,7 @@ async function tokenRequest(endpoint: string, form: Record<string, string>, fetc
 /** Redeems an authorization code. */
 export function exchangeCode(
   endpoint: string,
-  params: { code: string; verifier: string; clientId: string; redirectUri: string; resource?: string },
+  params: { code: string; verifier: string; clientId: string; redirectUri: string; resource: string },
   fetchImpl: Fetch
 ): Promise<TokenResponse> {
   return tokenRequest(
@@ -232,31 +175,22 @@ export function exchangeCode(
       code_verifier: params.verifier,
       client_id: params.clientId,
       redirect_uri: params.redirectUri,
-      ...(params.resource ? { resource: params.resource } : {}),
+      resource: params.resource,
     },
     fetchImpl,
     'TOKEN_REFUSED'
   )
 }
 
-/**
- * Trades a refresh token for new tokens (the server may rotate the refresh
- * token). `resource` names the resource the new access token is for (one the
- * grant was made for); without it the server picks the grant's first.
- */
+/** Trades a refresh token for new tokens (the server rotates the refresh token). */
 export function refreshTokens(
   endpoint: string,
-  params: { refreshToken: string; clientId: string; resource?: string },
+  params: { refreshToken: string; clientId: string; resource: string },
   fetchImpl: Fetch
 ): Promise<TokenResponse> {
   return tokenRequest(
     endpoint,
-    {
-      grant_type: 'refresh_token',
-      refresh_token: params.refreshToken,
-      client_id: params.clientId,
-      ...(params.resource ? { resource: params.resource } : {}),
-    },
+    { grant_type: 'refresh_token', refresh_token: params.refreshToken, client_id: params.clientId, resource: params.resource },
     fetchImpl,
     'REFRESH_REFUSED'
   )
@@ -273,6 +207,18 @@ export async function revokeToken(
     return res.ok
   } catch {
     return false
+  }
+}
+
+/** The claims of a JWT's payload, not verified (the market verifies tokens; pwf only reads who they are for). Null when it is no JWT. */
+export function jwtClaims(token: string): Record<string, unknown> | null {
+  const part = token.split('.')[1]
+  if (token.split('.').length !== 3 || !part) return null
+  try {
+    const value: unknown = JSON.parse(Buffer.from(part, 'base64url').toString('utf8'))
+    return value !== null && typeof value === 'object' && !Array.isArray(value) ? (value as Record<string, unknown>) : null
+  } catch {
+    return null
   }
 }
 
@@ -337,12 +283,8 @@ function listen(server: Server, port: number): Promise<number> {
   })
 }
 
-/**
- * Listens on 127.0.0.1 for `/callback`. Tries `preferredPort` first (the port
- * the saved client was registered with, so the registration can be reused)
- * and falls back to a free port.
- */
-export async function startLoopback(preferredPort?: number): Promise<Loopback> {
+/** Listens on 127.0.0.1, on a random free port, for `/callback`. */
+export async function startLoopback(): Promise<Loopback> {
   type Waiter = { state: string; resolve: (code: string) => void; reject: (e: Error) => void }
   type Callback = { readonly code: string | undefined; readonly state: string | undefined; readonly error: string | undefined }
   let waiter: Waiter | null = null
@@ -381,12 +323,7 @@ export async function startLoopback(preferredPort?: number): Promise<Loopback> {
     else w.resolve(r.code)
   }
 
-  let port: number
-  try {
-    port = await listen(server, preferredPort ?? 0)
-  } catch {
-    port = await listen(server, 0)
-  }
+  const port = await listen(server, 0)
 
   return {
     port,

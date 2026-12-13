@@ -1,5 +1,23 @@
 # @pwfabric/runner
 
+## 4.1.0
+
+
+### Breaking changes
+
+- The sign-in gate has no `google` or `github` button: `gate.provider.google` and `gate.provider.github` are removed from `RUNNER_MESSAGE_IDS`, `PROVIDER_LABEL_METHODS` is `['password']`, and the buttons stand in the order the app declared them (no built-in order). Migration: declare each as a provider (see contracts); its button is worded by the app's message under the provider's `labelKey`, else by its `label`.
+- `PwappProviderButton.method` is a `string` (the declared provider's `id`), not a `SocialMethod`.
+- `RUNNER_MESSAGE_IDS` gains `auth.error.email_missing` (a provider gave no verified e-mail), and `AUTH_ERROR_CODES` gains `email_missing`; `pwf validate` asks for it in an app with a provider.
+
+### Changes
+
+- Added: `PwappProviderButton.label` and `.labelKey`; `providerLabel(say, method, button?)` words a provider button.
+
+### Security
+
+- The runner never attaches a token to a non-loopback `http:` address and says why: the sign-in endpoints (`resolveEndpoints` refuses an `http` issuer, authorize or token endpoint), the declared API bases (`declaredBasesOf` skips an `http` `apiBase` or connection `resource`, and logs it), and the library address of an app file (read and save). Loopback (`localhost`, `127.0.0.1`, `[::1]`, `*.localhost`) stays allowed for local development.
+- Edited app files are judged by the stricter edit policy (see contracts): only appearance, navigation, the layout and page receipts and messages can come from a library.
+
 ## 4.0.0
 
 ### Breaking changes

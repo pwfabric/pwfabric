@@ -18,12 +18,23 @@ import { join } from 'node:path'
 import { registrationOf, type IdentityRegistration } from '@pwfabric/contracts'
 import { isRecordServerField, type RecordServerField } from '@pwfabric/contracts/record-write'
 
+/** One declared provider (`auth.json` `providers[]`); the full declaration is `IdentityProvider` in contracts. */
+export interface AuthProviderDeclaration {
+  readonly id: string
+  readonly label?: string
+  readonly labelKey?: string
+  readonly kind: 'oidc' | 'oauth2'
+  readonly clientType: 'public' | 'confidential'
+}
+
 export interface AuthDeclaration {
   readonly required: boolean
   readonly topology: 'app' | 'external'
   readonly methods: readonly string[]
   /** Who may make an account — declared, or `registrationOf`'s default. */
   readonly registration: IdentityRegistration
+  /** The declared third-party sign-ins (`providers`), as far as the host needs them: the button and how it is worded. */
+  readonly providers?: readonly AuthProviderDeclaration[]
   readonly issuer?: {
     readonly issuer: string
     readonly clientId: string
@@ -68,8 +79,13 @@ export interface AccessRuleDeclaration {
   /**
    * What an `aggregate` grant may count by (definitions, `access`): the
    * fields a `groupBy`, a `filter` or a summed `field` may name, and the
-   * smallest group answered (`minGroup`, default 1). Without it the grant
-   * answers only the plain total. An identity field (owner, e-mail, a
+   * smallest group answered (`minGroup`, default 1). Under `minGroup` above 1
+   * no answer covers fewer than `minGroup` records: a group that small is
+   * left out of a grouped answer (whose total is recounted from the groups
+   * kept), a filter is refused, and the plain total is withheld whenever the
+   * rows are fewer than `minGroup` or a listed field has a group that small
+   * (otherwise total minus groups would give it away). Without `aggregate`
+   * fields the grant answers only the plain total. An identity field (owner, e-mail, a
    * person) is never usable, listed or not.
    */
   readonly aggregate?: AggregateDeclaration
@@ -154,6 +170,23 @@ function readJson(path: string): unknown {
 const isObject = (v: unknown): v is Record<string, unknown> => Boolean(v) && typeof v === 'object' && !Array.isArray(v)
 const strings = (v: unknown): string[] => (Array.isArray(v) ? v.filter((x): x is string => typeof x === 'string') : [])
 
+function providersOf(raw: unknown): AuthProviderDeclaration[] {
+  if (!Array.isArray(raw)) return []
+  return raw.filter(isObject).flatMap((p): AuthProviderDeclaration[] =>
+    typeof p.id === 'string' && p.id && (p.kind === 'oidc' || p.kind === 'oauth2')
+      ? [
+          {
+            id: p.id,
+            kind: p.kind,
+            clientType: p.clientType === 'confidential' ? 'confidential' : 'public',
+            ...(typeof p.label === 'string' && p.label ? { label: p.label } : {}),
+            ...(typeof p.labelKey === 'string' && p.labelKey ? { labelKey: p.labelKey } : {}),
+          },
+        ]
+      : []
+  )
+}
+
 /** `undefined` when the app declares no `auth.json` (or an empty one). */
 export function readAuth(root: string): AuthDeclaration | undefined {
   return authDeclarationOf(readJson(join(root, 'app', 'definitions', 'auth.json')))
@@ -183,6 +216,7 @@ export function authDeclarationOf(raw: unknown): AuthDeclaration | undefined {
     topology,
     methods: strings(raw.methods),
     registration: registrationOf(raw),
+    providers: providersOf(raw.providers),
     ...(iss && typeof iss.issuer === 'string' && typeof iss.clientId === 'string'
       ? {
           issuer: {

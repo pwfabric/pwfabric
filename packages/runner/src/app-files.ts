@@ -13,6 +13,7 @@
  *
  * @module @pwfabric/runner/app-files
  */
+import { insecureTokenUrlReason } from '@pwfabric/contracts/secure-url'
 import { checkEditedFile } from '@pwfabric/contracts/edit-policy'
 import type { EditManifestEntry, EditPolicy } from '@pwfabric/contracts/edit-policy'
 
@@ -101,6 +102,8 @@ export function createAppFiles(opts: AppFilesOptions): AppFiles {
     const timer = setTimeout(() => ctl.abort(), policy.source.timeoutMs ?? 6000)
     let text: string
     try {
+      const refusal = insecureTokenUrlReason(url, 'the library address')
+      if (refusal) throw new Error(refusal)
       const res = await doFetch(url, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-cache', signal: ctl.signal })
       if (res.status === 404) return { value: bundledValue, used: false, remember: true }
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
@@ -161,6 +164,8 @@ export function createAppFiles(opts: AppFilesOptions): AppFiles {
     const timer = setTimeout(() => ctl.abort(), policy!.source.timeoutMs ?? 6000)
     try {
       // The body is the text that was judged, byte for byte.
+      const refusal = insecureTokenUrlReason(url, 'the library address')
+      if (refusal) throw new Error(refusal)
       const res = await doFetch(url, { method: 'PUT', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: text, signal: ctl.signal })
       if (!res.ok) return refuse(res.status === 401 || res.status === 403 ? 'the library did not allow this account to save the file' : `the library answered HTTP ${res.status}`)
     } catch (err) {

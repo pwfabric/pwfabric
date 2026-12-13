@@ -29,7 +29,7 @@ describe('pwf add', () => {
     expect(c.out[0]).toBe('Added @pwpack/example/cards@2.1.0')
     const text = await readFile(join(root, 'pwpack.json'), 'utf8')
     const doc = JSON.parse(text)
-    expect(Object.keys(doc)).toEqual(['id', 'version', 'formatVersion', 'engines', 'requires', 'license', 'app', 'packs'])
+    expect(Object.keys(doc)).toEqual(['id', 'projectId', 'version', 'formatVersion', 'engines', 'requires', 'license', 'app', 'packs'])
     expect(text).toBe(`${JSON.stringify(doc, null, 2)}\n`)
     expect(doc.requires[1]).toEqual({ id: '@pwpack/example/cards', range: '^2.0.0' })
     expect(doc.packs[1]).toEqual({ id: '@pwpack/example/cards', version: '2.1.0', hash: hashPack(pack) })

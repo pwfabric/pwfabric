@@ -1,6 +1,6 @@
 name: Release
 
-# Publishes the @pwfabric packages to GitHub Packages
+# Publishes the @pwfabric packages to npmjs and to GitHub Packages
 # (https://npm.pkg.github.com, owner pwfabric) when a GitHub Release is
 # published.
 #
@@ -14,11 +14,11 @@ name: Release
 # no secret is needed. Each package is linked to this repository through the
 # `repository` field of its package.json.
 #
-# npmjs: PAUSED (decision of 2026-12-09). The npm publish step is kept, off
-# unless the repository (or `release` environment) variable NPMJS_PUBLISH is
-# `true`. It still needs the secret NPM_TOKEN in the `release` environment (an
-# npm automation token with publish rights on the @pwfabric scope) and
-# publishes with provenance. Nothing has been unpublished from npm.
+# npmjs: publishing resumed with 4.1.0 (founder decision of 2026-12-13; it was
+# paused from 2026-12-09, so 3.15.0 and 4.0.0 are on GitHub Packages only). It
+# needs the secret NPM_TOKEN in the `release` environment (an npm automation
+# token with publish rights on the @pwfabric scope) and publishes with
+# provenance.
 
 on:
   release:
@@ -39,7 +39,7 @@ jobs:
       contents: read
       # GitHub Packages: the GITHUB_TOKEN publishes the @pwfabric packages.
       packages: write
-      # npm provenance (paused npmjs path only): the registry records which
+      # npm provenance (npmjs path): the registry records which
       # workflow run built each tarball, from which commit.
       id-token: write
     steps:
@@ -129,13 +129,10 @@ jobs:
           --no-git-checks
           --tag ${{ steps.version.outputs.dist_tag }}
 
-      # npmjs publishing paused, founder decision 2026-12-09. Kept so it can
-      # be turned back on: set the variable NPMJS_PUBLISH to `true` (and keep
-      # NPM_TOKEN in the `release` environment). It writes its own .npmrc so
-      # @pwfabric goes to npmjs for this step only, and skips any version
-      # already on npm, like the step above.
-      - name: Publish to npm (paused unless NPMJS_PUBLISH is true)
-        if: vars.NPMJS_PUBLISH == 'true'
+      # npmjs (resumed 2026-12-13). It writes its own .npmrc so @pwfabric goes
+      # to npmjs for this step only, and skips any version already on npm,
+      # like the step above.
+      - name: Publish to npm
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           NPM_CONFIG_PROVENANCE: 'true'
@@ -150,4 +147,4 @@ jobs:
             echo '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}'
           } > "$npmrc"
           NPM_CONFIG_USERCONFIG="$npmrc" pnpm -r --filter "./packages/*" publish             --access public             --no-git-checks             --tag "$DIST_TAG"
-          echo "Also published to npm (NPMJS_PUBLISH=true)" >> "$GITHUB_STEP_SUMMARY"
+          echo "Also published to npm" >> "$GITHUB_STEP_SUMMARY"

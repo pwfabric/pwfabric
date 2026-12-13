@@ -5,18 +5,15 @@
  * command runs, so every other command starts without it.
  */
 import type { Command } from './types.js'
-import { UsageError, boolFlag, guard, stringFlag } from './lib/flags.js'
-import { SERVER_HELP } from './login.js'
+import { UsageError, guard, stringFlag } from './lib/flags.js'
+import { URL_HELP } from './login.js'
 
 export const mcpCommand: Command = {
   name: 'mcp',
   summary: 'Serve the pwf tools to an MCP client (Claude Code, Cursor, VS Code, Gemini CLI, …) over stdio',
-  usage: `pwf mcp [--local-only] [--server <url>]
+  usage: `pwf mcp [--auth-url <url>] [--api-url <url>]
 
-  --local-only     serve the local tools only: no PhiWebs studio tools and no
-                   phiwebs_sign_in (for a client that connects to the studio's
-                   MCP endpoint itself)
-${SERVER_HELP}
+${URL_HELP}
 
 Runs a Model Context Protocol server on stdin/stdout. An MCP client starts it
 as a local (stdio) server with the command \`pwf\` and the argument \`mcp\`
@@ -26,18 +23,16 @@ taking the project folder as an absolute path and writing only inside it.
 They need no account and no network, and start no dev server: run
 \`pwf dev\` in a terminal to preview.
 
-Signed in with \`pwf login\`, it also lists the PhiWebs studio's tools (build
-and change an app with the studio's AI, preview, publish) and forwards each
-call to the studio as you. Not signed in, one tool, phiwebs_sign_in, says
-how to sign in and what PhiWebs adds. pwf_publish_pack sends a local pack
-folder to the PhiWebs marketplace (signed in, as your workspace's publisher);
-it is local work, so --local-only keeps it.`,
+Only a PhiWebs pack id (pwf_add_pack, pwf_create_app) reaches the network:
+with the session of \`pwf login\` it is downloaded from the PhiWebs market
+as \`pwf add\` downloads it.`,
   run: (args, io) =>
     guard('mcp', io, async () => {
       if (args.positionals.length > 0) throw new UsageError(`unexpected argument "${args.positionals[0]}"`)
-      const server = stringFlag(args, 'server')
+      const authUrl = stringFlag(args, 'auth-url')
+      const api = stringFlag(args, 'api-url')
       const [{ serveStdio }, { cliVersion }] = await Promise.all([import('../mcp/index.js'), import('../version.js')])
-      await serveStdio({ version: cliVersion(), phiwebs: { env: io.env, ...(server ? { server } : {}) }, localOnly: boolFlag(args, 'local-only') })
+      await serveStdio({ version: cliVersion(), phiwebs: { env: io.env, ...(authUrl ? { authUrl } : {}), ...(api ? { apiUrl: api } : {}) } })
       return 0
     }),
 }

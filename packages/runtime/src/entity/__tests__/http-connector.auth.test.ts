@@ -36,6 +36,18 @@ describe('HttpEntityConnector — a callable token', () => {
   })
   afterEach(() => vi.unstubAllGlobals())
 
+  it('refuses to send a bearer token to a plain http base, and allows a loopback one', async () => {
+    stubFetch({ items: [] })
+    const plain = new HttpEntityConnector('acme', { baseUrl: 'http://api.test', retry: { maxRetries: 0, baseDelay: 1, maxDelay: 1, retryableStatuses: [] }, auth: { type: 'bearer', token: 'static-token' } })
+    const refused = await plain.query('Adaylar' as EntityTypeId, {})
+    expect(refused.success).toBe(false)
+    expect(JSON.stringify(refused)).toMatch(/https address/)
+    expect(captured).toHaveLength(0)
+    const dev = new HttpEntityConnector('acme', { baseUrl: 'http://localhost:4000', auth: { type: 'bearer', token: 'static-token' } })
+    await dev.query('Adaylar' as EntityTypeId, {})
+    expect(captured[0]?.['Authorization']).toBe('Bearer static-token')
+  })
+
   it('accepts a resolver and sends what it answered', async () => {
     stubFetch({ items: [] })
     const c = new HttpEntityConnector('acme', {

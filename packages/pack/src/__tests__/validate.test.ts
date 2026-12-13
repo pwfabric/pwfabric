@@ -214,6 +214,23 @@ describe('validatePack — app', () => {
     expect(issues([])).toEqual([])
   })
 
+  it('reports an address that would receive a token over plain http, as an error; loopback is fine', () => {
+    const files = (auth: unknown, connections?: unknown): Record<string, string> => ({
+      'app/definitions/auth.json': JSON.stringify(auth),
+      ...(connections ? { 'app/definitions/connections.json': JSON.stringify(connections) } : {}),
+    })
+    const codes = (auth: unknown, connections?: unknown): string[] => withIdentity({ id: 'x', version: '1' }, files(auth, connections)).issues.filter((i) => i.code === 'INSECURE_TOKEN_URL').map((i) => `${i.severity}:${i.message.split(' must')[0]}`)
+    expect(codes({ topology: 'external', issuer: { issuer: 'https://id.example', clientId: 'c', apiBase: 'https://api.example' } })).toEqual([])
+    expect(codes({ topology: 'external', issuer: { issuer: 'http://localhost:4600', clientId: 'c', apiBase: 'http://127.0.0.1:4000' } })).toEqual([])
+    expect(codes({ topology: 'external', issuer: { issuer: 'http://id.example', clientId: 'c', tokenUrl: 'http://id.example/t', apiBase: 'http://api.example' } })).toEqual([
+      'error:app/definitions/auth.json issuer.issuer', 'error:app/definitions/auth.json issuer.tokenUrl', 'error:app/definitions/auth.json issuer.apiBase',
+    ])
+    expect(codes({ providers: [{ id: 'a', label: 'A', kind: 'oauth2', clientId: 'c', authorizeUrl: 'https://i.example/a', tokenUrl: 'http://i.example/t', userinfoUrl: 'https://i.example/u', emailLookup: { url: 'http://i.example/e' } }] })).toEqual([
+      'error:app/definitions/auth.json providers[0].tokenUrl', 'error:app/definitions/auth.json providers[0].emailLookup.url',
+    ])
+    expect(codes({ methods: ['password'] }, { connections: [{ name: 'shop', resource: 'http://shop.example/api' }, { name: 'dev', resource: 'http://localhost:5000' }] })).toEqual(['error:app/definitions/connections.json connections[0].resource'])
+  })
+
   it("checks an aggregate rule's fields: declared, and never an identity field", () => {
     const files = (rules: unknown[]): Record<string, string> => ({
       'app/definitions/entities.json': JSON.stringify({
