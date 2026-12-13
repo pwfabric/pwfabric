@@ -1,5 +1,14 @@
 # @pwfabric/embed
 
+## 4.4.0
+
+### Deprecated
+
+- **`@pwfabric/embed` is a deprecated shim of `@pwfabric/runner`** (ADR-231). Its code is `@pwfabric/runner/embed`. Move to the runner:
+  - `import … from '@pwfabric/embed'` becomes `import … from '@pwfabric/runner/embed'`;
+  - `@pwfabric/embed/embed.js` becomes `@pwfabric/runner/embed.js`, and `@pwfabric/embed/static.js` becomes `@pwfabric/runner/static.js`.
+- Until 5.0 the old specifiers keep working: the package root re-exports `@pwfabric/runner/embed`, and `embed.js` and `static.js` are byte-for-byte copies of the runner's files (they are classic scripts that export nothing, so a re-export cannot serve them). The package keeps the core version line and is removed in 5.0.
+
 ## 4.3.1
 
 ### Security

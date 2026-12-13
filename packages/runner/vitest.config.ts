@@ -10,6 +10,10 @@ export default mergeConfig(
       // export self-test drives a real browser), so `node` env suffices and
       // Node 22's global WebCrypto covers the PKCE hashing.
       environment: 'node',
+      // The renderer's tests (src/embed, formerly @pwfabric/embed) ask for jsdom
+      // per file; the setup only acts on them (the runner's own tests assume no
+      // matchMedia).
+      setupFiles: ['./vitest.setup.ts'],
       coverage: {
         // @pwfabric/runner — a MISSING floor is not a PASSING floor.
         //
@@ -27,7 +31,12 @@ export default mergeConfig(
         exclude: [
           'vite.config.ts',
           'vitest.config.ts',
+          'vitest.setup.ts',
+          'tsup.config.ts',
+          'visitor-bundle.ts',
           'dist/**',
+          // IIFE re-export shim, no logic of its own.
+          'src/embed/embed-global.ts',
           // Browser-orchestration modules: DOM mounting, window routing,
           // full-page PKCE redirects, live Graph fetches. Exercised by the
           // browser-level pwapp export self-test, not unit-testable in node

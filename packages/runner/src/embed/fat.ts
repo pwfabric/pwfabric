@@ -13,7 +13,7 @@
  * as the descriptors carry inline `data:` module URLs + correct integrity
  * hashes, the whole render is self-contained.
  *
- * @module @pwfabric/embed/fat
+ * @module @pwfabric/runner/embed/fat
  */
 
 import { mountSurface, type SurfaceMountHandle } from './render-core.js'

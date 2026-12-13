@@ -22,7 +22,7 @@
  * build can say which block broke the rule "render is pure; browser APIs
  * only in effects".
  *
- * @module @pwfabric/embed/static-render
+ * @module @pwfabric/runner/embed/static-render
  */
 
 // The page's globals first: the same seeding `embed.js` does, so a block's

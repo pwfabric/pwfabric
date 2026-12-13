@@ -39,7 +39,7 @@ export interface RuntimeAssets {
   /** `assets/embed.<hash>.js` — the classic script that defines `window.PWFabric`. */
   readonly embedJs: string
   /**
-   * `@pwfabric/embed/static.js`, the same renderer with React's string
+   * `@pwfabric/runner/static.js`, the same renderer with React's string
    * renderer, which writes each page's first frame at build (static-paint.ts).
    * It never ships. Without it no page is painted at build.
    */
@@ -52,8 +52,8 @@ let cachedAssets: Promise<RuntimeAssets> | null = null
 export function loadRuntimeAssets(): Promise<RuntimeAssets> {
   cachedAssets ??= (async () => {
     const runnerPath = require.resolve('@pwfabric/runner')
-    const embedPath = require.resolve('@pwfabric/embed/embed.js')
-    const staticPath = require.resolve('@pwfabric/embed/static.js')
+    const embedPath = require.resolve('@pwfabric/runner/embed.js')
+    const staticPath = require.resolve('@pwfabric/runner/static.js')
     const [runnerJs, embedJs, staticJs] = await Promise.all([
       readFile(runnerPath, 'utf8'),
       readFile(embedPath, 'utf8'),
@@ -83,7 +83,6 @@ const VENDOR_KEYS: Readonly<Record<string, string>> = {
 /** Packages to read export names from when no bundle seeds their global. */
 const NAME_SOURCES: Readonly<Record<string, string>> = {
   __pwfabric_core: '@pwfabric/core',
-  __pwfabric_sdk: '@pwfabric/authoring',
 }
 
 /** Export names a shim falls back to when neither a bundle nor a package says more. */

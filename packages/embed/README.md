@@ -1,36 +1,27 @@
 # @pwfabric/embed
 
-Renders a PWFabric surface anywhere, with the same renderer as `@pwfabric/runtime`. Two modes:
-**thin** fetches the surface and its render grants from an API; **fat** renders
-an inline surface, its block bundles and appearance fully offline, with no
-backend. A `data-pw-surface` auto-loader is wired on load.
+> **Deprecated.** From 4.4.0 the code lives in [`@pwfabric/runner`](https://www.npmjs.com/package/@pwfabric/runner).
+> This package is a shim that re-exports it, keeps the core version line, and is removed in 5.0.
 
-## Install
+## Move to `@pwfabric/runner`
 
 ```bash
-pnpm add @pwfabric/embed react react-dom
+pnpm add @pwfabric/runner react react-dom
 ```
 
-ESM only: import it from an ES module (`"type": "module"` or `.mjs`). Node 22+. Peers: `react` and `react-dom` 18 or 19.
+| Before | After |
+|--------|-------|
+| `import { renderFat } from '@pwfabric/embed'` | `import { renderFat } from '@pwfabric/runner/embed'` |
+| `@pwfabric/embed/embed.js` (the browser bundle) | `@pwfabric/runner/embed.js` |
+| `@pwfabric/embed/static.js` (the build's static first paint) | `@pwfabric/runner/static.js` |
 
-## Main exports
+Everything the package exported is exported by `@pwfabric/runner/embed`, under the same names. `react` and `react-dom`
+(18 or 19) are optional peers of the runner: only `@pwfabric/runner/embed` needs them.
 
-| Export | What it is |
-|--------|------------|
-| `PWFabric` (also the default export) | `{ render, renderFat, loadThin, autoload }` |
-| `renderFat`, `fatCoreOptions` | Offline (fat) rendering |
-| `loadThin`, `grantsToDescriptors` | API-backed (thin) rendering |
-| `buildFatHtml` | Build a self-contained HTML page for a surface |
-| `autoload` | Mount every `[data-pw-surface]` element |
-| `EmbedMode`, `EmbedSource`, `RenderFatOptions`, `LoadThinOptions`, … | Types |
-
-## Entry points
-
-| Import | Contents |
-|--------|----------|
-| `@pwfabric/embed` | Everything above |
-| `@pwfabric/embed/embed.js` | The self-contained browser bundle `dist/embed.js`, for a `<script type="module">` or a host that ships it as a file |
-| `@pwfabric/embed/static.js` | The same renderer with React's string renderer, `dist/static.js`: a build evaluates it in an isolated context to write each page's first frame as HTML (`PWFabricStatic.registerBlocks`, `renderStatic`; pwapp-format §2.5). It never ships to a visitor |
+Until 5.0 the old specifiers keep working: `@pwfabric/embed` re-exports `@pwfabric/runner/embed`, and
+`@pwfabric/embed/embed.js` and `@pwfabric/embed/static.js` are byte-for-byte copies of the runner's files (they are
+classic scripts that define a global and export nothing, so a re-export cannot serve them; a copy serves the same
+bytes from the old path to `<script src>`, `<script type="module">` and `require.resolve`).
 
 ## Licence
 

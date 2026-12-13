@@ -1009,7 +1009,7 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
     return pkg ? withLicenceBanner(js, name, pkg.version, pkg.spdx) : js
   }
   const runnerJs = bannered(runtime.runnerJs, '@pwfabric/runner')
-  const embedJs = bannered(runtime.embedJs, '@pwfabric/embed')
+  const embedJs = bannered(runtime.embedJs, '@pwfabric/runner')
   const title = titleOf(plan)
   const titleTemplate = titleTemplateOf(plan, diagnostics)
   const locale = isRecord(plan) && typeof plan['locale'] === 'string' ? plan['locale'] : undefined

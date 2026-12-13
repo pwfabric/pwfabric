@@ -22,7 +22,7 @@
  * Kept in its own module so the test that guards the budget builds the bundle
  * with exactly these plugins.
  *
- * @module @pwfabric/embed/visitor-bundle
+ * @module @pwfabric/runner/embed/visitor-bundle
  */
 import type { Plugin } from 'esbuild'
 

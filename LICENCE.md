@@ -30,7 +30,7 @@ these are under the Apache License 2.0. See [`LICENSE-APACHE`](./LICENSE-APACHE)
 
 The Apache License 2.0 covers the code of these four packages only.
 `@pwfabric/authoring` and `@pwfabric/cli` need Business Source License packages
-to work (`core` and `runtime`; `core`, `compiler`, `embed` and `runner`), and
+to work (`core` and `runtime`; `core`, `compiler` and `runner`), and
 installing them installs those packages under their own licence. An app that
 `pwf build` writes contains the runner, so the Business Source License decides
 whether you may run that app in production. `@pwfabric/contracts` and
@@ -41,7 +41,7 @@ whether you may run that app in production. `@pwfabric/contracts` and
 - `packages/core` — `@pwfabric/core`
 - `packages/runtime` — `@pwfabric/runtime`
 - `packages/runner` — `@pwfabric/runner`
-- `packages/embed` — `@pwfabric/embed`
+- `packages/embed` — `@pwfabric/embed` (deprecated shim of the runner; removed in 5.0)
 - `packages/compiler` — `@pwfabric/compiler`
 
 The engine. It is source-available, not open source. Anyone — a business
