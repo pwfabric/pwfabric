@@ -1,5 +1,11 @@
 # @pwfabric/runtime
 
+## 4.3.1
+
+### Security
+
+- A declared connector validates a value a data source's query supplies in place of connection config (for example a `sitePath` that reads a list on another site) before it is put into any request path. The value is split on `/` and each segment is checked: an empty middle segment, `.`, `..`, a backslash, `?`, `#`, a control character, or a `%` sequence that decodes to one of these is refused, with no request sent (`SOURCE_FAILED: unsafe path override (<key>)`). Each segment is then encoded like any other path segment. Values set by the author in the connection config are trusted and unchanged.
+
 ## 4.3.0
 
 ### Security

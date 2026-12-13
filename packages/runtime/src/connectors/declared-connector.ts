@@ -130,6 +130,37 @@ function pathSegment(value: unknown, what: string): string {
   return encodeURIComponent(text)
 }
 
+/**
+ * A value a QUERY supplies in place of connection config, checked before it can reach any
+ * path template. It may span segments (`/sites/team`): each is checked and encoded like
+ * `pathSegment` does. Refused (`undefined`): an empty middle segment, `.`, `..`, a backslash,
+ * `?`, `#`, a control character, or a `%` sequence that decodes (at any depth) to one of these.
+ * Author-set config values are trusted and never pass through here.
+ */
+function overrideAsPath(value: string): string | undefined {
+  const parts = value.split('/')
+  const lead = parts[0] === '' && parts.length > 1 ? (parts.shift(), '/') : ''
+  const out: string[] = []
+  for (const part of parts) {
+    let seen = part
+    for (let i = 0; i < 4; i++) {
+      // eslint-disable-next-line no-control-regex
+      if (seen === '' || seen === '.' || seen === '..' || /[\\/?#\x00-\x1f\x7f]/.test(seen)) return undefined
+      if (!seen.includes('%')) break
+      let next: string
+      try {
+        next = decodeURIComponent(seen)
+      } catch {
+        break
+      }
+      if (next === seen) break
+      seen = next
+    }
+    out.push(encodeURIComponent(part))
+  }
+  return lead + out.join('/')
+}
+
 /** A string of a JSON body that IS an address: under an address key (`url`, `path`…), or starting like one (`/…`, `https://…`). */
 function isAddressTemplate(value: string, key: string): boolean {
   return ADDRESS_KEY.test(key) || value.startsWith('/') || /^https?:\/\//i.test(value)
@@ -1032,7 +1063,11 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
   function overridesFrom(query: EntityQuery | undefined): Record<string, string> {
     const out: Record<string, string> = {}
     for (const [k, v] of Object.entries((query ?? {}) as Record<string, unknown>)) {
-      if (typeof v === 'string' && k in stringConfig) out[k] = v
+      if (typeof v === 'string' && k in stringConfig) {
+        const safe = overrideAsPath(v)
+        if (safe === undefined) throw new BoundValueError(`SOURCE_FAILED: unsafe path override (${k})`)
+        out[k] = safe
+      }
     }
     return out
   }
