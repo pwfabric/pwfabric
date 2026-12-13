@@ -195,6 +195,9 @@ describe('embed.js, the visitor bundle', () => {
     // source may read the rows of another.
     // Unreleased: 160,291 bytes — no token over plain http (the data source and connector checks).
     // 4.3.1: 162,020 bytes — the security checks (address and credential-ref checks, CSS sink, edit policy depth).
-    expect(gzipSync(code, { level: 9 }).length).toBeLessThan(164_000)
+    // 4.4.0 (react and react-dom 19.3.1): 170,681 bytes — React 19.3 itself is
+    // +8.7 KB gzip (ViewTransition and the other 19.3 features, react-dom's
+    // client build is 89 KB larger before minification); no engine code changed.
+    expect(gzipSync(code, { level: 9 }).length).toBeLessThan(172_500)
   })
 })
