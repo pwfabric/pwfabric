@@ -117,6 +117,18 @@ range (`^5.0.0`) picks it up.
    previous release.
 5. A re-run after a partial failure publishes only what is not on a registry
    yet.
+6. **Verify and promote an existing version** (Actions, "Release", Run
+   workflow, branch `main`; inputs `kind` = core or cli, `version` = X.Y.Z).
+   This is the way to promote a version whose verify failed for a reason
+   outside the package (the release machinery, a registry that was down): the
+   version is on `next` and unchanged, so nothing is published again. It
+   resolves the package set like the tag would (`release-set.mjs --kind
+   --version`; the checkout of `main` must carry that version), runs the same
+   verify without waiting (a package that is not on npmjs yet fails it at
+   once), then promote in the `release` environment, which needs approval.
+   It never publishes, runs from `main` only, never moves `latest` backwards
+   and treats only an explicit E404 as "no `latest` yet". A real defect in the
+   package is not a reason to use it: fix forward with the next version.
 
 A **prerelease** is published to `next` and verified, and the promote job is
 skipped: it never becomes `latest`. Users ask for it by name

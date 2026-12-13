@@ -20,6 +20,7 @@
  *
  * Usage:
  *   node scripts/release-set.mjs --tag <tag> [--prerelease true|false] [--github-output]
+ *   node scripts/release-set.mjs --kind core|cli --version X.Y.Z   the same plan for an existing stable version
  *   node scripts/release-set.mjs --floor      print the lowest core version the CLI allows
  *   node scripts/release-set.mjs --floor-plan the floor, the core version here, and whether the floor is this checkout's core
  *
@@ -59,6 +60,17 @@ export function parseTag(tag) {
     throw new Error(`tag "${tag}": "${version}" is neither X.Y.Z nor X.Y.Z-next.N (the only prerelease form)`)
   }
   return { kind: cli ? 'cli' : 'core', version }
+}
+
+/**
+ * The tag of an existing STABLE version, from the inputs of the verify-and-promote
+ * dispatch: `kind` is `core` or `cli`, `version` is X.Y.Z. A prerelease is never
+ * promoted, so it is refused here. Anything else (spaces, a ref, a shell word) throws.
+ */
+export function tagFromInputs(kind, version) {
+  if (kind !== 'core' && kind !== 'cli') throw new Error(`kind must be core or cli (got "${String(kind)}")`)
+  if (typeof version !== 'string' || !STABLE.test(version)) throw new Error(`version must be a stable X.Y.Z (got "${String(version)}"): a prerelease is never promoted`)
+  return kind === 'cli' ? `cli@${version}` : `v${version}`
 }
 
 /** The lowest core version the CLI's `workspace:^X.Y.Z` ranges allow. */
@@ -163,8 +175,9 @@ function main(argv) {
     console.log(JSON.stringify(floorPlan(packages)))
     return
   }
-  const tag = arg('--tag')
-  if (!tag) throw new Error('usage: release-set.mjs --tag <tag> [--prerelease true|false] [--github-output] | --floor')
+  // An existing version, named by kind and version (the verify-and-promote dispatch).
+  const tag = arg('--kind') !== undefined || arg('--version') !== undefined ? tagFromInputs(arg('--kind'), arg('--version')) : arg('--tag')
+  if (!tag) throw new Error('usage: release-set.mjs --tag <tag> | --kind <core|cli> --version <X.Y.Z> [--prerelease true|false] [--github-output] | --floor')
   const flag = arg('--prerelease')
   const plan = planRelease(tag, flag === undefined || flag === '' ? undefined : flag === 'true', packages)
   console.log(JSON.stringify(plan, null, 2))
