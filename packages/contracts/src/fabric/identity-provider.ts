@@ -102,6 +102,8 @@ export interface IdentityProvider {
   readonly clientAuth: IdentityProviderClientAuth
   /** Keep the refresh token when the provider issues one. Default true. */
   readonly refresh: boolean
+  /** `oidc` only. Believe the profile's e-mail when the provider sends no `email_verified` claim. Default false: an e-mail with no such claim is NOT verified. */
+  readonly trustEmail: boolean
   readonly profile: IdentityProviderProfile
   /** `oauth2` only. */
   readonly emailLookup?: IdentityProviderEmailLookup | undefined

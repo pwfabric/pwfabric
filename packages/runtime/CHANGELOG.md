@@ -4,7 +4,11 @@
 
 ### Security
 
-- A declared connector validates a value a data source's query supplies in place of connection config (for example a `sitePath` that reads a list on another site) before it is put into any request path. The value is split on `/` and each segment is checked: an empty middle segment, `.`, `..`, a backslash, `?`, `#`, a control character, or a `%` sequence that decodes to one of these is refused, with no request sent (`SOURCE_FAILED: unsafe path override (<key>)`). Each segment is then encoded like any other path segment. Values set by the author in the connection config are trusted and unchanged.
+- A declared connector validates a value a data source's query supplies in place of connection config (for example a `sitePath` that reads a list on another site) before it is put into any request path. The value is split on `/` and each segment is checked: an empty middle segment, `.`, `..`, a backslash, `?`, `#`, a control character, or a `%` sequence that decodes to one of these is refused, with no request sent (`SOURCE_FAILED: unsafe path override (<key>)`). An override of a default that starts with `/` must start with `/` too. Each segment is then encoded like any other path segment. Values set by the author in the connection config are trusted and unchanged.
+- Every request a declared connector makes with the visitor's token (read, item, expand, update, delete, upload, resolve pre-flight, batch) goes through one check: the final address parses, stays on the declared origin and under the declared base path, and carries no userinfo. A `path` or `resolve.path` template may not start with a placeholder.
+- A data source whose `authProviderRef` is an API base address sends the token only to an address under that base.
+- Theme tokens are checked where they reach a `<style>`: a value holding `;`, `{`, `}`, `<`, `>`, `@`, a backslash, `/*`, `url(` or `expression(`, or a stray quote, is dropped (colours, lengths, shadows and font names are unchanged).
+- A literal `navigate` target that is protocol-relative (`//host`, `/\host`) is refused, as for a data-driven link, and a link template with leading whitespace before `{{` is read as an expression.
 
 ## 4.3.0
 

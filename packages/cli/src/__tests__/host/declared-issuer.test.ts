@@ -25,6 +25,27 @@ const now = Math.floor(Date.now() / 1000)
 const GOOD = { iss: ISSUER, aud: 'api://client-1', exp: now + 600, sub: 'u-1', email: 'p@example.com', email_verified: true, name: 'P', scp: 'access_as_user' }
 const CHECK = { issuer: ISSUER, clientId: 'client-1', audience: 'api://client-1' }
 
+describe('issuer key discovery', () => {
+  const via = (jwksUri: string, calls: string[] = []): IssuerKeys =>
+    new IssuerKeys(async (url) => {
+      calls.push(url)
+      return { ok: true, json: async () => (url.endsWith('openid-configuration') ? { jwks_uri: jwksUri } : { keys: [jwk] }) }
+    })
+  it('fetches no keys from another origin, a plain-http address, or an internal one', async () => {
+    for (const bad of ['https://evil.example/keys', 'http://login.example.com/keys', 'http://169.254.169.254/latest']) {
+      const calls: string[] = []
+      expect(await verifyIssuerToken(jwt(GOOD), CHECK, via(bad, calls))).toBeUndefined()
+      expect(calls.some((u) => u === bad), bad).toBe(false)
+    }
+  })
+  it('refuses an issuer that is plain http off loopback, sending no request', async () => {
+    const calls: string[] = []
+    const k = via('http://corp.internal/keys', calls)
+    expect(await verifyIssuerToken(jwt({ ...GOOD, iss: 'http://corp.internal' }), { ...CHECK, issuer: 'http://corp.internal' }, k)).toBeUndefined()
+    expect(calls).toEqual([])
+  })
+})
+
 describe('verifyIssuerToken', () => {
   it('admits a signed access token of the declared issuer and audience', async () => {
     const v = await verifyIssuerToken(jwt(GOOD), CHECK, keys())

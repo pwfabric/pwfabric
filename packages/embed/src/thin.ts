@@ -238,8 +238,10 @@ export async function loadThin(
     }
     const authed = def.dataSources.map((ds) => {
       const d = ds as { kind?: string; endpoint?: string; headers?: Record<string, string> }
+      // The address that was checked is the address that is fetched: a relative endpoint is
+      // written out against the API base, not left for the page's own address to resolve.
       return d.kind === 'rest' && tokenGoesTo(d.endpoint)
-        ? { ...d, headers: { ...d.headers, Authorization: `Bearer ${token}` } }
+        ? { ...d, endpoint: new URL(d.endpoint as string, apiBase).href, headers: { ...d.headers, Authorization: `Bearer ${token}` } }
         : d
     })
     // Thread data sources through the persistence capability config so the

@@ -331,7 +331,9 @@ export async function completeProviderSignIn(provider: IdentityProvider, input: 
   } else if (provider.kind === 'oidc') {
     info = claimsOf(tokens.idToken)
   }
-  if (provider.kind === 'oidc' && asObject(info).email_verified !== undefined && !truthy(asObject(info).email_verified)) {
+  // An e-mail is verified when the provider says so. A claim that is ABSENT is not a yes, unless the declaration says it trusts this provider's e-mail (`trustEmail`).
+  const verified = asObject(info).email_verified
+  if (provider.kind === 'oidc' && (verified === undefined ? provider.trustEmail !== true : !truthy(verified))) {
     info = { ...asObject(info), [provider.profile.email]: undefined }
   }
 

@@ -23,6 +23,7 @@ describe('IdentityProviderSchema', () => {
       authorizeParams: {},
       clientAuth: 'body',
       refresh: true,
+      trustEmail: false,
       profile: { subject: 'sub', email: 'email', name: 'name' },
     })
   })

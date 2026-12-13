@@ -2,7 +2,14 @@
 
 ## 4.3.1
 
-No changes in this package; released with the rest of the engine.
+### Security
+
+- The edit policy checks every string inside an edited array or object value, at any depth: no binding expression (`{{`), plain text (no markup or control characters), no locked key, `__proto__`, `constructor` or `prototype` key, and a cap on depth and size. Before, only top-level strings were checked.
+- New `isSafeCssValue` and `isSafeCssVarName` (`@pwfabric/contracts/secure-url`) for the places a token reaches a stylesheet.
+
+### Changed
+
+- Behaviour change: an `oidc` provider's e-mail is treated as NOT verified when the provider sends no `email_verified` claim (before, only an explicit `false` blanked it). A provider whose e-mail is trusted without the claim says so with `trustEmail: true` in its declaration (default `false`). `trustEmail` is locked against library edits.
 
 ## 4.3.0
 

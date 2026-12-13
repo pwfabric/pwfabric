@@ -448,11 +448,16 @@ describe('isSafeNavigateUrl', () => {
     expect(isSafeNavigateUrl('HTTPS://EXAMPLE.COM')).toBe(true)
   })
 
-  it('allows relative / anchor / query / protocol-relative URLs', () => {
+  it('allows relative / anchor / query URLs', () => {
     expect(isSafeNavigateUrl('/dashboard')).toBe(true)
     expect(isSafeNavigateUrl('#section')).toBe(true)
     expect(isSafeNavigateUrl('?tab=1')).toBe(true)
-    expect(isSafeNavigateUrl('//example.com/x')).toBe(true)
+  })
+
+  it('rejects a protocol-relative address, as a data-driven link does', () => {
+    expect(isSafeNavigateUrl('//example.com/x')).toBe(false)
+    expect(isSafeNavigateUrl('/\\example.com/x')).toBe(false)
+    expect(isSafeNavigateUrl('/\t/example.com/x')).toBe(false)
   })
 
   it('rejects javascript: and other dangerous schemes', () => {

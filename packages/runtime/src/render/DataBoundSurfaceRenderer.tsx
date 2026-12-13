@@ -1579,9 +1579,12 @@ export function isSurfaceAction(value: unknown): value is SurfaceAction {
  */
 export function isSafeNavigateUrl(url: unknown): url is string {
   if (typeof url !== 'string') return false
-  if (readableUrl(url) === '') return false
+  const readable = readableUrl(url)
+  if (readable === '') return false
+  // `//host` and `/\host` (a browser reads `\` as `/`) leave the origin, as for a data-driven link.
+  if (readable.startsWith('//') || readable.startsWith('/\\')) return false
   const s = urlSchemeOf(url)
-  if (s === null) return true // relative path / query / hash / protocol-relative
+  if (s === null) return true // relative path / query / hash
   return s === 'http' || s === 'https'
 }
 

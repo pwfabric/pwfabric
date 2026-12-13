@@ -2,7 +2,9 @@
 
 ## 4.3.1
 
-No changes in this package; released with the rest of the engine.
+### Security
+
+- Thin embed no longer copies the visitor's bearer token into every REST data source. A source gets the `Authorization` header only when its endpoint is on the API's own origin and may carry a token (https, or loopback in development); a relative endpoint is written out as an absolute address against the API base, so the address checked is the address fetched. A source on any other host, or with an endpoint that is a template, gets no token.
 
 ## 4.3.0
 

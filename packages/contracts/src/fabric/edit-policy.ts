@@ -84,7 +84,7 @@ export const EDIT_LOCKED_SEGMENTS: readonly string[] = [
   'tokenUrl', 'authorizeUrl', 'jwksUri', 'issuer', 'loginUrl', 'registerUrl', 'logoutUrl', 'sessionUrl', 'startUrl',
   'gatewaySessionUrl', 'gatewayLogoutUrl', 'apiBase', 'resource', 'scopes', 'doorScope', 'host', 'engine', 'clientId', 'redirectUri',
   // A generic sign-in provider: its addresses, its mapping of the profile and of the e-mail, its client.
-  'providers', 'userinfoUrl', 'emailLookup', 'authorizeParams', 'clientType', 'clientAuth', 'scopeSeparator', 'pkce',
+  'providers', 'userinfoUrl', 'emailLookup', 'authorizeParams', 'clientType', 'clientAuth', 'scopeSeparator', 'pkce', 'trustEmail',
 ]
 
 /**

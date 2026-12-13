@@ -63,6 +63,40 @@ export interface AppFilesIo {
 /** Largest file `write` sends (one request; larger files need an upload session the runner does not open). */
 export const MAX_WRITE_BYTES = 1_000_000
 
+/** Largest library file a read takes (1 MB, as for a write). A larger one is not read: the bundled copy is used. */
+export const MAX_READ_BYTES = 1_000_000
+
+/** The text of a response, refused (thrown) when it is larger than `max` bytes: by its `content-length`, or while it streams. */
+async function readCapped(res: Response, max: number): Promise<string> {
+  const declared = Number(res.headers?.get?.('content-length'))
+  if (Number.isFinite(declared) && declared > max) throw new Error(`the file is larger than ${max} bytes`)
+  const reader = res.body?.getReader?.()
+  if (!reader) {
+    const text = await res.text()
+    if (text.length > max) throw new Error(`the file is larger than ${max} bytes`)
+    return text
+  }
+  const chunks: Uint8Array[] = []
+  let total = 0
+  for (;;) {
+    const { done, value } = await reader.read()
+    if (done) break
+    total += value.byteLength
+    if (total > max) {
+      await reader.cancel().catch(() => undefined)
+      throw new Error(`the file is larger than ${max} bytes`)
+    }
+    chunks.push(value)
+  }
+  const all = new Uint8Array(total)
+  let at = 0
+  for (const c of chunks) {
+    all.set(c, at)
+    at += c.byteLength
+  }
+  return new TextDecoder().decode(all)
+}
+
 export interface AppFiles {
   /** Whether `file` may come from the library. */
   covers(file: string): boolean
@@ -107,7 +141,7 @@ export function createAppFiles(opts: AppFilesOptions): AppFiles {
       const res = await doFetch(url, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-cache', signal: ctl.signal })
       if (res.status === 404) return { value: bundledValue, used: false, remember: true }
       if (!res.ok) throw new Error(`HTTP ${res.status}`)
-      text = await res.text()
+      text = await readCapped(res, MAX_READ_BYTES)
     } catch (err) {
       warn(`[pwapp] app file "${file}" could not be read from the library (${err instanceof Error ? err.message : String(err)}); the bundled copy is used`)
       reports.set(file, { file, source: 'bundled', reasons: ['library file unreadable'] })

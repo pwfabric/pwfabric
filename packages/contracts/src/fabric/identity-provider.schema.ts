@@ -58,6 +58,7 @@ export const IdentityProviderSchema = z
     authorizeParams: z.record(z.string().min(1).max(60), z.string().max(500)).default({}),
     clientAuth: z.enum(IDENTITY_PROVIDER_CLIENT_AUTH).default('body'),
     refresh: z.boolean().default(true),
+    trustEmail: z.boolean().default(false),
     profile: IdentityProviderProfileSchema.default({ ...DEFAULT_IDENTITY_PROVIDER_PROFILE }),
     emailLookup: IdentityProviderEmailLookupSchema.optional(),
   })

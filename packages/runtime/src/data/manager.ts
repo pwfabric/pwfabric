@@ -55,6 +55,23 @@ interface CacheEntry<T> {
  * endpoint answered, but not with what the plan said" is a sentence the user
  * can act on.
  */
+/**
+ * A credential ref that IS an address (an API base) is the visitor's token for that base only:
+ * the request must be under it (same origin, same path prefix). A ref that is a plain name is
+ * the host's own and is not an address to compare.
+ */
+function refCoversUrl(ref: string, url: string): boolean {
+  if (!/^https?:\/\//i.test(ref)) return true
+  try {
+    const base = new URL(ref)
+    const target = new URL(url)
+    const dir = base.pathname.replace(/\/+$/, '')
+    return target.origin === base.origin && (dir === '' || target.pathname === dir || target.pathname.startsWith(dir + '/'))
+  } catch {
+    return false
+  }
+}
+
 function isPlatformOrigin(url: string, platformApiOrigin: string | undefined): boolean {
   if (!platformApiOrigin) return false
   try {
@@ -387,7 +404,7 @@ export class DataService implements DataServiceInterface {
     // error than a client-side guess, and it is what a panel's `errorWhen`
     // already renders.
     const authRef = source.authProviderRef ?? this.config.refForUrl?.(url)
-    if (authRef && this.config.getAccessToken) {
+    if (authRef && this.config.getAccessToken && refCoversUrl(authRef, url)) {
       const token = await this.config.getAccessToken(authRef)
       if (token) {
         // NO TOKEN OVER PLAIN HTTP: the visitor's token goes to https, or to a loopback address in development.

@@ -7,11 +7,15 @@
 
 const encoder = new TextEncoder()
 
+/** Names Windows treats as a device, with or without an extension. */
+const WINDOWS_DEVICE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i
+
 /**
  * Why a pack path is unsafe, or `null` when it is safe.
  *
  * Safe means: non-empty, relative, `/`-separated, no empty / `.` / `..`
- * segment, no backslash, no NUL, no drive letter. Segment-based, so
+ * segment, no backslash, no NUL, no drive letter, no colon, no segment ending in a
+ * dot or a space, no Windows device name (`CON`, `NUL`, `COM1`…). Segment-based, so
  * `a/../b`, a bare `..` and `..\x` all fail alike.
  */
 export function unsafePathReason(path: string): string | null {
@@ -24,6 +28,10 @@ export function unsafePathReason(path: string): string | null {
     if (seg === '..') return 'parent-directory segment'
     if (seg === '.') return 'current-directory segment'
     if (seg.length === 0) return 'empty segment'
+    // Names only some file systems take as something else: a stream (`a.json:x`), a device (`NUL`, `AUX.json`), a name Windows trims (`x.`, `x `).
+    if (seg.includes(':')) return 'contains a colon'
+    if (/[. ]$/.test(seg)) return 'segment ends with a dot or a space'
+    if (WINDOWS_DEVICE.test(seg)) return 'reserved device name'
   }
   return null
 }

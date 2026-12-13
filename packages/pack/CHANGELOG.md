@@ -2,7 +2,9 @@
 
 ## 4.3.1
 
-No changes in this package; released with the rest of the engine.
+### Security
+
+- Pack paths refuse what only some file systems read differently: a `:` in a segment (an NTFS stream), a Windows device name (`CON`, `PRN`, `AUX`, `NUL`, `COM1`-`COM9`, `LPT1`-`LPT9`, with or without an extension), and a segment ending in a dot or a space.
 
 ## 4.3.0
 
