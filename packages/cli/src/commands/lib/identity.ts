@@ -6,6 +6,7 @@ import { existsSync, readFileSync } from 'node:fs'
 import { readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
+import { RUNTIME_CONTRACT } from '@pwfabric/contracts'
 import { CommandFailure } from './failure.js'
 
 /** The order `pwpack.json` members are written in. Members not listed follow, in their original order. */
@@ -18,6 +19,7 @@ export const IDENTITY_KEY_ORDER = [
   'description',
   'category',
   'engines',
+  'runtime',
   'requires',
   'tokens',
   'license',
@@ -141,6 +143,16 @@ export function engineRange(version: string): string {
   const m = /^(\d+)\.(\d+)\./.exec(version)
   if (!m) throw new Error(`engine version "${version}" is not semver`)
   return `>=${m[1]}.${m[2]} <${Number(m[1]) + 1}`
+}
+
+/**
+ * The `runtime` a new project declares: the major of the runtime contract this
+ * engine implements (`"4"`), or the major of `engine` when a version is given.
+ */
+export function runtimeMajor(engine?: string): string {
+  const m = /^(\d+)\./.exec(engine ?? `${RUNTIME_CONTRACT}.`)
+  if (!m) throw new Error(`engine version "${engine}" is not semver`)
+  return m[1] as string
 }
 
 /** Text without a leading byte-order mark. */

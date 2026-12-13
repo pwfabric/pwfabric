@@ -513,3 +513,47 @@ describe('pwf validate: the app’s sign-in', () => {
     expect(after.text()).not.toContain('AUTH_NO_WAY_IN')
   })
 })
+
+describe('pwf validate: the runtime contract', () => {
+  const rewrite = async (root: string, patch: Record<string, unknown>): Promise<void> => {
+    const path = join(root, 'pwpack.json')
+    const doc = { ...(JSON.parse(await readFile(path, 'utf8')) as Record<string, unknown>), ...patch }
+    for (const [key, value] of Object.entries(patch)) if (value === undefined) delete doc[key]
+    await writeFile(path, JSON.stringify(doc))
+  }
+  const issuesOf = async (root: string): Promise<{ severity: string; code: string; message: string }[]> => {
+    const c = capture(root)
+    await main(['validate', '--json'], c.io)
+    return JSON.parse(c.out.join('\n')).issues
+  }
+
+  it('says nothing about a folder that declares runtime', async () => {
+    const { root } = await created()
+    expect((await issuesOf(root)).map((i) => i.code)).toEqual(['DOC_FILE'])
+  })
+
+  it('warns, and does not fail, when a folder declares only engines', async () => {
+    const { root } = await created()
+    await rewrite(root, { runtime: undefined, engines: { pwfabric: '>=4.0 <5' } })
+    const issue = (await issuesOf(root)).find((i) => i.code === 'RUNTIME_NOT_DECLARED')
+    expect(issue).toMatchObject({ severity: 'warning' })
+    expect(issue?.message).toContain('add "runtime": "4"')
+    expect(await main(['validate'], capture(root).io)).toBe(0)
+  })
+
+  it('refuses a runtime this engine does not implement; runtime wins over a range that would pass', async () => {
+    const { root } = await created()
+    await rewrite(root, { runtime: '99', engines: { pwfabric: '>=0.0.1 <1000' } })
+    const issues = await issuesOf(root)
+    expect(issues.find((i) => i.code === 'RUNTIME_CONTRACT_EXCLUDED')).toMatchObject({ severity: 'error' })
+    expect(issues.find((i) => i.code === 'ENGINES_IGNORED')).toMatchObject({ severity: 'info' })
+    expect(issues.map((i) => i.code)).not.toContain('RUNTIME_NOT_DECLARED')
+    expect(await main(['validate'], capture(root).io)).toBe(1)
+  })
+
+  it('refuses a runtime that is not MAJOR or MAJOR.MINOR', async () => {
+    const { root } = await created()
+    await rewrite(root, { runtime: '^4' })
+    expect((await issuesOf(root)).find((i) => i.code === 'IDENTITY_INVALID')?.message).toContain('runtime must be the runtime contract')
+  })
+})

@@ -53,6 +53,24 @@ window.addEventListener('pw-locationchange', (e) => read(e.detail.href))
 
 Nothing is dispatched on a server, and the runtime never replaces the global `history` methods. An address changed by the page's own code, outside the runtime, is not announced.
 
+## The runtime contract a pack binds to
+
+A pack states what it needs from the engine in `pwpack.json` as `runtime`: the
+runtime contract, `"4"` (the major) or `"4.2"` (the major and the lowest minor
+with a feature the pack uses, such as `{entityType}` in upload paths or the
+`pw-locationchange` event). The contract is the block, receipt, connector and
+runtime API surface a pack relies on. It is the `MAJOR.MINOR` of this package,
+exposed by `@pwfabric/contracts` as `RUNTIME_CONTRACT`; a change to the command
+line or the pack library alone does not move it.
+
+A pack runs when the majors are equal and this package's minor is at least the
+pack's (`isRuntimeCompatible(packRuntime, engineRuntime)`); `"runtime": "4"` is
+met by every 4.x, `"runtime": "4.2"` by 4.2 and later. `pwf validate` and
+`pwf build` refuse a pack that is not met (`RUNTIME_CONTRACT_EXCLUDED`). A
+pack with no `runtime` is still judged by its `engines.pwfabric` range, and
+`pwf validate` warns (`RUNTIME_NOT_DECLARED`) that `runtime` replaces it; with
+both, `runtime` decides and `engines` is ignored.
+
 ## Entry points
 
 | Import | Contents |

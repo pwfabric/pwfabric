@@ -2,6 +2,7 @@
  * `pwf create --pack` and `pwf add block`: the skeletons validate, build and
  * pack the same way every time.
  */
+import { RUNTIME_CONTRACT } from '@pwfabric/contracts'
 import { describe, expect, it } from 'vitest'
 import { mkdir, readFile, readdir, writeFile } from 'node:fs/promises'
 import { existsSync } from 'node:fs'
@@ -38,9 +39,9 @@ describe('pwf create --pack', () => {
     const root = join(cwd, 'cards')
     expect(await listFiles(root)).toEqual(['.gitignore', 'README.md', 'atoms/README.md', 'pwpack.json'])
     const identity = await readJson(join(root, 'pwpack.json'))
-    expect(Object.keys(identity)).toEqual(['id', 'version', 'formatVersion', 'engines', 'requires'])
-    expect(identity).toMatchObject({ id: '@pwpack/cards', version: '0.1.0', formatVersion: '1.1', requires: [] })
-    expect(identity.engines.pwfabric).toMatch(/^>=\d+\.\d+ <\d+$/)
+    expect(Object.keys(identity)).toEqual(['id', 'version', 'formatVersion', 'runtime', 'requires'])
+    expect(identity).toMatchObject({ id: '@pwpack/cards', version: '0.1.0', formatVersion: '1.3', runtime: RUNTIME_CONTRACT.split('.')[0], requires: [] })
+    expect(identity.engines).toBeUndefined()
     expect(await readFile(join(root, '.gitignore'), 'utf8')).toBe('.pwf/\n*.pwpack\n')
     const readme = await readFile(join(root, 'README.md'), 'utf8')
     expect(readme).toContain('pwf add block <category>/<type>')
@@ -71,10 +72,10 @@ describe('pwf create --pack', () => {
     expect((await readJson(join(cwd, 'two', 'pwpack.json'))).id).toBe('@pwpack/acme/cards')
   })
 
-  it('declares the engine major it is given', async () => {
+  it('declares the runtime major of the engine it is given', async () => {
     const cwd = await tempDir()
     expect(await runCreate({ positionals: [], flags: { pack: 'cards' } }, capture(cwd).io, { engineVersion: '3.4.1' })).toBe(0)
-    expect((await readJson(join(cwd, 'cards', 'pwpack.json'))).engines).toEqual({ pwfabric: '>=3.4 <4' })
+    expect((await readJson(join(cwd, 'cards', 'pwpack.json'))).runtime).toBe('3')
   })
 
   it('stands on the pack --requires names: cached, pinned and required', async () => {

@@ -7,7 +7,8 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 vi.setConfig({ testTimeout: 60_000 })
 import { assemblePwapp, atomsLine, blockNames } from '../../dev/assemble.js'
 import { createCompileCache } from '../../dev/compile.js'
-import { loadSources, packCacheRel, type PackMemo } from '../../dev/sources.js'
+import { RUNTIME_CONTRACT } from '@pwfabric/contracts'
+import { judgeCompatibility, loadSources, packCacheRel, type PackMemo } from '../../dev/sources.js'
 import { makeApp, PACK_REL, parse, text } from './helpers.js'
 
 let cleanups: (() => Promise<void>)[] = []
@@ -638,6 +639,53 @@ describe('ENGINE_RANGE_EXCLUDED (E8)', () => {
     // A prerelease of the engine runs what its release runs.
     await setEngines(join(root, ...PACK_REL, 'pwpack.json'), '>=3.0.0 <4')
     expect(codes(await assemblePwapp(root, { engineVersion: '3.0.0-rc.2' }))).not.toContain('ENGINE_RANGE_EXCLUDED')
+  })
+})
+
+describe('RUNTIME_CONTRACT_EXCLUDED', () => {
+  const setIdentity = async (file: string, patch: Record<string, unknown>): Promise<void> => {
+    const json = JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>
+    await writeFile(file, JSON.stringify({ ...json, ...patch }))
+  }
+
+  it('refuses an app whose runtime is another major or a minor above the engine, naming the contract', async () => {
+    const root = await app()
+    await setIdentity(join(root, 'pwpack.json'), { runtime: '3' })
+    const r = await assemblePwapp(root, { engineVersion: '4.2.0' })
+    expect(r.ok).toBe(false)
+    const d = r.diagnostics.find((x) => x.code === 'RUNTIME_CONTRACT_EXCLUDED')
+    expect(d).toMatchObject({ severity: 'error', path: 'pwpack.json' })
+    expect(d!.message).toContain('runtime "3"')
+    expect(d!.message).toContain(`runtime contract is ${RUNTIME_CONTRACT}`)
+    await setIdentity(join(root, 'pwpack.json'), { runtime: '99.0' })
+    expect(codes(await assemblePwapp(root, { engineVersion: '4.2.0' }))).toContain('RUNTIME_CONTRACT_EXCLUDED')
+  })
+
+  it('accepts the major and the engine minor; a pinned pack is judged the same way', async () => {
+    const root = await app()
+    await setIdentity(join(root, 'pwpack.json'), { runtime: RUNTIME_CONTRACT.split('.')[0] })
+    expect(codes(await assemblePwapp(root, { cacheDir: null }))).not.toContain('RUNTIME_CONTRACT_EXCLUDED')
+    await setIdentity(join(root, ...PACK_REL, 'pwpack.json'), { runtime: '99' })
+    const r = await assemblePwapp(root, { cacheDir: null })
+    expect(r.diagnostics.filter((x) => x.code === 'RUNTIME_CONTRACT_EXCLUDED').map((x) => x.message)).toEqual([
+      expect.stringContaining('@pwpack/k/kit@1.0.0 declares runtime "99"'),
+    ])
+  })
+
+  it('lets runtime win over engines: an excluding range is ignored, with a note', async () => {
+    const root = await app()
+    await setIdentity(join(root, 'pwpack.json'), { runtime: RUNTIME_CONTRACT.split('.')[0], engines: { pwfabric: '>=2.1 <3' } })
+    const r = await assemblePwapp(root, { cacheDir: null })
+    expect(codes(r)).not.toContain('ENGINE_RANGE_EXCLUDED')
+    expect(r.diagnostics.find((x) => x.code === 'ENGINES_IGNORED')).toMatchObject({ severity: 'info', path: 'pwpack.json' })
+  })
+
+  it('judges a folder with no runtime by its range, and one with neither not at all', () => {
+    expect(judgeCompatibility({ engines: { pwfabric: '>=99 <100' } }, '4.2.0')).toMatchObject({ ok: false, by: 'engines', code: 'ENGINE_RANGE_EXCLUDED' })
+    expect(judgeCompatibility({ engines: { pwfabric: '>=4 <5' } }, '4.2.0')).toMatchObject({ ok: true, by: 'engines' })
+    expect(judgeCompatibility({}, '4.2.0')).toMatchObject({ ok: true, by: 'none' })
+    expect(judgeCompatibility({ runtime: '4.3' }, '9.9.9', '4.2')).toMatchObject({ ok: false, by: 'runtime', code: 'RUNTIME_CONTRACT_EXCLUDED' })
+    expect(judgeCompatibility({ runtime: '4.2', engines: { pwfabric: '>=99 <100' } }, '4.2.0', '4.2')).toMatchObject({ ok: true, by: 'runtime', enginesIgnored: true })
   })
 })
 

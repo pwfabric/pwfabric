@@ -6,6 +6,7 @@ import { z } from 'zod'
 import { PwpackPackRequirementSchema } from './pack-requires.schema.js'
 import { isValidSemverRange } from './pack-requires.js'
 import { PWPACK_CATEGORY_PATTERN, PWPACK_TOKEN_PATTERN, PwpackIdentity, PwpackIdentityValidation } from './pwpack-json.js'
+import { PWPACK_RUNTIME_PATTERN } from './pwpack-runtime.js'
 
 export const PwpackIdentityPinSchema = z.object({
   id: z.string().min(1),
@@ -47,6 +48,10 @@ export const PwpackIdentitySchema = z.object({
     .regex(PWPACK_CATEGORY_PATTERN, 'category must be a lowercase slug, e.g. "ui-design"')
     .optional(),
   engines: PwpackEnginesSchema.optional(),
+  runtime: z
+    .string()
+    .regex(PWPACK_RUNTIME_PATTERN, 'runtime must be the runtime contract MAJOR or MAJOR.MINOR, e.g. "4" or "4.2"')
+    .optional(),
   requires: z.array(z.union([z.string().min(1), PwpackPackRequirementSchema])).optional(),
   tokens: z
     .array(z.string().regex(PWPACK_TOKEN_PATTERN, 'each token must be a CSS custom property name, e.g. "--pw-color-primary-ink"'))
