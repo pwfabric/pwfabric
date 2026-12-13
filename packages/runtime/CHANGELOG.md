@@ -1,5 +1,11 @@
 # @pwfabric/runtime
 
+## 4.2.1
+
+### Security
+
+- A declared connector refuses an unsafe bound path segment and sends nothing. An entity type, a record id or a file name of `.`, `..` or empty, or holding `/`, `\` or a control character, was only passed through `encodeURIComponent` (which leaves `.` alone) or not encoded at all, so `..` climbed out of the upload, read, update or expand path with the visitor's token. The upload answers `UPLOAD_FAILED: unsafe name`; the other paths fail with an error. A value such as `%2e%2e` is encoded as one literal segment.
+
 ## 4.2.0
 
 ### Added
