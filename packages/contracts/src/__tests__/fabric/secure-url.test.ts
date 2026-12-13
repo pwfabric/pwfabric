@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { insecureTokenUrlReason, isLoopbackHost, isSafeBoundSegment, isTokenSafeUrl, wholeAddressProblem } from '../../fabric/secure-url.js'
+import { isSafeCssValue, isSafeCssVarName, insecureTokenUrlReason, isLoopbackHost, isSafeBoundSegment, isTokenSafeUrl, wholeAddressProblem } from '../../fabric/secure-url.js'
 import { engineDeclarationSchema } from '../../fabric/atom.schema.js'
 import { ProjectIdentityIssuerSchema } from '../../fabric/project-identity.schema.js'
 import { IdentityProviderSchema } from '../../fabric/identity-provider.schema.js'
@@ -66,5 +66,19 @@ describe('values bound into an address', () => {
     expect(engineDeclarationSchema.safeParse(decl({ enrich: { path: '/u/{id}', fields: ['a'], batch: { path: '{b}' } } })).success).toBe(false)
     expect(engineDeclarationSchema.safeParse(decl({ media: { derived: [{ field: 'p', path: '{p}' }] } })).success).toBe(false)
     expect(engineDeclarationSchema.safeParse(decl({ enrich: { path: '/u/{id}', fields: ['a'] } })).success).toBe(true)
+  })
+})
+
+describe('css values at the stylesheet sink', () => {
+  it('keeps colours, lengths, shadows and font stacks', () => {
+    for (const ok of ['#14532D', 'rgb(1, 2, 3)', 'hsl(120 40% 30%)', '8px', '1.5rem', '0 1px 2px rgba(0,0,0,.1)', 'var(--pw-color-text)', '"Plus Jakarta Sans", sans-serif', 'Manrope, system-ui']) expect(isSafeCssValue(ok), ok).toBe(true)
+  })
+  it('refuses what can end a declaration or a rule, or load something', () => {
+    for (const bad of ['red;}body{display:none}x{', '}@import url(//e/x.css)', 'url(https://e/x)', 'expression(alert(1))', 'a/*b', 'a\\b', "'x'", '"x;y"', 'a<b', 'x\ny', 'red @x']) expect(isSafeCssValue(bad), bad).toBe(false)
+    expect(isSafeCssValue(5)).toBe(false)
+  })
+  it('names a custom property plainly', () => {
+    expect(isSafeCssVarName('--pw-color-primary')).toBe(true)
+    for (const bad of ['color', '--a;b', '--a b', '--a}']) expect(isSafeCssVarName(bad), bad).toBe(false)
   })
 })

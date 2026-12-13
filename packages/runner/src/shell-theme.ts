@@ -22,6 +22,8 @@
  * @module @pwfabric/runner/shell-theme
  */
 
+import { isSafeCssValue, isSafeCssVarName } from '@pwfabric/contracts/secure-url'
+
 type ThemeToCss = (
   theme: unknown,
   defaults?: unknown,
@@ -145,6 +147,7 @@ export function applyShellDarkMode(
   policy: ShellModePolicy = 'system'
 ): void {
   const body = Object.entries(vars)
+    .filter(([name, value]) => isSafeCssVarName(name) && isSafeCssValue(value))
     .map(([name, value]) => `${name}:${value} !important`)
     .join(';')
   doc.getElementById(DARK_SHEET_ID)?.remove()
@@ -161,7 +164,7 @@ export function applyShellDarkMode(
 }
 
 export function applyThemeVars(el: HTMLElement, vars: Readonly<Record<string, string>>): void {
-  for (const [name, value] of Object.entries(vars)) el.style.setProperty(name, value)
+  for (const [name, value] of Object.entries(vars)) if (isSafeCssVarName(name) && isSafeCssValue(value)) el.style.setProperty(name, value)
 }
 
 const SHEET_ID = 'pwapp-shell-css'

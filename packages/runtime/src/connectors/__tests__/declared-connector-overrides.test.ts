@@ -70,3 +70,24 @@ describe('query path overrides', () => {
     expect(urls[0]).toContain('/sites/files.example.com:/sites/dev:/x')
   })
 })
+
+describe('host-change attempts', () => {
+  it.each([['evil.com/x'], ['@evil.com'], ['//evil.com'], ['\\\\evil.com']])('an override %j sends no request', async (bad) => {
+    const { engine, urls } = setup()
+    const res = await engine.query(ET, { storePath: bad } as never)
+    expect(res.success).toBe(false)
+    expect(urls).toEqual([])
+  })
+
+  it('a path template that starts with a placeholder is refused at construction', () => {
+    expect(() => createDeclaredConnector({ name: 'x', declaration: { ...DECL, path: '{siteId}/lists' } as never, config: { storeHost: 'h', storePath: '/p' }, getAccessToken: async () => 't' })).toThrow(/whole address/)
+  })
+
+  it('a config host that carries userinfo cannot send a request to another origin', async () => {
+    const { urls } = setup()
+    const e = createDeclaredConnector({ name: 'x', declaration: { ...DECL, host: '{h}', resolve: undefined } as never, config: { h: 'api.example.com@evil.example' }, getAccessToken: async () => 't' })
+    const res = await e.query(ET, {})
+    expect(res.success).toBe(false)
+    expect(urls).toEqual([])
+  })
+})

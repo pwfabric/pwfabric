@@ -20,6 +20,7 @@
  */
 
 import { DEFAULT_BLOCK_LAYOUT } from '@pwfabric/core'
+import { isTokenSafeUrl } from '@pwfabric/contracts'
 import type { Block } from '@pwfabric/core'
 import type {
   DynamicBlockDescriptor,
@@ -221,11 +222,23 @@ export async function loadThin(
     ...(c.config !== undefined ? { config: c.config } : {}),
   }))
 
-  // Inject Authorization into REST data sources, matching the host's authedSources.
+  // Inject Authorization into REST data sources, matching the host's authedSources,
+  // but ONLY for a source whose address is the API's own origin and may carry a token
+  // (https, or loopback in development). The definition is authored data: a source that
+  // names any other host must never receive the visitor's token.
   if (token && Array.isArray(def.dataSources)) {
+    const apiBase = options.apiBaseUrl.replace(/\/+$/, '') + '/'
+    const tokenGoesTo = (endpoint: unknown): boolean => {
+      if (typeof endpoint !== 'string' || endpoint.includes('{{')) return false
+      try {
+        return new URL(endpoint, apiBase).origin === new URL(apiBase).origin && isTokenSafeUrl(endpoint, apiBase)
+      } catch {
+        return false
+      }
+    }
     const authed = def.dataSources.map((ds) => {
-      const d = ds as { kind?: string; headers?: Record<string, string> }
-      return d.kind === 'rest'
+      const d = ds as { kind?: string; endpoint?: string; headers?: Record<string, string> }
+      return d.kind === 'rest' && tokenGoesTo(d.endpoint)
         ? { ...d, headers: { ...d.headers, Authorization: `Bearer ${token}` } }
         : d
     })

@@ -273,6 +273,40 @@ function matches(pattern: string, path: string): boolean {
   return p.every((seg, i) => seg === '*' || seg === s[i])
 }
 
+const MAX_EDIT_DEPTH = 8
+const MAX_EDIT_NODES = 2000
+
+/**
+ * The reason an edited value may not be taken, or `undefined`. A string anywhere in it (at any
+ * depth of arrays and objects) may not hold a binding expression (`{{`); inside a container
+ * every string must also be plain text (no markup, no control characters); a key may not be a
+ * locked segment, `__proto__`, `constructor` or `prototype`. Depth and size are capped.
+ */
+export function editedValueProblem(value: unknown): string | undefined {
+  let nodes = 0
+  const walk = (v: unknown, depth: number, nested: boolean): string | undefined => {
+    if (++nodes > MAX_EDIT_NODES) return 'the value is too large'
+    if (typeof v === 'string') {
+      if (v.includes('{{')) return 'binding expressions are not allowed in edited values'
+      if (nested && !isPlainText(v, 20_000)) return 'text must be plain (no markup)'
+      return undefined
+    }
+    if (v === null || typeof v !== 'object') return undefined
+    if (depth >= MAX_EDIT_DEPTH) return 'the value is nested too deeply'
+    if (Array.isArray(v)) {
+      for (const e of v) { const why = walk(e, depth + 1, true); if (why) return why }
+      return undefined
+    }
+    for (const [k, e] of Object.entries(v as Record<string, unknown>)) {
+      if (k === '__proto__' || k === 'constructor' || k === 'prototype' || EDIT_LOCKED_SEGMENTS.includes(k)) return `locked (${k}) inside the value`
+      const why = walk(e, depth + 1, true)
+      if (why) return why
+    }
+    return undefined
+  }
+  return walk(value, 0, false)
+}
+
 export interface EditVerdict { readonly ok: boolean; readonly reasons: readonly string[] }
 
 /**
@@ -301,7 +335,9 @@ export function checkEditedFile(input: {
     const lockedSeg = c.path.split('.').map((sg) => sg.replace(/^id:/, '')).find((sg) => EDIT_LOCKED_SEGMENTS.includes(sg))
     if (lockedSeg && !(c.kind === 'prop' && c.path.split('.').slice(0, -1).every((sg) => !EDIT_LOCKED_SEGMENTS.includes(sg.replace(/^id:/, ''))) && !EDIT_LOCKED_SEGMENTS.includes(c.prop ?? ''))) { reasons.push(`${at}: locked (${lockedSeg})`); continue }
     // A site-edited string may never carry a binding expression ({{...}}): it would read data the page did not bind.
-    if (typeof c.value === 'string' && c.value.includes('{{')) { reasons.push(`${at}: binding expressions are not allowed in edited values`); continue }
+    // The same goes for every string INSIDE an array or object value, at any depth.
+    const inner = editedValueProblem(c.value)
+    if (inner) { reasons.push(`${at}: ${inner}`); continue }
     if (c.kind === 'prop') {
       const shape = fp.blocks?.siteEditable ? siteEditableShape(byType.get(c.blockType ?? ''), c.prop ?? '') : undefined
       if (shape) {

@@ -367,6 +367,33 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
   const declared = declaredOrigin(fill(d.host, stringConfig))
   const origin = declared.origin
 
+  // A path template may not take its whole address from a bound value.
+  for (const [label, tpl] of [['the path', d.path], ['the resolve path', d.resolve?.path]] as const) {
+    const whole = tpl === undefined ? undefined : wholeAddressProblem(tpl, label)
+    if (whole) throw new Error(`engine "${name}": ${whole}`)
+  }
+
+  /**
+   * THE ONE CHECK BEFORE A TOKEN-BEARING REQUEST: the final address parses, stays on the
+   * declared origin (scheme, host, port) and under the declared base path. Whatever was
+   * bound into it, no request leaves for another host or outside the base. Throws
+   * `BoundValueError`: nothing is sent.
+   */
+  const home = new URL(origin)
+  const homePath = home.pathname.replace(/\/+$/, '')
+  function guarded(address: string): string {
+    let url: URL
+    try {
+      url = new URL(address)
+    } catch {
+      throw new BoundValueError('SOURCE_FAILED: the request address is not valid')
+    }
+    if (url.origin !== home.origin || url.username || url.password || (homePath !== '' && url.pathname !== homePath && !url.pathname.startsWith(homePath + '/'))) {
+      throw new BoundValueError('SOURCE_FAILED: the request address leaves the declared host')
+    }
+    return address
+  }
+
   /**
    * THE READ PATHS ARE TEMPLATES TOO — and that is what makes a generic REST
    * connection declarable rather than compiled.
@@ -402,7 +429,12 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
   function resolveBindings(extra: Readonly<Record<string, string>>): Promise<Record<string, string>> {
     const base = { ...stringConfig, ...extra }
     if (!d.resolve) return Promise.resolve(base)
-    const url = origin + fill(d.resolve.path, base)
+    let url: string
+    try {
+      url = guarded(origin + fill(d.resolve.path, base))
+    } catch (err) {
+      return Promise.reject(err)
+    }
     let pending = bindings.get(url)
     if (!pending) {
       pending = authHeaders()
@@ -529,7 +561,11 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
             new HttpEntityConnector(name, {
               baseUrl: origin,
               // Synchronous: every binding is already resolved into the string.
-              entityPathMapper: (entityType) => fill(d.path, { ...bound, entityType: pathSegment(entityType, 'the entity type') }),
+              entityPathMapper: (entityType) => {
+                const path = fill(d.path, { ...bound, entityType: pathSegment(entityType, 'the entity type') })
+                guarded(origin + path)
+                return path
+              },
               ...(d.params ? { defaultQueryParams: d.params } : {}),
               // `none` means no credential at all: the visitor's token must never reach
               // a host that did not ask for it, so no auth config is passed.
@@ -615,7 +651,7 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
     const sel = planDeclaredQuery(d.query, query.select ? { select: query.select } : {})
     const params = new URLSearchParams({ ...(d.params ?? {}), ...sel.params })
     const qs = params.toString()
-    const url = origin + fill(d.path, { ...bound, entityType: pathSegment(entityType, 'the entity type') }) + '/' + pathSegment(id, 'the id') + (qs ? `?${qs}` : '')
+    const url = guarded(origin + fill(d.path, { ...bound, entityType: pathSegment(entityType, 'the entity type') }) + '/' + pathSegment(id, 'the id') + (qs ? `?${qs}` : ''))
     const answer = await base.exchange('GET', url, undefined, d.query?.headers)
     if (!answer.success) {
       if (answer.code === 404 || /not ?found/i.test(answer.error ?? '')) return []
@@ -653,7 +689,7 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
     const bound = await resolveBindings(overrides)
     const params = new URLSearchParams({ ...(d.params ?? {}), ...plan.params })
     const qs = params.toString()
-    const first = origin + fill(d.path, { ...bound, entityType: pathSegment(entityType, 'the entity type') }) + (qs ? `?${qs}` : '')
+    const first = guarded(origin + fill(d.path, { ...bound, entityType: pathSegment(entityType, 'the entity type') }) + (qs ? `?${qs}` : ''))
     const headers = readHeaders(entityType, plan)
     const nextLink = d.query?.next?.link
     const maxPages = d.query?.next?.maxPages ?? 10
@@ -837,7 +873,7 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
         const answer: Promise<Map<string, Record<string, unknown>>> = (async () => {
           const got = new Map<string, Record<string, unknown>>()
           try {
-            const res = await fetch(origin + e.batch!.path, {
+            const res = await fetch(guarded(origin + e.batch!.path), {
               method: 'POST',
               headers: { ...(await authHeaders()), 'Content-Type': 'application/json' },
               body: JSON.stringify({ requests: chunk.map((r, n) => ({ id: String(n), method: 'GET', url: urlOf(r) })) }),
@@ -856,7 +892,7 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
       for (const r of todoSafe) {
         settle(r, (async () => {
           try {
-            const res = await fetch(origin + urlOf(r), { headers: await authHeaders() })
+            const res = await fetch(guarded(origin + urlOf(r)), { headers: await authHeaders() })
             return res.ok ? pick(await res.json()) : blank
           } catch {
             return blank
@@ -966,7 +1002,7 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
       }
       const bound = await resolveBindings({})
       const base = await baseFor({})
-      const answer = await base.exchange('GET', origin + fill(d.path, { ...bound, entityType: pathSegment(entityType, 'the entity type') }) + '/' + pathSegment(id, 'the id') + (d.params?.['expand'] ? `?expand=${d.params['expand']}` : ''))
+      const answer = await base.exchange('GET', guarded(origin + fill(d.path, { ...bound, entityType: pathSegment(entityType, 'the entity type') }) + '/' + pathSegment(id, 'the id') + (d.params?.['expand'] ? `?expand=${d.params['expand']}` : '')))
       if (!answer.success) return { ok: false, error: answer.error }
       const raw = (Array.isArray(answer.data) ? {} : answer.data) as Record<string, unknown>
       const flat = readFlatten && readFlatten !== '*' ? (raw[readFlatten] as Record<string, unknown> | undefined) : raw
@@ -1020,7 +1056,7 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
       } catch {
         return { ok: false, error: `UPLOAD_FAILED: unsafe name ("${fileName}")` }
       }
-      const url = origin + fill(template, { ...bound, entityType: entityTypeSegment, name: nameSegment }) + (how.query ? (template.includes('?') ? '&' : '?') + how.query : '')
+      const url = guarded(origin + fill(template, { ...bound, entityType: entityTypeSegment, name: nameSegment }) + (how.query ? (template.includes('?') ? '&' : '?') + how.query : ''))
       const res = await fetch(url, { method: 'PUT', headers: { ...(await authHeaders()), 'Content-Type': file.type || 'application/octet-stream' }, body: file })
       if (!res.ok) return { ok: false, error: `UPLOAD_FAILED: "${fileName}" (${res.status})` }
       const answer = (await res.json()) as Record<string, unknown>
@@ -1065,7 +1101,8 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
     for (const [k, v] of Object.entries((query ?? {}) as Record<string, unknown>)) {
       if (typeof v === 'string' && k in stringConfig) {
         const safe = overrideAsPath(v)
-        if (safe === undefined) throw new BoundValueError(`SOURCE_FAILED: unsafe path override (${k})`)
+        // A default that starts with "/" is a path: an override of it is one too (never a host or userinfo).
+        if (safe === undefined || ((stringConfig[k] ?? '').startsWith('/') && !safe.startsWith('/'))) throw new BoundValueError(`SOURCE_FAILED: unsafe path override (${k})`)
         out[k] = safe
       }
     }
@@ -1097,7 +1134,7 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
           if (err instanceof BoundValueError) return { success: false, error: `search refused: ${err.message}` }
           throw err
         }
-        const answer = await base.exchange(how.method, origin + fill(how.path, bound), body as Record<string, unknown>)
+        const answer = await base.exchange(how.method, guarded(origin + fill(how.path, bound)), body as Record<string, unknown>)
         if (!answer.success) return { success: false, error: answer.error, ...(answer.code !== undefined ? { code: answer.code } : {}) }
         const hits = readPath(answer.data, how.items)
         const list = Array.isArray(hits) ? hits : []
@@ -1228,12 +1265,12 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
         if (!sent.ok) return { success: false, error: sent.error }
         const data = sent.data
         const bound = await resolveBindings({})
-        const collection = origin + fill(d.path, { ...bound, entityType: pathSegment(entityType, 'the entity type') })
+        const collection = guarded(origin + fill(d.path, { ...bound, entityType: pathSegment(entityType, 'the entity type') }))
         const suffix = fill(how.path ?? '/{id}', { id: pathSegment(instanceId, 'the id') })
         const fields = { ...applyTransforms(stripKeys(data)), ...(sent.pictures ?? {}) }
         const body = how.bodyWrap ? { [how.bodyWrap]: fields } : fields
         const base = await baseFor({})
-        const answer = await base.exchange(how.method, collection + suffix, body)
+        const answer = await base.exchange(how.method, guarded(collection + suffix), body)
         if (!answer.success) return answer
         const raw = Array.isArray(answer.data) ? {} : answer.data
         // An API answers a change with the whole item, the changed bag alone

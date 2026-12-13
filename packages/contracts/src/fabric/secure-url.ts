@@ -64,3 +64,25 @@ export function wholeAddressProblem(template: string, what: string): string | un
   return /^\s*\{\w+\}/.test(template) ? `${what} ("${template.slice(0, 40)}") takes its whole address from a bound value; start it with a fixed path or an https:// address` : undefined
 }
 
+// ============================================================
+// CSS VALUES AT THE STYLESHEET SINK
+// ============================================================
+
+/**
+ * Whether `value` may be put after `--name:` in a stylesheet. Refused: `;`, `{`, `}`, `<`, `>`, `@`,
+ * a backslash, `/*`, `url(`, `expression(`, `image-set(`, control characters, and a quote other than
+ * the one around a plain font name (`"Plus Jakarta Sans"`). Colours, lengths, shadows, `var()`
+ * and font stacks pass. Used where a token reaches a `<style>`, whoever wrote the value.
+ */
+export function isSafeCssValue(value: unknown): value is string {
+  if (typeof value !== 'string' || value.length > 600) return false
+  // eslint-disable-next-line no-control-regex
+  if (/[;{}<>@\\\u0000-\u001f\u007f]/.test(value)) return false
+  if (/\/\*|\*\/|url\s*\(|expression\s*\(|image-set\s*\(|-moz-binding|behavior\s*:/i.test(value)) return false
+  return !/["']/.test(value.replace(/"[A-Za-z0-9 _-]{1,40}"/g, ''))
+}
+
+/** A CSS custom-property name as the cascade emits it (`--pw-color-primary`). */
+export function isSafeCssVarName(name: string): boolean {
+  return /^--[A-Za-z0-9_-]{1,80}$/.test(name)
+}
