@@ -732,14 +732,17 @@ export function validatePack(pack: PackFolder): PackValidation {
   // address (localhost, 127.0.0.1, [::1], *.localhost) may be http, for local development.
   const checkTokenUrl = (value: unknown, what: string, file: string, onlyPlainHttp = false): void => {
     if (typeof value !== 'string' || value === '') return
-    // A connection's `resource` may be an opaque audience (`api://…`) and its base a bare host (https is added): only an explicit http:// is judged.
+    // A `resource` (RFC 8707) may be any absolute URI, an opaque audience (`api://…`, `urn:…`), and a connection's base a bare host (https is added): neither is a place a token is sent unless it is an explicit http:// address, so only that is judged.
     if (onlyPlainHttp && !/^http:\/\//i.test(value)) return
     const reason = insecureTokenUrlReason(value, `${file} ${what}`)
     if (reason) add('error', 'INSECURE_TOKEN_URL', reason, file)
   }
   if (authDoc?.ok && isRecord(authDoc.value)) {
     const issuerDoc = authDoc.value['issuer']
-    if (isRecord(issuerDoc)) for (const k of ['issuer', 'authorizeUrl', 'tokenUrl', 'jwksUri', 'apiBase', 'resource']) checkTokenUrl(issuerDoc[k], `issuer.${k}`, AUTH_FILE)
+    if (isRecord(issuerDoc)) {
+      for (const k of ['issuer', 'authorizeUrl', 'tokenUrl', 'jwksUri', 'apiBase']) checkTokenUrl(issuerDoc[k], `issuer.${k}`, AUTH_FILE)
+      checkTokenUrl(issuerDoc['resource'], 'issuer.resource', AUTH_FILE, true)
+    }
     const providerList = authDoc.value['providers']
     if (Array.isArray(providerList)) {
       providerList.forEach((p: unknown, i: number) => {

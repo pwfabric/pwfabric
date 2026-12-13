@@ -143,6 +143,16 @@ describe('pwf add <pack id>', () => {
     expect(c.text()).toContain('no licence')
   })
 
+  it('says PACK_SCOPED_TO_APP when the pack is licensed for another project only', async () => {
+    const w = await world({ market: { scopedToApp: true } })
+    const c = capture(w.app, w.env)
+    expect(await add(args([CARDS]), c.io)).toBe(1)
+    expect(c.text()).toContain('PACK_SCOPED_TO_APP')
+    expect(c.text()).toContain('licensed for another project')
+    expect(c.text()).toContain('Buy the pack')
+    expect((await identityOf(w)).packs.find((p) => p.id === CARDS)).toBeUndefined()
+  })
+
   it('says DOWNLOADS_SUSPENDED when the organisation is suspended', async () => {
     const w = await world({ market: { suspended: true } })
     const c = capture(w.app, w.env)

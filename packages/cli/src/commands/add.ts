@@ -245,7 +245,8 @@ this project's id, a UUID kept in pwpack.json as projectId), fetches it and
 checks the bytes against the sha256 the market gave, then installs it as a
 local file. The market's refusals are reported with what to do: NOT_ENTITLED
 (no licence for the pack), VERSION_OUTSIDE_WINDOW (the version is newer than
-the licence covers), DOWNLOADS_SUSPENDED (the organisation's downloads are
+the licence covers), PACK_SCOPED_TO_APP (the licence is for another project's
+app), DOWNLOADS_SUSPENDED (the organisation's downloads are
 suspended), and not being signed in.
 Resolving packs from npm is not supported.
 

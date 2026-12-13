@@ -1,5 +1,11 @@
 # @pwfabric/pack
 
+## 4.1.1
+
+### Fixed
+
+- `pwf validate` no longer reports `INSECURE_TOKEN_URL` for an `auth.json` `issuer.resource` that is not an `http(s)` address, such as a URN (`urn:example:platform`). An RFC 8707 resource indicator may be any absolute URI; only an explicit plain `http://` address on a non-loopback host is still an error. Token endpoints, `apiBase` and the issuer stay strict.
+
 ## 4.1.0
 
 
