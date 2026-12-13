@@ -484,6 +484,54 @@ describe('declared upload: a path per entity type', () => {
   })
 })
 
+describe('declared upload: a bound path segment cannot climb', () => {
+  const T: EngineDeclaration = { ...API, write: { ...API.write!, upload: { path: '/sites/{siteId}/drive/root:/Media/{entityType}/{name}:/content', field: 'FilesJson', maxBytes: 1000, response: { address: 'webUrl' }, pictureValue: PICTURE_VALUE } } }
+  const route: Route = (u, init) => {
+    if (init?.method === 'PUT') return { id: 'f1', name: 'a.png', webUrl: 'https://files.example.com/stores/dev/Shared%20Documents/x/a.png' }
+    return { id: '7', fields: {} }
+  }
+  const puts = (): string[] => calls.filter((c) => c.method === 'PUT').map((c) => c.url)
+
+  it.each(['..', '.', '', 'a/b', 'a\\b', 'a\u0001b'])('refuses the entity type %j and sends no upload', async (type) => {
+    stub(route)
+    const res = await engine(T).create(type as EntityTypeId, { Title: 't', $files: [new File(['abc'], 'a.png', { type: 'image/png' })] })
+    expect(res.success).toBe(false)
+    expect(JSON.stringify(res)).toContain('UPLOAD_FAILED: unsafe name')
+    expect(puts()).toHaveLength(0)
+  })
+
+  it('a file named .. or . or with a slash never becomes a path segment', async () => {
+    stub(route)
+    for (const n of ['..', '.', '../x', 'a/b.png']) await engine(T).create('Ads' as EntityTypeId, { Title: 't', $files: [new File(['abc'], n, { type: 'image/png' })] })
+    for (const url of puts()) {
+      const segs = new URL(url).pathname.split('/')
+      expect(segs).not.toContain('..')
+      expect(segs).not.toContain('.')
+      expect(segs.slice(-2)[0]).not.toContain('/')
+    }
+  })
+
+  it('an encoded dot (%2e%2e) is one literal, double-encoded segment', async () => {
+    stub(route)
+    await engine(T).create('%2e%2e' as EntityTypeId, { Title: 't', $files: [new File(['abc'], 'a.png', { type: 'image/png' })] })
+    expect(puts()).toHaveLength(1)
+    expect(new URL(puts()[0]!).pathname).toContain('/Media/%252e%252e/a.png:/content')
+  })
+
+  it('refuses an id of .. in an update and sends nothing', async () => {
+    stub(route)
+    const res = await engine(T).update('Ads' as EntityTypeId, '..' as never, { Title: 't' })
+    expect(res.success).toBe(false)
+    expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(0)
+  })
+
+  it('a normal type and name still upload', async () => {
+    stub(route)
+    await engine(T).create('Team News' as EntityTypeId, { Title: 't', $files: [new File(['abc'], 'a b.png', { type: 'image/png' })] })
+    expect(new URL(puts()[0]!).pathname).toContain('/Media/Team%20News/a%20b.png:/content')
+  })
+})
+
 describe('declared upload: picture columns ($images + $imageFields)', () => {
   const UP: EngineDeclaration = { ...API, write: { ...API.write!, upload: { path: '/sites/{siteId}/drive/root:/Files/{name}:/content', field: 'FilesJson', maxBytes: 1000, query: '@api.conflictBehavior=rename', response: { address: 'webUrl' }, pictureValue: PICTURE_VALUE } } }
   const route: Route = (u, init) => {

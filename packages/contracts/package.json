@@ -1,6 +1,6 @@
 {
   "name": "@pwfabric/contracts",
-  "version": "4.2.0",
+  "version": "4.2.1",
   "description": "PWFabric contract definitions and interfaces",
   "type": "module",
   "license": "Apache-2.0",
