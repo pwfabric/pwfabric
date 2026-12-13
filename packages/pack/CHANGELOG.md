@@ -1,5 +1,9 @@
 # @pwfabric/pack
 
+## 4.4.0
+
+No changes in this package; released with the rest of the engine.
+
 ## 4.3.1
 
 ### Security

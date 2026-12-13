@@ -1,5 +1,5 @@
 /**
- * jsdom test setup.
+ * jsdom test setup (the renderer's tests, `src/embed`; it does nothing for the runner's own tests).
  *
  * The real runtime renderer auto-detects the viewport via
  * `window.matchMedia` (see runtime/src/render/responsive.ts). jsdom does not
@@ -8,9 +8,12 @@
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { act } from 'react'
-import { afterEach, vi } from 'vitest'
+import { afterEach, expect, vi } from 'vitest'
 
-if (typeof window !== 'undefined' && typeof window.matchMedia !== 'function') {
+/** The renderer's tests (src/embed). The runner's tests assume no matchMedia, so they get none of this. */
+const forEmbed = /[\\/]src[\\/]embed[\\/]/.test(expect.getState().testPath ?? '')
+
+if (forEmbed && typeof window !== 'undefined' && typeof window.matchMedia !== 'function') {
   window.matchMedia = (query: string): MediaQueryList =>
     ({
       matches: false,
@@ -81,6 +84,8 @@ const schedulerDrained = (): Promise<void> =>
   })
 
 afterEach(async () => {
+  // A test that ran in node (visitor-bundle) has no React work to settle.
+  if (!forEmbed || typeof window === 'undefined') return
   if (mounted.size > 0) {
     const g = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }
     const before = g.IS_REACT_ACT_ENVIRONMENT

@@ -10,7 +10,7 @@
  * a consumer can call `PWFabric.render(...)`, `PWFabric.renderFat(...)`, etc.
  * Importing this module also runs `index.ts`'s side-effect auto-loader.
  *
- * @module @pwfabric/embed/embed-global
+ * @module @pwfabric/runner/embed/embed-global
  */
 
 // No zod (3.0): a block's props are declared in its manifest and applied
@@ -62,7 +62,7 @@ import * as ReactDomClient from 'react-dom/client'
 import * as Runtime from '@pwfabric/runtime'
 import * as Contracts from '@pwfabric/contracts'
 import * as Core from '@pwfabric/core'
-import * as AuthoringBlock from '@pwfabric/authoring/block'
+import { AuthoringCompat } from './authoring-compat.js'
 import { blockJsxRuntime, blockReact } from './stable-html.js'
 
 /**
@@ -75,14 +75,11 @@ const BlockReact = blockReact(React)
 const BlockJsxRuntime = blockJsxRuntime(ReactJsxRuntime)
 
 /**
- * What a block imports from `@pwfabric/authoring` on a visitor's page: the
- * runtime (the package root re-exports it) and what a block calls when its
- * bundle loads (`defineBlock`). Not the whole kit — factories, the custom-block
- * registry and the props validators compose and check blocks in tooling, and
- * a page runs none of them. One object, so the vendor table and the import-map
- * global hand blocks the same instance.
+ * What a block imports from `@pwfabric/authoring` on a visitor's page, one
+ * object so the vendor table and the import-map global hand blocks the same
+ * instance (authoring-compat.ts).
  */
-const Authoring: Readonly<Record<string, unknown>> = Object.freeze({ ...Runtime, ...AuthoringBlock })
+const Authoring = AuthoringCompat
 
 declare global {
   var __PW_VENDOR__: Record<string, unknown> | undefined

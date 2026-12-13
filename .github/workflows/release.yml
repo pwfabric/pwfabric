@@ -5,8 +5,9 @@ name: Release
 # then promote to `latest`.
 #
 # Two kinds of release, told apart by the tag (scripts/release-set.mjs):
-#   v<version>      the core: contracts, core, runtime, runner, compiler, pack,
-#                   embed and authoring, one version for all of them
+#   v<version>      the core: contracts, core, runtime, runner, compiler, pack
+#                   and embed (the deprecated shim of the runner), one version
+#                   for all of them; the frozen authoring package is not in it
 #   cli@<version>   the CLI (@pwfabric/cli) alone, on its own version line
 # A prerelease is <version> = X.Y.Z-next.N (mark the GitHub Release as
 # Pre-release): it is published to `next` and never promoted. A stable core
@@ -20,13 +21,15 @@ name: Release
 # wait in the `release` environment until a required reviewer approves. A pull
 # request, from a fork or not, never reaches them.
 #
-# GitHub Packages: the job's own GITHUB_TOKEN publishes (`packages: write`);
-# no secret is needed. Each package is linked to this repository through the
-# `repository` field of its package.json. It carries versions (and whatever
-# tag the registry honours); `latest` is managed on npmjs only, see
-# RELEASING.md.
+# Registries: a stable release is published to npmjs ONLY, a prerelease to
+# GitHub Packages ONLY (`plan` outputs `registry`: npmjs | github).
 #
-# npmjs: needs the secret NPM_TOKEN in the `release` environment, an npm
+# GitHub Packages (prereleases): the job's own GITHUB_TOKEN publishes
+# (`packages: write`); no secret is needed. Each package is linked to this
+# repository through the `repository` field of its package.json. `latest` is
+# managed on npmjs only, see RELEASING.md.
+#
+# npmjs (stable releases): needs the secret NPM_TOKEN in the `release` environment, an npm
 # automation token with publish AND dist-tag rights on the @pwfabric scope.
 #
 # Verify and promote an existing version (workflow_dispatch, from `main` only):
@@ -67,6 +70,7 @@ jobs:
       version: ${{ steps.plan.outputs.version || steps.plan_dispatch.outputs.version }}
       packages: ${{ steps.plan.outputs.packages || steps.plan_dispatch.outputs.packages }}
       promote: ${{ steps.plan.outputs.promote || steps.plan_dispatch.outputs.promote }}
+      registry: ${{ steps.plan.outputs.registry || steps.plan_dispatch.outputs.registry }}
       cli_version: ${{ steps.plan.outputs.cliVersion || steps.plan_dispatch.outputs.cliVersion }}
       exercise_cli: ${{ steps.plan.outputs.exerciseCli || steps.plan_dispatch.outputs.exerciseCli }}
       sha: ${{ steps.sha.outputs.sha }}
@@ -142,7 +146,7 @@ jobs:
     environment: release
     permissions:
       contents: read
-      # GitHub Packages: the GITHUB_TOKEN publishes the @pwfabric packages.
+      # GitHub Packages (prereleases only): the GITHUB_TOKEN publishes.
       packages: write
       # npm provenance (npmjs path): the registry records which
       # workflow run built each tarball, from which commit.
@@ -151,6 +155,7 @@ jobs:
       KIND: ${{ needs.plan.outputs.kind }}
       VERSION: ${{ needs.plan.outputs.version }}
       PACKAGES: ${{ needs.plan.outputs.packages }}
+      REGISTRY: ${{ needs.plan.outputs.registry }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -178,17 +183,28 @@ jobs:
         run: pnpm -r --filter "./packages/*" test
 
       # A CLI release is only installable when the oldest core its ranges allow
-      # is on npmjs. Check before publishing anything.
-      - name: The CLI's core floor is on npmjs
+      # is on the registry of this release: npmjs for a stable version, GitHub
+      # Packages for a prerelease. Check before publishing anything.
+      - name: The CLI's core floor is on the release's registry
         if: env.KIND == 'cli'
+        env:
+          GH_PACKAGES_TOKEN: ${{ secrets.GITHUB_TOKEN }}
         run: |
           set -euo pipefail
           floor=$(node scripts/release-set.mjs --floor)
+          if [ "$REGISTRY" = github ]; then
+            reg=https://npm.pkg.github.com/
+            rc="$RUNNER_TEMP/floor.npmrc"
+            printf '@pwfabric:registry=%s\n//npm.pkg.github.com/:_authToken=%s\n' "$reg" "$GH_PACKAGES_TOKEN" > "$rc"
+          else
+            reg=https://registry.npmjs.org/
+            rc=/dev/null
+          fi
           for dep in $(node -e 'for (const n of Object.keys(require("./packages/cli/package.json").dependencies)) if (n.startsWith("@pwfabric/")) console.log(n)'); do
             # setup-node's .npmrc sends the @pwfabric scope to GitHub Packages, and a scoped
-            # registry wins over --registry: name the scope's registry and read no .npmrc.
-            npm view "$dep@$floor" version --registry=https://registry.npmjs.org/ --@pwfabric:registry=https://registry.npmjs.org/ --userconfig=/dev/null >/dev/null \
-              || { echo "$dep@$floor (the CLI's floor) is not on npmjs: release the core first"; exit 1; }
+            # registry wins over --registry: name the scope's registry and read no other .npmrc.
+            npm view "$dep@$floor" version --registry="$reg" --@pwfabric:registry="$reg" --userconfig="$rc" >/dev/null \
+              || { echo "$dep@$floor (the CLI's floor) is not on $reg: release the core first"; exit 1; }
           done
 
       # pnpm publishes in dependency order and skips any version already on
@@ -196,8 +212,10 @@ jobs:
       # instead of failing on the packages that made it. Only the package set
       # of the tag is published. The .npmrc that setup-node wrote sends
       # @pwfabric to GitHub Packages and authenticates with NODE_AUTH_TOKEN.
-      # Provenance is an npmjs feature and stays off here.
-      - name: Publish to GitHub Packages (dist-tag next)
+      # Provenance is an npmjs feature and stays off here. A prerelease goes
+      # here and nowhere else; a stable release is not published here at all.
+      - name: Publish to GitHub Packages (dist-tag next, prereleases only)
+        if: needs.plan.outputs.registry == 'github'
         env:
           NODE_AUTH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           NPM_CONFIG_PROVENANCE: 'false'
@@ -207,9 +225,11 @@ jobs:
           pnpm -r "${filters[@]}" publish --access public --no-git-checks --tag next
           echo "Published $PACKAGES $VERSION to GitHub Packages (dist-tag next)" >> "$GITHUB_STEP_SUMMARY"
 
-      # npmjs. It writes its own .npmrc so @pwfabric goes to npmjs for this
-      # step only, and skips any version already on npm, like the step above.
-      - name: Publish to npm (dist-tag next)
+      # npmjs, stable releases only (a prerelease never reaches npmjs). It writes
+      # its own .npmrc so @pwfabric goes to npmjs for this step only, and skips
+      # any version already on npm, like the step above.
+      - name: Publish to npm (dist-tag next, stable releases only)
+        if: needs.plan.outputs.registry == 'npmjs'
         env:
           NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
           NPM_CONFIG_PROVENANCE: 'true'
@@ -226,8 +246,9 @@ jobs:
           NPM_CONFIG_USERCONFIG="$npmrc" pnpm -r "${filters[@]}" publish --access public --no-git-checks --tag next
           echo "Published $PACKAGES $VERSION to npmjs (dist-tag next)" >> "$GITHUB_STEP_SUMMARY"
 
-  # A clean runner, npmjs only, no node_modules of this repository (only the
-  # scripts and one small fixture are checked out). `latest` has not moved:
+  # A clean runner that reads one registry (npmjs for a stable release, GitHub
+  # Packages for a prerelease, with a read-only token), no node_modules of this
+  # repository (only the scripts and one small fixture are checked out). `latest` has not moved:
   # when this job fails, it stays where it was.
   verify:
     needs: [plan, publish]
@@ -237,9 +258,14 @@ jobs:
       ${{ !cancelled() && needs.plan.result == 'success' &&
       (needs.publish.result == 'success' || (github.event_name == 'workflow_dispatch' && needs.publish.result == 'skipped')) }}
     runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      # A prerelease is read from GitHub Packages with the job's own token.
+      packages: read
     env:
       VERSION: ${{ needs.plan.outputs.version }}
       PACKAGES: ${{ needs.plan.outputs.packages }}
+      REGISTRY: ${{ needs.plan.outputs.registry }}
       CLI_VERSION: ${{ needs.plan.outputs.cli_version }}
       EXERCISE_CLI: ${{ needs.plan.outputs.exercise_cli }}
       KIND: ${{ needs.plan.outputs.kind }}
@@ -270,10 +296,13 @@ jobs:
           mkdir -p "$RUNNER_TEMP/cli-tgz"
           (cd packages/cli && pnpm pack --pack-destination "$RUNNER_TEMP/cli-tgz")
 
-      - name: Every package is served by npmjs, then the CLI builds an app
+      - name: Every package is served by the registry, then the CLI builds an app
+        env:
+          # Read by the script for a prerelease only; npmjs is read with no token.
+          NODE_AUTH_TOKEN: ${{ needs.plan.outputs.registry == 'github' && secrets.GITHUB_TOKEN || '' }}
         run: |
           set -euo pipefail
-          args=(--version "$VERSION" --packages "$PACKAGES" --kind "$KIND" --timeout-min "$TIMEOUT_MIN")
+          args=(--version "$VERSION" --packages "$PACKAGES" --kind "$KIND" --timeout-min "$TIMEOUT_MIN" --registry "$REGISTRY")
           if [ "$EXERCISE_CLI" = true ]; then
             args+=(--cli-version "$CLI_VERSION" --foundation packages/cli/src/__fixtures__/j-foundation)
             if [ "$KIND" = core ]; then

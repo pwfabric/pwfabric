@@ -1,7 +1,9 @@
 // node --test scripts/*.test.mjs
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { cliSource, collectPwfabric, npmjsFlags, versionMismatches, servedReason, until } from './release-verify.mjs'
+import { readFileSync } from 'node:fs'
+import { cliSource, collectPwfabric, npmjsFlags, registryFlags, registryFor, registryHosts, userconfigText, versionMismatches, servedReason, until } from './release-verify.mjs'
+import { planRelease } from './release-set.mjs'
 
 const body = { cancel: async () => {} }
 
@@ -86,4 +88,53 @@ test('collectPwfabric reads nested @pwfabric copies from node_modules', async ()
   } finally {
     rmSync(root, { recursive: true, force: true })
   }
+})
+
+test('a prerelease is verified on GitHub Packages, a stable version on npmjs', () => {
+  assert.equal(registryFor('4.4.0-next.1'), 'github')
+  assert.equal(registryFor('4.4.0'), 'npmjs')
+  assert.equal(registryFor('4.4.0-next.1', 'npmjs'), 'npmjs')
+  assert.throws(() => registryFor('4.4.0', 'x'), /github or npmjs/)
+})
+
+test('the GitHub Packages flags and user config name only that registry, with the token in the config', () => {
+  const flags = registryFlags('github', '/x/u.npmrc')
+  assert.deepEqual(flags, ['--registry=https://npm.pkg.github.com/', '--@pwfabric:registry=https://npm.pkg.github.com/', '--userconfig=/x/u.npmrc'])
+  const text = userconfigText('github', 'TKN')
+  assert.match(text, /^@pwfabric:registry=https:\/\/npm\.pkg\.github\.com\/$/m)
+  assert.match(text, /_authToken=TKN/)
+  assert.ok(!text.includes('npmjs'))
+  assert.equal(userconfigText('npmjs', undefined), '')
+  assert.throws(() => userconfigText('github', ''), /packages: read/)
+  assert.deepEqual(registryFlags('npmjs', '/x'), npmjsFlags('/x'))
+})
+
+const planPackages = (v) => [
+  ...['contracts', 'core', 'runtime', 'runner', 'compiler', 'pack', 'embed'].map((n) => ({ name: `@pwfabric/${n}`, version: v, dir: `packages/${n}`, deps: {} })),
+  { name: '@pwfabric/cli', version: v, dir: 'packages/cli', deps: { '@pwfabric/core': `workspace:^${v}` } },
+]
+
+test('a prerelease plan never touches npmjs, a stable plan never touches GitHub Packages', () => {
+  for (const tag of ['v4.4.0-next.1', 'cli@4.4.0-next.1']) {
+    const plan = planRelease(tag, true, planPackages('4.4.0-next.1'))
+    assert.equal(plan.registry, 'github', tag)
+    assert.equal(plan.promote, false, tag)
+    assert.deepEqual(registryHosts(registryFor(plan.version)), ['npm.pkg.github.com'], tag)
+  }
+  for (const tag of ['v4.4.0', 'cli@4.4.0']) {
+    const plan = planRelease(tag, false, planPackages('4.4.0'))
+    assert.equal(plan.registry, 'npmjs', tag)
+    assert.deepEqual(registryHosts(registryFor(plan.version)), ['registry.npmjs.org'], tag)
+  }
+})
+
+test('release.yml publishes a prerelease to GitHub Packages only and a stable release to npmjs only', () => {
+  const yml = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8')
+  const step = (name) => {
+    const at = yml.indexOf(`- name: ${name}`)
+    assert.ok(at > 0, name)
+    return yml.slice(at, yml.indexOf('\n      - ', at + 10) > 0 ? yml.indexOf('\n      - ', at + 10) : undefined)
+  }
+  assert.match(step('Publish to GitHub Packages (dist-tag next, prereleases only)'), /if: needs\.plan\.outputs\.registry == 'github'/)
+  assert.match(step('Publish to npm (dist-tag next, stable releases only)'), /if: needs\.plan\.outputs\.registry == 'npmjs'/)
 })

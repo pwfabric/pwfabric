@@ -48,7 +48,7 @@ export interface EngineLicence {
 /** The licence texts of the engine a pwapp carries. */
 export interface EngineLicences {
   readonly packages: readonly EngineLicence[]
-  /** The renderer's third-party notices (`@pwfabric/embed`'s THIRD-PARTY-NOTICES.txt). */
+  /** The renderer's third-party notices (`@pwfabric/runner`'s THIRD-PARTY-NOTICES.txt). */
   readonly thirdParty: string
 }
 
@@ -89,25 +89,23 @@ let cached: Promise<EngineLicences> | null = null
 
 /**
  * Reads the licences of the installed engine packages a pwapp carries (once
- * per process): the runner; the renderer and, bundled into it, the runtime,
- * the core, the authoring kit and the contracts.
+ * per process): the runner and its renderer; bundled into them, the runtime,
+ * the core and the contracts.
  */
 export function loadEngineLicences(): Promise<EngineLicences> {
   cached ??= (async () => {
-    const embedFile = require.resolve('@pwfabric/embed/embed.js')
-    const embedRoot = packageRoot('@pwfabric/embed', embedFile)
-    const fromEmbed = createRequire(embedFile)
+    const embedFile = require.resolve('@pwfabric/runner/embed.js')
+    const runnerRoot = packageRoot('@pwfabric/runner', embedFile)
+    const fromRunner = createRequire(embedFile)
     const roots: [string, string][] = [
-      ['@pwfabric/runner', packageRoot('@pwfabric/runner', require.resolve('@pwfabric/runner'))],
-      ['@pwfabric/embed', embedRoot],
-      ['@pwfabric/runtime', packageRoot('@pwfabric/runtime', fromEmbed.resolve('@pwfabric/runtime'))],
+      ['@pwfabric/runner', runnerRoot],
+      ['@pwfabric/runtime', packageRoot('@pwfabric/runtime', fromRunner.resolve('@pwfabric/runtime'))],
       ['@pwfabric/core', packageRoot('@pwfabric/core', require.resolve('@pwfabric/core'))],
-      ['@pwfabric/authoring', packageRoot('@pwfabric/authoring', require.resolve('@pwfabric/authoring'))],
       ['@pwfabric/contracts', packageRoot('@pwfabric/contracts', require.resolve('@pwfabric/contracts'))],
     ]
     const [packages, thirdParty] = await Promise.all([
       Promise.all(roots.map(([name, root]) => engineLicence(name, root))),
-      readFile(join(embedRoot, 'THIRD-PARTY-NOTICES.txt'), 'utf8'),
+      readFile(join(runnerRoot, 'THIRD-PARTY-NOTICES.txt'), 'utf8'),
     ])
     return { packages, thirdParty }
   })()
@@ -167,8 +165,8 @@ export function licenceFiles(engine: EngineLicences, packs: readonly SourcePack[
     '  assets/runner.*.js, the runner',
     ...lines(['@pwfabric/runner', '@pwfabric/runtime', '@pwfabric/contracts']),
     '',
-    '  assets/embed.*.js, the renderer',
-    ...lines(['@pwfabric/embed', '@pwfabric/runtime', '@pwfabric/core', '@pwfabric/authoring', '@pwfabric/contracts']),
+    '  assets/embed.*.js, the renderer (also in the runner package)',
+    ...lines(['@pwfabric/runner', '@pwfabric/runtime', '@pwfabric/core', '@pwfabric/contracts']),
     '    third-party packages bundled into it: THIRD-PARTY-NOTICES.txt',
     '',
     ...(packLines.length > 0 ? ['  blocks/ and engines/, the compiled blocks of the packs the app uses', ...packLines, ''] : []),

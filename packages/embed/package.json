@@ -1,7 +1,8 @@
 {
   "name": "@pwfabric/embed",
-  "version": "4.3.1",
-  "description": "Portable embed runtime — renders a PWFabric CanonicalSurface anywhere (thin or fully-offline fat mode) using the real SurfaceRenderer",
+  "version": "4.4.0",
+  "description": "Deprecated: moved into @pwfabric/runner (import from @pwfabric/runner/embed). A thin shim that re-exports it, until 5.0",
+  "deprecated": "Moved into @pwfabric/runner: import from \"@pwfabric/runner/embed\"; embed.js and static.js are at \"@pwfabric/runner/embed.js\" and \"@pwfabric/runner/static.js\". This package is a shim and is removed in 5.0.",
   "type": "module",
   "license": "BUSL-1.1",
   "author": "PhiMajor Solutions",
@@ -28,44 +29,22 @@
   "files": [
     "dist",
     "LICENSE",
-    "THIRD-PARTY-NOTICES.txt",
     "README.md"
   ],
   "engines": {
     "node": ">=22"
   },
   "scripts": {
-    "build": "rm -rf dist && tsup",
-    "dev": "tsup --watch",
-    "test": "vitest run",
-    "test:watch": "vitest",
-    "test:coverage": "vitest run --coverage",
-    "lint": "eslint src",
-    "lint:fix": "eslint src --fix",
-    "typecheck": "tsc --noEmit",
-    "clean": "rm -rf dist tsconfig.tsbuildinfo"
+    "build": "node build-shim.mjs",
+    "test": "node --test test/*.test.mjs",
+    "clean": "rm -rf dist"
   },
   "dependencies": {
-    "@pwfabric/contracts": "workspace:*",
-    "@pwfabric/runtime": "workspace:*"
+    "@pwfabric/runner": "workspace:*"
   },
   "peerDependencies": {
     "react": "^18.0.0 || ^19.0.0",
     "react-dom": "^18.0.0 || ^19.0.0"
-  },
-  "devDependencies": {
-    "@pwfabric/authoring": "workspace:*",
-    "@pwfabric/core": "workspace:*",
-    "@types/node": "^22.20.7",
-    "@types/react": "~19.2.18",
-    "@types/react-dom": "~19.2.7",
-    "@vitest/coverage-v8": "^5.1.2",
-    "jsdom": "^26.0.0",
-    "react": "~19.2.9",
-    "react-dom": "~19.2.9",
-    "tsup": "^8.3.0",
-    "typescript": "^5.4.0",
-    "vitest": "^5.1.2"
   },
   "publishConfig": {
     "access": "public"

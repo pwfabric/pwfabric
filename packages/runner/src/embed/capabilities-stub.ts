@@ -13,7 +13,7 @@
  *   - `staticDataSources()` — turns a record-map of inline data into
  *     `platform/persistence` static data sources for the DataBoundSurfaceRenderer.
  *
- * @module @pwfabric/embed/capabilities-stub
+ * @module @pwfabric/runner/embed/capabilities-stub
  */
 
 import { createEntityFacade, StaticConnector } from '@pwfabric/runtime'

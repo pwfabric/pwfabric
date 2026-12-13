@@ -1,8 +1,11 @@
 # Releasing
 
-The `@pwfabric` packages are published to the npm public registry and to
-GitHub Packages (`https://npm.pkg.github.com`, owner `pwfabric`); see
-[Registries](#registries).
+The two registries split by kind of release. A **stable release** (`X.Y.Z`) is
+published to the npm public registry **only**, under `next`, verified, then
+promoted to `latest`. A **prerelease** (`X.Y.Z-next.N`) is internal: it is
+published to GitHub Packages (`https://npm.pkg.github.com`, owner `pwfabric`)
+**only**, never to npmjs, and is installed with a token. Versions already on
+GitHub Packages stay as they are. See [Registries](#registries).
 
 ## One-time repository setup
 
@@ -34,8 +37,16 @@ GitHub Packages (`https://npm.pkg.github.com`, owner `pwfabric`); see
 
 | | packages | version | tag |
 |---|---|---|---|
-| **core** | `contracts`, `core`, `runtime`, `runner`, `compiler`, `pack`, `embed`, `authoring` | one version for all eight | `v<version>` |
+| **core** | `contracts`, `core`, `runtime`, `runner`, `compiler`, `pack`, `embed` (a deprecated shim) | one version for all seven | `v<version>` |
 | **CLI** | `cli` | its own | `cli@<version>` |
+
+Two packages are transitional and go in 5.0 (ADR-231). `@pwfabric/embed` moved
+into `@pwfabric/runner` (`@pwfabric/runner/embed`, `embed.js`, `static.js`) and
+stays as a thin shim that re-exports it; it is part of the core release and
+keeps the core version. `@pwfabric/authoring` is **frozen** at its last release
+(4.3.1): its source stays in `packages/authoring`, it is listed as frozen in
+`scripts/release-set.mjs` (`FROZEN`), and no tag publishes it, checks its
+version or counts it in the lockstep or the CLI floor. Do not bump it.
 
 The core is released in lockstep. The CLI depends on the core with caret
 ranges inside one major: `"workspace:^4.2.0"` in `packages/cli/package.json`,
@@ -72,8 +83,8 @@ range (`^5.0.0`) picks it up.
    released version under terms that version was not released with.
 2. Create a GitHub Release on that commit and publish it. The tag decides
    what is published (`node scripts/release-set.mjs --tag <tag>` shows it):
-   - `v4.3.0` publishes the eight core packages, all at `4.3.0`;
-   - `cli@4.3.1` publishes `@pwfabric/cli` alone, at `4.3.1`;
+   - `v4.4.0` publishes the seven core packages, all at `4.4.0`;
+   - `cli@4.4.1` publishes `@pwfabric/cli` alone, at `4.4.1`;
    - tick **Pre-release** for `X.Y.Z-next.N` and only then: the workflow
      refuses a mismatch either way.
 3. The `Release` workflow then runs four jobs:
@@ -82,11 +93,17 @@ range (`^5.0.0`) picks it up.
       core), that a stable tag is on `main`, a core prerelease tag on `main` or
       `next-major` and a CLI prerelease tag on `main`, and pins the commit (`sha`) the other jobs build.
    2. **publish** (environment `release`, waits for a reviewer) checks the
-      licences, builds, tests, and publishes the group to **GitHub Packages
-      and npmjs under the dist-tag `next`**, npmjs with provenance. Before a
-      CLI release it checks that the CLI's floor core is on npmjs.
-   3. **verify**, on a clean runner that only reads npmjs (no token, no
-      `node_modules` of this repository), retries for up to 30 minutes, every
+      licences, builds, tests, and publishes the group under the dist-tag
+      `next` to **one** registry: a stable version to npmjs (with provenance,
+      and not to GitHub Packages), a prerelease to GitHub Packages (and not to
+      npmjs; that step is skipped). Before a CLI release it checks that the
+      CLI's floor core is on that same registry.
+   3. **verify**, on a clean runner that reads only that registry (npmjs with
+      no token; GitHub Packages with the job's `GITHUB_TOKEN`, `packages:
+      read`, through a temporary user config that points `@pwfabric` at
+      `npm.pkg.github.com`; `scripts/release-verify.mjs --registry
+      github|npmjs`, derived from the version when omitted), with no
+      `node_modules` of this repository, retries for up to 30 minutes, every
       30 seconds, until `npm view @pwfabric/<pkg>@<version>` succeeds for every
       published package and its tarball URL answers 200 (a registry can list a
       version minutes before it serves the file; on 2.1.0 `core` answered 404
@@ -102,7 +119,8 @@ range (`^5.0.0`) picks it up.
       user config itself: a scoped registry (which setup-node writes for
       GitHub Packages) wins over `--registry`. For a core prerelease the CLI
       steps are skipped (no CLI range of the stable line matches it).
-   4. **promote** (environment `release`, a second approval) runs `npm
+   4. **promote** (environment `release`, a second approval; skipped for a
+      prerelease) runs `npm
       dist-tag add @pwfabric/<pkg>@<version> latest` for each package on
       npmjs. It never moves `latest` backwards: a package whose `latest` is
       already newer is left alone and reported. It fails closed: when the
@@ -167,9 +185,10 @@ promote. The stable `v5.0.0` is cut from `main` after the branch is merged.
 
 ## Registries
 
-### GitHub Packages
+### GitHub Packages (internal prereleases)
 
-The release job publishes every package to `https://npm.pkg.github.com` with
+The release job publishes every package of a **prerelease** to
+`https://npm.pkg.github.com` with
 its own `GITHUB_TOKEN` (`permissions: packages: write`); no secret is needed.
 `actions/setup-node` writes the `.npmrc` (`registry-url`, `scope: @pwfabric`),
 so the registry is chosen in the workflow, not in each `package.json`: the
@@ -178,10 +197,13 @@ never touches the nine `package.json` files. Each package is linked to this
 repository by the `repository` field of its `package.json`. Provenance is an
 npm feature and is not used here.
 
-GitHub Packages carries the versions. Its npm registry has no dist-tag
-management (`npm dist-tag add` is not supported there), so `latest` is moved
-on npmjs only and the promote job does not touch GitHub Packages; whatever tag
-the publish passes is not a channel there. Install from it by exact version.
+GitHub Packages carries the prereleases (and the versions published there
+before this split). Its npm registry has no dist-tag management (`npm
+dist-tag add` is not supported there), so `latest` is moved on npmjs only and
+the promote job does not touch GitHub Packages; whatever tag the publish
+passes is not a channel there. Install from it by exact version. A stable
+release is never published there; the npmjs check happens at the stable
+release, through next, verify and `latest`.
 
 GitHub Packages makes a package private the first time it is published,
 whatever the visibility of the repository. After the first release of a
@@ -208,9 +230,9 @@ repository has been granted read access to that package (the package's
 
 ### npm
 
-Every release is published to `registry.npmjs.org` as well, with provenance,
-first to `next`, then to `latest` after verification. Publishing there was
-paused from 2026-12-09 to 2026-12-13, so 3.15.0 and 4.0.0 are on GitHub
+Every stable release is published to `registry.npmjs.org`, with provenance,
+first to `next`, then to `latest` after verification. A prerelease never goes
+there. Publishing there was paused from 2026-12-09 to 2026-12-13, so 3.15.0 and 4.0.0 are on GitHub
 Packages only; npm goes from 3.14.3 to 4.1.0. The `release` environment must
 hold `NPM_TOKEN`, an npm automation token with publish and dist-tag rights on
 the `@pwfabric` scope.
