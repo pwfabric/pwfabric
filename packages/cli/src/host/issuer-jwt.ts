@@ -51,7 +51,8 @@ const b64urlJson = (part: string): Record<string, unknown> | undefined => {
 export class IssuerKeys {
   private readonly keys = new Map<string, Promise<Map<string, JsonWebKey>>>()
 
-  constructor(private readonly fetchJson: Fetch = (url) => fetch(url)) {}
+  // A redirect is never followed: the origin check on `jwks_uri` would mean nothing if the keys could come from wherever it leads.
+  constructor(private readonly fetchJson: Fetch = (url) => fetch(url, { redirect: 'error' })) {}
 
   private load(issuer: string): Promise<Map<string, JsonWebKey>> {
     const pending = (async () => {

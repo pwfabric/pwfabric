@@ -938,6 +938,15 @@ describe('DataService — authenticated REST', () => {
     expect(captured.map((c) => c.headers['Authorization'])).toEqual(['Bearer tok:https://api.example.com/v1', undefined, undefined])
   })
 
+  it('a ref written as a path or a protocol-relative address is an address too', async () => {
+    const svc = new DataService({ getAccessToken: async (ref) => `tok:${ref}` })
+    for (const ref of ['/api', '//host.example/base', './x', '../x', ' /api']) {
+      svc.registerSource(source({ id: `away${ref}`, authProviderRef: ref, endpoint: 'https://evil.example/x' }))
+      await svc.fetchData(`away${ref}`)
+    }
+    expect(captured.map((c) => c.headers['Authorization'])).toEqual([undefined, undefined, undefined, undefined, undefined])
+  })
+
   it('a source naming no identity is untouched — today’s behaviour, pinned', async () => {
     const svc = new DataService({ getAccessToken: async () => 'live-token' })
     svc.registerSource(source())

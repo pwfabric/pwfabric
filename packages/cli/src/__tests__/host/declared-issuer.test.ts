@@ -1,5 +1,7 @@
 import { afterEach, describe, expect, it } from 'vitest'
 import { generateKeyPairSync, sign } from 'node:crypto'
+import { createServer } from 'node:http'
+import type { AddressInfo } from 'node:net'
 import { IssuerKeys, verifyIssuerToken } from '../../host/issuer-jwt.js'
 import { authAddresses } from '../../host/local-host.js'
 import type { AuthDeclaration } from '../../host/definitions.js'
@@ -43,6 +45,45 @@ describe('issuer key discovery', () => {
     const k = via('http://corp.internal/keys', calls)
     expect(await verifyIssuerToken(jwt({ ...GOOD, iss: 'http://corp.internal' }), { ...CHECK, issuer: 'http://corp.internal' }, k)).toBeUndefined()
     expect(calls).toEqual([])
+  })
+})
+
+describe('issuer key discovery with the default fetcher', () => {
+  async function issuerAt(redirect: 'discovery' | 'keys'): Promise<{ url: string; hits: string[]; close: () => Promise<void> }> {
+    const hits: string[] = []
+    const server = createServer((req, res) => {
+      hits.push(req.url ?? '')
+      const json = (o: unknown): void => void res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify(o))
+      if (req.url === '/.well-known/openid-configuration') {
+        if (redirect === 'discovery') return void res.writeHead(302, { location: '/elsewhere' }).end()
+        return json({ jwks_uri: `http://127.0.0.1:${(server.address() as AddressInfo).port}/keys` })
+      }
+      if (req.url === '/keys') return redirect === 'keys' ? void res.writeHead(302, { location: '/real-keys' }).end() : json({ keys: [jwk] })
+      if (req.url === '/real-keys' || req.url === '/elsewhere') return json({ keys: [jwk] })
+      res.writeHead(404).end()
+    })
+    await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok))
+    const url = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    return { url, hits, close: () => new Promise<void>((ok) => server.close(() => ok())) }
+  }
+  it.each([['discovery'], ['keys']] as const)('refuses a redirect on the %s request', async (where) => {
+    const s = await issuerAt(where)
+    try {
+      const claims = { ...GOOD, iss: s.url }
+      expect(await verifyIssuerToken(jwt(claims), { ...CHECK, issuer: s.url }, new IssuerKeys())).toBeUndefined()
+      expect(s.hits).not.toContain('/real-keys')
+      expect(s.hits).not.toContain('/elsewhere')
+    } finally {
+      await s.close()
+    }
+  })
+  it('reads the keys when nothing redirects', async () => {
+    const s = await issuerAt('none' as never)
+    try {
+      expect(await verifyIssuerToken(jwt({ ...GOOD, iss: s.url }), { ...CHECK, issuer: s.url }, new IssuerKeys())).toBeDefined()
+    } finally {
+      await s.close()
+    }
   })
 })
 

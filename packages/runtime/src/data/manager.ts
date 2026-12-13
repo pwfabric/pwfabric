@@ -57,14 +57,18 @@ interface CacheEntry<T> {
  */
 /**
  * A credential ref that IS an address (an API base) is the visitor's token for that base only:
- * the request must be under it (same origin, same path prefix). A ref that is a plain name is
- * the host's own and is not an address to compare.
+ * the request must be under it (same origin, same path prefix), both read against the page. A ref
+ * that is a plain name is the host's own and is not an address to compare. Unresolvable: refused.
  */
 function refCoversUrl(ref: string, url: string): boolean {
-  if (!/^https?:\/\//i.test(ref)) return true
+  // An address: an http(s) address, or a path (`/api`, `//host/base`, `./x`, `../x`). Anything else is a name.
+  if (!/^(?:https?:|\/|\.\.?\/)/i.test(ref.trim())) return true
+  const page = (globalThis as { location?: { href?: string } }).location?.href
   try {
-    const base = new URL(ref)
-    const target = new URL(url)
+    // Both are read the way the browser reads them: against the page.
+    const base = new URL(ref.trim(), page)
+    const target = new URL(url, page)
+    if (base.protocol !== 'https:' && base.protocol !== 'http:') return false
     const dir = base.pathname.replace(/\/+$/, '')
     return target.origin === base.origin && (dir === '' || target.pathname === dir || target.pathname.startsWith(dir + '/'))
   } catch {
