@@ -117,6 +117,19 @@ function embeddedArg(v: unknown): string {
 /** A value that may not be bound where it was asked to be (an unsafe path segment, a whole address). The request is not sent. */
 class BoundValueError extends Error {}
 
+/**
+ * ONE value as ONE path segment: refused when it is empty, `.` or `..`, or holds a slash, a
+ * backslash or a control character (`encodeURIComponent` leaves `.` alone, so `..` would climb
+ * out of the path with the visitor's token); otherwise URL-encoded. A `%2e%2e` is encoded to
+ * `%252e%252e`, one literal name. Throws `BoundValueError`: the request is not sent.
+ */
+function pathSegment(value: unknown, what: string): string {
+  const text = String(value)
+  // eslint-disable-next-line no-control-regex
+  if (text === '' || text === '.' || text === '..' || /[\\/\x00-\x1f\x7f]/.test(text)) throw new BoundValueError(`unsafe name: ${what} cannot be put in a request path`)
+  return encodeURIComponent(text)
+}
+
 /** A string of a JSON body that IS an address: under an address key (`url`, `path`…), or starting like one (`/…`, `https://…`). */
 function isAddressTemplate(value: string, key: string): boolean {
   return ADDRESS_KEY.test(key) || value.startsWith('/') || /^https?:\/\//i.test(value)
@@ -485,7 +498,7 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
             new HttpEntityConnector(name, {
               baseUrl: origin,
               // Synchronous: every binding is already resolved into the string.
-              entityPathMapper: (entityType) => fill(d.path, { ...bound, entityType: String(entityType) }),
+              entityPathMapper: (entityType) => fill(d.path, { ...bound, entityType: pathSegment(entityType, 'the entity type') }),
               ...(d.params ? { defaultQueryParams: d.params } : {}),
               // `none` means no credential at all: the visitor's token must never reach
               // a host that did not ask for it, so no auth config is passed.
@@ -571,7 +584,7 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
     const sel = planDeclaredQuery(d.query, query.select ? { select: query.select } : {})
     const params = new URLSearchParams({ ...(d.params ?? {}), ...sel.params })
     const qs = params.toString()
-    const url = origin + fill(d.path, { ...bound, entityType: String(entityType) }) + '/' + encodeURIComponent(id) + (qs ? `?${qs}` : '')
+    const url = origin + fill(d.path, { ...bound, entityType: pathSegment(entityType, 'the entity type') }) + '/' + pathSegment(id, 'the id') + (qs ? `?${qs}` : '')
     const answer = await base.exchange('GET', url, undefined, d.query?.headers)
     if (!answer.success) {
       if (answer.code === 404 || /not ?found/i.test(answer.error ?? '')) return []
@@ -609,7 +622,7 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
     const bound = await resolveBindings(overrides)
     const params = new URLSearchParams({ ...(d.params ?? {}), ...plan.params })
     const qs = params.toString()
-    const first = origin + fill(d.path, { ...bound, entityType: String(entityType) }) + (qs ? `?${qs}` : '')
+    const first = origin + fill(d.path, { ...bound, entityType: pathSegment(entityType, 'the entity type') }) + (qs ? `?${qs}` : '')
     const headers = readHeaders(entityType, plan)
     const nextLink = d.query?.next?.link
     const maxPages = d.query?.next?.maxPages ?? 10
@@ -922,7 +935,7 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
       }
       const bound = await resolveBindings({})
       const base = await baseFor({})
-      const answer = await base.exchange('GET', origin + fill(d.path, { ...bound, entityType: String(entityType) }) + '/' + encodeURIComponent(String(id)) + (d.params?.['expand'] ? `?expand=${d.params['expand']}` : ''))
+      const answer = await base.exchange('GET', origin + fill(d.path, { ...bound, entityType: pathSegment(entityType, 'the entity type') }) + '/' + pathSegment(id, 'the id') + (d.params?.['expand'] ? `?expand=${d.params['expand']}` : ''))
       if (!answer.success) return { ok: false, error: answer.error }
       const raw = (Array.isArray(answer.data) ? {} : answer.data) as Record<string, unknown>
       const flat = readFlatten && readFlatten !== '*' ? (raw[readFlatten] as Record<string, unknown> | undefined) : raw
@@ -968,7 +981,15 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
     const alts = (Array.isArray(imageAlts) ? imageAlts : []) as unknown[]
     for (const [index, { file, name: fileName }] of named.entries()) {
       const template = how.paths?.[String(entityType)] ?? how.path
-      const url = origin + fill(template, { ...bound, entityType: encodeURIComponent(String(entityType)), name: encodeURIComponent(fileName) }) + (how.query ? (template.includes('?') ? '&' : '?') + how.query : '')
+      let entityTypeSegment: string
+      let nameSegment: string
+      try {
+        entityTypeSegment = pathSegment(entityType, 'the entity type')
+        nameSegment = pathSegment(fileName, 'the file name')
+      } catch {
+        return { ok: false, error: `UPLOAD_FAILED: unsafe name ("${fileName}")` }
+      }
+      const url = origin + fill(template, { ...bound, entityType: entityTypeSegment, name: nameSegment }) + (how.query ? (template.includes('?') ? '&' : '?') + how.query : '')
       const res = await fetch(url, { method: 'PUT', headers: { ...(await authHeaders()), 'Content-Type': file.type || 'application/octet-stream' }, body: file })
       if (!res.ok) return { ok: false, error: `UPLOAD_FAILED: "${fileName}" (${res.status})` }
       const answer = (await res.json()) as Record<string, unknown>
@@ -1172,8 +1193,8 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
         if (!sent.ok) return { success: false, error: sent.error }
         const data = sent.data
         const bound = await resolveBindings({})
-        const collection = origin + fill(d.path, { ...bound, entityType: String(entityType) })
-        const suffix = fill(how.path ?? '/{id}', { id: encodeURIComponent(String(instanceId)) })
+        const collection = origin + fill(d.path, { ...bound, entityType: pathSegment(entityType, 'the entity type') })
+        const suffix = fill(how.path ?? '/{id}', { id: pathSegment(instanceId, 'the id') })
         const fields = { ...applyTransforms(stripKeys(data)), ...(sent.pictures ?? {}) }
         const body = how.bodyWrap ? { [how.bodyWrap]: fields } : fields
         const base = await baseFor({})

@@ -85,25 +85,25 @@ importers:
         specifier: 1.32.2
         version: 1.32.2(zod@4.6.7)
       '@pwfabric/authoring':
-        specifier: workspace:^4.2.0
+        specifier: workspace:^4.3.0
         version: link:../authoring
       '@pwfabric/compiler':
-        specifier: workspace:^4.2.0
+        specifier: workspace:^4.3.0
         version: link:../compiler
       '@pwfabric/contracts':
-        specifier: workspace:^4.2.0
+        specifier: workspace:^4.3.0
         version: link:../contracts
       '@pwfabric/core':
-        specifier: workspace:^4.2.0
+        specifier: workspace:^4.3.0
         version: link:../core
       '@pwfabric/embed':
-        specifier: workspace:^4.2.0
+        specifier: workspace:^4.3.0
         version: link:../embed
       '@pwfabric/pack':
-        specifier: workspace:^4.2.0
+        specifier: workspace:^4.3.0
         version: link:../pack
       '@pwfabric/runner':
-        specifier: workspace:^4.2.0
+        specifier: workspace:^4.3.0
         version: link:../runner
       esbuild:
         specifier: 0.28.2
