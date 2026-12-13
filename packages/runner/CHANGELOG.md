@@ -4,6 +4,7 @@
 
 ### Security
 
+- The runner tells the data service which base each credential ref belongs to (its own API, or a base the app declared); a ref it does not know gets no token, and a request must be under that base.
 - Theme tokens are checked where they reach the shell's `<style>` or the chrome's inline style, like the runtime's (see its changelog).
 - In a page where a host brokers the tokens (`window.__pwfabric_getToken`), the runner never writes the OAuth refresh token to `sessionStorage` (it stays in memory), drops a stale one, and does not restore a session from storage; the host is always asked for the token.
 - A library file larger than 1 MB (`MAX_READ_BYTES`, the same as a write) is not read: the bundled copy is used.

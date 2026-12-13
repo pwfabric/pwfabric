@@ -79,7 +79,7 @@ import type { EditPolicy } from '@pwfabric/contracts/edit-policy'
 import { loadEnvelopeFrom } from './load-envelope.js'
 import { authErrorMessage, runnerMessages } from './messages.js'
 import { renderNotFound } from './not-found.js'
-import { declaredBaseOf, declaredBasesOf, isOwnApiRef, ownApiBaseOf } from './api-base.js'
+import { declaredBaseOf, declaredBasesOf, isOwnApiRef, ownApiBaseOf, refBaseOf } from './api-base.js'
 import { ownRecordsReceipt } from './own-records.js'
 import { receiptSurfaceId, startPreviewSession, type PreviewPage, type PreviewSession } from './preview-session.js'
 import type { PreviewSurface } from './preview-bridge.js'
@@ -768,6 +768,8 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     },
     // A source that names no ref but whose address is under a declared base.
     refForUrl: (url: string): string | undefined => declaredBaseOf(declaredBases, url)?.base,
+    // The base a ref belongs to: this app's own API, or a base it declared. Any other ref is unknown, and gets no token.
+    refBase: (ref: string): string | undefined => refBaseOf(ref, ownApiBase, declaredBases),
   }
 
   async function route(change?: RouteChange): Promise<void> {

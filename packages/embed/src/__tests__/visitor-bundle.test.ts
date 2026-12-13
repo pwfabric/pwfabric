@@ -190,6 +190,7 @@ describe('embed.js, the visitor bundle', () => {
     // cap, numeric booleans, non-indexed switch, development warnings) and a
     // source may read the rows of another.
     // Unreleased: 160,291 bytes — no token over plain http (the data source and connector checks).
-    expect(gzipSync(code, { level: 9 }).length).toBeLessThan(162_000)
+    // 4.3.1: 162,020 bytes — the security checks (address and credential-ref checks, CSS sink, edit policy depth).
+    expect(gzipSync(code, { level: 9 }).length).toBeLessThan(164_000)
   })
 })

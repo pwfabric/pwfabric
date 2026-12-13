@@ -940,11 +940,12 @@ describe('DataService — authenticated REST', () => {
 
   it('a ref written as a path or a protocol-relative address is an address too', async () => {
     const svc = new DataService({ getAccessToken: async (ref) => `tok:${ref}` })
-    for (const ref of ['/api', '//host.example/base', './x', '../x', ' /api']) {
+    for (const ref of ['/api', '//host.example/base', './x', '../x', ' /api', '_host', '\\api', '\\\\host\\base', 'ht\ttps://other.example']) {
       svc.registerSource(source({ id: `away${ref}`, authProviderRef: ref, endpoint: 'https://evil.example/x' }))
       await svc.fetchData(`away${ref}`)
     }
-    expect(captured.map((c) => c.headers['Authorization'])).toEqual([undefined, undefined, undefined, undefined, undefined])
+    expect(captured).toHaveLength(9)
+    expect(captured.every((c) => c.headers['Authorization'] === undefined)).toBe(true)
   })
 
   it('a source naming no identity is untouched — today’s behaviour, pinned', async () => {

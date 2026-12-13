@@ -248,6 +248,15 @@ export interface DataServiceConfig {
    */
   readonly refForUrl?: (url: string) => string | undefined
   /**
+   * The ADDRESS a credential ref belongs to, as the host knows it: the base the token is for, or
+   * `undefined` when the host knows no such ref (the source then gets no token). Present, it is
+   * the only judge: the data service sends the token only to a request under the base it returns
+   * (same origin and path prefix, both read against the page). Absent, a ref written as a plain
+   * identifier (`^[a-z][a-z0-9_-]*$`) is the host's own name and is not compared; any other ref is
+   * read as an address and compared the same way.
+   */
+  readonly refBase?: (ref: string) => string | undefined
+  /**
    * The platform's own API origin — and ONLY requests to it carry credentials.
    *
    * The platform store is a REST resource like any other, so it goes through
