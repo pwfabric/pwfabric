@@ -1,5 +1,15 @@
 # @pwfabric/runtime
 
+## 4.3.0
+
+### Security
+
+- A declared connector refuses an unsafe bound path segment and sends nothing. An entity type, a record id or a file name of `.`, `..` or empty, or holding `/`, `\` or a control character, was only passed through `encodeURIComponent` (which leaves `.` alone) or not encoded at all, so `..` climbed out of the upload, read, update or expand path with the visitor's token. The upload answers `UPLOAD_FAILED: unsafe name`; the other paths fail with an error. A value such as `%2e%2e` is encoded as one literal segment.
+
+### Added
+
+- This package's `MAJOR.MINOR` is the runtime contract a pack binds to (`pwpack.json` `"runtime"`, `RUNTIME_CONTRACT` in `@pwfabric/contracts`, now `4.3`). A pack declaring `"4"` or `"4.2"` stays compatible. See the README.
+
 ## 4.2.0
 
 ### Added

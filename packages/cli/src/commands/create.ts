@@ -9,7 +9,7 @@ import { hashPack, packContent, validatePack } from '@pwfabric/pack'
 import type { Command, CommandIO, ParsedArgs } from './types.js'
 import { boolFlag, guard, stringFlag, UsageError } from './lib/flags.js'
 import { cacheDir, cacheRelDir, readPackSource, resolveFrom, writePackFolder, ATOMS_README } from './lib/project.js'
-import { caretRange, engineRange, engineVersion, formatIdentity, formatJson } from './lib/identity.js'
+import { caretRange, runtimeMajor, formatIdentity, formatJson } from './lib/identity.js'
 import { CommandFailure } from './lib/failure.js'
 import { createPack } from './lib/scaffold.js'
 import { packFromPhiWebs, type AddPackDeps, type PhiWebsPack } from './add.js'
@@ -213,8 +213,8 @@ export async function createApp(options: CreateAppOptions): Promise<CreatedApp> 
     id: `@pwpack/local/${name}`,
     projectId,
     version: '0.1.0',
-    formatVersion: '1.1',
-    engines: { pwfabric: engineRange(options.engineVersion ?? engineVersion()) },
+    formatVersion: '1.3',
+    runtime: runtimeMajor(options.engineVersion),
     requires: [{ id: foundationId, range: caretRange(foundationVersion) }],
     license: { fork: true, redistribute: true },
     app: { entry: 'home', surfaceOrder: ['home'] },

@@ -53,7 +53,7 @@ my-shop/
 ```
 
 `pwpack.json` members are always written in the order `id`, `version`,
-`formatVersion`, `engines`, `requires`, `license`, `app`, `packs`, with
+`formatVersion`, `engines`, `runtime`, `requires`, `license`, `app`, `packs`, with
 two-space indentation.
 
 ## Commands
@@ -85,14 +85,14 @@ looks for it in this order:
 The foundation's pack content
 (not its tooling — `package.json`, `scripts/`, tests) is copied into
 `.pwf/packs/` and pinned by its content hash, so later commands work offline.
-`engines.pwfabric` covers the engine version `pwf` was installed with, up to
-the next major. A folder that is not empty is refused unless `--force` is
+`runtime` is the major of the runtime contract of the engine `pwf` was installed
+with (for example `"4"`). A folder that is not empty is refused unless `--force` is
 given (existing files are kept, generated ones overwritten).
 
 ### `pwf create --pack <name> [--dir <path>] [--id <pack id>] [--requires <folder|.pwpack>] [--force]`
 
 Creates an empty pack folder: `pwpack.json` (id `@pwpack/<name>` unless `--id`
-is given, version `0.1.0`, `engines.pwfabric` this engine's major, `requires`
+is given, version `0.1.0`, `runtime` this engine's runtime major, `requires`
 empty), `README.md`, `atoms/README.md` and `.gitignore`. No block is written;
 add one with `pwf add block`. `--requires` names a pack this one stands on: it
 is cached, pinned and required as `pwf add` does. The name is kebab-case, 2–50

@@ -28,7 +28,7 @@ import {
 import { checkDarkPalette, checkThemeBlocks, checkThemeReach } from '@pwfabric/pack'
 import { IdentityProviderSchema } from '@pwfabric/contracts/schemas'
 import { isTitleTemplate, pluralProblems, RENDERER_MESSAGE_IDS, RUNNER_MESSAGE_IDS } from '@pwfabric/runner'
-import { localesOf, PAGE_SLOT_TYPE } from '@pwfabric/contracts'
+import { localesOf, PAGE_SLOT_TYPE, RUNTIME_CONTRACT } from '@pwfabric/contracts'
 import { checkLook, servedPages } from './look.js'
 import { cacheDir, cacheRelDir, readCachedPack } from './project.js'
 import { engineVersion, pinsOf } from './identity.js'
@@ -991,8 +991,17 @@ export async function validateProject(root: string, pack: PackFolder): Promise<P
   const sources = loaded ? blockSourcesOf(loaded) : []
   const fieldIssues = checkRowFields(pack, connectionFieldSets(pack, sources))
   const engineIssues: PackIssue[] = loaded
-    ? engineRangeDiagnostics(loaded, engineVersion()).map((d) => ({ severity: 'error', code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }))
+    ? engineRangeDiagnostics(loaded, engineVersion()).map((d) => ({ severity: d.severity, code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }))
     : []
+  // A folder that states an engine range and no runtime contract: still read, but the range is the old way to say it.
+  if (result.identity?.engines?.pwfabric && result.identity.runtime === undefined) {
+    engineIssues.push({
+      severity: 'warning',
+      code: 'RUNTIME_NOT_DECLARED',
+      path: 'pwpack.json',
+      message: `pwpack.json declares engines.pwfabric "${result.identity.engines.pwfabric}" and no runtime; add "runtime": "${RUNTIME_CONTRACT.split('.')[0]}" (the runtime contract the ${result.identity.app ? 'app' : 'pack'} is made for) and remove engines`,
+    })
+  }
   const issues = [...result.issues, ...pinIssues, ...checkRequiresAgainstPins(result.identity), ...checkCompanionImports(pack, result.atoms), ...engineIssues, ...checkSeeds(root), ...checkEntities(root), ...checkAccess(root), ...checkSignIn(root), ...checkSignedOutSources(root), ...checkMessages(root, placedBlockWords(sources, injectedProps(root))), ...checkTitleTemplate(root), ...checkPlanScripts(root), ...checkFavicon(root, pack), ...checkFontMetrics(root, pack), ...checkReservedSources(root), ...checkSourceLimits(root), ...checkStatusKeys(root), ...(loaded ? checkPages(loaded) : []), ...propIssues(sources), ...(loaded ? checkThemeBlocks(pack, sources) : []), ...(loaded ? checkDarkPalette(pack, sources) : []), ...checkThemeReach(pack), ...(loaded ? checkConnectionPaths(pack, sources) : []), ...(loaded ? checkThemeNames(loaded) : []), ...(loaded ? wornThemeFontIssues(loaded).map((d) => ({ severity: d.severity, code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }) as PackIssue) : []), ...fieldIssues, ...(loaded ? checkLook(loaded) : [])]
   return { ...result, issues, ok: !issues.some((i) => i.severity === 'error') }
 }

@@ -10,7 +10,7 @@ import { dirname, join } from 'node:path'
 import { blockTypeNames, hashPack, packContent, packFromRecord, validatePack } from '@pwfabric/pack'
 import { UsageError } from './flags.js'
 import { cacheDir, readPackSource, readProject, writePackFolder } from './project.js'
-import { caretRange, engineRange, engineVersion, formatIdentity, formatJson, readIdentityFile } from './identity.js'
+import { caretRange, runtimeMajor, formatIdentity, formatJson, readIdentityFile } from './identity.js'
 
 /** A pack or block name: kebab-case, starting with a letter, 2–50 characters. */
 export const SCAFFOLD_NAME = /^[a-z][a-z0-9]*(-[a-z0-9]+)*$/
@@ -132,8 +132,8 @@ export async function createPack(options: CreatePackOptions): Promise<CreatedPac
   const identity: Record<string, unknown> = {
     id,
     version: '0.1.0',
-    formatVersion: '1.1',
-    engines: { pwfabric: engineRange(options.engineVersion ?? engineVersion()) },
+    formatVersion: '1.3',
+    runtime: runtimeMajor(options.engineVersion),
     requires: requirement ? [{ id: requirement.id, range: requirement.range }] : [],
     ...(requirement ? { packs: [{ id: requirement.id, version: requirement.version, hash: requirement.hash }] } : {}),
   }

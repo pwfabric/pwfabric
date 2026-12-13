@@ -1,5 +1,15 @@
 # @pwfabric/contracts
 
+## 4.3.0
+
+### Added
+
+- `pwpack.json` `runtime`: the runtime contract a pack binds to, `"4"` or `"4.2"` (`PwpackIdentity.runtime`, `PwpackIdentitySchema`; format 1.3). `RUNTIME_CONTRACT` (now `4.3`) is the `MAJOR.MINOR` of `@pwfabric/runtime`; `isRuntimeCompatible(packRuntime, engineRuntime?)` is true when the majors are equal and the engine's minor is at least the pack's; `parseRuntimeContract` and `PWPACK_RUNTIME_PATTERN` read and check a value. A test fails when `RUNTIME_CONTRACT` and the runtime package's version disagree.
+
+### Changed
+
+- `PwpackIdentity.engines` is documented as the older way to state compatibility: ignored when `runtime` is present. Still read, not removed.
+
 ## 4.2.0
 
 ### Changed

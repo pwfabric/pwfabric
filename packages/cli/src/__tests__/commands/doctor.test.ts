@@ -40,6 +40,7 @@ describe('pwf doctor', () => {
     const { root, env } = await app()
     await rm(join(root, '.pwf', 'packs'), { recursive: true })
     const id = JSON.parse(await readFile(join(root, 'pwpack.json'), 'utf8'))
+    delete id.runtime
     id.engines = { pwfabric: '>=99 <100' }
     await writeFile(join(root, 'pwpack.json'), JSON.stringify(id))
     const c = capture(root, env)
@@ -48,11 +49,25 @@ describe('pwf doctor', () => {
     expect(err).toMatch(/ERROR PIN_NOT_CACHED: @pwpack\/fixture\/foundation@1\.2\.0 is pinned but not in \.pwf\/packs/)
     expect(err).toMatch(/fix: pwf add @pwpack\/fixture\/foundation@1\.2\.0/)
     expect(err).toMatch(/ERROR ENGINE_RANGE_EXCLUDED: .*">=99 <100"/)
-    expect(err).toMatch(/fix: move the folder to this engine and set engines\.pwfabric to ">=\d+\.\d+ <\d+"/)
+    expect(err).toMatch(/fix: move the folder to this engine and set runtime to "\d+" in pwpack\.json/)
     const j = capture(root, env)
     await runDoctor(parseArgs(['doctor', '--json']).args, j.io, deps)
     const report = JSON.parse(j.out.join('\n'))
     expect(report.folder.pins[0]).toEqual({ id: '@pwpack/fixture/foundation', version: '1.2.0', cached: false })
+  })
+
+  it('names the runtime contract when a folder declares one this engine does not implement', async () => {
+    const { root, env } = await app()
+    const id = JSON.parse(await readFile(join(root, 'pwpack.json'), 'utf8'))
+    id.runtime = '99'
+    id.engines = { pwfabric: '>=0.0.1 <1000' }
+    await writeFile(join(root, 'pwpack.json'), JSON.stringify(id))
+    const c = capture(root, env)
+    expect(await runDoctor(parseArgs(['doctor']).args, c.io, deps)).toBe(1)
+    const err = c.err.join('\n')
+    expect(err).toMatch(/ERROR RUNTIME_CONTRACT_EXCLUDED: .*runtime "99"/)
+    expect(err).not.toContain('ENGINE_RANGE_EXCLUDED')
+    expect(c.text()).toMatch(/runtime "99", engines\.pwfabric ".*" \(ignored\)/)
   })
 
   it('reads the saved session, the languages and the font files', async () => {

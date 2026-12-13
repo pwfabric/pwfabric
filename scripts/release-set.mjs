@@ -21,6 +21,7 @@
  * Usage:
  *   node scripts/release-set.mjs --tag <tag> [--prerelease true|false] [--github-output]
  *   node scripts/release-set.mjs --floor      print the lowest core version the CLI allows
+ *   node scripts/release-set.mjs --floor-plan the floor, the core version here, and whether the floor is this checkout's core
  *
  * `--prerelease` is the GitHub Release's own Pre-release flag; it has to agree
  * with the version. With `--github-output` the result is also appended to
@@ -136,6 +137,18 @@ export function planRelease(tag, prereleaseFlag, packages) {
   }
 }
 
+/**
+ * Where the floor leg gets its core. When the floor IS the core version of this
+ * checkout (a release that raises the floor to itself), there is no tag for it
+ * yet and this checkout's core is that core: `current` is true. Otherwise the
+ * core is built from the tag `v<floor>`.
+ */
+export function floorPlan(packages) {
+  const floor = cliFloor(packages)
+  const coreVersion = packages.find((p) => p.name !== CLI)?.version
+  return { floor, coreVersion, current: floor === coreVersion, tag: `v${floor}` }
+}
+
 function main(argv) {
   const arg = (name) => {
     const at = argv.indexOf(name)
@@ -144,6 +157,10 @@ function main(argv) {
   const packages = readPackages()
   if (argv.includes('--floor')) {
     console.log(cliFloor(packages))
+    return
+  }
+  if (argv.includes('--floor-plan')) {
+    console.log(JSON.stringify(floorPlan(packages)))
     return
   }
   const tag = arg('--tag')

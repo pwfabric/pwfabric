@@ -25,6 +25,10 @@ ESM only: import it from an ES module (`"type": "module"` or `.mjs`). Node 22+. 
 | `CapabilityBuilder`, `defineCapability` | Declare a capability |
 | Block, surface, event and manifest types and schemas | The shapes a pwpack and a pwapp are made of |
 
+## The runtime contract
+
+`RUNTIME_CONTRACT` (for example `"4.2"`) is the `MAJOR.MINOR` of `@pwfabric/runtime`: the surface a pack's blocks, receipts and connectors rely on. A pack's `pwpack.json` `runtime` (`"4"` or `"4.2"`) binds it to that contract, and `isRuntimeCompatible(packRuntime, engineRuntime = RUNTIME_CONTRACT)` is true when the majors are equal and the engine's minor is at least the pack's. `parseRuntimeContract` reads one value. A contracts test fails when the constant differs from the runtime package's version.
+
 ## Declared engines
 
 A connector atom can `declare` its engine as data (`engineDeclarationSchema`,

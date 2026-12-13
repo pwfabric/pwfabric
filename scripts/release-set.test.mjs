@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { currentLatest, decide } from './release-promote.mjs'
-import { cliFloor, compare, parseTag, planRelease, readPackages } from './release-set.mjs'
+import { cliFloor, compare, floorPlan, parseTag, planRelease, readPackages } from './release-set.mjs'
 
 const core = (v) =>
   ['contracts', 'core', 'runtime', 'runner', 'compiler', 'pack', 'embed', 'authoring'].map((n) => ({
@@ -105,4 +105,9 @@ test('promote fails closed', () => {
   assert.throws(() => decide('npm ERR! code E404', '4.3.0'), /not a valid/)
   assert.throws(() => decide('4.2.0', 'latest'), /not a valid/)
   assert.throws(() => decide('4.2.0', '4.3'), /not a valid/)
+})
+
+test('the floor leg: this checkout\'s core when the floor is its own version, else the floor\'s tag', () => {
+  assert.deepEqual(floorPlan(pkgs('4.3.0', '4.3.0', '4.3.0')), { floor: '4.3.0', coreVersion: '4.3.0', current: true, tag: 'v4.3.0' })
+  assert.deepEqual(floorPlan(pkgs('4.3.0', '4.3.0', '4.2.0')), { floor: '4.2.0', coreVersion: '4.3.0', current: false, tag: 'v4.2.0' })
 })

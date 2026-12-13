@@ -1,11 +1,20 @@
 # @pwfabric/cli
 
-## Unreleased
+## 4.3.0
+
+Depends on the core with `^4.3.0`; ships with core 4.3.0.
+
+### Added
+
+- A pack or app binds to the runtime contract it needs with `pwpack.json` `"runtime": "4"` (or `"4.2"`) instead of an engine version range. `pwf validate`, `pwf build` and `pwf doctor` judge `runtime` against this engine's runtime contract and refuse a folder or pinned pack it does not fit with `RUNTIME_CONTRACT_EXCLUDED` (an error), the way `ENGINE_RANGE_EXCLUDED` refuses a range.
+- `pwf validate` warns `RUNTIME_NOT_DECLARED` when `pwpack.json` declares `engines.pwfabric` and no `runtime`: add `"runtime"` and remove `engines`. A folder with both is judged by `runtime`; `engines` is ignored, with an `ENGINES_IGNORED` note (info).
 
 ### Changed
 
-- The CLI has its own version line and its own release tag, `cli@<version>`; the core packages keep releasing together under `v<version>`. The CLI depends on the core with caret ranges inside one major (`@pwfabric/core: ^4.2.0` and so on, the oldest core it is tested with), where it used to pin the exact core version, so a core release no longer needs a CLI release.
+- The CLI has its own version line and its own release tag, `cli@<version>`; the core packages keep releasing together under `v<version>`. The CLI depends on the core with caret ranges inside one major (`@pwfabric/core: ^4.3.0` and so on, the oldest core it is tested with), where it used to pin the exact core version, so a core release no longer needs a CLI release.
 - Releases are published to the dist-tag `next`, verified on npmjs from a clean machine, and only then promoted to `latest` (see `RELEASING.md`).
+- `pwf create` and `pwf create --pack` write `"runtime": "<major>"` and `"formatVersion": "1.3"` in place of `engines.pwfabric`.
+- Migration: in each `pwpack.json`, replace `"engines": { "pwfabric": ">=4.0 <5" }` with `"runtime": "4"` (add the minor, `"4.2"`, if the pack uses a feature added in that minor). A pack without `runtime` is judged by its range as before.
 
 ## 4.2.0
 

@@ -1,6 +1,6 @@
 {
   "name": "@pwfabric/cli",
-  "version": "4.2.0",
+  "version": "4.3.0",
   "description": "The PWFabric command line: create, develop, validate, pack and run PWFabric applications without any hosted service",
   "type": "module",
   "license": "Apache-2.0",
@@ -63,13 +63,13 @@
   },
   "dependencies": {
     "@modelcontextprotocol/sdk": "1.32.2",
-    "@pwfabric/authoring": "workspace:^4.2.0",
-    "@pwfabric/compiler": "workspace:^4.2.0",
-    "@pwfabric/contracts": "workspace:^4.2.0",
-    "@pwfabric/core": "workspace:^4.2.0",
-    "@pwfabric/embed": "workspace:^4.2.0",
-    "@pwfabric/pack": "workspace:^4.2.0",
-    "@pwfabric/runner": "workspace:^4.2.0",
+    "@pwfabric/authoring": "workspace:^4.3.0",
+    "@pwfabric/compiler": "workspace:^4.3.0",
+    "@pwfabric/contracts": "workspace:^4.3.0",
+    "@pwfabric/core": "workspace:^4.3.0",
+    "@pwfabric/embed": "workspace:^4.3.0",
+    "@pwfabric/pack": "workspace:^4.3.0",
+    "@pwfabric/runner": "workspace:^4.3.0",
     "esbuild": "0.28.2",
     "zod": "^4.6.7"
   },

@@ -8,7 +8,7 @@
  */
 import { stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import type { AtomRef, PwpackIdentity } from '@pwfabric/contracts'
+import { RUNTIME_CONTRACT, isRuntimeCompatible, type AtomRef, type PwpackIdentity } from '@pwfabric/contracts'
 import {
   DEFAULT_IGNORED_NAMES,
   PackError,
@@ -217,39 +217,95 @@ export function atomsOf(source: SourcePack): readonly AtomRef[] {
 }
 
 /**
- * ENGINE_RANGE_EXCLUDED (an error): the app, or a pack it pins, declares an
- * `engines.pwfabric` range the running engine is not in (pwpack-format
- * `engines`). Such a folder was written for another engine — its receipts and
- * blocks speak that engine's contract — so `pwf validate` and `pwf build`
- * refuse it instead of building something that half works. A folder that
- * declares no range is not judged.
+ * Whether a folder's identity runs on this engine, and what to say when it
+ * does not or when it states both ways of saying so. `runtime` (the runtime
+ * contract, pwpack-format `runtime`) wins when present and `engines.pwfabric`
+ * is then ignored; a folder with no `runtime` is judged by its range, as
+ * before; one with neither is not judged.
  */
-export function engineRangeDiagnostics(sources: LoadedSources, engine: string): AssembleDiagnostic[] {
+export interface Compatibility {
+  readonly ok: boolean
+  /** Which declaration decided: `runtime`, `engines`, or `none` (neither is declared). */
+  readonly by: 'runtime' | 'engines' | 'none'
+  /** `RUNTIME_CONTRACT_EXCLUDED` or `ENGINE_RANGE_EXCLUDED` when `ok` is false. */
+  readonly code?: 'RUNTIME_CONTRACT_EXCLUDED' | 'ENGINE_RANGE_EXCLUDED'
+  /** The declaration that excludes this engine, as written. */
+  readonly declared?: string
+  /** True when `runtime` decided and `engines.pwfabric` was also written (and so ignored). */
+  readonly enginesIgnored: boolean
+}
+
+export function judgeCompatibility(
+  identity: { readonly runtime?: string; readonly engines?: { readonly pwfabric?: string } } | null | undefined,
+  engine: string,
+  runtime: string = RUNTIME_CONTRACT
+): Compatibility {
+  const range = identity?.engines?.pwfabric
+  const hasRange = typeof range === 'string' && range.trim() !== ''
+  if (typeof identity?.runtime === 'string') {
+    return isRuntimeCompatible(identity.runtime, runtime)
+      ? { ok: true, by: 'runtime', enginesIgnored: hasRange }
+      : { ok: false, by: 'runtime', code: 'RUNTIME_CONTRACT_EXCLUDED', declared: identity.runtime, enginesIgnored: hasRange }
+  }
+  if (!hasRange) return { ok: true, by: 'none', enginesIgnored: false }
+  return satisfiesSemverRange(releaseOf(engine), range)
+    ? { ok: true, by: 'engines', enginesIgnored: false }
+    : { ok: false, by: 'engines', code: 'ENGINE_RANGE_EXCLUDED', declared: range, enginesIgnored: false }
+}
+
+/**
+ * RUNTIME_CONTRACT_EXCLUDED / ENGINE_RANGE_EXCLUDED (errors): the app, or a
+ * pack it pins, declares a `runtime` contract this engine does not implement
+ * (another major, or a minor above the engine's), or, with no `runtime`, an
+ * `engines.pwfabric` range the running engine is not in (pwpack-format
+ * `runtime`, `engines`). Such a folder was written for another engine: its
+ * receipts and blocks speak that engine's contract. `pwf validate` and
+ * `pwf build` refuse it instead of building something that half works. A
+ * folder that declares neither is not judged. `ENGINES_IGNORED` (info) notes
+ * a folder that declares both: `runtime` decided.
+ */
+export function engineRangeDiagnostics(sources: LoadedSources, engine: string, runtime: string = RUNTIME_CONTRACT): AssembleDiagnostic[] {
   const out: AssembleDiagnostic[] = []
-  const judge = (range: string | undefined, label: string, path: string, fix: string): void => {
-    if (typeof range !== 'string' || range.trim() === '' || satisfiesSemverRange(releaseOf(engine), range)) return
-    out.push({
-      severity: 'error',
-      code: 'ENGINE_RANGE_EXCLUDED',
-      path,
-      message: `${label} declares engines.pwfabric "${range}", which excludes this engine (${engine}); ${fix}`,
-    })
+  const judge = (
+    identity: PwpackIdentity | null | undefined,
+    label: string,
+    path: string,
+    fixes: { readonly runtime: string; readonly engines: string }
+  ): void => {
+    const verdict = judgeCompatibility(identity, engine, runtime)
+    if (verdict.enginesIgnored) {
+      out.push({
+        severity: 'info',
+        code: 'ENGINES_IGNORED',
+        path,
+        message: `${label} declares both runtime "${identity?.runtime}" and engines.pwfabric "${identity?.engines?.pwfabric}"; runtime decides and engines is ignored (remove engines)`,
+      })
+    }
+    if (verdict.code === 'RUNTIME_CONTRACT_EXCLUDED') {
+      out.push({
+        severity: 'error',
+        code: 'RUNTIME_CONTRACT_EXCLUDED',
+        path,
+        message: `${label} declares runtime "${verdict.declared}", which this engine does not implement (its runtime contract is ${runtime}); ${fixes.runtime}`,
+      })
+    } else if (verdict.code === 'ENGINE_RANGE_EXCLUDED') {
+      out.push({
+        severity: 'error',
+        code: 'ENGINE_RANGE_EXCLUDED',
+        path,
+        message: `${label} declares engines.pwfabric "${verdict.declared}", which excludes this engine (${engine}); ${fixes.engines}`,
+      })
+    }
   }
   if (sources.identity) {
-    judge(
-      sources.identity.engines?.pwfabric,
-      'the app',
-      'pwpack.json',
-      `move the app to this engine and set engines.pwfabric to "${engineRange(engine)}", or run it with an engine the range names`
-    )
+    judge(sources.identity, 'the app', 'pwpack.json', {
+      runtime: `move the app to an engine whose runtime contract is ${sources.identity.runtime ?? runtime}, or set runtime to "${runtime}" after checking it against this engine`,
+      engines: `move the app to this engine and set engines.pwfabric to "${engineRange(engine)}", or run it with an engine the range names`,
+    })
   }
   for (const pack of sources.packs) {
-    judge(
-      pack.validation.identity?.engines?.pwfabric,
-      `${pack.id}@${pack.version}`,
-      `${pack.label}/pwpack.json`,
-      `pin a version of ${pack.id} made for this engine (\`pwf add ${pack.id}@<version>\`)`
-    )
+    const fix = `pin a version of ${pack.id} made for this engine (\`pwf add ${pack.id}@<version>\`)`
+    judge(pack.validation.identity, `${pack.id}@${pack.version}`, `${pack.label}/pwpack.json`, { runtime: fix, engines: fix })
   }
   return out
 }
