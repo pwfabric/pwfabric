@@ -145,3 +145,13 @@ export function declaredBaseOf(bases: readonly DeclaredBase[], url: string): Dec
   }
   return best
 }
+
+/**
+ * The base a credential ref belongs to: this app's own API (`ownBase`) or a declared base, else
+ * `undefined` (an unknown ref, a name, a path nobody declared: no token). The data service sends
+ * the token only to a request under the base returned here.
+ */
+export function refBaseOf(ref: string, ownBase: string | null, declared: readonly DeclaredBase[]): string | undefined {
+  if (isOwnApiRef(ref, ownBase)) return ownBase ?? undefined
+  return declared.find((b) => b.base === trimSlashes(ref))?.base
+}

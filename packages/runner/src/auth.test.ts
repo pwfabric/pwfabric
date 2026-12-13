@@ -241,6 +241,23 @@ describe('createAuthBridge — the door token', () => {
     }
   })
 
+  it('in a hosted page (host token seam) never writes a refresh token to sessionStorage, and drops a stale one', async () => {
+    const seam = vi.fn(async () => 'host-token')
+    g.window = { __pwfabric_getToken: seam }
+    try {
+      const key = `pwapp_pkce_rt:${authScopeKey(DOOR)}`
+      ;(g.sessionStorage as Storage).setItem(key, 'stale-rt')
+      const bridge = await signedInBridge(DOOR, tokenEndpoint([DATA, DOOR_TOKEN]))
+      expect(await bridge.getDoorToken()).toBe('door-jwt')
+      const store = g.sessionStorage as Storage
+      for (let i = 0; i < store.length; i++) expect(store.getItem(store.key(i) as string), String(store.key(i))).not.toMatch(/^rt-|stale-rt/)
+      expect(store.getItem(key)).toBeNull()
+      expect(await bridge.getAccessToken()).toBe('host-token')
+    } finally {
+      delete g.window
+    }
+  })
+
   it('redeems the refresh token for the audience, leaving the data token untouched', async () => {
     const fetchMock = tokenEndpoint([DATA, DOOR_TOKEN])
     const bridge = await signedInBridge(DOOR, fetchMock)

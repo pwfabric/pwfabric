@@ -8,6 +8,7 @@
  * for a page path, as an SPA fallback.
  */
 import { createHash } from 'node:crypto'
+import { refuseForeignHost } from './host-header.js'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import { brotliCompressSync, constants as zlibConstants, gzipSync } from 'node:zlib'
 import { readFile, stat } from 'node:fs/promises'
@@ -429,6 +430,7 @@ function compressed(body: Uint8Array, encoding: 'br' | 'gzip'): Uint8Array {
 export function startStaticServer(options: StaticServerOptions): Promise<StaticServer> {
   const hostname = options.hostname ?? '127.0.0.1'
   const server = createServer((req, res) => {
+    if (refuseForeignHost(req, res, hostname)) return
     handle(options.source, req, res, options.host, options.hostPrefix, options.cors ?? new Set()).catch(() => {
       if (!res.headersSent) res.writeHead(500, TEXT)
       res.end('internal error\n')

@@ -13,6 +13,7 @@
  * Keys are fetched once per issuer and refetched when a token names a key
  * id the cached set does not hold (the issuer rolled its keys).
  */
+import { insecureTokenUrlReason } from '@pwfabric/contracts/secure-url'
 import { createPublicKey, verify, type JsonWebKey } from 'node:crypto'
 import type { Principal } from './tokens.js'
 
@@ -50,14 +51,21 @@ const b64urlJson = (part: string): Record<string, unknown> | undefined => {
 export class IssuerKeys {
   private readonly keys = new Map<string, Promise<Map<string, JsonWebKey>>>()
 
-  constructor(private readonly fetchJson: Fetch = (url) => fetch(url)) {}
+  // A redirect is never followed: the origin check on `jwks_uri` would mean nothing if the keys could come from wherever it leads.
+  constructor(private readonly fetchJson: Fetch = (url) => fetch(url, { redirect: 'error' })) {}
 
   private load(issuer: string): Promise<Map<string, JsonWebKey>> {
     const pending = (async () => {
+      const issuerRefusal = insecureTokenUrlReason(issuer, 'the issuer')
+      if (issuerRefusal) throw new Error(issuerRefusal)
       const disc = await this.fetchJson(`${issuer.replace(/\/+$/, '')}/.well-known/openid-configuration`)
       if (!disc.ok) throw new Error('issuer discovery failed')
       const jwksUri = ((await disc.json()) as { jwks_uri?: unknown }).jwks_uri
       if (typeof jwksUri !== 'string') throw new Error('issuer publishes no jwks_uri')
+      // The keys come from the issuer's own origin, over https (or loopback): a discovery document does not send this machine anywhere else.
+      const jwksRefusal = insecureTokenUrlReason(jwksUri, 'jwks_uri')
+      if (jwksRefusal) throw new Error(jwksRefusal)
+      if (new URL(jwksUri).origin !== new URL(issuer).origin) throw new Error('jwks_uri is not on the issuer\'s origin')
       const set = await this.fetchJson(jwksUri)
       if (!set.ok) throw new Error('issuer keys unreachable')
       const list = ((await set.json()) as { keys?: unknown }).keys

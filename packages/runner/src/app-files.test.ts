@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { createAppFiles, fillSourceUrl } from './app-files.js'
+import { MAX_READ_BYTES, createAppFiles, fillSourceUrl } from './app-files.js'
 import type { EditPolicy } from '@pwfabric/contracts/edit-policy'
 
 const policy: EditPolicy = {
@@ -26,6 +26,15 @@ describe('app files in a library', () => {
     await f.resolve('appearance.json', async () => bundled)
     expect(calls).toHaveLength(1)
     expect((calls[0]![1] as RequestInit).headers).toEqual({ Authorization: 'Bearer T' })
+  })
+  it('does not read a library file larger than the cap (declared or streamed): the bundled copy is used', async () => {
+    const big = { ok: true, status: 200, headers: new Headers({ 'content-length': String(MAX_READ_BYTES + 1) }), text: async () => '{}' } as unknown as Response
+    const a = files((async () => big) as unknown as typeof fetch)
+    expect((await a.f.resolve('appearance.json', async () => bundled)).theme.colors.primary).toBe('#002046')
+    expect(a.warn).toHaveBeenCalled()
+    const body = '{"x":"' + 'a'.repeat(MAX_READ_BYTES) + '"}'
+    const b = files((async () => new Response(body)) as unknown as typeof fetch)
+    expect((await b.f.resolve('appearance.json', async () => bundled)).theme.colors.primary).toBe('#002046')
   })
   it('ignores a file that touches a locked path, with the reason', async () => {
     const { f, warn } = files((async () => reply(200, JSON.stringify({ theme: { colors: { primary: '#14532D', accent: '#ff0000' } } }))) as unknown as typeof fetch)

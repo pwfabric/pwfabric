@@ -155,6 +155,9 @@ export function credentialOf(req: IncomingMessage): string | undefined {
  */
 export function safeReturnTo(value: string | null): string {
   if (!value || !value.startsWith('/')) return '/'
+  // A browser drops tabs and newlines inside an address: `/<TAB>/evil` would become `//evil`.
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u0020\u007f]/.test(value)) return '/'
   const second = value.charAt(1)
   return second === '/' || second === '\\' ? '/' : value
 }

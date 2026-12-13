@@ -331,13 +331,13 @@ export async function completeProviderSignIn(provider: IdentityProvider, input: 
   } else if (provider.kind === 'oidc') {
     info = claimsOf(tokens.idToken)
   }
-  if (provider.kind === 'oidc' && asObject(info).email_verified !== undefined && !truthy(asObject(info).email_verified)) {
-    info = { ...asObject(info), [provider.profile.email]: undefined }
-  }
+  // An e-mail is verified when the provider says so. A claim that is ABSENT is not a yes, unless the declaration says it trusts this provider's e-mail (`trustEmail`).
+  const verified = asObject(info).email_verified
+  const emailAllowed = provider.kind !== 'oidc' || (verified === undefined ? provider.trustEmail === true : truthy(verified))
 
   const subject = stringAt(info, provider.profile.subject)
   if (!subject) throw new ProviderSignInError('provider_error', `the profile has no "${provider.profile.subject}" to identify the visitor`)
-  let email = stringAt(info, provider.profile.email)
+  let email = emailAllowed ? stringAt(info, provider.profile.email) : undefined
   if (!email && provider.emailLookup) {
     const lookupRefusal = insecureTokenUrlReason(provider.emailLookup.url, `provider "${provider.id}" emailLookup.url`)
     if (lookupRefusal) throw new ProviderSignInError('server_error', lookupRefusal)

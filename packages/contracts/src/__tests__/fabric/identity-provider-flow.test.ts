@@ -149,7 +149,7 @@ describe('completeProviderSignIn — oidc', () => {
   const routes = {
     'https://id.example/.well-known/openid-configuration': { body: JSON.stringify({ authorization_endpoint: 'https://id.example/a', token_endpoint: 'https://id.example/t', userinfo_endpoint: 'https://id.example/u' }) },
     'https://id.example/t': { body: '{"access_token":"tok","token_type":"Bearer","refresh_token":"ref"}' },
-    'https://id.example/u': { body: '{"sub":"u-1","email":"a@x.example","name":"Ada"}' },
+    'https://id.example/u': { body: '{"sub":"u-1","email":"a@x.example","email_verified":true,"name":"Ada"}' },
   }
 
   it('discovers the endpoints, redeems the code with PKCE and no secret, and maps the standard claims', async () => {
@@ -167,12 +167,12 @@ describe('completeProviderSignIn — oidc', () => {
 
   it('maps other claim names', async () => {
     const mapped = make({ ...oidc, profile: { subject: 'uid', email: 'mail', name: 'display' } })
-    const { fetch } = fake({ ...routes, 'https://id.example/u': { body: '{"uid":"u-9","mail":"m@x.example","display":"Mo"}' } })
+    const { fetch } = fake({ ...routes, 'https://id.example/u': { body: '{"uid":"u-9","mail":"m@x.example","email_verified":true,"display":"Mo"}' } })
     expect((await completeProviderSignIn(mapped, { code: 'c', redirectUri: 'https://a.example/cb', codeVerifier: 'v', fetch })).profile).toEqual({ subject: 'u-9', email: 'm@x.example', name: 'Mo' })
   })
 
   it('reads the id token when the provider has no userinfo endpoint', async () => {
-    const claims = Buffer.from(JSON.stringify({ sub: 'u-2', email: 'i@x.example', name: 'Ida' })).toString('base64url')
+    const claims = Buffer.from(JSON.stringify({ sub: 'u-2', email: 'i@x.example', email_verified: true, name: 'Ida' })).toString('base64url')
     const { fetch } = fake({
       'https://id.example/.well-known/openid-configuration': { body: JSON.stringify({ authorization_endpoint: 'https://id.example/a', token_endpoint: 'https://id.example/t' }) },
       'https://id.example/t': { body: JSON.stringify({ access_token: 'tok', id_token: `h.${claims}.s` }) },
@@ -185,9 +185,31 @@ describe('completeProviderSignIn — oidc', () => {
     await expect(completeProviderSignIn(oidc, { code: 'c', redirectUri: 'https://a.example/cb', codeVerifier: 'v', fetch })).rejects.toMatchObject({ code: 'email_missing' })
   })
 
+  it('does not believe an e-mail the provider does not vouch for, unless the declaration trusts it', async () => {
+    const bare = fake({ ...routes, 'https://id.example/u': { body: '{"sub":"u-1","email":"a@x.example"}' } })
+    await expect(completeProviderSignIn(oidc, { code: 'c', redirectUri: 'https://a.example/cb', codeVerifier: 'v', fetch: bare.fetch })).rejects.toMatchObject({ code: 'email_missing' })
+    const trusting = make({ ...oidc, trustEmail: true })
+    const ok = await completeProviderSignIn(trusting, { code: 'c', redirectUri: 'https://a.example/cb', codeVerifier: 'v', fetch: bare.fetch })
+    expect(ok.profile.email).toBe('a@x.example')
+  })
+
+  it.each([
+    ['nested', 'data.mail', '{"sub":"u","data":{"mail":"n@x.example"}', 'n@x.example'],
+    ['array', 'emails[0].value', '{"sub":"u","emails":[{"value":"a@x.example"}]', 'a@x.example'],
+  ])('a %s e-mail path follows the same verification rule', async (_k, path, base, address) => {
+    const p = (extra: Record<string, unknown>) => make({ ...oidc, profile: { subject: 'sub', email: path, name: 'name' }, ...extra })
+    const run = (provider: IdentityProvider, claim: string) =>
+      completeProviderSignIn(provider, { code: 'c', redirectUri: 'https://a.example/cb', codeVerifier: 'v', fetch: fake({ ...routes, 'https://id.example/u': { body: `${base}${claim}}` } }).fetch })
+    await expect(run(p({}), ',"email_verified":false')).rejects.toMatchObject({ code: 'email_missing' })
+    await expect(run(p({}), '')).rejects.toMatchObject({ code: 'email_missing' })
+    expect((await run(p({ trustEmail: true }), '')).profile.email).toBe(address)
+    expect((await run(p({}), ',"email_verified":true')).profile.email).toBe(address)
+    await expect(run(p({ trustEmail: true }), ',"email_verified":false')).rejects.toMatchObject({ code: 'email_missing' })
+  })
+
   it('stated endpoints win over discovery (no discovery request)', async () => {
     const stated = make({ ...oidc, authorizeUrl: 'https://gw.example/a', tokenUrl: 'https://gw.example/t', userinfoUrl: 'https://gw.example/u' })
-    const { fetch, calls } = fake({ 'https://gw.example/t': { body: '{"access_token":"x"}' }, 'https://gw.example/u': { body: '{"sub":"s","email":"e@x.example"}' } })
+    const { fetch, calls } = fake({ 'https://gw.example/t': { body: '{"access_token":"x"}' }, 'https://gw.example/u': { body: '{"sub":"s","email":"e@x.example","email_verified":true}' } })
     await completeProviderSignIn(stated, { code: 'c', redirectUri: 'https://a.example/cb', codeVerifier: 'v', fetch })
     expect(calls.some((c) => c.url.includes('well-known'))).toBe(false)
     expect((await providerEndpoints(stated, fetch)).authorizeUrl).toBe('https://gw.example/a')

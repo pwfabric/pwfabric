@@ -26,6 +26,7 @@
  */
 
 import type { AppearanceModePolicy } from '@pwfabric/contracts'
+import { isSafeCssValue, isSafeCssVarName } from '@pwfabric/contracts/secure-url'
 import { surfaceScope } from './scoped-css.js'
 
 /**
@@ -37,7 +38,9 @@ import { surfaceScope } from './scoped-css.js'
  * stylesheet dark vars override the inline light vars.
  */
 function varsToCss(vars: Record<string, string>): string {
+  // Whatever wrote the value, one that could end the declaration or the rule is dropped here, at the sink.
   return Object.entries(vars)
+    .filter(([name, value]) => isSafeCssVarName(name) && isSafeCssValue(value))
     .map(([name, value]) => `${name}:${value} !important`)
     .join(';')
 }

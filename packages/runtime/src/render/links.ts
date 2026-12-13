@@ -59,7 +59,7 @@ export function mediaLinkOf(value: string): string {
 
 /** A link whose page is an expression: known only when the data is. */
 export function isExpressionLink(value: string): boolean {
-  return value.startsWith('{{')
+  return value.trimStart().startsWith('{{')
 }
 
 /**

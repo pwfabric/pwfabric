@@ -210,3 +210,13 @@ describe('a surface’s own dark does not inherit its light block colours', () =
     expect(resolveAppearanceDarkVars({ config: own } as never)['--pw-color-heading']).toBe('#fafafa')
   })
 })
+
+describe('buildDarkThemeCss sink', () => {
+  it('drops a value that could end the declaration or the rule, and keeps the rest', () => {
+    const css = buildDarkThemeCss({ '--pw-color-primary': 'red;}body{display:none}x{', '--pw-color-text': '#eee', '--pw-bad name': '#000', '--pw-font-family': 'url(//e/x)' }, 's1', 'dark')
+    expect(css).toContain('--pw-color-text:#eee')
+    expect(css).not.toContain('display:none')
+    expect(css).not.toContain('url(')
+    expect(css).not.toContain('bad name')
+  })
+})

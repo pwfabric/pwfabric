@@ -927,6 +927,27 @@ describe('DataService — authenticated REST', () => {
     expect(captured.map((c) => c.headers['Authorization'])).toEqual(['Bearer tok:https://api.example.com', undefined, 'Bearer tok:own-ref'])
   })
 
+  it('a ref that is an API base carries the token only to an address under it', async () => {
+    const svc = new DataService({ getAccessToken: async (ref) => `tok:${ref}` })
+    svc.registerSource(source({ id: 'under', authProviderRef: 'https://api.example.com/v1', endpoint: 'https://api.example.com/v1/x' }))
+    svc.registerSource(source({ id: 'away', authProviderRef: 'https://api.example.com/v1', endpoint: 'https://evil.example/x' }))
+    svc.registerSource(source({ id: 'sibling', authProviderRef: 'https://api.example.com/v1', endpoint: 'https://api.example.com/v10/x' }))
+    await svc.fetchData('under')
+    await svc.fetchData('away')
+    await svc.fetchData('sibling')
+    expect(captured.map((c) => c.headers['Authorization'])).toEqual(['Bearer tok:https://api.example.com/v1', undefined, undefined])
+  })
+
+  it('a ref written as a path or a protocol-relative address is an address too', async () => {
+    const svc = new DataService({ getAccessToken: async (ref) => `tok:${ref}` })
+    for (const ref of ['/api', '//host.example/base', './x', '../x', ' /api', '_host', '\\api', '\\\\host\\base', 'ht\ttps://other.example']) {
+      svc.registerSource(source({ id: `away${ref}`, authProviderRef: ref, endpoint: 'https://evil.example/x' }))
+      await svc.fetchData(`away${ref}`)
+    }
+    expect(captured).toHaveLength(9)
+    expect(captured.every((c) => c.headers['Authorization'] === undefined)).toBe(true)
+  })
+
   it('a source naming no identity is untouched — today’s behaviour, pinned', async () => {
     const svc = new DataService({ getAccessToken: async () => 'live-token' })
     svc.registerSource(source())

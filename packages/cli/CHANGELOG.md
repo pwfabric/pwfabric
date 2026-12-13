@@ -1,6 +1,16 @@
 # @pwfabric/cli
 
-## Unreleased
+## 4.3.1
+
+Depends on the core with `^4.3.1`; ships with core 4.3.1.
+
+### Security
+
+- `pwf dev` and `pwf run` answer 403 to a request whose `Host` is not `localhost`, `127.0.0.1`, `[::1]` (any port) or the host given with `--host` (a page on another site could otherwise rebind its name to the local server and sign in as the dev user). On a wildcard bind (`0.0.0.0`) an IP address is also accepted, a DNS name is not.
+- The dev host's `returnTo` refuses a value holding whitespace or control characters (`/<TAB>/evil.example` was read by a browser as `//evil.example`).
+- `--issuer declared` takes the issuer and its `jwks_uri` over https (or loopback) only, and the keys only from the issuer's own origin; no redirect is followed.
+
+### Release machinery
 
 - Release machinery only: npmjs-only lookups ignore the scoped GitHub Packages registry, a core release is verified with the CLI of its own checkout, and a version whose verify failed can be verified and promoted by a dispatch (`RELEASING.md`). No change to the CLI's behaviour.
 

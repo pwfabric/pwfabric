@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { EDIT_LOCKED_SEGMENTS, checkEditedFile, diffJson, editPolicyProblems, isEditableAppFile, siteEditableShape } from '../../fabric/edit-policy.js'
+import { EDIT_LOCKED_SEGMENTS, checkEditedFile, editedValueProblem, diffJson, editPolicyProblems, isEditableAppFile, siteEditableShape } from '../../fabric/edit-policy.js'
 import type { EditPolicy } from '../../fabric/edit-policy.js'
 
 const manifest = [
@@ -132,4 +132,20 @@ describe('edit policy — files that carry trust are never editable', () => {
       expect(v.reasons[0]).toMatch(/locked/)
     }
   )
+})
+
+describe('an edited value is checked at every depth', () => {
+  it('refuses a binding, markup or a locked key inside an array or object, and a value that is too deep or large', () => {
+    expect(editedValueProblem('plain')).toBeUndefined()
+    expect(editedValueProblem([{ title: 'ok', n: 1 }])).toBeUndefined()
+    expect(editedValueProblem([{ title: '{{secret}}' }])).toMatch(/binding/)
+    expect(editedValueProblem({ a: { b: ['x', '{{y}}'] } })).toMatch(/binding/)
+    expect(editedValueProblem([{ title: '<img src=x onerror=1>' }])).toMatch(/plain/)
+    expect(editedValueProblem(JSON.parse('{"__proto__":{"x":1}}'))).toMatch(/locked/)
+    expect(editedValueProblem({ url: 'https://x' })).toMatch(/locked/)
+    let deep: unknown = 'x'
+    for (let i = 0; i < 12; i++) deep = [deep]
+    expect(editedValueProblem(deep)).toMatch(/deeply/)
+    expect(editedValueProblem(Array.from({ length: 2500 }, (_, i) => i))).toMatch(/large/)
+  })
 })

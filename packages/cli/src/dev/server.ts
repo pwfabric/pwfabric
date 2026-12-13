@@ -15,6 +15,7 @@
  * interface only); a caller that can make one passes `createHost`.
  */
 import { createHash } from 'node:crypto'
+import { refuseForeignHost } from '../commands/lib/host-header.js'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
@@ -369,6 +370,7 @@ export async function createDevServer(options: DevServerOptions, internals: DevS
   }
 
   const server = createServer((req, res) => {
+    if (refuseForeignHost(req, res, hostname)) return
     handle(req, res).catch((e: unknown) => {
       if (!res.headersSent) send(res, 500, CONTENT_TYPES['.txt'] as string, e instanceof Error ? e.message : String(e))
       else res.end()

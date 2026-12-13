@@ -55,6 +55,39 @@ interface CacheEntry<T> {
  * endpoint answered, but not with what the plan said" is a sentence the user
  * can act on.
  */
+/** A ref that is a plain name (not an address): letters, digits, `_` and `-`, starting with a letter. Nothing else is. */
+const REF_NAME = /^[a-z][a-z0-9_-]*$/i
+
+/**
+ * Whether `url` is under `base` (same origin, same path prefix), both read against the page the
+ * way the browser reads them. Unresolvable: no. One parser decides, so what is checked is what is fetched.
+ */
+function urlUnder(base: string, url: string): boolean {
+  const page = (globalThis as { location?: { href?: string } }).location?.href
+  try {
+    const b = new URL(base, page)
+    const t = new URL(url, page)
+    if (b.protocol !== 'https:' && b.protocol !== 'http:') return false
+    const dir = b.pathname.replace(/\/+$/, '')
+    return t.origin === b.origin && (dir === '' || t.pathname === dir || t.pathname.startsWith(dir + '/'))
+  } catch {
+    return false
+  }
+}
+
+/**
+ * Whether the credential `ref` may carry the visitor's token to `url`. The host's `refBase` names
+ * the base a ref belongs to (unknown: no token); without it, a plain name is the host's own and
+ * anything else is an address that `url` must be under. Fails closed.
+ */
+function refCoversUrl(ref: string, url: string, refBase: ((ref: string) => string | undefined) | undefined): boolean {
+  if (refBase) {
+    const base = refBase(ref)
+    return base !== undefined && urlUnder(base, url)
+  }
+  return REF_NAME.test(ref) || urlUnder(ref, url)
+}
+
 function isPlatformOrigin(url: string, platformApiOrigin: string | undefined): boolean {
   if (!platformApiOrigin) return false
   try {
@@ -387,7 +420,7 @@ export class DataService implements DataServiceInterface {
     // error than a client-side guess, and it is what a panel's `errorWhen`
     // already renders.
     const authRef = source.authProviderRef ?? this.config.refForUrl?.(url)
-    if (authRef && this.config.getAccessToken) {
+    if (authRef && this.config.getAccessToken && refCoversUrl(authRef, url, this.config.refBase)) {
       const token = await this.config.getAccessToken(authRef)
       if (token) {
         // NO TOKEN OVER PLAIN HTTP: the visitor's token goes to https, or to a loopback address in development.

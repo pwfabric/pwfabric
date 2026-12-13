@@ -230,9 +230,21 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
     notify()
   }
 
+  /**
+   * A host that brokers the tokens (`window.__pwfabric_getToken`: a web part, a page that mounts
+   * the app) is asked for them, always. Its page shares this origin with other scripts, so the
+   * refresh token is not written to `sessionStorage` there: it stays in this bridge's memory.
+   */
+  const hostBrokersTokens = (): boolean => typeof window !== 'undefined' && typeof window.__pwfabric_getToken === 'function'
+
   const persistRefreshToken = (s: AuthSession | undefined): void => {
     const rt = s?.token?.refreshToken
-    if (rt) sessionStorage.setItem(rtKey, rt)
+    if (!rt) return
+    if (hostBrokersTokens()) {
+      sessionStorage.removeItem(rtKey)
+      return
+    }
+    sessionStorage.setItem(rtKey, rt)
   }
 
   /** The status of the last token request the issuer REFUSED (a 4xx), or 0 when it answered or was not reached. */
@@ -451,6 +463,10 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
       }
 
       // 2) Silent restore from a persisted refresh token — no user prompt.
+      if (hostBrokersTokens()) {
+        sessionStorage.removeItem(rtKey)
+        return
+      }
       const storedRt = sessionStorage.getItem(rtKey)
       if (!storedRt) return
       if (!restorePromise) restorePromise = refreshWith(storedRt)
