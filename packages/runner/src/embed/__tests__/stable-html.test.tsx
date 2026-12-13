@@ -45,7 +45,10 @@ function proseWith(jsx: typeof ReactJsxRuntime.jsx) {
 let container: HTMLDivElement | null = null
 afterEach(() => container?.remove())
 
-async function hydrateThenUpdate(component: (p: BlockComponentProps) => React.ReactElement): Promise<{ kept: boolean; text: string }> {
+async function hydrateThenUpdate(
+  component: (p: BlockComponentProps) => React.ReactElement,
+  updatedContent = 'Hello'
+): Promise<{ kept: boolean; text: string }> {
   container = document.createElement('div')
   document.body.appendChild(container)
   const opts = { surface: surface('Hello'), components: { prose: component }, interactionMode: 'inert' as const }
@@ -56,7 +59,7 @@ async function hydrateThenUpdate(component: (p: BlockComponentProps) => React.Re
     handle = renderFat(container!, { ...opts, hydrate: true })
   })
   // The visit's own inputs, as the runner applies them: a new surface object, the same content.
-  await committed(() => handle.update({ ...opts, surface: surface('Hello') }))
+  await committed(() => handle.update({ ...opts, surface: surface(updatedContent) }))
   const now = container.querySelector('[data-prose] p')
   handle.unmount()
   return { kept: painted !== null && now === painted, text: now?.textContent ?? '' }
@@ -69,9 +72,17 @@ describe('raw HTML a block writes', () => {
     expect(result).toEqual({ kept: true, text: 'Hello' })
   })
 
-  it('React itself rewrites it for a new object with the same text (why the block React exists)', async () => {
+  it('React 19.3 itself keeps it for a new object with the same text (the block React is a second guard)', async () => {
+    // React 19.2 wrote innerHTML for every new `{ __html }` object, which is why the
+    // block React exists. 19.3 compares the previous `__html` text first
+    // ("Avoid setting innerHTML when it hasn't changed", react 19.3.0 notes).
     const result = await hydrateThenUpdate(proseWith(ReactJsxRuntime.jsx))
-    expect(result.kept).toBe(false)
+    expect(result).toEqual({ kept: true, text: 'Hello' })
+  })
+
+  it('still rewrites it when the text changed', async () => {
+    const result = await hydrateThenUpdate(proseWith(ReactJsxRuntime.jsx), 'Changed')
+    expect(result).toEqual({ kept: false, text: 'Changed' })
   })
 
   it('createElement on the block React does the same, and the namespace is its own default', () => {
