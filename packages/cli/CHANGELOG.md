@@ -10,6 +10,10 @@ Depends on the core with `^4.3.1`; ships with core 4.3.1.
 - The dev host's `returnTo` refuses a value holding whitespace or control characters (`/<TAB>/evil.example` was read by a browser as `//evil.example`).
 - `--issuer declared` takes the issuer and its `jwks_uri` over https (or loopback) only, and the keys only from the issuer's own origin; no redirect is followed.
 
+### Release machinery
+
+- Release machinery only: npmjs-only lookups ignore the scoped GitHub Packages registry, a core release is verified with the CLI of its own checkout, and a version whose verify failed can be verified and promoted by a dispatch (`RELEASING.md`). No change to the CLI's behaviour.
+
 ## 4.3.0
 
 Depends on the core with `^4.3.0`; ships with core 4.3.0.

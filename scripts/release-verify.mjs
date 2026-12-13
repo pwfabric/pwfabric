@@ -3,22 +3,35 @@
  * Verify a release on the public npm registry, from a clean machine.
  *
  *   node scripts/release-verify.mjs --version 4.3.0 --packages "@pwfabric/core @pwfabric/pack"
- *        [--cli-version 4.2.0] [--foundation <folder>] [--timeout-min 30] [--interval-s 30]
+ *        [--kind core|cli] [--cli-version 4.3.0] [--cli-tarball <file>] [--foundation <folder>]
+ *        [--timeout-min 30] [--interval-s 30]
  *
  * 1. Waits (default: up to 30 minutes, every 30 s) until `npm view
  *    <pkg>@<version>` answers for every package AND its tarball URL answers 200:
  *    a registry lists a version minutes before it serves the file.
- * 2. With --cli-version: `npx --yes @pwfabric/cli@<cli-version> --version` on an
- *    empty npm cache, then creates, validates and builds a minimal app with
- *    that CLI, on the foundation folder given (a tiny fixture from this repo).
+ * 2. With --cli-version: runs `pwf --version`, then creates, validates and builds
+ *    a minimal app with that CLI, on the foundation folder given (a tiny
+ *    fixture from this repo), on an empty npm cache. Which CLI (`cliSource`):
+ *    - a CORE release (--kind core): the CLI is released separately and later,
+ *      so there is no CLI of this version on npmjs. The CLI of THIS checkout
+ *      (--cli-tarball, a `pnpm pack` of it; its core ranges are `^<core>`) is
+ *      installed in a clean project with every package of the release pinned to
+ *      exactly <version> (overrides plus explicit installs): the core just
+ *      published is what is tested.
+ *    - a CLI release (--kind cli): `@pwfabric/cli@<cli-version>` installed from npmjs.
+ *    Afterwards every @pwfabric/* copy in the project, nested ones included, is
+ *    read: any package of the release that is not exactly the released version
+ *    (and a CLI that is not exactly <cli-version>) fails the verification.
  *
  * Only the public npm registry is used: no token, no project .npmrc, no
- * node_modules of this repository. Exit 0 = the release can be promoted.
+ * node_modules of this repository. A scoped registry (`@pwfabric:registry`, which
+ * setup-node writes for GitHub Packages) wins over `registry`, so every npm call
+ * names the scope's registry itself and reads an empty user config. Exit 0 = the release can be promoted.
  * On failure it writes a summary to $GITHUB_STEP_SUMMARY and exits 1.
  * Node built-ins and npm only.
  */
 import { spawnSync } from 'node:child_process'
-import { appendFileSync, mkdtempSync, rmSync } from 'node:fs'
+import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFileSync, rmSync, writeFileSync } from 'node:fs'
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
@@ -38,6 +51,59 @@ export async function until(attempt, { timeoutMs, intervalMs, log = () => {}, wa
   }
 }
 
+/** Where the CLI under test comes from: a core release has no CLI of its version on npmjs yet. */
+export function cliSource(kind) {
+  if (kind !== 'core' && kind !== 'cli') throw new Error(`--kind must be core or cli (got "${kind}")`)
+  return kind === 'core' ? 'checkout' : 'registry'
+}
+
+/** The flags that make one npm call read npmjs only, whatever .npmrc files and variables the runner has. */
+export function npmjsFlags(userconfig) {
+  return [`--registry=${REGISTRY}`, `--@pwfabric:registry=${REGISTRY}`, `--userconfig=${userconfig}`]
+}
+
+/** Every @pwfabric/* package under `root`'s node_modules, nested copies included: [{ name, version, dir }]. */
+export function collectPwfabric(root) {
+  const found = []
+  const walk = (modules) => {
+    if (!existsSync(modules)) return
+    for (const entry of readdirSync(modules, { withFileTypes: true })) {
+      if (!entry.isDirectory() && !entry.isSymbolicLink()) continue
+      const dir = join(modules, entry.name)
+      const pkgs = entry.name.startsWith('@') ? readdirSync(dir).map((n) => join(dir, n)) : [dir]
+      for (const pkgDir of pkgs) {
+        const manifest = join(pkgDir, 'package.json')
+        if (existsSync(manifest)) {
+          try {
+            const { name, version } = JSON.parse(readFileSync(manifest, 'utf8'))
+            if (typeof name === 'string' && name.startsWith('@pwfabric/')) found.push({ name, version, dir: pkgDir })
+          } catch {
+            /* not a package manifest we can read: not ours */
+          }
+        }
+        walk(join(pkgDir, 'node_modules'))
+      }
+    }
+  }
+  walk(join(root, 'node_modules'))
+  return found
+}
+
+/**
+ * What does not match the release: every copy of a package of `expected`
+ * ({ name: exact version }) that is another version, and every expected
+ * package that is not installed at all. Empty = the gate tests what was released.
+ */
+export function versionMismatches(found, expected) {
+  const out = []
+  for (const [name, version] of Object.entries(expected)) {
+    const copies = found.filter((f) => f.name === name)
+    if (!copies.length) out.push(`${name}@${version} is not installed`)
+    for (const c of copies) if (c.version !== version) out.push(`${name} resolved to ${c.version}, not ${version} (${c.dir})`)
+  }
+  return out
+}
+
 function run(cmd, args, options = {}) {
   const r = spawnSync(cmd, args, { encoding: 'utf8', shell: process.platform === 'win32', ...options })
   return { ok: r.status === 0, out: `${r.stdout ?? ''}${r.stderr ?? ''}`.trim(), stdout: (r.stdout ?? '').trim() }
@@ -45,9 +111,10 @@ function run(cmd, args, options = {}) {
 
 /** Environment of every npm call: npmjs only, no auth, no project config. */
 function cleanEnv(cache) {
-  const env = { ...process.env, npm_config_registry: REGISTRY, npm_config_cache: cache, npm_config_userconfig: join(cache, 'none.npmrc') }
-  for (const key of Object.keys(env)) if (/^npm_config_(_auth|.*authtoken|@.*registry)/i.test(key) || key === 'NODE_AUTH_TOKEN') delete env[key]
-  return env
+  const env = { ...process.env }
+  // Every npm setting of the runner goes (setup-node sets NPM_CONFIG_USERCONFIG, any case), then ours.
+  for (const key of Object.keys(env)) if (/^npm_config_/i.test(key) || key === 'NODE_AUTH_TOKEN') delete env[key]
+  return { ...env, npm_config_registry: REGISTRY, npm_config_cache: cache, npm_config_userconfig: join(cache, 'none.npmrc') }
 }
 
 /** null when `pkg@version` is listed and its tarball is served, else why not. */
@@ -65,7 +132,7 @@ export async function servedReason(pkg, version, env, { view = npmView, get = fe
 }
 
 function npmView(spec, env) {
-  const r = run('npm', ['view', spec, 'dist.tarball'], { env })
+  const r = run('npm', ['view', spec, 'dist.tarball', ...npmjsFlags(env.npm_config_userconfig)], { env })
   return r.ok && /^https?:\/\//.test(r.stdout) ? r.stdout.split(/\s+/)[0] : ''
 }
 
@@ -78,8 +145,12 @@ async function main(argv) {
   const packages = (arg('--packages') ?? '').split(/\s+/).filter(Boolean)
   const cliVersion = arg('--cli-version')
   const foundation = arg('--foundation')
+  const cliTarball = arg('--cli-tarball')
+  const kind = arg('--kind') ?? 'cli'
   if (!version || !packages.length) throw new Error('usage: release-verify.mjs --version <v> --packages "<names>" [--cli-version <v> --foundation <dir>]')
   if (cliVersion && !foundation) throw new Error('--cli-version needs --foundation <folder>')
+  const source = cliVersion ? cliSource(kind) : undefined
+  if (source === 'checkout' && !cliTarball) throw new Error('a core release needs --cli-tarball <file>: the CLI of this checkout, packed')
 
   const work = mkdtempSync(join(tmpdir(), 'pwf-verify-'))
   const env = cleanEnv(join(work, 'npm-cache'))
@@ -112,17 +183,34 @@ async function main(argv) {
     steps.push(`${packages.length} package(s) listed on npmjs with a tarball that answers 200`)
 
     if (cliVersion) {
-      const v = run('npx', ['--yes', `@pwfabric/cli@${cliVersion}`, '--version'], { env, cwd: work })
-      if (!v.ok) return fail(`npx @pwfabric/cli@${cliVersion} --version failed`, v.out)
-      steps.push(`\`npx @pwfabric/cli@${cliVersion} --version\` printed ${v.stdout.split('\n').pop()}`)
+      const flags = npmjsFlags(env.npm_config_userconfig)
+      // A clean project. Every package of the release is pinned to exactly the released version
+      // (`overrides` reach nested copies, the explicit installs the top level), so a `^` range of
+      // the CLI cannot pull a newer core: the gate tests what was published.
+      const proj = join(work, 'cli-project')
+      mkdirSync(proj)
+      const pinned = source === 'checkout' ? Object.fromEntries(packages.map((p) => [p, version])) : {}
+      writeFileSync(join(proj, 'package.json'), JSON.stringify({ name: 'verify-cli', version: '0.0.0', private: true, overrides: pinned }) + '\n')
+      const wanted = source === 'checkout' ? [resolve(cliTarball), ...packages.map((p) => `${p}@${version}`)] : [`@pwfabric/cli@${cliVersion}`]
+      const inst = run('npm', ['install', '--no-audit', '--no-fund', ...wanted, ...flags], { env, cwd: proj })
+      const label = source === 'checkout' ? 'the CLI of this checkout, installed from its tarball against npmjs' : `@pwfabric/cli@${cliVersion} from npmjs`
+      if (!inst.ok) return fail(`installing ${label} failed`, inst.out)
+      const expected = { '@pwfabric/cli': cliVersion, ...(source === 'checkout' ? pinned : {}) }
+      const wrong = versionMismatches(collectPwfabric(proj), expected)
+      if (wrong.length) return fail(`${label} did not resolve to the released versions`, wrong.join('\n'))
+      steps.push(`installed ${Object.entries(expected).map(([n, v]) => `${n}@${v}`).join(', ')}; no other copy of them in the tree`)
+      const pwf = (args) => run('npx', ['--no-install', 'pwf', ...args], { env, cwd: proj })
+      const v = pwf(['--version'])
+      if (!v.ok) return fail(`pwf --version failed with ${label}`, v.out)
+      steps.push(`${label}: \`pwf --version\` printed ${v.stdout.split('\n').pop()}`)
       const app = join(work, 'verify-app')
       for (const args of [
         ['create', 'verify-app', '--dir', app, '--foundation', resolve(foundation)],
         ['validate', app],
         ['build', app],
       ]) {
-        const r = run('npx', ['--yes', `@pwfabric/cli@${cliVersion}`, ...args], { env, cwd: work })
-        if (!r.ok) return fail(`pwf ${args[0]} failed with @pwfabric/cli@${cliVersion}`, r.out)
+        const r = pwf(args)
+        if (!r.ok) return fail(`pwf ${args[0]} failed with ${label}`, r.out)
       }
       steps.push('a minimal app was created, validated and built with that CLI')
     }

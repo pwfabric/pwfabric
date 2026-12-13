@@ -17,7 +17,7 @@ import { compare } from './release-set.mjs'
 const REGISTRY = 'https://registry.npmjs.org/'
 
 function npm(args) {
-  const r = spawnSync('npm', [...args, `--registry=${REGISTRY}`], { encoding: 'utf8', shell: process.platform === 'win32' })
+  const r = spawnSync('npm', [...args, `--registry=${REGISTRY}`, `--@pwfabric:registry=${REGISTRY}`], { encoding: 'utf8', shell: process.platform === 'win32' })
   return { ok: r.status === 0, out: `${r.stdout ?? ''}${r.stderr ?? ''}`.trim(), stdout: (r.stdout ?? '').trim() }
 }
 
