@@ -2,6 +2,8 @@
 
 ## 4.4.0
 
+Prerelease 4.4.0-next.1 (GitHub Packages).
+
 No changes in this package; released with the rest of the engine.
 
 ## 4.3.1

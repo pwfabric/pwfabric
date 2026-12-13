@@ -95,11 +95,11 @@ test('this repository: a tag for its own versions plans cleanly', () => {
   const packages = readPackages()
   const coreV = packages.find((p) => p.name === '@pwfabric/core').version
   const cliV = packages.find((p) => p.name === '@pwfabric/cli').version
-  const plan = planRelease(`v${coreV}`, false, packages)
+  const plan = planRelease(`v${coreV}`, coreV.includes('-'), packages)
   assert.equal(plan.packages.length, packages.length - 2)
   assert.ok(!plan.packages.includes('@pwfabric/authoring'))
   assert.ok(!plan.packages.includes(CLI))
-  assert.deepEqual(planRelease(`cli@${cliV}`, false, packages).packages, ['@pwfabric/cli'])
+  assert.deepEqual(planRelease(`cli@${cliV}`, cliV.includes('-'), packages).packages, ['@pwfabric/cli'])
 })
 
 test('promote never moves latest backwards', () => {

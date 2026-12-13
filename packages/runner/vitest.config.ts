@@ -24,10 +24,7 @@ export default mergeConfig(
         // functions 96.1, branches 90.1.
         thresholds: {
           lines: 92,
-          // 4.4.0: the renderer (src/embed, formerly @pwfabric/embed, branches at
-          // 50 there: defensive optional-prop spreading) joined this package;
-          // the merged measure is 86.2 (CI), so the floor is 86.
-          branches: 86,
+          branches: 87,
           functions: 92,
           statements: 92,
         },

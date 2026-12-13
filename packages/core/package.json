@@ -1,6 +1,6 @@
 {
   "name": "@pwfabric/core",
-  "version": "4.4.0",
+  "version": "4.4.0-next.1",
   "description": "PWFabric core functionality and utilities",
   "type": "module",
   "license": "BUSL-1.1",
