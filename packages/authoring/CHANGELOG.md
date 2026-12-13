@@ -1,5 +1,9 @@
 # @pwfabric/authoring
 
+## 4.3.1
+
+No changes in this package; released with the rest of the engine. 4.3.0 was published to the dist-tag `next` but never promoted to `latest` (its release run failed in the new release workflow, which this release fixes). Install 4.3.1.
+
 ## 4.3.0
 
 No changes in this package; released with the rest of the engine.

@@ -1,5 +1,11 @@
 # @pwfabric/runtime
 
+## 4.3.1
+
+### Fixed
+
+- Release machinery only: no change to this package's code. 4.3.0 was published to the dist-tag `next` but never promoted to `latest` (its release run failed in the new release workflow, which this release fixes). Install 4.3.1.
+
 ## 4.3.0
 
 ### Security

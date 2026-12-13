@@ -150,7 +150,9 @@ jobs:
           set -euo pipefail
           floor=$(node scripts/release-set.mjs --floor)
           for dep in $(node -e 'for (const n of Object.keys(require("./packages/cli/package.json").dependencies)) if (n.startsWith("@pwfabric/")) console.log(n)'); do
-            NPM_CONFIG_REGISTRY=https://registry.npmjs.org/ npm view "$dep@$floor" version >/dev/null \
+            # setup-node's .npmrc sends the @pwfabric scope to GitHub Packages, and a scoped
+            # registry wins over --registry: name the scope's registry and read no .npmrc.
+            npm view "$dep@$floor" version --registry=https://registry.npmjs.org/ --@pwfabric:registry=https://registry.npmjs.org/ --userconfig=/dev/null >/dev/null \
               || { echo "$dep@$floor (the CLI's floor) is not on npmjs: release the core first"; exit 1; }
           done
 
@@ -200,25 +202,41 @@ jobs:
       PACKAGES: ${{ needs.plan.outputs.packages }}
       CLI_VERSION: ${{ needs.plan.outputs.cli_version }}
       EXERCISE_CLI: ${{ needs.plan.outputs.exercise_cli }}
+      KIND: ${{ needs.plan.outputs.kind }}
     steps:
+      # The whole tree: a core release packs the CLI of this checkout (below).
+      # The verification itself runs in a clean temp project against npmjs.
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           ref: ${{ needs.plan.outputs.sha }}
-          sparse-checkout: |
-            scripts
-            packages/cli/src/__fixtures__/j-foundation
-          sparse-checkout-cone-mode: false
 
+      - uses: pnpm/action-setup@73e46992e05b19abd31f2f3c20e0e7370d762115 # v6.1.1
+        if: env.KIND == 'core'
       - uses: actions/setup-node@949feb2413d6458794dcd2491c4babbbce0c15c1 # v7.1.0
         with:
           node-version: 22
 
+      # The CLI is released after the core, so a core release is verified with
+      # the CLI of this checkout: packed here (its core ranges are
+      # ^<core version>), installed by the verify script on npmjs.
+      - name: Pack the CLI of this checkout (core releases)
+        if: env.KIND == 'core'
+        run: |
+          set -euo pipefail
+          pnpm install --frozen-lockfile
+          pnpm -r --filter "@pwfabric/cli..." build
+          mkdir -p "$RUNNER_TEMP/cli-tgz"
+          (cd packages/cli && pnpm pack --pack-destination "$RUNNER_TEMP/cli-tgz")
+
       - name: Every package is served by npmjs, then the CLI builds an app
         run: |
           set -euo pipefail
-          args=(--version "$VERSION" --packages "$PACKAGES")
+          args=(--version "$VERSION" --packages "$PACKAGES" --kind "$KIND")
           if [ "$EXERCISE_CLI" = true ]; then
             args+=(--cli-version "$CLI_VERSION" --foundation packages/cli/src/__fixtures__/j-foundation)
+            if [ "$KIND" = core ]; then
+              args+=(--cli-tarball "$(ls "$RUNNER_TEMP"/cli-tgz/*.tgz)")
+            fi
           fi
           node scripts/release-verify.mjs "${args[@]}"
 
