@@ -876,3 +876,95 @@ describe('numeric fields and field names', () => {
     expect(planDeclaredQuery(q, { filter: { field: 'id', operator: 'in', value: ['3', '4'] } }).params['$filter']).toBe('(fields/ID eq 3 or fields/ID eq 4)')
   })
 })
+
+describe('a value bound into a URL inside a JSON body is one path segment, or nothing is sent', () => {
+  const batchDecl = (url: string): EngineDeclaration => ({
+    host: 'api.example.com/v1.0',
+    path: '/me/{entityType}',
+    auth: { type: 'bearer' },
+    read: { items: 'value', id: 'id' },
+    search: {
+      method: 'POST',
+      path: '/$batch',
+      body: { requests: [{ id: '1', method: 'GET', url }] },
+      items: 'value',
+      map: { id: 'id' },
+    },
+  })
+  const ask = async (decl: EngineDeclaration, args: Record<string, unknown>) => {
+    calls.length = 0
+    stub(() => ({ value: [] }))
+    const res = await engine(decl).query('s' as EntityTypeId, { search: JSON.stringify(args) })
+    return { res, posts: calls.filter((c) => c.method === 'POST') }
+  }
+  const sub = async (who: unknown): Promise<string | undefined> => {
+    const { posts } = await ask(batchDecl('/users/{who}/calendar'), { who })
+    return posts[0] ? (JSON.parse(posts[0].body!) as { requests: { url: string }[] }).requests[0]!.url : undefined
+  }
+
+  const hostile = ['a\\/b', 'a\\\\b', '..', '.', '%2f', '%2F', '%252f', 'a?b', 'a#b', 'a/b', 'a b', 'a\nb', '\u002f', '/etc', 'https://evil.test/x']
+  for (const bad of hostile) {
+    it(`sends nothing for ${JSON.stringify(bad)} in a path position, and says why`, async () => {
+      const { res, posts } = await ask(batchDecl('/users/{who}/calendar'), { who: bad })
+      expect(posts).toEqual([])
+      expect(res.success).toBe(false)
+      expect(JSON.stringify(res)).toMatch(/cannot be put in a request path/)
+    })
+  }
+
+  it('a slash written as a JSON escape in the search text is just a slash, and is refused too', async () => {
+    calls.length = 0
+    stub(() => ({ value: [] }))
+    const res = await engine(batchDecl('/users/{who}/calendar')).query('s' as EntityTypeId, { search: '{"who":"a\\u002fb"}' })
+    expect(res.success).toBe(false)
+    expect(calls.filter((c) => c.method === 'POST')).toEqual([])
+  })
+
+  it('sends ordinary ids, e-mail addresses and ISO timestamps, encoded', async () => {
+    expect(await sub('u1')).toBe('/users/u1/calendar')
+    expect(await sub('ada@x.example')).toBe('/users/ada%40x.example/calendar')
+    expect(await sub('2026-12-10T09:00:00Z')).toBe('/users/2026-12-10T09%3A00%3A00Z/calendar')
+    expect(await sub(42)).toBe('/users/42/calendar')
+  })
+
+  it('encodes a value in a query position as a query value, so it cannot add parameters', async () => {
+    const { posts } = await ask(batchDecl('/users/me/events?start={s}&end={e}'), { s: '2026-12-10T09:00:00+01:00', e: 'x&admin=1#y/../z' })
+    const url = (JSON.parse(posts[0]!.body!) as { requests: { url: string }[] }).requests[0]!.url
+    expect(url).toBe('/users/me/events?start=2026-12-10T09%3A00%3A00%2B01%3A00&end=x%26admin%3D1%23y%2F..%2Fz')
+  })
+
+  it('refuses a body address that is only a bound value, at runtime', async () => {
+    const { res, posts } = await ask(batchDecl('{target}'), { target: 'https://evil.test/steal' })
+    expect(posts).toEqual([])
+    expect(res.success).toBe(false)
+    expect(JSON.stringify(res)).toMatch(/whole address from a bound value/)
+    const viaKey: EngineDeclaration = { ...batchDecl('/x'), search: { ...batchDecl('/x').search!, body: { url: '{target}/more' } } }
+    expect((await ask(viaKey, { target: 'https://evil.test' })).posts).toEqual([])
+  })
+
+  it('enrich reads (single and $batch) leave a row whose id is not one safe segment blank, and send nothing for it', async () => {
+    const enrichDecl = (batch: boolean): EngineDeclaration => ({
+      host: 'api.example.com/v1.0', path: '/{entityType}', auth: { type: 'bearer' }, read: { items: 'value', id: 'id', flatten: '*' },
+      enrich: { path: '/users/{id}?$select=birthday', fields: ['birthday'], ...(batch ? { batch: { path: '/$batch' } } : {}) },
+    })
+    for (const batch of [false, true]) {
+      calls.length = 0
+      stub((u, init) => {
+        if (u.pathname === '/v1.0/$batch') {
+          const reqs = (JSON.parse(String(init?.body)) as { requests: { id: string }[] }).requests
+          return { responses: reqs.map((r) => ({ id: r.id, status: 200, body: { birthday: '2000-01-01' } })) }
+        }
+        if (u.pathname.startsWith('/v1.0/users/')) return { birthday: '2000-01-01' }
+        return { value: [{ id: 'u1' }, { id: 'a\\/b' }, { id: '..' }, { id: '%2f' }] }
+      })
+      const res = await engine(enrichDecl(batch)).query('users' as EntityTypeId, {})
+      const rows = res.success ? res.result.items : []
+      expect(rows.map((r) => r['birthday'])).toEqual(['2000-01-01', '', '', ''])
+      const sentUrls = batch
+        ? calls.filter((c) => c.url.endsWith('/$batch')).flatMap((c) => (JSON.parse(c.body!) as { requests: { url: string }[] }).requests.map((r) => r.url))
+        : calls.map((c) => c.url).filter((u) => u.includes('/users/'))
+      expect(sentUrls).toHaveLength(1)
+      expect(sentUrls[0]).toContain('/users/u1')
+    }
+  })
+})

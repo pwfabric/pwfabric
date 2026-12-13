@@ -22,7 +22,7 @@
  * @module @pwfabric/runtime/connectors/declared-connector
  */
 
-import { insecureTokenUrlReason, type EngineDeclaration } from '@pwfabric/contracts'
+import { ADDRESS_KEY, insecureTokenUrlReason, isSafeBoundSegment, wholeAddressProblem, type EngineDeclaration } from '@pwfabric/contracts'
 
 import { HttpEntityConnector } from '../entity/http-connector.js'
 import type {
@@ -114,9 +114,49 @@ function embeddedArg(v: unknown): string {
   return text.replace(/["\\\x00-\x1f]/g, ' ')
 }
 
+/** A value that may not be bound where it was asked to be (an unsafe path segment, a whole address). The request is not sent. */
+class BoundValueError extends Error {}
+
+/** A string of a JSON body that IS an address: under an address key (`url`, `path`…), or starting like one (`/…`, `https://…`). */
+function isAddressTemplate(value: string, key: string): boolean {
+  return ADDRESS_KEY.test(key) || value.startsWith('/') || /^https?:\/\//i.test(value)
+}
+
+/**
+ * An address template filled from bound values. A value in the PATH must be one
+ * safe segment (`isSafeBoundSegment`: no slash, backslash, `..`, `.`, `?`, `#`,
+ * `%`, whitespace or control character; nothing is decoded first, so `a\/b`
+ * is refused) and is then `encodeURIComponent`-encoded; a value after the first
+ * `?` or `#` is encoded as a query value. An unbound placeholder is left visible.
+ */
+function fillAddress(template: string, values: Readonly<Record<string, string>>): string {
+  const whole = wholeAddressProblem(template, 'a request address')
+  if (whole) throw new BoundValueError(whole)
+  const cut = template.search(/[?#]/)
+  const head = cut === -1 ? template : template.slice(0, cut)
+  const tail = cut === -1 ? '' : template.slice(cut)
+  const path = head.replace(/\{(\w+)\}/g, (all, k: string) => {
+    const v = values[k]
+    if (v === undefined) return all
+    if (!isSafeBoundSegment(v)) throw new BoundValueError(`"${k}" cannot be put in a request path: a value there is one segment with no slash, backslash, "..", "?", "#", "%" or whitespace`)
+    return encodeURIComponent(v)
+  })
+  return path + tail.replace(/\{(\w+)\}/g, (all, k: string) => (values[k] === undefined ? all : encodeURIComponent(values[k] as string)))
+}
+
+/** The text of a bound search argument, as it is (no quoting removed: an address encodes it instead). */
+function rawArg(v: unknown): string {
+  return typeof v === 'string' ? v : typeof v === 'number' || typeof v === 'boolean' ? String(v) : Array.isArray(v) && v.every((e) => typeof e === 'string') ? v.join(',') : ''
+}
+
 /** A JSON template filled: strings take `{name}`; a string that is only `{from}`/`{size}` becomes the number. Bindings and from/size always win over `args`. */
-function fillJson(value: unknown, bindings: Readonly<Record<string, string>>, numbers: Readonly<Record<string, number>>, args: Readonly<Record<string, unknown>> = {}): unknown {
+function fillJson(value: unknown, bindings: Readonly<Record<string, string>>, numbers: Readonly<Record<string, number>>, args: Readonly<Record<string, unknown>> = {}, prop = ''): unknown {
   if (typeof value === 'string') {
+    if (isAddressTemplate(value, prop)) {
+      const raw: Record<string, string> = {}
+      for (const [k, v] of Object.entries(args)) raw[k] = rawArg(v)
+      return fillAddress(value, { ...raw, ...bindings })
+    }
     const only = /^\{(\w+)\}$/.exec(value)
     const key = only?.[1]
     if (key !== undefined && Object.hasOwn(numbers, key)) return numbers[key]
@@ -125,9 +165,9 @@ function fillJson(value: unknown, bindings: Readonly<Record<string, string>>, nu
     for (const [k, v] of Object.entries(args)) argText[k] = embeddedArg(v)
     return fill(value, { ...argText, ...bindings })
   }
-  if (Array.isArray(value)) return value.map((v) => fillJson(v, bindings, numbers, args))
+  if (Array.isArray(value)) return value.map((v) => fillJson(v, bindings, numbers, args, prop))
   if (value && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([k, v]) => [k, fillJson(v, bindings, numbers, args)]))
+    return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([k, v]) => [k, fillJson(v, bindings, numbers, args, k)]))
   }
   return value
 }
@@ -733,14 +773,23 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
       return out
     }
     const blank = pick(undefined)
+    // A row value bound into the read's path is one safe segment, or the row is left blank and nothing is sent for it.
+    const pathKeys = [...e.path.matchAll(/\{(\w+)\}/g)].map((m) => m[1] as string)
+    const bindable = (r: Record<string, unknown>): boolean =>
+      pathKeys.every((k) => {
+        const v = r[k]
+        return typeof v !== 'string' && typeof v !== 'number' ? true : isSafeBoundSegment(String(v))
+      })
     const todo = wanted.filter((r) => !enriched.has(String(r['id'])))
     const settle = (r: Record<string, unknown>, p: Promise<Record<string, unknown>>): void => {
       enriched.set(String(r['id']), p)
     }
+    for (const r of wanted) if (!bindable(r) && !enriched.has(String(r['id']))) settle(r, Promise.resolve(blank))
+    const todoSafe = todo.filter((r) => !enriched.has(String(r['id'])))
     if (e.batch) {
       const size = e.batch.size ?? 20
-      for (let i = 0; i < todo.length; i += size) {
-        const chunk = todo.slice(i, i + size)
+      for (let i = 0; i < todoSafe.length; i += size) {
+        const chunk = todoSafe.slice(i, i + size)
         const answer: Promise<Map<string, Record<string, unknown>>> = (async () => {
           const got = new Map<string, Record<string, unknown>>()
           try {
@@ -760,7 +809,7 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
         chunk.forEach((r, n) => settle(r, answer.then((m) => m.get(String(n)) ?? blank)))
       }
     } else {
-      for (const r of todo) {
+      for (const r of todoSafe) {
         settle(r, (async () => {
           try {
             const res = await fetch(origin + urlOf(r), { headers: await authHeaders() })
@@ -985,7 +1034,13 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
       let more = false
       let from = cut?.offset ?? 0
       for (let page = 0; page < maxPages; page++) {
-        const body = fillJson(how.body, { ...bound, q: args ? '' : text }, { from, size }, args)
+        let body: unknown
+        try {
+          body = fillJson(how.body, { ...bound, q: args ? '' : text }, { from, size }, args)
+        } catch (err) {
+          if (err instanceof BoundValueError) return { success: false, error: `search refused: ${err.message}` }
+          throw err
+        }
         const answer = await base.exchange(how.method, origin + fill(how.path, bound), body as Record<string, unknown>)
         if (!answer.success) return { success: false, error: answer.error, ...(answer.code !== undefined ? { code: answer.code } : {}) }
         const hits = readPath(answer.data, how.items)

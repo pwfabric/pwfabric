@@ -35,3 +35,32 @@ export function insecureTokenUrlReason(value: string, what: string, base?: strin
   if (isTokenSafeUrl(value, base)) return undefined
   return `${what} must be an https address (http only for localhost, 127.0.0.1, [::1] or *.localhost): "${value.slice(0, 80)}" would carry a token in the clear`
 }
+
+// ============================================================
+// BOUND VALUES IN AN ADDRESS
+// ============================================================
+
+/**
+ * Whether a value bound into ONE PATH SEGMENT of an address template is safe:
+ * no `/`, `\`, `?`, `#`, `%` (a second decoding could make a slash), whitespace
+ * or control character, and not `.` or `..`. Nothing is decoded first, so
+ * `a\/b` (a slash behind a backslash), `%2f` and `..` are all refused. Ids,
+ * e-mail addresses and ISO timestamps (`2026-12-10T09:00:00Z`) pass.
+ */
+export function isSafeBoundSegment(value: string): boolean {
+  // eslint-disable-next-line no-control-regex
+  return value !== '' && value !== '.' && value !== '..' && !/[\\/?#%\s\x00-\x1f\x7f]/.test(value)
+}
+
+/** The property names that hold an address in a JSON body (`url`, `path`, `uri`, `href`, `endpoint`, `address`). */
+export const ADDRESS_KEY = /^(url|path|uri|href|endpoint|address)$/i
+
+/**
+ * A template that is only a placeholder at its start (`{x}`, `{x}/more`) takes its
+ * WHOLE address (host and path) from a bound value, which the declaration may not
+ * do: it starts with a fixed path or `https://` address. The reason, or `undefined`.
+ */
+export function wholeAddressProblem(template: string, what: string): string | undefined {
+  return /^\s*\{\w+\}/.test(template) ? `${what} ("${template.slice(0, 40)}") takes its whole address from a bound value; start it with a fixed path or an https:// address` : undefined
+}
+

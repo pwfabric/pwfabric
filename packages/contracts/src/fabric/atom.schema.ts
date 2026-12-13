@@ -4,6 +4,7 @@
  */
 import { BLOCK_TOKEN_NAME, BLOCK_TOKEN_TYPES } from './block-tokens.js'
 import { z } from 'zod'
+import { ADDRESS_KEY, wholeAddressProblem } from './secure-url.js'
 import { surfaceThemeSchema } from './surface-schema.schema.js'
 import { ATOM_KINDS, BLOCK_ORIGIN_DIRECTIVES, BLOCK_ORIGIN_INVALID, BlockOriginDirective, BlockOrigins, BlockOriginsValidation, blockOriginProblem } from './atom.js'
 
@@ -533,6 +534,24 @@ export const engineDeclarationSchema = z
       .optional(),
   })
   .strict()
+  .superRefine((d, ctx) => {
+    // A declaration may not take a whole address from a bound value.
+    const check = (template: unknown, path: (string | number)[], what: string): void => {
+      const reason = typeof template === 'string' ? wholeAddressProblem(template, what) : undefined
+      if (reason) ctx.addIssue({ code: z.ZodIssueCode.custom, path, message: reason })
+    }
+    check(d.search?.path, ['search', 'path'], 'search.path')
+    check(d.enrich?.path, ['enrich', 'path'], 'enrich.path')
+    check(d.enrich?.batch?.path, ['enrich', 'batch', 'path'], 'enrich.batch.path')
+    d.media?.derived?.forEach((dv, i) => check(dv.path, ['media', 'derived', i, 'path'], `media.derived[${i}].path`))
+    const walk = (v: unknown, at: (string | number)[], key: string): void => {
+      if (typeof v === 'string') {
+        if (ADDRESS_KEY.test(key)) check(v, at, at.join('.'))
+      } else if (Array.isArray(v)) v.forEach((x, i) => walk(x, [...at, i], key))
+      else if (v && typeof v === 'object') for (const [k, x] of Object.entries(v)) walk(x, [...at, k], k)
+    }
+    walk(d.search?.body, ['search', 'body'], '')
+  })
 
 const connectorEntityFieldBase = {
   name: z.string().min(1),
