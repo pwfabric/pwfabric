@@ -22,7 +22,7 @@
  * @module @pwfabric/runtime/connectors/declared-connector
  */
 
-import type { EngineDeclaration } from '@pwfabric/contracts'
+import { insecureTokenUrlReason, type EngineDeclaration } from '@pwfabric/contracts'
 
 import { HttpEntityConnector } from '../entity/http-connector.js'
 import type {
@@ -306,7 +306,11 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
   const authHeaders = async (): Promise<Record<string, string>> => {
     if (d.auth.type !== 'bearer') return {}
     const token = await getAccessToken()
-    return token ? { Authorization: `Bearer ${token}` } : {}
+    if (!token) return {}
+    // NO TOKEN OVER PLAIN HTTP: the host resolves to https, or to a loopback address in development.
+    const refusal = insecureTokenUrlReason(origin, 'the host of a connector that carries a bearer token')
+    if (refusal) throw new Error(`[pwapp] request refused: ${refusal}`)
+    return { Authorization: `Bearer ${token}` }
   }
 
   /** Pre-flight, memoised per template result — the site id and its kin. */

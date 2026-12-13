@@ -7,6 +7,7 @@
  * @module @pwfabric/runtime/entity/http-connector
  */
 
+import { insecureTokenUrlReason } from '@pwfabric/contracts'
 import { paginationOf } from './apply-query.js'
 import type {
   EntityTypeId,
@@ -434,7 +435,11 @@ export class HttpEntityConnector implements EntityConnector {
         // yields NO header: the server's own 401 is a truer error than a
         // client-side guess, and the panel's errorWhen already renders it.
         const token = typeof auth.token === 'function' ? await auth.token() : auth.token
-        return token ? { Authorization: `Bearer ${token}` } : null
+        if (!token) return null
+        // NO TOKEN OVER PLAIN HTTP (https, or a loopback address in development).
+        const refusal = insecureTokenUrlReason(this.config.baseUrl, 'the base address of a connector that carries a bearer token', (globalThis as { location?: { href?: string } }).location?.href)
+        if (refusal) throw new Error(`[pwapp] request refused: ${refusal}`)
+        return { Authorization: `Bearer ${token}` }
       }
       case 'api-key':
         return auth.apiKey ? { [auth.headerName ?? 'X-API-Key']: auth.apiKey } : null

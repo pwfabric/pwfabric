@@ -14,6 +14,7 @@
  * @module @pwfabric/runner/pkce
  */
 
+import { insecureTokenUrlReason } from '@pwfabric/contracts/secure-url'
 import type { PwappAuth } from './types.js'
 
 /** Minimal storage seam (sessionStorage in the browser; a stub in tests). */
@@ -126,6 +127,16 @@ async function fetchDiscovery(issuer: string): Promise<OAuthEndpoints> {
  * half of a document we are about to fetch anyway saves nothing.
  */
 export async function resolveEndpoints(auth: PwappAuth): Promise<OAuthEndpoints> {
+  const endpoints = await resolveEndpointsUnchecked(auth)
+  // NO TOKEN OVER PLAIN HTTP: the code and the refresh token are posted to the token endpoint, the visitor goes to the authorize one.
+  for (const [what, value] of [['the issuer', auth.issuer], ['the authorize endpoint', endpoints.authorizeUrl], ['the token endpoint', endpoints.tokenUrl]] as const) {
+    const refusal = value ? insecureTokenUrlReason(value, what) : undefined
+    if (refusal) throw new Error(`[pwapp] sign-in refused: ${refusal}`)
+  }
+  return endpoints
+}
+
+async function resolveEndpointsUnchecked(auth: PwappAuth): Promise<OAuthEndpoints> {
   if (auth.authorizeUrl && auth.tokenUrl) {
     return { authorizeUrl: auth.authorizeUrl, tokenUrl: auth.tokenUrl }
   }

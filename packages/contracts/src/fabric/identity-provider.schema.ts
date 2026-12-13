@@ -2,6 +2,7 @@
  * The zod schema of `identity-provider.ts` (tooling only: `@pwfabric/contracts/schemas`).
  */
 import { z } from 'zod'
+import { insecureTokenUrlReason } from './secure-url.js'
 import {
   DEFAULT_IDENTITY_PROVIDER_PROFILE,
   IDENTITY_PROVIDER_CLIENT_AUTH,
@@ -10,7 +11,10 @@ import {
   RESERVED_AUTHORIZE_PARAMS,
 } from './identity-provider.js'
 
+/** An address that receives a token, a code or a credential: https (http only on a loopback host). */
 const url = z.string().url().max(500)
+const secureUrl = (what: string) =>
+  url.refine((v) => insecureTokenUrlReason(v, what) === undefined, { error: (issue) => insecureTokenUrlReason(String(issue.input), what) ?? `${what} is not allowed` })
 const path = z.string().min(1).max(120)
 
 export const IdentityProviderProfileSchema = z
@@ -23,7 +27,7 @@ export const IdentityProviderProfileSchema = z
 
 export const IdentityProviderEmailLookupSchema = z
   .object({
-    url,
+    url: secureUrl('emailLookup.url'),
     list: z.string().max(120).default(''),
     address: path.default('email'),
     primary: path.default('primary'),
@@ -44,10 +48,10 @@ export const IdentityProviderSchema = z
     kind: z.enum(IDENTITY_PROVIDER_KINDS),
     clientType: z.enum(IDENTITY_PROVIDER_CLIENT_TYPES).default('public'),
     clientId: z.string().min(1).max(200),
-    issuer: url.optional(),
-    authorizeUrl: url.optional(),
-    tokenUrl: url.optional(),
-    userinfoUrl: url.optional(),
+    issuer: secureUrl('issuer').optional(),
+    authorizeUrl: secureUrl('authorizeUrl').optional(),
+    tokenUrl: secureUrl('tokenUrl').optional(),
+    userinfoUrl: secureUrl('userinfoUrl').optional(),
     scopes: z.array(z.string().min(1).max(200).regex(/^[^\s,]+$/, 'a scope has no space or comma')).default([]),
     scopeSeparator: z.enum([' ', ',']).default(' '),
     pkce: z.boolean().default(true),

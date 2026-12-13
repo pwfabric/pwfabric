@@ -857,6 +857,20 @@ describe('DataService — authenticated REST', () => {
     expect(captured[0]?.headers['Authorization']).toBe('Bearer live-token')
   })
 
+  it('never sends the visitor\'s token to a plain http address; a loopback one is allowed for development', async () => {
+    const svc = new DataService({ getAccessToken: async () => 'live-token' })
+    svc.registerSource(source({ id: 'plain', endpoint: 'http://api.example.com/x', authProviderRef: 'acme' }))
+    svc.registerSource(source({ id: 'dev', endpoint: 'http://localhost:4000/x', authProviderRef: 'acme' }))
+    svc.registerSource(source({ id: 'dev2', endpoint: 'http://127.0.0.1:4000/x', authProviderRef: 'acme' }))
+    const refused = await svc.fetchData('plain')
+    expect(refused.success).toBe(false)
+    expect(JSON.stringify(refused)).toMatch(/https address/)
+    expect(captured).toHaveLength(0)
+    await svc.fetchData('dev')
+    await svc.fetchData('dev2')
+    expect(captured.map((c) => c.headers['Authorization'])).toEqual(['Bearer live-token', 'Bearer live-token'])
+  })
+
   it('resolves the token PER CALL — a session-length token is why this is a function', async () => {
     let n = 0
     const svc = new DataService({ getAccessToken: async () => `token-${++n}` })

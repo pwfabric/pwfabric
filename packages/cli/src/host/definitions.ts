@@ -79,8 +79,13 @@ export interface AccessRuleDeclaration {
   /**
    * What an `aggregate` grant may count by (definitions, `access`): the
    * fields a `groupBy`, a `filter` or a summed `field` may name, and the
-   * smallest group answered (`minGroup`, default 1). Without it the grant
-   * answers only the plain total. An identity field (owner, e-mail, a
+   * smallest group answered (`minGroup`, default 1). Under `minGroup` above 1
+   * no answer covers fewer than `minGroup` records: a group that small is
+   * left out of a grouped answer (whose total is recounted from the groups
+   * kept), a filter is refused, and the plain total is withheld whenever the
+   * rows are fewer than `minGroup` or a listed field has a group that small
+   * (otherwise total minus groups would give it away). Without `aggregate`
+   * fields the grant answers only the plain total. An identity field (owner, e-mail, a
    * person) is never usable, listed or not.
    */
   readonly aggregate?: AggregateDeclaration

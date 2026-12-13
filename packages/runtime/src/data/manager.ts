@@ -9,6 +9,7 @@
  * @module @pwfabric/runtime/data/manager
  */
 
+import { insecureTokenUrlReason } from '@pwfabric/contracts'
 import { applyEntityQuery, paginationOf } from '../entity/apply-query.js'
 import type { EntityQuery } from '../entity/types.js'
 import type {
@@ -388,7 +389,12 @@ export class DataService implements DataServiceInterface {
     const authRef = source.authProviderRef ?? this.config.refForUrl?.(url)
     if (authRef && this.config.getAccessToken) {
       const token = await this.config.getAccessToken(authRef)
-      if (token) headers['Authorization'] = `Bearer ${token}`
+      if (token) {
+        // NO TOKEN OVER PLAIN HTTP: the visitor's token goes to https, or to a loopback address in development.
+        const refusal = insecureTokenUrlReason(url, 'the address of a source that carries the visitor\'s token', (globalThis as { location?: { href?: string } }).location?.href)
+        if (refusal) throw new Error(`[pwapp] request refused: ${refusal}`)
+        headers['Authorization'] = `Bearer ${token}`
+      }
     }
 
     const timeout = options?.timeout ?? this.config.timeout

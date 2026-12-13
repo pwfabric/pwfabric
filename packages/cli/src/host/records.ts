@@ -416,6 +416,27 @@ function withMinGroup(data: AggregateResult, minGroup: number, filtered: boolean
   return out
 }
 
+/**
+ * THE OVERALL TOTAL OF AN `aggregate`-ONLY CALLER (`minGroup` above 1).
+ *
+ * A grouped answer leaves out every group smaller than `minGroup` and
+ * recounts its own total from the groups it keeps. An ungrouped total over
+ * the same rows would still count the left-out groups, and the two answers
+ * subtract to the one small group. So the ungrouped total is WITHHELD (no value,
+ * no count) when the rows it covers number fewer than `minGroup`, or when any
+ * field the caller may group by would leave a group out. (A grouped answer's
+ * total is ADJUSTED instead, never withheld: it is exactly the sum of what it shows.)
+ */
+function withUngroupedTotal(data: AggregateResult, rows: readonly Row[], scope: AggregateScope): AggregateResult {
+  const withheld = { ...data, value: null, count: 0 }
+  if (data.count < scope.minGroup) return withheld
+  for (const name of scope.fields) {
+    const groups = aggregateGrouped(rows, 'count', undefined, name).groups ?? []
+    if (groups.some((g) => g.count < scope.minGroup)) return withheld
+  }
+  return data
+}
+
 /** The total of the kept groups: count, sum or count-weighted average. */
 function totalOf(groups: readonly { value: number | null; count: number }[], fn: AggregateResult['fn']): { value: number | null; count: number } {
   const count = groups.reduce((n, g) => n + g.count, 0)
@@ -603,7 +624,9 @@ export class RecordStore {
       whole.delete('filter')
       complement = this.rows(target, ALL, whole).length - rows.length
     }
-    return answer(ALL, withMinGroup(data, scope.minGroup, filtered, complement))
+    let out = withMinGroup(data, scope.minGroup, filtered, complement)
+    if (scope.minGroup > 1 && !groupBy) out = withUngroupedTotal(out, rows, scope)
+    return answer(ALL, out)
   }
 
   /** Refuse, `403`, an aggregate an `aggregate`-only caller may not ask: a field outside its scope, or a search. */

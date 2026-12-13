@@ -17,6 +17,8 @@
  * touches a locked path is REFUSED WHOLE: the runner keeps the bundled file and
  * reports why (the library's file history is the audit and the rollback).
  *
+ * SECURITY-BEARING FILES ARE NEVER EDITABLE: only the files {@link isEditableAppFile} names can come from a library; a policy that names `auth.json`, `connections.json`, an engine or connector declaration, `definitions/`, `project.json` or `pwpack.json` is refused.
+ *
  * Paths: object keys joined by `.`; an array whose items are objects with a
  * string `id` is addressed by `id:<id>` (`blocks.id:news-panel.props.title`),
  * any other array by its whole path. A pattern's `*` matches one segment, a trailing `**` one or more.
@@ -78,7 +80,34 @@ export interface EditManifestEntry {
 export const EDIT_LOCKED_SEGMENTS: readonly string[] = [
   'capabilities', 'dataSources', 'query', 'filter', 'connector', 'connection', 'connections', 'entityType', 'entities', 'routes', 'addresses',
   'access', 'rules', 'auth', 'identity', 'scripts', 'actions', 'url', 'endpoint', 'headers', 'token', 'secret', 'type',
+  // Where a credential, a code or a visitor is sent (a redirect or an address that receives a token), and who the app is.
+  'tokenUrl', 'authorizeUrl', 'jwksUri', 'issuer', 'loginUrl', 'registerUrl', 'logoutUrl', 'sessionUrl', 'startUrl',
+  'gatewaySessionUrl', 'gatewayLogoutUrl', 'apiBase', 'resource', 'scopes', 'doorScope', 'host', 'engine', 'clientId', 'redirectUri',
+  // A generic sign-in provider: its addresses, its mapping of the profile and of the e-mail, its client.
+  'providers', 'userinfoUrl', 'emailLookup', 'authorizeParams', 'clientType', 'clientAuth', 'scopeSeparator', 'pkce',
 ]
+
+/**
+ * THE APP FILES A LIBRARY MAY EVER REPLACE — an allowlist, whatever the policy says.
+ *
+ * Appearance, navigation, the layout and page receipts, and the messages. Every
+ * other file of the envelope carries trust and is NEVER editable from a library:
+ * `auth.json` (who may sign in, where), `connections.json` (what the app may
+ * reach), the engine and connector declarations (`engines*`, `connectors/`),
+ * `project.json` and `pwpack.json`, the edit policy itself, and `definitions/`.
+ * A policy that names one is itself refused ({@link editPolicyProblems}), and
+ * {@link checkEditedFile} refuses an edited copy of one even if a policy slipped past.
+ */
+export function isEditableAppFile(file: string): boolean {
+  if (/(^|\/)(\.\.?)(\/|$)/.test(file) || file.includes('\\')) return false
+  return (
+    file === 'appearance.json' ||
+    file === 'navigation.json' ||
+    file === 'layout.receipt.json' ||
+    /^surfaces\/(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*\/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*\.receipt\.json$/.test(file) ||
+    /^messages\/[A-Za-z0-9_-][A-Za-z0-9_.-]*\.json$/.test(file)
+  )
+}
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
 const has = (o: object, k: string): boolean => Object.prototype.hasOwnProperty.call(o, k)
@@ -99,6 +128,7 @@ export function editPolicyProblems(policy: unknown): string[] {
   if (!isRecord(files)) return [...out, 'files must be an object']
   for (const [file, fp] of Object.entries(files)) {
     if (!/^(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*\/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*\.json$/.test(file)) out.push(`files.${file}: not an envelope file name`)
+    if (!isEditableAppFile(file)) out.push(`files.${file}: is never editable from a library (only appearance.json, navigation.json, layout.receipt.json, surfaces/**/*.receipt.json and messages/*.json are; auth, connections, engines, connectors, definitions, project and pwpack files carry trust)`)
     if (!isRecord(fp)) { out.push(`files.${file}: must be an object`); continue }
     const paths = fp['paths']
     if (isRecord(paths)) {
@@ -259,6 +289,7 @@ export function checkEditedFile(input: {
   fonts: readonly string[]
 }): EditVerdict {
   const { file, bundled, edited, policy, manifest, fonts } = input
+  if (!isEditableAppFile(file)) return { ok: false, reasons: [`${file}: this file is never editable from a library`] }
   const fp = has(policy.files, file) ? policy.files[file] : undefined
   if (!fp) return { ok: false, reasons: [`${file}: the package does not let this file come from the library`] }
   if (edited === undefined || edited === null || typeof edited !== 'object') return { ok: false, reasons: [`${file}: not a JSON object`] }

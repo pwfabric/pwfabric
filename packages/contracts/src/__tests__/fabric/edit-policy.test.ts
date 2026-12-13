@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { checkEditedFile, diffJson, editPolicyProblems, siteEditableShape } from '../../fabric/edit-policy.js'
+import { EDIT_LOCKED_SEGMENTS, checkEditedFile, diffJson, editPolicyProblems, isEditableAppFile, siteEditableShape } from '../../fabric/edit-policy.js'
 import type { EditPolicy } from '../../fabric/edit-policy.js'
 
 const manifest = [
@@ -92,4 +92,44 @@ describe('edit policy', () => {
     expect(siteEditableShape(manifest[0], 'maxItems')).toMatchObject({ maximum: 8, minimum: 1 })
     expect(siteEditableShape(manifest[0], 'items')).toBeUndefined()
   })
+})
+
+describe('edit policy — files that carry trust are never editable', () => {
+  const SECURITY_FILES = ['auth.json', 'connections.json', 'project.json', 'pwpack.json', 'engines.json', 'engines/shop.json', 'connectors/shop.json', 'definitions/auth.json', 'definitions/edit-policy.json', 'edit-policy.json', 'session.json']
+
+  it('allows only appearance, navigation, the layout and page receipts, and messages', () => {
+    for (const ok of ['appearance.json', 'navigation.json', 'layout.receipt.json', 'surfaces/home.receipt.json', 'surfaces/docs/intro.receipt.json', 'messages/fr.json']) expect(isEditableAppFile(ok)).toBe(true)
+    for (const no of [...SECURITY_FILES, '../auth.json', 'surfaces/../auth.json', 'surfaces\\home.receipt.json', 'surfaces/home.json', 'messages/nested/fr.json']) expect(isEditableAppFile(no)).toBe(false)
+  })
+
+  it('refuses an edited auth.json or connections.json (and every other trust file) even when a policy lists it', () => {
+    for (const file of SECURITY_FILES) {
+      const open: EditPolicy = { version: 1, source: { url: 'https://example.test/{file}' }, files: { [file]: { paths: { '**': { text: true } } } } }
+      const v = checkEditedFile({ file, bundled: { a: 'x' }, edited: { a: 'y' }, policy: open, manifest, fonts: [] })
+      expect(v.ok, file).toBe(false)
+      expect(v.reasons[0]).toMatch(/never editable/)
+    }
+    const auth = checkEditedFile({ file: 'auth.json', bundled: { methods: ['password'] }, edited: { methods: [] }, policy, manifest, fonts: [] })
+    expect(auth.ok).toBe(false)
+  })
+
+  it('refuses a policy that names one', () => {
+    for (const file of SECURITY_FILES) {
+      const problems = editPolicyProblems({ version: 1, source: { url: 'https://x/{file}' }, files: { [file]: { paths: { 'a.b': { text: true } } } } })
+      expect(problems.some((p) => /never editable from a library/.test(p)), file).toBe(true)
+    }
+  })
+
+  it.each(['tokenUrl', 'authorizeUrl', 'jwksUri', 'issuer', 'loginUrl', 'registerUrl', 'logoutUrl', 'sessionUrl', 'startUrl', 'gatewaySessionUrl', 'gatewayLogoutUrl', 'apiBase', 'resource', 'scopes', 'doorScope', 'host', 'engine', 'clientId', 'redirectUri', 'providers', 'userinfoUrl', 'emailLookup', 'authorizeParams', 'clientType', 'clientAuth', 'scopeSeparator', 'pkce'])(
+    'locks the segment %s: a policy cannot open it and an edit under it is refused',
+    (seg) => {
+      expect(EDIT_LOCKED_SEGMENTS).toContain(seg)
+      const problems = editPolicyProblems({ version: 1, source: { url: 'https://x/{file}' }, files: { 'appearance.json': { paths: { [`theme.${seg}`]: { text: true } } } } })
+      expect(problems.some((p) => /never editable/.test(p))).toBe(true)
+      const open: EditPolicy = { version: 1, source: { url: 'https://example.test/{file}' }, files: { 'appearance.json': { paths: { '**': { text: true } } } } }
+      const v = checkEditedFile({ file: 'appearance.json', bundled: { theme: { [seg]: 'a' } }, edited: { theme: { [seg]: 'b' } }, policy: open, manifest, fonts: [] })
+      expect(v.ok).toBe(false)
+      expect(v.reasons[0]).toMatch(/locked/)
+    }
+  )
 })

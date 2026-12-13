@@ -34,6 +34,11 @@ Targets the next minor or major release; the version is decided when it is cut (
 - Added: `pwf validate` reports `PROVIDER_INVALID` (error) for a `providers` entry that is not a valid declaration (a missing address, a public client without PKCE, a secret written into the file, a duplicate id), and counts a provider as a way in (`AUTH_NO_WAY_IN`).
 - Added: `AuthDeclaration.providers` (optional) and `AuthProviderDeclaration`.
 
+### Security
+
+- The local host's `aggregate` answers hold `minGroup` for every answer, not only grouped ones. Under `minGroup` above 1 an `aggregate`-only caller never gets a number covering fewer than `minGroup` records: a group that small is left out of a grouped answer (whose total is recounted from the groups kept), a filter is refused, and the plain, ungrouped total is now WITHHELD (no value, count 0) when the rows are fewer than `minGroup` or when any field the caller may group by has a group that small, because the total minus the groups shown would give that group away. Migration: an app that read the plain total next to a grouped answer gets a blank total while a small group exists; show the grouped answer's own total.
+- `pwf validate` reports `INSECURE_TOKEN_URL` (error), and the edit policy check refuses security-bearing files (see contracts and pack).
+
 ## 4.0.0
 
 ### Breaking changes

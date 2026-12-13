@@ -3,6 +3,7 @@
  * The package root is zod-free, so the visitor bundle never loads zod.
  */
 import { z } from 'zod'
+import { insecureTokenUrlReason } from './secure-url.js'
 import { IDENTITY_METHODS, IDENTITY_REGISTRATIONS, IDENTITY_TOPOLOGIES } from './project-identity.js'
 import { IdentityProviderSchema } from './identity-provider.schema.js'
 
@@ -17,19 +18,23 @@ export const IdentityMethodSchema = z.enum(IDENTITY_METHODS)
 // PROVIDERS (third-party sign-in; see identity-provider.schema.ts)
 
 
+/** An address that receives a token, a code or a credential: https (http only on a loopback host). */
+const secureUrl = (what: string) =>
+  z.string().url().max(500).refine((v) => insecureTokenUrlReason(v, what) === undefined, { error: (issue) => insecureTokenUrlReason(String(issue.input), what) ?? `${what} is not allowed` })
+
 export const ProjectIdentityIssuerSchema = z
   .object({
-    issuer: z.string().url().max(500),
+    issuer: secureUrl('issuer'),
     clientId: z.string().min(1).max(200),
     scopes: z.array(z.string().min(1).max(200)).default(['openid', 'profile', 'email']),
     audience: z.string().max(500).optional(),
     doorScope: z.string().min(1).max(500).optional(),
     resource: z.string().min(1).max(500).optional(),
-    apiBase: z.string().url().max(500).optional(),
+    apiBase: secureUrl('apiBase').optional(),
     refresh: z.boolean().optional(),
-    authorizeUrl: z.string().url().max(500).optional(),
-    tokenUrl: z.string().url().max(500).optional(),
-    jwksUri: z.string().url().max(500).optional(),
+    authorizeUrl: secureUrl('authorizeUrl').optional(),
+    tokenUrl: secureUrl('tokenUrl').optional(),
+    jwksUri: secureUrl('jwksUri').optional(),
   })
   .strict()
 

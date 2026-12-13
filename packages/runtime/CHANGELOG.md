@@ -1,5 +1,13 @@
 # @pwfabric/runtime
 
+## Unreleased
+
+Targets the next minor or major release; the version is decided when it is cut (nothing is bumped here).
+
+### Security
+
+- A data source (`DataService`), a declared connector and an `HttpEntityConnector` refuse to send a bearer token to a non-loopback `http:` address: the request is not made and the result is an error naming the address. Loopback stays allowed for local development.
+
 ## 4.0.0
 
 ### Breaking changes

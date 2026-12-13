@@ -32,6 +32,11 @@
       "import": "./dist/fabric/record-write.js",
       "default": "./dist/fabric/record-write.js"
     },
+    "./secure-url": {
+      "types": "./dist/fabric/secure-url.d.ts",
+      "import": "./dist/fabric/secure-url.js",
+      "default": "./dist/fabric/secure-url.js"
+    },
     "./identity-provider-flow": {
       "types": "./dist/fabric/identity-provider-flow.d.ts",
       "import": "./dist/fabric/identity-provider-flow.js",

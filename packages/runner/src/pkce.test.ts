@@ -94,6 +94,13 @@ describe('resolveEndpoints', () => {
     vi.unstubAllGlobals()
   })
 
+  it('refuses endpoints on plain http (the code and the refresh token would travel in the clear), and allows loopback', async () => {
+    await expect(resolveEndpoints({ ...AUTH, authorizeUrl: 'https://id.example/a', tokenUrl: 'http://id.example/t' } as PwappAuth)).rejects.toThrow(/the token endpoint must be an https address/)
+    await expect(resolveEndpoints({ ...AUTH, authorizeUrl: 'http://id.example/a', tokenUrl: 'https://id.example/t' } as PwappAuth)).rejects.toThrow(/the authorize endpoint must be an https address/)
+    await expect(resolveEndpoints({ ...AUTH, issuer: 'http://id.example', authorizeUrl: 'https://id.example/a', tokenUrl: 'https://id.example/t' } as PwappAuth)).rejects.toThrow(/the issuer must be an https address/)
+    await expect(resolveEndpoints({ ...AUTH, issuer: 'http://localhost:4600/oidc', authorizeUrl: 'http://localhost:4600/oidc/authorize', tokenUrl: 'http://localhost:4600/oidc/token' } as PwappAuth)).resolves.toMatchObject({ tokenUrl: 'http://localhost:4600/oidc/token' })
+  })
+
   it('asks the standard address when the binding states only an issuer', async () => {
     // No URL shape is derived from the issuer — this is the hardcode that made
     // one vendor the only identity a published app could have.

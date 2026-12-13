@@ -14,6 +14,11 @@ Targets the next minor or major release; the version is decided when it is cut (
 
 - Added: `PwappProviderButton.label` and `.labelKey`; `providerLabel(say, method, button?)` words a provider button.
 
+### Security
+
+- The runner never attaches a token to a non-loopback `http:` address and says why: the sign-in endpoints (`resolveEndpoints` refuses an `http` issuer, authorize or token endpoint), the declared API bases (`declaredBasesOf` skips an `http` `apiBase` or connection `resource`, and logs it), and the library address of an app file (read and save). Loopback (`localhost`, `127.0.0.1`, `[::1]`, `*.localhost`) stays allowed for local development.
+- Edited app files are judged by the stricter edit policy (see contracts): only appearance, navigation, the layout and page receipts and messages can come from a library.
+
 ## 4.0.0
 
 ### Breaking changes

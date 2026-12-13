@@ -123,6 +123,7 @@ export * from './capability-configs.js'
 // Project identity — how an app's visitors sign in
 export * from './project-identity.js'
 export * from './identity-provider.js'
+export * from './secure-url.js'
 
 // How `contains` / `startsWith` compare text (data-protocol §3)
 export { foldForSearch } from './search-fold.js'

@@ -189,6 +189,7 @@ describe('embed.js, the visitor bundle', () => {
     // Unreleased: 157,447 bytes — the whole query goes to the API (select, in-list
     // cap, numeric booleans, non-indexed switch, development warnings) and a
     // source may read the rows of another.
-    expect(gzipSync(code, { level: 9 }).length).toBeLessThan(160_000)
+    // Unreleased: 160,291 bytes — no token over plain http (the data source and connector checks).
+    expect(gzipSync(code, { level: 9 }).length).toBeLessThan(162_000)
   })
 })

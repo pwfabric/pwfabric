@@ -24,6 +24,7 @@
  * base from; such a host states `apiBase`.
  */
 
+import { insecureTokenUrlReason } from '@pwfabric/contracts/secure-url'
 import type { PwappAuth } from './types.js'
 
 type DoorAddresses = Pick<
@@ -96,7 +97,17 @@ export interface DeclaredBase {
   readonly resource: string | undefined
 }
 
-const isWebAddress = (s: string): boolean => /^https?:\/\//i.test(s)
+/**
+ * A base a token may be sent to: https, or http on a loopback host. A declared
+ * base that is http elsewhere is skipped (and said once), so no request to it
+ * ever carries the visitor's token.
+ */
+const isWebAddress = (s: string): boolean => {
+  if (!/^https?:\/\//i.test(s)) return false
+  const refusal = insecureTokenUrlReason(s, 'a declared API base or connection resource')
+  if (refusal) console.error(`[pwapp] ${refusal}; no token is sent to it`)
+  return refusal === undefined
+}
 
 /**
  * The bases a visitor's token may follow a request to, besides the app's own

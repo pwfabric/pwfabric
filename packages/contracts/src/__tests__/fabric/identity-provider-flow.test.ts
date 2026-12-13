@@ -281,3 +281,23 @@ describe('completeProviderSignIn — oauth2', () => {
     expect((await completeProviderSignIn(keep, { code: 'c', redirectUri: 'https://a.example/cb', clientSecret: 's', fetch })).tokens.refreshToken).toBe('r')
   })
 })
+
+describe('no token over plain http — the host side', () => {
+  it('refuses to exchange a code at a plain http address', async () => {
+    const plain = { ...oauth2, tokenUrl: 'http://id.example/token' } as IdentityProvider
+    const { fetch, calls } = fake({})
+    await expect(completeProviderSignIn(plain, { code: 'c', redirectUri: 'https://a.example/cb', clientSecret: 's', fetch })).rejects.toMatchObject({ code: 'server_error', message: expect.stringContaining('tokenUrl') })
+    expect(calls).toEqual([])
+    const lookup = { ...oauth2, emailLookup: { ...oauth2.emailLookup!, url: 'http://id.example/emails' } } as IdentityProvider
+    const routes = { 'https://id.example/token': { body: '{"access_token":"t"}' }, 'https://id.example/me': { body: '{"data":{"id":"u"}}' } }
+    const second = fake(routes)
+    await expect(completeProviderSignIn(lookup, { code: 'c', redirectUri: 'https://a.example/cb', clientSecret: 's', fetch: second.fetch })).rejects.toMatchObject({ code: 'server_error' })
+    expect(second.calls.some((c) => c.url.includes('emails'))).toBe(false)
+  })
+
+  it('allows a loopback address for development', async () => {
+    const dev = { ...oauth2, authorizeUrl: 'http://localhost:9/a', tokenUrl: 'http://localhost:9/t', userinfoUrl: 'http://localhost:9/u', emailLookup: undefined } as IdentityProvider
+    const { fetch } = fake({ 'http://localhost:9/t': { body: '{"access_token":"t"}' }, 'http://localhost:9/u': { body: '{"data":{"id":"u","mail":"m@x.example"}}' } })
+    expect((await completeProviderSignIn(dev, { code: 'c', redirectUri: 'http://localhost:9/cb', clientSecret: 's', fetch })).profile.email).toBe('m@x.example')
+  })
+})

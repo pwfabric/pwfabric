@@ -14,6 +14,7 @@
  */
 
 import { discoveryUrlOf } from './project-identity.js'
+import { insecureTokenUrlReason } from './secure-url.js'
 import { RESERVED_AUTHORIZE_PARAMS, type IdentityProvider, type IdentityProviderEmailLookup } from './identity-provider.js'
 
 /** The codes a failed provider sign-in ends with; the runner words each (`auth.error.<code>`). */
@@ -94,6 +95,16 @@ export type ProviderFetch = (url: string, init?: { method?: string; headers?: Re
 
 /** The endpoints of a provider: stated ones, else (for `oidc`) the discovery document's. */
 export async function providerEndpoints(provider: IdentityProvider, fetcher: ProviderFetch): Promise<ProviderEndpoints> {
+  const found = await endpointsOf(provider, fetcher)
+  // NO TOKEN OVER PLAIN HTTP: the code, the client secret and the access token go to these addresses.
+  for (const [what, value] of [['authorizeUrl', found.authorizeUrl], ['tokenUrl', found.tokenUrl], ['userinfoUrl', found.userinfoUrl]] as const) {
+    const reason = value ? insecureTokenUrlReason(value, `provider "${provider.id}" ${what}`) : undefined
+    if (reason) throw new ProviderSignInError('server_error', reason)
+  }
+  return found
+}
+
+async function endpointsOf(provider: IdentityProvider, fetcher: ProviderFetch): Promise<ProviderEndpoints> {
   if (provider.kind === 'oauth2') {
     if (!provider.authorizeUrl || !provider.tokenUrl) throw new ProviderSignInError('server_error', `provider "${provider.id}" states no authorize or token address`)
     return { authorizeUrl: provider.authorizeUrl, tokenUrl: provider.tokenUrl, userinfoUrl: provider.userinfoUrl }
@@ -328,6 +339,8 @@ export async function completeProviderSignIn(provider: IdentityProvider, input: 
   if (!subject) throw new ProviderSignInError('provider_error', `the profile has no "${provider.profile.subject}" to identify the visitor`)
   let email = stringAt(info, provider.profile.email)
   if (!email && provider.emailLookup) {
+    const lookupRefusal = insecureTokenUrlReason(provider.emailLookup.url, `provider "${provider.id}" emailLookup.url`)
+    if (lookupRefusal) throw new ProviderSignInError('server_error', lookupRefusal)
     const res = await input.fetch(provider.emailLookup.url, { headers: auth })
     if (!res.ok) throw new ProviderSignInError('provider_error', `the e-mail lookup answered ${res.status}`)
     const text = await res.text()
