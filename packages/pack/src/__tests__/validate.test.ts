@@ -225,6 +225,12 @@ describe('validatePack — app', () => {
     expect(codes({ topology: 'external', issuer: { issuer: 'http://id.example', clientId: 'c', tokenUrl: 'http://id.example/t', apiBase: 'http://api.example' } })).toEqual([
       'error:app/definitions/auth.json issuer.issuer', 'error:app/definitions/auth.json issuer.tokenUrl', 'error:app/definitions/auth.json issuer.apiBase',
     ])
+    // A resource (RFC 8707) may be any absolute URI: a URN is not an address a token is sent to.
+    expect(codes({ topology: 'external', issuer: { issuer: 'https://id.example', clientId: 'c', resource: 'urn:example:platform', doorScope: 'urn:example:platform/.default' } })).toEqual([])
+    expect(codes({ topology: 'external', issuer: { issuer: 'https://id.example', clientId: 'c', resource: 'api://example' } })).toEqual([])
+    expect(codes({ topology: 'external', issuer: { issuer: 'https://id.example', clientId: 'c', resource: 'https://api.example' } })).toEqual([])
+    expect(codes({ topology: 'external', issuer: { issuer: 'https://id.example', clientId: 'c', resource: 'http://localhost:4000' } })).toEqual([])
+    expect(codes({ topology: 'external', issuer: { issuer: 'https://id.example', clientId: 'c', resource: 'http://api.example' } })).toEqual(['error:app/definitions/auth.json issuer.resource'])
     expect(codes({ providers: [{ id: 'a', label: 'A', kind: 'oauth2', clientId: 'c', authorizeUrl: 'https://i.example/a', tokenUrl: 'http://i.example/t', userinfoUrl: 'https://i.example/u', emailLookup: { url: 'http://i.example/e' } }] })).toEqual([
       'error:app/definitions/auth.json providers[0].tokenUrl', 'error:app/definitions/auth.json providers[0].emailLookup.url',
     ])

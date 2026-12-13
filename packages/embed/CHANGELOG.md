@@ -1,5 +1,9 @@
 # @pwfabric/embed
 
+## 4.1.1
+
+No changes in this package; released with the rest of the engine.
+
 ## 4.1.0
 
 No changes in this package; released with the rest of the engine.

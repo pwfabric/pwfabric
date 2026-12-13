@@ -73,6 +73,8 @@ export function marketFix(code: string): string {
       return 'Your organisation has no licence for this pack. Get one at https://phiwebs.com (a subscription or a one-off purchase), then try again.'
     case 'VERSION_OUTSIDE_WINDOW':
       return 'Your licence does not cover this version (it was released after your licence window). Ask for the newest licensed version with `pwf outdated`, or renew your licence.'
+    case 'PACK_SCOPED_TO_APP':
+      return 'This pack is licensed for another project (an app you bought). Buy the pack, or the plan that includes it, to use it in this project, then try again.'
     case 'DOWNLOADS_SUSPENDED':
       return 'Downloads are suspended for your organisation (an open payment dispute, for example). Contact PhiWebs support; nothing was installed.'
     case 'FORBIDDEN':

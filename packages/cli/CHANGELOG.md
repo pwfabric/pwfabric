@@ -1,5 +1,12 @@
 # @pwfabric/cli
 
+## 4.1.1
+
+### Fixed
+
+- `pwf add` and `pwf update` explain the market's `PACK_SCOPED_TO_APP` refusal (the pack is licensed only for another project's app): buy the pack, or the plan that includes it, to use it in this project.
+- `pwf validate` accepts a URN as an `auth.json` `issuer.resource` (see `@pwfabric/pack`).
+
 ## 4.1.0
 
 
