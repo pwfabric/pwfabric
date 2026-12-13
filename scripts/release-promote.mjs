@@ -21,10 +21,28 @@ function npm(args) {
   return { ok: r.status === 0, out: `${r.stdout ?? ''}${r.stderr ?? ''}`.trim(), stdout: (r.stdout ?? '').trim() }
 }
 
-/** What to do for one package: 'add', or 'keep' when latest is already this version or newer. */
+const SEMVER = /^\d+\.\d+\.\d+(?:-next\.\d+)?$/
+
+/**
+ * What to do for one package: 'add', or 'keep' when latest is already this
+ * version or newer. Fails closed: `current` is a version, or null when the
+ * lookup SUCCEEDED and the registry has no `latest` at all; anything that is
+ * not valid semver (an error text, an empty string, undefined) throws.
+ */
 export function decide(current, version) {
-  if (!current) return 'add'
+  if (!SEMVER.test(version)) throw new Error(`"${version}" is not a valid version`)
+  if (current === null) return 'add'
+  if (typeof current !== 'string' || !SEMVER.test(current)) throw new Error(`latest "${current}" is not a valid version`)
   return compare(current, version) >= 0 ? 'keep' : 'add'
+}
+
+/** The registry's `latest` of a package: a version, or null when it has none. Throws when the lookup fails. */
+export function currentLatest(pkg, run = npm) {
+  const r = run(['view', pkg, 'dist-tags.latest'])
+  if (r.ok) return r.stdout === '' ? null : r.stdout
+  // Absent only when npm says so explicitly (E404); any other failure aborts.
+  if (/\bE404\b/.test(r.out)) return null
+  throw new Error(`npm view ${pkg} dist-tags.latest failed: ${r.out.split('\n')[0]}`)
 }
 
 function main(argv) {
@@ -40,18 +58,27 @@ function main(argv) {
   const rows = []
   let failed = false
   for (const pkg of packages) {
-    const current = npm(['view', pkg, 'dist-tags.latest']).stdout || undefined
-    if (decide(current, version) === 'keep') {
+    let current
+    let action
+    try {
+      current = currentLatest(pkg)
+      action = decide(current, version)
+    } catch (err) {
+      failed = true
+      rows.push(`| ${pkg} | ? | ABORTED: ${err.message} |`)
+      continue
+    }
+    if (action === 'keep') {
       rows.push(`| ${pkg} | ${current} | kept (already ${version} or newer) |`)
       continue
     }
     if (dry) {
-      rows.push(`| ${pkg} | ${current ?? '-'} | would become ${version} |`)
+      rows.push(`| ${pkg} | ${current ?? 'none'} | would become ${version} |`)
       continue
     }
     const r = npm(['dist-tag', 'add', `${pkg}@${version}`, 'latest'])
     if (!r.ok) failed = true
-    rows.push(`| ${pkg} | ${current ?? '-'} | ${r.ok ? `now ${version}` : `FAILED: ${r.out.split('\n')[0]}`} |`)
+    rows.push(`| ${pkg} | ${current ?? 'none'} | ${r.ok ? `now ${version}` : `FAILED: ${r.out.split('\n')[0]}`} |`)
   }
   const text = `### latest on npmjs\n\n| package | was | result |\n|---|---|---|\n${rows.join('\n')}\n`
   console.log(text)

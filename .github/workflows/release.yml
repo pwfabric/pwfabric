@@ -10,8 +10,11 @@ name: Release
 #   cli@<version>   the CLI (@pwfabric/cli) alone, on its own version line
 # A prerelease is <version> = X.Y.Z-next.N (mark the GitHub Release as
 # Pre-release): it is published to `next` and never promoted. A stable core
-# tag has to sit on a commit of `main`; a core prerelease may come from the
-# `next-major` branch.
+# tag has to sit on a commit of `main`; a core prerelease on a commit of `main` or
+# of `next-major`, a CLI prerelease on `main`. The plan job resolves the tag to a commit once, after those
+# checks, and every later job checks out that exact commit (`sha`), not the
+# tag name. The tags `v*` and `cli@*` must be protected against update and
+# deletion, and the `release` environment limited to them (RELEASING.md).
 #
 # Cutting a release is a maintainer action. Both gated jobs (publish, promote)
 # wait in the `release` environment until a required reviewer approves. A pull
@@ -48,6 +51,7 @@ jobs:
       promote: ${{ steps.plan.outputs.promote }}
       cli_version: ${{ steps.plan.outputs.cliVersion }}
       exercise_cli: ${{ steps.plan.outputs.exerciseCli }}
+      sha: ${{ steps.sha.outputs.sha }}
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
@@ -66,14 +70,30 @@ jobs:
         run: |
           set -euo pipefail
           node scripts/release-set.mjs --tag "$TAG" --prerelease "$PRERELEASE" --github-output
+          git fetch --no-tags origin main next-major || git fetch --no-tags origin main
           case "$TAG" in
-            *-next.*) ;;
+            *-next.*)
+              # A core prerelease sits on main or on the next-major branch, a
+              # CLI prerelease on main.
+              ok=no
+              refs="origin/main origin/next-major"
+              case "$TAG" in cli@*) refs="origin/main" ;; esac
+              for ref in $refs; do
+                if git rev-parse --verify -q "$ref" >/dev/null && git merge-base --is-ancestor HEAD "$ref"; then ok=yes; fi
+              done
+              [ "$ok" = yes ] || { echo "$TAG is not on an allowed branch ($refs)"; exit 1; }
+              ;;
             *)
               # A stable release comes from main, never from a side branch.
-              git fetch --no-tags origin main
-              git merge-base --is-ancestor HEAD FETCH_HEAD || { echo "$TAG is not on main"; exit 1; }
+              git merge-base --is-ancestor HEAD origin/main || { echo "$TAG is not on main"; exit 1; }
               ;;
           esac
+
+      # The commit that passed the checks above. Later jobs build and publish
+      # exactly this commit, so a tag moved afterwards changes nothing.
+      - name: Pin the verified commit
+        id: sha
+        run: echo "sha=$(git rev-parse HEAD)" >> "$GITHUB_OUTPUT"
 
   publish:
     needs: plan
@@ -93,7 +113,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ needs.plan.outputs.sha }}
 
       # The BSL Change Date is four years after this release (LICENCE.md); the
       # group being released is the one whose Change Dates are checked.
@@ -177,7 +197,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ needs.plan.outputs.sha }}
           sparse-checkout: |
             scripts
             packages/cli/src/__fixtures__/j-foundation
@@ -208,7 +228,7 @@ jobs:
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
-          ref: ${{ github.event.release.tag_name }}
+          ref: ${{ needs.plan.outputs.sha }}
           sparse-checkout: scripts
           sparse-checkout-cone-mode: false
 

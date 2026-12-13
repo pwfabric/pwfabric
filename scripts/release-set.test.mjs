@@ -1,7 +1,7 @@
 // node --test scripts/*.test.mjs
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
-import { decide } from './release-promote.mjs'
+import { currentLatest, decide } from './release-promote.mjs'
 import { cliFloor, compare, parseTag, planRelease, readPackages } from './release-set.mjs'
 
 const core = (v) =>
@@ -86,8 +86,23 @@ test('this repository: a tag for its own versions plans cleanly', () => {
 })
 
 test('promote never moves latest backwards', () => {
-  assert.equal(decide(undefined, '4.3.0'), 'add')
+  assert.equal(decide(null, '4.3.0'), 'add')
   assert.equal(decide('4.2.0', '4.3.0'), 'add')
   assert.equal(decide('4.3.0', '4.3.0'), 'keep')
   assert.equal(decide('4.4.0', '4.3.0'), 'keep')
+})
+
+test('promote fails closed', () => {
+  // a lookup that fails is an error, never "no latest"
+  assert.throws(() => currentLatest('@pwfabric/core', () => ({ ok: false, out: 'npm error code ETIMEDOUT', stdout: '' })), /failed/)
+  assert.throws(() => currentLatest('@pwfabric/core', () => ({ ok: false, out: 'npm error code E401', stdout: '' })), /failed/)
+  assert.equal(currentLatest('@pwfabric/core', () => ({ ok: false, out: 'npm error code E404', stdout: '' })), null)
+  assert.equal(currentLatest('@pwfabric/core', () => ({ ok: true, out: '', stdout: '' })), null)
+  assert.equal(currentLatest('@pwfabric/core', () => ({ ok: true, out: '4.2.0', stdout: '4.2.0' })), '4.2.0')
+  // only an explicit "no latest" (null) adds without comparing
+  assert.throws(() => decide(undefined, '4.3.0'), /not a valid/)
+  assert.throws(() => decide('', '4.3.0'), /not a valid/)
+  assert.throws(() => decide('npm ERR! code E404', '4.3.0'), /not a valid/)
+  assert.throws(() => decide('4.2.0', 'latest'), /not a valid/)
+  assert.throws(() => decide('4.2.0', '4.3'), /not a valid/)
 })

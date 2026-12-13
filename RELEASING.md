@@ -13,7 +13,20 @@ GitHub Packages (`https://npm.pkg.github.com`, owner `pwfabric`); see
    with **publish and dist-tag rights** on the `@pwfabric` scope (the promote
    job runs `npm dist-tag add`). Only the `publish` and `promote` jobs can
    read it; no pull request, from a fork or not, ever does.
-3. **The other repository:** `pwfabric/spec` checks this repository out in
+3. **Tags and the environment (founder action).** Protect the tags `v*` and
+   `cli@*` with a ruleset that blocks updates and deletions, so a tag cannot
+   be moved or re-created after a release was approved; and restrict the
+   `release` environment's deployment tags to `v*` and `cli@*`. (Rulesets and
+   environment protection rules may not be available on the organisation's
+   current GitHub plan for private repositories; this repository is public,
+   so check the settings page.) The workflow does not rely on the tag staying
+   put: the `plan` job resolves it to a commit, checks that commit, and
+   `publish`, `verify` and `promote` all check out that exact commit. A
+   stable tag has to be on `main`, a core prerelease tag on `main` or `next-major`,
+   a CLI prerelease tag on `main`; anything else fails in `plan`. A tag on
+   `next-major` publishes, so that branch needs the same review rules as
+   `main` (founder action).
+4. **The other repository:** `pwfabric/spec` checks this repository out in
    its CI, and this one checks the spec out. Both are public, so the default
    CI token reads them.
 
@@ -66,7 +79,8 @@ range (`^5.0.0`) picks it up.
 3. The `Release` workflow then runs four jobs:
    1. **plan** checks the tag against the packages' versions (every package
       of the group at the tag's version, the CLI's floor consistent with the
-      core) and that a stable tag is on `main`.
+      core), that a stable tag is on `main`, a core prerelease tag on `main` or
+      `next-major` and a CLI prerelease tag on `main`, and pins the commit (`sha`) the other jobs build.
    2. **publish** (environment `release`, waits for a reviewer) checks the
       licences, builds, tests, and publishes the group to **GitHub Packages
       and npmjs under the dist-tag `next`**, npmjs with provenance. Before a
@@ -85,7 +99,10 @@ range (`^5.0.0`) picks it up.
    4. **promote** (environment `release`, a second approval) runs `npm
       dist-tag add @pwfabric/<pkg>@<version> latest` for each package on
       npmjs. It never moves `latest` backwards: a package whose `latest` is
-      already newer is left alone and reported.
+      already newer is left alone and reported. It fails closed: when the
+      registry lookup of the current `latest` fails (other than npm's explicit
+      E404 for a package without that tag), or answers something
+      that is not a version, the run fails and that package is not touched.
 4. **If verify fails, `latest` stays where it was.** The run is red, the job
    summary says what was not served or which command failed, and the version
    stays on `next`. A slow registry: re-run the failed job. A real defect: a
