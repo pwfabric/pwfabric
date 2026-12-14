@@ -2022,7 +2022,9 @@ function DataBoundInner({
           // Give the host a chance to handle this in place first (e.g. a
           // connected-preview mode swapping to a sibling page) before falling
           // through to a real hard navigation.
-          if (onNavigateAction?.(action.url)) break
+          // `target: "_top"` asks for the document load: the host's in-place
+          // swap keeps the old document's head and policy, a load does not.
+          if (action.target !== '_top' && onNavigateAction?.(action.url)) break
           if (isSafeNavigateUrl(action.url)) {
             window.location.assign(action.url)
           } else {

@@ -2,6 +2,10 @@
 
 ## 4.5.0
 
+### Added
+
+- A `navigate` action with `target: "_top"` is not offered to the host's in-place swap (`onNavigateAction`): the address is loaded as a document, as a link with `target="_top"` already is. Without a target nothing changes.
+
 ### Fixed
 
 - A block's `minHeight` is carried to its wrapper as well (the block keeps its own). The wrapper is the flex or grid item, so `minHeight: 0` on a scroller now lets the item shrink to its track instead of growing with its content and cutting off the end of the page. `minWidth` was already hoisted.

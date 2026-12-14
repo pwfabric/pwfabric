@@ -1,5 +1,11 @@
 # @pwfabric/contracts
 
+## 4.5.0
+
+### Added
+
+- The `navigate` action takes an optional `target`: `"_top"` loads the address as a document (a page's own document, with its own head and policy) instead of swapping the page in place; `"_self"` or absent keeps the existing behaviour.
+
 ## 4.4.0
 
 Prereleases 4.4.0-next.1 and -next.2 were published to GitHub Packages.
