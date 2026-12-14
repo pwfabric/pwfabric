@@ -169,6 +169,52 @@ describe('dev server', () => {
     expect(await (await fetch(server.url)).text()).toMatch(/\.\/assets\/boot\.[0-9a-f]{8}\.js/)
   })
 
+  it('answers a request that arrives during the first build with the built page, not 404', async () => {
+    const root = await app()
+    const { createServer } = await import('node:net')
+    const port = await new Promise<number>((ok) => {
+      const probe = createServer().listen(0, '127.0.0.1', () => {
+        const p = (probe.address() as { port: number }).port
+        probe.close(() => ok(p))
+      })
+    })
+    const starting = createDevServer({ root, port }, { watch: false })
+    let status = 0
+    for (let i = 0; i < 400 && status === 0; i++) {
+      status = await new Promise<number>((ok) => {
+        const req = request({ host: '127.0.0.1', port, path: '/', method: 'GET' }, (res) => {
+          res.resume()
+          ok(res.statusCode ?? 0)
+        })
+        req.on('error', () => ok(0))
+        req.end()
+      })
+      if (status === 0) await new Promise((r) => setTimeout(r, 5))
+    }
+    track(await starting)
+    expect(status).toBe(200)
+  })
+
+  it('answers 403 to a Host that is not the interface, unless --allow-host named it', async () => {
+    const root = await app()
+    const ask = (port: number, host: string): Promise<number> =>
+      new Promise((ok, fail) => {
+        const req = request({ host: '127.0.0.1', port, path: '/', headers: { host } }, (res) => {
+          res.resume()
+          ok(res.statusCode ?? 0)
+        })
+        req.on('error', fail)
+        req.end()
+      })
+    const plain = track(await createDevServer({ root, port: 0 }, { watch: false }))
+    const open = track(await createDevServer({ root, port: 0, allowHosts: ['preview.test'] }, { watch: false }))
+    const portOf = (s: DevServer): number => Number(new URL(s.url).port)
+    expect(await ask(portOf(plain), 'preview.test')).toBe(403)
+    expect(await ask(portOf(open), 'preview.test:4600')).toBe(200)
+    expect(await ask(portOf(open), 'evil.example')).toBe(403)
+    expect(await ask(portOf(open), 'localhost')).toBe(200)
+  })
+
   it('answers 404, 400, 405, HEAD and the SPA fallback', async () => {
     const root = await app()
     const server = track(await startDevServer({ root, port: 0, localHost: false }))

@@ -2,8 +2,13 @@
 
 ## 4.5.0
 
+### Added
+
+- `pwf dev --allow-host <name>` (repeatable, or comma-separated): also answers a request whose Host header is that bare name. It only adds names: every other Host but localhost and the interface's own is still refused with 403, so the DNS-rebinding check of 4.4.0 stays.
+
 ### Fixed
 
+- `pwf dev` held its requests until the first build is done; it answered 404 to every address while it was building.
 - `pwf` no longer forgets the saved session on any failed refresh: it is deleted only when the token endpoint answers `invalid_grant`. A network error, a 5xx or another error keeps it and is reported as it is.
 
 ## 4.4.0

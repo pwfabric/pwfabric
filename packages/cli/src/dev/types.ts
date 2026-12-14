@@ -17,6 +17,12 @@ export interface DevServerOptions {
   readonly port?: number
   /** Host interface to bind. Default 127.0.0.1. */
   readonly hostname?: string
+  /**
+   * Further Host names the server answers to, beside its interface's own and
+   * localhost (`pwf dev --allow-host`): for a preview reached through a proxy
+   * or a name of its own. Bare names, exact, no wildcard. Default none.
+   */
+  readonly allowHosts?: readonly string[]
   /** Mount a local host for data and sign-in. Default: only when the app declares them. */
   readonly localHost?: boolean | LocalHost
   /** The roles the local host signs the development user in with (pwf dev --as). Default: every declared role. */
