@@ -129,15 +129,40 @@ test('a prerelease plan never touches npmjs, a stable plan never touches GitHub 
   }
 })
 
-test('release.yml publishes a prerelease to GitHub Packages only and a stable release to npmjs only', () => {
+/** A job of release.yml as text, comments removed, ending at the next job. */
+function job(name) {
   const yml = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8')
-  const step = (name) => {
-    const at = yml.indexOf(`- name: ${name}`)
-    assert.ok(at > 0, name)
-    return yml.slice(at, yml.indexOf('\n      - ', at + 10) > 0 ? yml.indexOf('\n      - ', at + 10) : undefined)
-  }
-  assert.match(step('Publish to GitHub Packages (dist-tag next, prereleases only)'), /if: needs\.plan\.outputs\.registry == 'github'/)
-  assert.match(step('Publish to npm (dist-tag next, stable releases only)'), /if: needs\.plan\.outputs\.registry == 'npmjs'/)
+  const at = yml.search(new RegExp(`^  ${name}:\\n`, 'm'))
+  assert.ok(at >= 0, `job ${name}`)
+  const rest = yml.slice(at + 1)
+  const end = rest.search(/^  [a-z_]+:\n/m)
+  const text = end >= 0 ? rest.slice(0, end) : rest
+  return text.split('\n').filter((l) => !/^\s*#/.test(l)).join('\n')
+}
+
+test('release.yml: a prerelease publishes to GitHub Packages only, in the prerelease environment, never touching NPM_TOKEN', () => {
+  const pre = job('publish_prerelease')
+  assert.match(pre, /^    environment: prerelease$/m)
+  assert.match(pre, /if: github\.event_name == 'release' && needs\.plan\.outputs\.registry == 'github'/)
+  assert.match(pre, /Publish to GitHub Packages/)
+  assert.doesNotMatch(pre, /NPM_TOKEN/)
+  assert.doesNotMatch(pre, /secrets\.(?!GITHUB_TOKEN)/)
+  assert.doesNotMatch(pre, /registry\.npmjs\.org\/:_authToken/)
+  assert.doesNotMatch(pre, /id-token/)
+  // verify and the plan hold no environment (and so no secret); the prerelease path never reaches promote
+  for (const name of ['plan', 'verify']) assert.doesNotMatch(job(name), /environment:|NPM_TOKEN/, name)
+  assert.doesNotMatch(job('verify'), /secrets\.(?!GITHUB_TOKEN)/)
+})
+
+test('release.yml: a stable release publishes to npmjs only, in the release environment, and promotes there', () => {
+  const stable = job('publish')
+  assert.match(stable, /^    environment: release$/m)
+  assert.match(stable, /if: github\.event_name == 'release' && needs\.plan\.outputs\.registry == 'npmjs'/)
+  assert.match(stable, /secrets\.NPM_TOKEN/)
+  assert.doesNotMatch(stable, /Publish to GitHub Packages/)
+  const promote = job('promote')
+  assert.match(promote, /^    environment: release$/m)
+  assert.match(promote, /needs\.plan\.outputs\.promote == 'true'/)
 })
 
 test('GitHub Packages mode routes the @pwfabric scope only: npmjs stays the default registry', () => {

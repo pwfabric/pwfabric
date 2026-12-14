@@ -6,6 +6,8 @@ Prerelease 4.4.0-next.1 (GitHub Packages).
 
 Prerelease 4.4.0-next.2 (GitHub Packages): verify installs third-party dependencies from npmjs; React 19.3.1.
 
+Released 4.4.0.
+
 ### Added
 
 - Absorbs `@pwfabric/embed` (ADR-231). Its source moved to `src/embed/` with its history, and the package exports:

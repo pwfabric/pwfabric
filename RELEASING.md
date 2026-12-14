@@ -11,15 +11,24 @@ GitHub Packages stay as they are. See [Registries](#registries).
 
 1. **Branch protection on `main`:** require the `ci` status check and one
    approving review.
-2. **Environment `release`:** add required reviewers (the maintainers who may
-   publish and promote) and the secret `NPM_TOKEN`, an npm automation token
-   with **publish and dist-tag rights** on the `@pwfabric` scope (the promote
-   job runs `npm dist-tag add`). Only the `publish` and `promote` jobs can
-   read it; no pull request, from a fork or not, ever does.
+2. **Two environments (founder action).** Which one a run uses follows the
+   kind of release, through separate jobs of `release.yml`:
+   - **`release`** (stable releases `X.Y.Z`): required reviewers (the
+     maintainers who may publish and promote) and the secret `NPM_TOKEN`, an
+     npm automation token with **publish and dist-tag rights** on the
+     `@pwfabric` scope (the promote job runs `npm dist-tag add`). Only the
+     `publish` and `promote` jobs use this environment and can read the
+     secret; no pull request, from a fork or not, ever does.
+   - **`prerelease`** (prereleases `X.Y.Z-next.N`): deployment tags limited to
+     `v*-next.*` and `cli@*-next.*`; **no secrets and no reviewers**. The job
+     `publish_prerelease` publishes to GitHub Packages with the run's own
+     `GITHUB_TOKEN` and never names `NPM_TOKEN` (a test in
+     `scripts/release-verify.test.mjs` fails if it does). The plan and verify
+     jobs use no environment.
 3. **Tags and the environment (founder action).** Protect the tags `v*` and
    `cli@*` with a ruleset that blocks updates and deletions, so a tag cannot
    be moved or re-created after a release was approved; and restrict the
-   `release` environment's deployment tags to `v*` and `cli@*`. (Rulesets and
+   `release` environment's deployment tags to `v*` and `cli@*` (the `prerelease` environment's to `v*-next.*` and `cli@*-next.*`). (Rulesets and
    environment protection rules may not be available on the organisation's
    current GitHub plan for private repositories; this repository is public,
    so check the settings page.) The workflow does not rely on the tag staying
@@ -92,7 +101,7 @@ range (`^5.0.0`) picks it up.
       of the group at the tag's version, the CLI's floor consistent with the
       core), that a stable tag is on `main`, a core prerelease tag on `main` or
       `next-major` and a CLI prerelease tag on `main`, and pins the commit (`sha`) the other jobs build.
-   2. **publish** (environment `release`, waits for a reviewer) checks the
+   2. **publish** (stable: job `publish`, environment `release`, waits for a reviewer; prerelease: job `publish_prerelease`, environment `prerelease`, no reviewer) checks the
       licences, builds, tests, and publishes the group under the dist-tag
       `next` to **one** registry: a stable version to npmjs (with provenance,
       and not to GitHub Packages), a prerelease to GitHub Packages (and not to

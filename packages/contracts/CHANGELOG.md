@@ -6,6 +6,8 @@ Prerelease 4.4.0-next.1 (GitHub Packages).
 
 Prerelease 4.4.0-next.2 (GitHub Packages): verify installs third-party dependencies from npmjs; React 19.3.1.
 
+Released 4.4.0.
+
 - `RUNTIME_CONTRACT` is `"4.4"`, the `MAJOR.MINOR` of `@pwfabric/runtime` 4.4.0 (the runtime's behaviour did not change; the contract follows the package version). A pack that declares `"runtime": "4.3"` or lower still runs.
 
 ## 4.3.1

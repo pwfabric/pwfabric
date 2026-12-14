@@ -6,6 +6,8 @@ Prerelease 4.4.0-next.1 (GitHub Packages).
 
 Prerelease 4.4.0-next.2 (GitHub Packages): verify installs third-party dependencies from npmjs; React 19.3.1.
 
+Released 4.4.0.
+
 Depends on the core with `^4.4.0` (the floor moved: the CLI reads `@pwfabric/runner/embed.js` and `static.js`); ships with core 4.4.0.
 
 ### Release machinery

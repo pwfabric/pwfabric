@@ -6,6 +6,8 @@ Prerelease 4.4.0-next.1 (GitHub Packages).
 
 Prerelease 4.4.0-next.2 (GitHub Packages): verify installs third-party dependencies from npmjs; React 19.3.1.
 
+Released 4.4.0.
+
 No changes in this package; released with the rest of the engine.
 
 ## 4.3.1
