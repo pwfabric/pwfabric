@@ -2084,8 +2084,17 @@ function DataBoundInner({
         const payload = event.payload as Record<string, unknown> | undefined
         const action = payload?.action
 
-        if (isSurfaceAction(action)) {
-          dispatchAction(action, eventValues(event))
+        // One action, or a list run in order (like a block's `action` prop).
+        // A value that is no action, or a list holding one that is not, is
+        // said once in the console instead of vanishing.
+        // (A string is a form's submit address, not an action.)
+        if (typeof action === 'object' && action !== null) {
+          const named = blockActionsOf(action)
+          const count = Array.isArray(action) ? action.length : 1
+          if (named.length < count) {
+            console.warn(`[surface] block "${event.blockId}" sent a payload.action that is not a surface action (or a list of them); ${count - named.length} of ${count} ignored`)
+          }
+          for (const each of named) dispatchAction(each, eventValues(event))
         }
 
         // `canonicalType` is normally stamped by the bus bridge (renderer.tsx's
