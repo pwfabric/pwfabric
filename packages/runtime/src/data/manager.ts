@@ -92,7 +92,7 @@ function isPlatformOrigin(url: string, platformApiOrigin: string | undefined): b
   if (!platformApiOrigin) return false
   try {
     // A relative endpoint is same-document, which is our own by definition.
-    if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(url)) return true
+    if (isHostless(url)) return true
     return new URL(url).origin === new URL(platformApiOrigin).origin
   } catch {
     return false
@@ -100,19 +100,41 @@ function isPlatformOrigin(url: string, platformApiOrigin: string | undefined): b
 }
 
 /**
+ * Does `url` name no host: a path (`/api/x`, `x`, `?q=1`) the document's own
+ * origin answers? A scheme (`https:`) or `//host` names one.
+ */
+function isHostless(url: string): boolean {
+  return !/^[a-z][a-z0-9+.-]*:/i.test(url) && !/^[/\\]{2}/.test(url)
+}
+
+/**
+ * The fetch credentials mode of one request. The platform's own origin
+ * authenticates by cookie (`include`). An address with no host is the page's
+ * own origin, and a cookie the host set for it (an HttpOnly session, say)
+ * must ride along: `same-origin`. Every other origin never receives one.
+ */
+function credentialsFor(url: string, platformApiOrigin: string | undefined): RequestCredentials {
+  if (isPlatformOrigin(url, platformApiOrigin)) return 'include'
+  return isHostless(url) ? 'same-origin' : 'omit'
+}
+
+/**
  * What a non-OK response says about itself: `{ error: { code, message } }`
- * when it is our API (or anyone keeping the same envelope), nothing when the
- * body is absent, not JSON, or not that shape. Never throws — a refusal
- * without a readable body is still a refusal with a status.
+ * when it is our API (or anyone keeping the same envelope), `{ error: "text" }`
+ * when the server keeps it short, nothing when the body is absent, not JSON,
+ * or not that shape. Never throws — a refusal without a readable body is
+ * still a refusal with a status.
  */
 async function readRefusal(response: Response): Promise<{ code?: string; message?: string }> {
   try {
-    const body = (await response.json()) as { error?: { code?: unknown; message?: unknown } } | null
+    const body = (await response.json()) as { error?: unknown } | null
     const error = body?.error
+    if (typeof error === 'string') return error.trim() ? { message: error.trim() } : {}
     if (!error || typeof error !== 'object') return {}
+    const fields = error as { code?: unknown; message?: unknown }
     return {
-      ...(typeof error.code === 'string' ? { code: error.code } : {}),
-      ...(typeof error.message === 'string' && error.message ? { message: error.message } : {}),
+      ...(typeof fields.code === 'string' ? { code: fields.code } : {}),
+      ...(typeof fields.message === 'string' && fields.message ? { message: fields.message } : {}),
     }
   } catch {
     return {}
@@ -435,11 +457,11 @@ export class DataService implements DataServiceInterface {
     const requestInit: RequestInit = {
       method,
       headers,
-      // Explicit on both sides. Our own API authenticates by cookie and is
-      // cross-origin from a published app, so it needs `include`; anyone
-      // else's endpoint must never receive one, and leaving this to fetch's
-      // `'same-origin'` default would be a decision nobody wrote down.
-      credentials: isPlatformOrigin(url, this.config.platformApiOrigin) ? 'include' : 'omit',
+      // Explicit on every side. Our own API authenticates by cookie and is
+      // cross-origin from a published app, so it needs `include`; an address
+      // with no host is the page's own origin and gets `same-origin`; anyone
+      // else's endpoint must never receive a cookie.
+      credentials: credentialsFor(url, this.config.platformApiOrigin),
       ...(options?.signal ? { signal: options.signal } : {}),
     }
 
