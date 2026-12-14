@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { readFileSync } from 'node:fs'
-import { cliSource, collectPwfabric, npmjsFlags, registryFlags, registryFor, registryHosts, userconfigText, versionMismatches, servedReason, until } from './release-verify.mjs'
+import { cleanEnv, cliSource, collectPwfabric, npmjsFlags, registryFlags, registryFor, registryHosts, userconfigText, versionMismatches, servedReason, until } from './release-verify.mjs'
 import { planRelease } from './release-set.mjs'
 
 const body = { cancel: async () => {} }
@@ -99,7 +99,8 @@ test('a prerelease is verified on GitHub Packages, a stable version on npmjs', (
 
 test('the GitHub Packages flags and user config name only that registry, with the token in the config', () => {
   const flags = registryFlags('github', '/x/u.npmrc')
-  assert.deepEqual(flags, ['--registry=https://npm.pkg.github.com/', '--@pwfabric:registry=https://npm.pkg.github.com/', '--userconfig=/x/u.npmrc'])
+  // The default registry stays npmjs: only the @pwfabric scope goes to GitHub Packages.
+  assert.deepEqual(flags, ['--registry=https://registry.npmjs.org/', '--@pwfabric:registry=https://npm.pkg.github.com/', '--userconfig=/x/u.npmrc'])
   const text = userconfigText('github', 'TKN')
   assert.match(text, /^@pwfabric:registry=https:\/\/npm\.pkg\.github\.com\/$/m)
   assert.match(text, /_authToken=TKN/)
@@ -137,4 +138,27 @@ test('release.yml publishes a prerelease to GitHub Packages only and a stable re
   }
   assert.match(step('Publish to GitHub Packages (dist-tag next, prereleases only)'), /if: needs\.plan\.outputs\.registry == 'github'/)
   assert.match(step('Publish to npm (dist-tag next, stable releases only)'), /if: needs\.plan\.outputs\.registry == 'npmjs'/)
+})
+
+test('GitHub Packages mode routes the @pwfabric scope only: npmjs stays the default registry', () => {
+  const lines = userconfigText('github', 'TKN').split('\n').filter(Boolean)
+  assert.deepEqual(lines, ['@pwfabric:registry=https://npm.pkg.github.com/', '//npm.pkg.github.com/:_authToken=TKN'])
+  assert.ok(!lines.some((l) => /^registry\s*=/.test(l)), 'no unscoped registry override')
+  const env = cleanEnv('/c', 'github')
+  assert.equal(env.npm_config_registry, 'https://registry.npmjs.org/')
+  assert.equal(cleanEnv('/c', 'npmjs').npm_config_registry, 'https://registry.npmjs.org/')
+  // a third-party package is not looked up on GitHub Packages
+  assert.ok(registryFlags('github', '/u').includes('--registry=https://registry.npmjs.org/'))
+})
+
+test('release.yml: the floor check routes only @pwfabric to GitHub Packages, the registry stays npmjs', () => {
+  const yml = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8')
+  const at = yml.indexOf("- name: The CLI's core floor is on the release's registry")
+  assert.ok(at > 0)
+  const step = yml.slice(at, yml.indexOf('\n      # pnpm publishes', at))
+  assert.match(step, /--registry=https:\/\/registry\.npmjs\.org\//)
+  assert.match(step, /--@pwfabric:registry="\$reg"/)
+  assert.doesNotMatch(step, /--registry="\$reg"/)
+  // the publish job's scope-only .npmrc (setup-node) names the scope, never the whole registry
+  assert.match(yml, /registry-url: https:\/\/npm\.pkg\.github\.com\n\s+scope: '@pwfabric'/)
 })

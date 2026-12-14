@@ -80,13 +80,21 @@ export function registryFor(version, explicit) {
   return /-next\.\d+$/.test(version) ? 'github' : 'npmjs'
 }
 
-/** The flags that make one npm call read `registry` alone (its user config holds the token). */
+/**
+ * The flags of one npm call for a release on `registry` (the user config holds the token). Only the
+ * `@pwfabric` scope ever goes to GitHub Packages: every other package (the CLI's own dependencies,
+ * `@modelcontextprotocol/sdk` and the rest) comes from npmjs, which GitHub Packages does not mirror.
+ */
 export function registryFlags(registry, userconfig) {
   if (registry === 'npmjs') return npmjsFlags(userconfig)
-  return [`--registry=${GITHUB_REGISTRY}`, `--@pwfabric:registry=${GITHUB_REGISTRY}`, `--userconfig=${userconfig}`]
+  return [`--registry=${REGISTRY}`, `--@pwfabric:registry=${GITHUB_REGISTRY}`, `--userconfig=${userconfig}`]
 }
 
-/** The text of the temporary user config for `registry` (npmjs: nothing, no token). */
+/**
+ * The text of the temporary user config for `registry` (npmjs: nothing, no token). For GitHub Packages
+ * it routes the `@pwfabric` scope and authenticates that host; it sets no unscoped `registry=`, so the
+ * default registry stays npmjs.
+ */
 export function userconfigText(registry, token) {
   if (registry === 'npmjs') return ''
   if (!token) throw new Error('verifying on GitHub Packages needs a token with packages: read (NODE_AUTH_TOKEN or GITHUB_TOKEN)')
@@ -146,11 +154,11 @@ function run(cmd, args, options = {}) {
 }
 
 /** Environment of every npm call: npmjs only, no auth, no project config. */
-function cleanEnv(cache, registry) {
+export function cleanEnv(cache, registry) {
   const env = { ...process.env }
   // Every npm setting of the runner goes (setup-node sets NPM_CONFIG_USERCONFIG, any case), then ours.
   for (const key of Object.keys(env)) if (/^npm_config_/i.test(key) || key === 'NODE_AUTH_TOKEN') delete env[key]
-  return { ...env, npm_config_registry: registry === 'npmjs' ? REGISTRY : GITHUB_REGISTRY, npm_config_cache: cache, npm_config_userconfig: join(cache, 'none.npmrc') }
+  return { ...env, npm_config_registry: REGISTRY, npm_config_cache: cache, npm_config_userconfig: join(cache, 'none.npmrc') }
 }
 
 /** null when `pkg@version` is listed and its tarball is served, else why not. */
