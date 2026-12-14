@@ -1,5 +1,11 @@
 # @pwfabric/runtime
 
+## 4.5.0
+
+### Fixed
+
+- **One `popstate` listener for every URL-syncing selection store**, held only while a store has a subscriber. Each page drawn made a store that added a `popstate` listener and never removed it.
+
 ## 4.4.0
 
 Prereleases 4.4.0-next.1 and -next.2 were published to GitHub Packages.

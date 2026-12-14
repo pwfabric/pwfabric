@@ -731,6 +731,13 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     return handle as { update(o: Record<string, unknown>): void }
   }
 
+  /** Unmounts the page on screen (its handle may still be on its way) and forgets it. */
+  function releaseCurrent(): void {
+    const handle = current?.handle as Promise<{ unmount?: () => void } | undefined> | { unmount?: () => void } | undefined
+    current = null
+    if (handle) void Promise.resolve(handle).then((h) => h?.unmount?.())
+  }
+
   /** The element this instance's page is drawn into. */
   const rootElement = (): HTMLElement => container.querySelector<HTMLElement>('#pw-root') ?? container
 
@@ -1085,6 +1092,8 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     if (seq !== routeSeq) return
     if (!staticRoot && !kept) {
       dropStaticLayout()
+      // The page being left is taken down, not just wiped from the document: its blocks' effects and listeners end with it.
+      releaseCurrent()
       container.replaceChildren()
       const mount = document.createElement('div')
       mount.id = 'pw-root'
@@ -1421,8 +1430,8 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
       router.stop?.()
       unmountGate()
       closeOnDemandGate?.()
-      const handle = current?.handle as Promise<{ unmount?: () => void } | undefined> | { unmount?: () => void } | undefined
-      void Promise.resolve(handle).then((h) => h?.unmount?.())
+      releaseCurrent()
+      if (typeof opts.address !== 'function') opts.address.dispose?.()
       container.replaceChildren()
       container.removeAttribute(APP_ATTR)
       unregister()

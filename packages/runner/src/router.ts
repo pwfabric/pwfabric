@@ -115,7 +115,7 @@ export interface RouterHandle {
    * any other to the caller (which refuses an unsafe one).
    */
   follow(href: string): boolean
-  /** Removes the listeners `start` added. Only a router that does not own the page's location has one (the hosted router). */
+  /** Removes the listeners `start` added (window and document); called when the app is unmounted. */
   /** The page key a link's href names in this router's own form; `null` for anything else (another origin, an unknown page). Only the hosted router has it. */
   readonly keyOf?: (href: string) => string | null
   readonly stop?: () => void
@@ -394,6 +394,8 @@ function createHashRouter(pages: readonly string[], entry: string, locales?: Rou
    */
   const inPageAddress = (anchor: string): string => (anchor === '' ? shownRoute : `${shownRoute}#${anchor}`)
 
+  let stopListening = (): void => {}
+
   return {
     mode: 'hash',
     // Hash mode: the pathname IS the shell and never changes per page.
@@ -447,7 +449,7 @@ function createHashRouter(pages: readonly string[], entry: string, locales?: Rou
     anchored: () => anchoredBy(hashAnchorOf(location.hash)),
     follow: followAsLink,
     start(onChange) {
-      window.addEventListener('hashchange', () => {
+      const onHash = (): void => {
         // A BARE in-page anchor (`#contact-form`) that did not come from a
         // click — a `navigate` action's `location.assign`, a typed fragment.
         // It is not a route, so nothing re-renders (that would discard the
@@ -484,8 +486,9 @@ function createHashRouter(pages: readonly string[], entry: string, locales?: Rou
           return
         }
         onChange()
-      })
-      document.addEventListener('click', (ev) => {
+      }
+      window.addEventListener('hashchange', onHash)
+      const onClick = (ev: MouseEvent): void => {
         const link = ownLinkFromClick(ev)
         if (link === null) return
         const written = link.getAttribute('href') ?? ''
@@ -510,7 +513,16 @@ function createHashRouter(pages: readonly string[], entry: string, locales?: Rou
         // that page, and dropping it is how a row link lands at the top of a
         // record the reader asked one section of.
         location.hash = `${locales ? hrefIn(shownLocale, stray.key) : `#/${stray.key}`}${stray.suffix}`
-      })
+      }
+      document.addEventListener('click', onClick)
+      stopListening = () => {
+        window.removeEventListener('hashchange', onHash)
+        document.removeEventListener('click', onClick)
+      }
+    },
+    stop() {
+      stopListening()
+      stopListening = () => {}
     },
   }
 }
@@ -585,6 +597,8 @@ function createPathRouter(
   /** The page this router last resolved — what the DOM currently shows. */
   let resolved: string | null = null
 
+  let stopListening = (): void => {}
+
   return {
     mode: 'path',
     base: base === '' ? '/' : `${base}/`,
@@ -607,10 +621,11 @@ function createPathRouter(
     anchored: () => anchoredBy(location.hash.startsWith('#') ? location.hash.slice(1) : null),
     follow: followAsLink,
     start(onChange) {
-      window.addEventListener('popstate', () => {
+      const onPop = (): void => {
         announceLocation()
         onChange()
-      })
+      }
+      window.addEventListener('popstate', onPop)
       // Link interception: a same-origin link naming ONE OF THIS APP'S PAGES
       // (or the base itself, the entry page) navigates via pushState instead
       // of a full document load. Any other address is the browser's — even one
@@ -618,7 +633,7 @@ function createPathRouter(
       // site serves (a blog, a sibling app, a file), and taking every path
       // rendered those as this app's not-found page. The host answers them,
       // with its own 404 page when nothing is there.
-      document.addEventListener('click', (ev) => {
+      const onClick = (ev: MouseEvent): void => {
         const anchor = ownLinkFromClick(ev)
         if (anchor === null) return
         const written = anchor.getAttribute('href') ?? ''
@@ -677,7 +692,16 @@ function createPathRouter(
           return
         }
         onChange()
-      })
+      }
+      document.addEventListener('click', onClick)
+      stopListening = () => {
+        window.removeEventListener('popstate', onPop)
+        document.removeEventListener('click', onClick)
+      }
+    },
+    stop() {
+      stopListening()
+      stopListening = () => {}
     },
   }
 }

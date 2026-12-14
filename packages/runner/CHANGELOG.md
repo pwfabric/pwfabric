@@ -1,5 +1,13 @@
 # @pwfabric/runner
 
+## 4.5.0
+
+### Fixed
+
+- **A page that was navigated away from is unmounted.** `mountApp` drew the next page over the old one without unmounting it, so the old page's blocks kept their effects and window listeners (one `resize` listener per page left). The previous page's root is now unmounted before the next is drawn.
+- **`hashAddress` and `pathAddress` release their `window` listeners** (`hashchange`, `popstate`) when the last subscriber leaves, and have a `dispose()` that `mountApp` calls on unmount.
+- **The standalone hash and path routers have a `stop()`** that removes their `hashchange`/`popstate` and document `click` listeners; `unmount()` calls it, so a mounted-and-unmounted app leaves no listener behind.
+
 ## 4.4.0
 
 Prereleases 4.4.0-next.1 and -next.2 were published to GitHub Packages.
