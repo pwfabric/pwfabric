@@ -142,6 +142,54 @@ async function readRefusal(response: Response): Promise<{ code?: string; message
 }
 
 /**
+ * A request with a `FormData` body sent over `XMLHttpRequest`, the one way a
+ * browser reports how much of an upload has gone, and its answer as a
+ * `Response` so the caller reads it like any other. Cookies follow the
+ * request's `credentials` mode; an abort of `signal` cancels the request.
+ */
+function uploadWithProgress(url: string, init: RequestInit, onProgress: (fraction: number) => void): Promise<Response> {
+  return new Promise<Response>((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    const signal = init.signal ?? undefined
+    const aborted = (): Error => Object.assign(new Error('Request was aborted'), { name: 'AbortError' })
+    if (signal?.aborted) return reject(aborted())
+    xhr.open(init.method ?? 'POST', url)
+    xhr.withCredentials = init.credentials === 'include'
+    for (const [name, value] of Object.entries((init.headers ?? {}) as Record<string, string>)) xhr.setRequestHeader(name, value)
+    xhr.responseType = 'text'
+    if (xhr.upload) {
+      xhr.upload.onprogress = (e: ProgressEvent) => {
+        if (e.lengthComputable && e.total > 0) onProgress(Math.min(1, e.loaded / e.total))
+      }
+    }
+    const onAbort = (): void => xhr.abort()
+    signal?.addEventListener('abort', onAbort, { once: true })
+    const done = (): void => signal?.removeEventListener('abort', onAbort)
+    xhr.onload = () => {
+      done()
+      onProgress(1)
+      const headers = new Headers()
+      for (const line of xhr.getAllResponseHeaders().trim().split(/\r?\n/)) {
+        const at = line.indexOf(':')
+        if (at > 0) headers.append(line.slice(0, at).trim(), line.slice(at + 1).trim())
+      }
+      const bodiless = xhr.status === 204 || xhr.status === 205 || xhr.status === 304
+      resolve(new Response(bodiless ? null : xhr.responseText, { status: xhr.status, statusText: xhr.statusText, headers }))
+    }
+    xhr.onerror = () => {
+      done()
+      reject(new TypeError('Network request failed'))
+    }
+    xhr.ontimeout = xhr.onerror
+    xhr.onabort = () => {
+      done()
+      reject(aborted())
+    }
+    xhr.send(init.body as XMLHttpRequestBodyInit)
+  })
+}
+
+/**
  * `path` under `base` (a write that names its own address). It stays under the
  * source's address: `..` or `.` as a segment is refused, as is a path that
  * names a host. A query string in `path` is kept, and one already on `base` is
@@ -452,6 +500,9 @@ export class DataService implements DataServiceInterface {
       ...source.headers,
       ...options?.headers,
     }
+    // A multipart body names its own boundary: the browser writes the header.
+    const multipart = typeof FormData !== 'undefined' && options?.body instanceof FormData
+    if (multipart) for (const name of Object.keys(headers)) if (name.toLowerCase() === 'content-type') delete headers[name]
 
     // call it AS THE SIGNED-IN USER.
     //
@@ -486,7 +537,7 @@ export class DataService implements DataServiceInterface {
     }
 
     if (options?.body && method !== 'GET') {
-      requestInit.body = JSON.stringify(options.body)
+      requestInit.body = multipart ? (options.body as FormData) : JSON.stringify(options.body)
     }
 
     // Apply timeout if configured and no external signal provided
@@ -494,7 +545,10 @@ export class DataService implements DataServiceInterface {
       requestInit.signal = AbortSignal.timeout(timeout)
     }
 
-    const response = await fetch(url, requestInit)
+    const response =
+      multipart && options?.onProgress && typeof XMLHttpRequest !== 'undefined'
+        ? await uploadWithProgress(url, requestInit, options.onProgress)
+        : await fetch(url, requestInit)
 
     if (!response.ok) {
       // The server's own words travel with the refusal. Our API answers

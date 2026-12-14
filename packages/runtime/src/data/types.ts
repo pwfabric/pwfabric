@@ -136,6 +136,12 @@ export interface DataFetchOptions {
    * request never leaves the source's own address.
    */
   readonly path?: string
+  /**
+   * Called with the share of the request body sent so far (0 to 1) while a
+   * `FormData` body (a file upload) goes out. `fetch` reports no upload
+   * progress, so a request that asks for it travels over `XMLHttpRequest`.
+   */
+  readonly onProgress?: (fraction: number) => void
   readonly signal?: AbortSignal
   readonly skipCache?: boolean
   readonly timeout?: number

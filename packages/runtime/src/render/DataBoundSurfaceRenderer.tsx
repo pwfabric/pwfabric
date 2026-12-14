@@ -1862,6 +1862,7 @@ function DataBoundInner({
     async (action: WriteAction) => {
       const sk = action.statusKeys
       if (sk?.loading) setStateValue(sk.loading, true)
+      if (sk?.progress) setStateValue(sk.progress, 0)
       if (sk?.success) setStateValue(sk.success, false)
       if (sk?.error) setStateValue(sk.error, false)
       if (sk?.reason) setStateValue(sk.reason, '')
@@ -1874,8 +1875,10 @@ function DataBoundInner({
         ...(action.values ? { values: action.values } : {}),
         ...(action.method ? { method: action.method } : {}),
         ...(action.path ? { path: String(action.path) } : {}),
+        ...(sk?.progress ? { onProgress: (fraction: number) => setStateValue(sk.progress as string, Math.round(fraction * 100)) } : {}),
       })
       if (sk?.loading) setStateValue(sk.loading, false)
+      if (sk?.progress && !result.success) setStateValue(sk.progress, 0)
       if (result.success) {
         if (sk?.success) setStateValue(sk.success, true)
         await fetchAllSources()
