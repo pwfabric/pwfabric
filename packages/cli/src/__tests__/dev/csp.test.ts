@@ -102,6 +102,28 @@ describe('content security policy', () => {
     expect(csp.directives['connect-src']).toContain('https://api.example.com')
     expect(csp.unresolved.some((u) => u.value === '{missing}')).toBe(true)
   })
+  it('a placeholder, a label or a sentence that looks like an address opens nothing; an address prop does', () => {
+    const page = (props: Record<string, unknown>): Map<string, unknown> =>
+      new Map([['p', { blocks: [{ type: 'form.input', props }] }]])
+    const words = deriveCsp({
+      ...base,
+      receipts: page({ placeholder: 'https://api.provider.example/v1', label: 'https://label.example', helpText: 'https://help.example', alt: 'https://alt.example', note: 'see https://sentence.example/x for more' }),
+    })
+    // The same policy as an app with no such props: nothing but the app's own origin.
+    expect(words.header).toBe(deriveCsp(base).header)
+    expect(words.header).not.toMatch(/provider\.example|label\.example|alt\.example|sentence\.example/)
+    const addresses = deriveCsp({ ...base, receipts: page({ src: 'https://cdn.example.com/a.png', poster: 'https://poster.example.com/p.jpg', embedUrl: 'https://embed.example.com/x' }) })
+    expect(addresses.directives['img-src']).toEqual(expect.arrayContaining(['https://cdn.example.com', 'https://poster.example.com', 'https://embed.example.com']))
+    expect(addresses.directives['frame-src']).toEqual(expect.arrayContaining(['https://embed.example.com']))
+  })
+  it('an address whose origin is an expression is listed as unresolved with the directives a host extends', () => {
+    const csp = deriveCsp({ ...base, receipts: new Map([['p', { blocks: [{ type: 'embed', props: { src: 'https://{{state.tenant}}.example.net/x' } }] }]]) })
+    expect(csp.unresolved).toEqual([
+      { source: 'page:p', value: 'https://{{state.tenant}}.example.net/x', reason: expect.any(String), directives: ['img-src', 'media-src', 'frame-src'] },
+    ])
+    // Not allowed until the host extends it: the policy has no frame-src at all.
+    expect(csp.directives['frame-src']).toBeUndefined()
+  })
   it("allows framing the app's own media document, and only that", () => {
     // An embed showing the app's own PDF was refused: there was no frame-src at all.
     const page = (props: Record<string, unknown>): Map<string, unknown> =>

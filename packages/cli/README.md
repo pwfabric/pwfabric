@@ -183,6 +183,19 @@ Assembles the app into a static pwapp folder (default `<dir>/.pwf/out/`) for
 Policy, derived from what the app declares (pwapp-format §2.1): as a `<meta>`
 in `index.html`, as `_headers`, and as `publish.json` `csp`.
 
+#### A host that extends the policy
+
+The policy is derived from what the app declares and is never wider than that.
+An origin that is known only at run time (an address whose host is an
+expression, a preview's address, a tenant's host) is listed in `publish.json`
+`csp.unresolved`, with the `directives` a host extends for it (`img-src`,
+`media-src`, `frame-src`; `connect-src` for a data or sign-in address). The
+host that learns the origin adds it, as an exact origin, to the policy it
+serves, in the response header **and** in the page's
+`<meta http-equiv="Content-Security-Policy">` (a browser enforces both, so
+extending only one changes nothing). Nothing else is opened: the build does
+not guess, and an app that is served as built keeps the policy as built.
+
 An app whose `auth.json` is `topology: "external"` gets its envelope
 `pwpack/auth.json` written from that declaration, so its sign-in button works on
 a static host: provider `oauth2-pkce`, `issuer`, `clientId`, `scopes`

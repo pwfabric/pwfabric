@@ -2,8 +2,14 @@
 
 ## 4.5.0
 
+### Security
+
+- The policy opens `img-src`, `media-src` and `frame-src` for an address only when a prop that can hold one carries it, alone. A `placeholder`, `label`, `title`, `alt`, `text`, `description`, `helpText` or similar prop, and a sentence that merely starts with an address, no longer open the policy for it. The default policy is stricter or equal to 4.4.0's, never wider.
+
 ### Added
 
+- `publish.json` `csp.unresolved` entries for a media address whose origin is an expression carry `directives` (`img-src`, `media-src`, `frame-src`): the directives a host that learns the origin at run time extends. A host extends the policy it serves (the header and the `<meta>`, both) with exact origins; the build never opens them by itself. See the README, "A host that extends the policy".
+- `pwf validate` / `pwf build` report `CONTAINER_QUERY_ON_SELF` (see `@pwfabric/pack`).
 - `pwf dev --allow-host <name>` (repeatable, or comma-separated): also answers a request whose Host header is that bare name. It only adds names: every other Host but localhost and the interface's own is still refused with 403, so the DNS-rebinding check of 4.4.0 stays.
 
 ### Fixed
