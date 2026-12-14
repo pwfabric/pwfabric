@@ -61,13 +61,17 @@ describe('a block that reads a source that has not answered', () => {
     const [b] = resolveBlockExpressions([short], loading())
     expect(b).toBeUndefined() // state.id is "x": false without reading items — known, hidden
   })
-  it('a leaf whose text reads the source is pending; a container with children keeps them', () => {
-    const count = block({ id: 'c', props: { content: '{{length(items)}} items' } })
+  it('a text that reads the source resolves to nothing — not "0 items" — and the block keeps its other props and children', () => {
+    const count = block({ id: 'c', props: { content: '{{length(items)}} items', title: 'Static', n: '{{length(items)}}' } })
     const section = block({ id: 'sec', type: 'section', props: { title: '{{length(items)}} items' }, children: [block({ id: 'k', props: { content: 'Static' } })] })
     const [c, s] = resolveBlockExpressions([count, section], loading())
-    expect(isPendingBlock(c)).toBe(true)
+    expect(isPendingBlock(c)).toBe(false)
+    expect(c?.props).toEqual({ content: '', title: 'Static', n: undefined })
     expect(isPendingBlock(s)).toBe(false)
+    expect(s?.props?.['title']).toBe('')
     expect(s?.children?.map((x) => x.id)).toEqual(['k'])
+    // Answered: as it always was.
+    expect(resolveBlockExpressions([count], answered([{}, {}]))[0]?.props).toEqual({ content: '2 items', title: 'Static', n: 2 })
   })
   it('a repeat over the source is pending, not an empty list', () => {
     const list = block({ id: 'l', type: 'container', repeat: '{{items}}', children: [block({ id: 'row', props: { content: '{{item.n}}' } })] })
@@ -87,10 +91,11 @@ describe('what is exempt', () => {
     }
   )
   it('a guard in a prop exempts the block (a skeleton flag beside a bound value)', () => {
-    const b = block({ id: 'g', props: { loading: '{{__loading.items}}', rows: '{{items}}' } })
+    const b = block({ id: 'g', props: { loading: '{{__loading.items}}', rows: '{{items}}', n: '{{length(items)}}' } })
     const [out] = resolveBlockExpressions([b], loading())
     expect(isPendingBlock(out)).toBe(false)
     expect(out?.props?.['loading']).toBe(true)
+    expect(out?.props?.['n']).toBe(0) // the author's guard is theirs: as before
   })
   it('content that reads no pending source (static text, state, an answered source) is untouched', () => {
     const blocks = [
@@ -100,6 +105,7 @@ describe('what is exempt', () => {
     ]
     const out = resolveBlockExpressions(blocks, loading())
     expect(out.map(isPendingBlock)).toEqual([false, false, false])
+    expect(out[0]?.props?.['content']).toBe('Static')
     expect(out[2]?.props?.['content']).toBe(1)
   })
 })

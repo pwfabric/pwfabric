@@ -41,6 +41,11 @@ type ResolveContext = ExpressionContext & {
    * absent: every read is known, as for a host that gives no loading flags.
    */
   readonly pending?: ReadonlySet<string>
+  /**
+   * Resolving a block's props with these sources unanswered: a string that
+   * reads one is unknown, so it resolves to nothing (see UNKNOWN below).
+   */
+  readonly blank?: ReadonlySet<string>
 }
 
 /**
@@ -167,6 +172,7 @@ function resolveValue(value: unknown, context: ResolveContext): unknown {
     if (context.resultPass === 'before' && readsResult(value)) return new AfterWriteTemplate(value)
     // Resolved already, in the first pass: never read a second time.
     if (context.resultPass === 'after') return value
+    if (context.blank) return resolveUnknownAware(value, context, context.blank)
     return resolveString(value, context)
   }
 
@@ -416,13 +422,19 @@ function hideInPlace(block: Block): Block {
  * project" is drawn — in the static first frame (baked into `index.html`) and
  * in the live page while it loads — until the data lands and the text goes.
  *
- * So a block whose `visibleWhen`/`if`, `repeat` or (for a block with no
- * children) props READ a pending source is neither shown nor hidden: it is
- * drawn as its wrapper — layout, so its place in the page is kept — with no
- * content and `data-pwf-pending` (PENDING; renderer.tsx). When the source
- * answers, the block resolves as it always did: shown with its content, or
- * not drawn at all. A source that answered with zero rows has answered: the
- * empty state shows.
+ * So a block whose `visibleWhen`/`if` or `repeat` READS a pending source is
+ * neither shown nor hidden: it is drawn as its wrapper — layout, so its place
+ * in the page is kept — with no content and `data-pwf-pending` (PENDING;
+ * renderer.tsx). When the source answers, the block resolves as it always
+ * did: shown with its content, or not drawn at all. A source that answered
+ * with zero rows has answered: the empty state shows.
+ *
+ * A TEXT (A PROP) THAT READS A PENDING SOURCE resolves to nothing, not to what
+ * the source would say if it were empty: `{{length(items)}} items` is not
+ * "0 items", and a whole-value `{{length(items)}}` is not 0. The block is drawn
+ * with its other props — a navbar keeps its links when one of its figures
+ * waits for a source, a select keeps its label — so the page keeps every
+ * word that does not depend on the data.
  *
  * "Reads" is what the evaluation actually reached (ExpressionContext.onRead),
  * so `!__loading.s && length(s) == 0` reads no `s` while `s` loads: the
@@ -474,6 +486,25 @@ function readsUnknown(reads: ReadonlySet<string>, pending: ReadonlySet<string> |
     if (pending.has(name)) unanswered = true
   }
   return unanswered
+}
+
+/** The names a string's expressions read. */
+function readsOf(value: string, context: ResolveContext): ReadonlySet<string> {
+  const out = new Set<string>()
+  resolveString(value, { ...context, onRead: (name) => out.add(name) })
+  return out
+}
+
+/**
+ * A string resolved with the unanswered sources in `blank`: one that reads
+ * any of them is unknown and comes out as nothing — `undefined` for a whole
+ * value, an empty string for a template — never as the source's emptiness.
+ */
+function resolveUnknownAware(value: string, context: ResolveContext, blank: ReadonlySet<string>): unknown {
+  const seen = new Set<string>()
+  const out = resolveString(value, { ...context, onRead: (name) => seen.add(name) })
+  for (const name of seen) if (blank.has(name)) return WHOLE_VALUE_PATTERN.test(value) ? undefined : ''
+  return out
 }
 
 /** The block as its wrapper only: no content, no children, marked pending. */
@@ -555,7 +586,16 @@ function resolveVisibleBlock(
   reads: ReadonlySet<string> | undefined,
   insideForm: boolean
 ): Block {
-  const resolvedProps = block.props ? resolveProps(block, block.props, tracked) : block.props
+  let resolvedProps = block.props ? resolveProps(block, block.props, tracked) : block.props
+  const repeatExpr = (block as { repeat?: unknown }).repeat
+  const repeats = typeof repeatExpr === 'string' && repeatExpr.trim() !== '' && !!block.children?.length
+  const repeated = repeats ? resolveValue(repeatExpr, tracked) : undefined
+  if (reads && context.pending && readsUnknown(reads, context.pending)) {
+    // Over a source that has not answered a repeat is unknown, not empty.
+    if (repeats && readsUnknown(readsOf(repeatExpr as string, tracked), context.pending)) return pendingBlock(block, resolvedProps)
+    // A prop that reads one is unknown, not empty (UNKNOWN): those strings, to nothing.
+    if (block.props) resolvedProps = resolveProps(block, block.props, { ...context, blank: context.pending })
+  }
 
   // Item-template expansion (repeat + {{item.*}} scope): a block carrying a
   // block-level `repeat` expression treats its authored children as a PER-ITEM
@@ -568,12 +608,8 @@ function resolveVisibleBlock(
   // (source still loading) expands to zero children rather than leaking the
   // raw template. First consumer: the repeater block family — but the
   // contract is deliberately block-agnostic (a plain container can repeat).
-  const repeatExpr = (block as { repeat?: unknown }).repeat
-  if (typeof repeatExpr === 'string' && repeatExpr.trim() && block.children?.length) {
-    const resolved = resolveValue(repeatExpr, tracked)
-    // Over a source that has not answered the repeat is unknown, not empty.
-    if (reads && readsUnknown(reads, context.pending)) return pendingBlock(block, resolvedProps)
-    const items = Array.isArray(resolved) ? resolved : []
+  if (repeats) {
+    const items = Array.isArray(repeated) ? repeated : []
     const template = block.children
     const expanded: Block[] = []
     for (let index = 0; index < items.length; index++) {
@@ -590,11 +626,6 @@ function resolveVisibleBlock(
     const { repeat: _repeat, ...rest } = block as Block & { repeat?: unknown }
     return withRow(markRepeatExpanded({ ...(rest as Block), props: resolvedProps, children: expanded }), context.row)
   }
-
-  // A block with no children whose props read a source that has not answered
-  // is unknown. (One with children keeps them: their own text does not read
-  // the source, and a section's heading is not a reason to blank its body.)
-  if (reads && !block.children?.length && readsUnknown(reads, context.pending)) return pendingBlock(block, resolvedProps)
 
   if (block.children) {
     return withRow(

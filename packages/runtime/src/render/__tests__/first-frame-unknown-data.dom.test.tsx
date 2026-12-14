@@ -35,7 +35,7 @@ const BLOCKS = [
   { id: 'empty', type: 'text', layout: L, visibleWhen: '{{length(items) == 0}}', props: { content: 'NO ITEMS YET' } },
   { id: 'missing', type: 'text', layout: L, visibleWhen: "{{!(find(items, 'id', state.id))}}", props: { content: 'NO SUCH PROJECT' } },
   { id: 'guarded', type: 'text', layout: L, visibleWhen: '{{!__loading.items && length(items) == 0}}', props: { content: 'GUARDED EMPTY' } },
-  { id: 'count', type: 'text', layout: L, props: { content: '{{length(items)}} items' } },
+  { id: 'count', type: 'text', layout: L, props: { testId: 'count', content: '{{length(items)}} items' } },
   { id: 'skeleton', type: 'text', layout: L, props: { content: 'loading={{__loading.items}} n={{length(items)}}' } },
   { id: 'state-only', type: 'text', layout: L, visibleWhen: "{{state.id == ''}}", props: { content: 'NO ID' } },
 ]
@@ -74,8 +74,10 @@ describe('the static first frame', () => {
     expect(html).not.toContain('NO ITEMS YET')
     expect(html).not.toContain('NO SUCH PROJECT')
     expect(html).not.toContain('0 items')
+    // A text that reads it resolves to nothing; the block is drawn (not pending).
+    expect(html).toMatch(/data-testid="count"><\/p>/)
     // The blocks that read the source are their wrapper only, marked pending.
-    for (const id of ['empty', 'missing', 'count']) {
+    for (const id of ['empty', 'missing']) {
       expect(html).toMatch(new RegExp(`data-block-id="${id}"[^>]*data-pwf-pending=""[^>]*></div>`))
     }
     // Static text and state-only content are drawn as before.
@@ -99,7 +101,7 @@ describe('the live page while the source loads and after it answers', () => {
     const { container, queryByText } = render(element())
     expect(queryByText('NO ITEMS YET')).toBeNull()
     expect(queryByText('NO SUCH PROJECT')).toBeNull()
-    expect(container.querySelectorAll('[data-pwf-pending]').length).toBe(3)
+    expect(container.querySelectorAll('[data-pwf-pending]').length).toBe(2)
     await act(async () => settle())
     await waitFor(() => expect(queryByText('NO ITEMS YET')).not.toBeNull())
     // A real empty answer is an answer: the empty state, the not-found text and the count show.
@@ -112,7 +114,7 @@ describe('the live page while the source loads and after it answers', () => {
   it('with rows answered, the empty state stays away and the count shows', async () => {
     const { settle } = answer([{ id: 'a' }, { id: 'b' }])
     const { container, queryByText } = render(element())
-    expect(container.querySelectorAll('[data-pwf-pending]').length).toBe(3)
+    expect(container.querySelectorAll('[data-pwf-pending]').length).toBe(2)
     await act(async () => settle())
     await waitFor(() => expect(queryByText('2 items')).not.toBeNull())
     expect(queryByText('NO ITEMS YET')).toBeNull()
@@ -131,7 +133,7 @@ describe('the live page while the source loads and after it answers', () => {
       root = hydrateRoot(host, element())
     })
     expect(errors).not.toHaveBeenCalled()
-    expect(host.querySelectorAll('[data-pwf-pending]').length).toBe(3)
+    expect(host.querySelectorAll('[data-pwf-pending]').length).toBe(2)
     await act(async () => settle())
     await waitFor(() => expect(host.textContent).toContain('NO ITEMS YET'))
     errors.mockRestore()
