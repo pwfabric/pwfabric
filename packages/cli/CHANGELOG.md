@@ -1,5 +1,11 @@
 # @pwfabric/cli
 
+## 4.5.0
+
+### Added
+
+- `pwf validate` / `pwf build`: `ENDPOINT_NAMES_SOURCE` (warning), a rest source's `endpoint` reads another data source (an endpoint's expressions see page state only, so the address resolves to nothing); `FORM_FIELD_DUPLICATE` (warning), two fields of one name in a form (both are sent, and a hidden `required` one blocks the form). `statusKeys.progress` is a known member.
+
 ## 4.4.0
 
 Prereleases 4.4.0-next.1 and -next.2 were published to GitHub Packages.

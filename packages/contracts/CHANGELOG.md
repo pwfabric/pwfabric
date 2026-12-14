@@ -1,5 +1,15 @@
 # @pwfabric/contracts
 
+## 4.5.0
+
+### Added
+
+- The `write` action takes `method` and `path`, and its `statusKeys` take `progress` (see `@pwfabric/runtime` 4.5.0).
+
+### Fixed
+
+- A page that binds `platform/entities` no longer drops the layout's `formBindings`: they are concatenated, the layout's first, and the page's binding of a form id both declare wins. The layout's write-only sources were fetched (POSTed) at every load.
+
 ## 4.4.0
 
 Prereleases 4.4.0-next.1 and -next.2 were published to GitHub Packages.

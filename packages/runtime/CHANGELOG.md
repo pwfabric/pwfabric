@@ -1,5 +1,19 @@
 # @pwfabric/runtime
 
+## 4.5.0
+
+### Added
+
+- **A `write` action names its verb and an address.** `method` (`POST`, `PUT`, `PATCH`, `DELETE`) replaces the verb the operation implies, and `path` goes under the source's endpoint (`<endpoint>[/<id>]/<path>`), so `POST <endpoint>/<id>/answer` is `{ op: "update", id, method: "POST", path: "answer" }`. The request never leaves the source's address: a `..` segment or a host in `path` is refused. Over HTTP only; an `entity` source writes through its store.
+- **A rest `write` (and a bound form) that carries a `File` sends `multipart/form-data`.** Files go under their field's name (a list or a `FileList` repeats it), other values as text. `statusKeys.progress` (a write action's, or a form binding's) follows the upload from 0 to 100 (over `XMLHttpRequest`, as `fetch` reports no upload progress) and returns to 0 when the write fails. A source that names an `entityType` or sets `serverQuery` is a record store and still refuses a file, naming the field.
+- **A `write` action makes its source a write-only candidate.** A source only a `write` action names (no form binding) is no longer fetched at load or after a write. A name that is only a member of something else (`{{app.open}}`) is not a read of a source called `open`; `{{__errors.open}}` and its like still are.
+- A block event's `payload.action` may be a list of actions, run in order like a block's `action` prop. An object that is no action is said in the console instead of being dropped without a word.
+
+### Fixed
+
+- **A rest source whose address has no host sends the page's own cookies** (`credentials: "same-origin"`, was `"omit"`), so an HttpOnly session cookie of the page's own server reaches it. Every other origin still gets none; a protocol-relative address (`//host/x`) names a host and is no longer taken for the platform's origin.
+- A rest refusal `{ "error": "text" }` keeps its text (it was reduced to the status line); `{ "error": { "code", "message" } }` is read as before.
+
 ## 4.4.0
 
 Prereleases 4.4.0-next.1 and -next.2 were published to GitHub Packages.
