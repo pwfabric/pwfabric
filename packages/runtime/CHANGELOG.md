@@ -1,5 +1,12 @@
 # @pwfabric/runtime
 
+## 4.5.0
+
+### Fixed
+
+- A block's `minHeight` is carried to its wrapper as well (the block keeps its own). The wrapper is the flex or grid item, so `minHeight: 0` on a scroller now lets the item shrink to its track instead of growing with its content and cutting off the end of the page. `minWidth` was already hoisted.
+- A block whose style scrolls (`overflow`, `overflowX` or `overflowY` of `auto` or `scroll`) gets `position: relative` on its root, so it is the containing block of its positioned children (`position` itself still goes to the wrapper). Before, an absolutely positioned child of a scroller was placed against something further out.
+
 ## 4.4.0
 
 Prereleases 4.4.0-next.1 and -next.2 were published to GitHub Packages.

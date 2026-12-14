@@ -434,3 +434,42 @@ describe('component-declared fill sizing', () => {
     expect(wrapperStyle(html, 'b2')).not.toContain('width:100%')
   })
 })
+
+describe('minHeight is carried to the wrapper (a scroller shrinks to its track)', () => {
+  it('puts the block\'s minHeight on the wrapper as well as on the block, minWidth on the wrapper only', () => {
+    const html = render([
+      { id: 'a', type: 'echo', props: {}, style: { minHeight: '0', minWidth: '0', color: 'red' } },
+    ])
+    expect(wrapperStyle(html, 'a')).toContain('min-height:0')
+    expect(wrapperStyle(html, 'a')).toContain('min-width:0')
+    const inner = html.slice(html.indexOf('data-echo'))
+    expect(inner).toContain('min-height:0')
+    expect(inner).not.toContain('min-width')
+  })
+
+  it('leaves a block without minHeight alone', () => {
+    const html = render([{ id: 'a', type: 'echo', props: {}, style: { color: 'red' } }])
+    expect(wrapperStyle(html, 'a')).not.toContain('min-height')
+  })
+})
+
+describe('a scroller is the containing block of its positioned children', () => {
+  it('gives the root of a block with overflow auto or scroll position:relative, the wrapper keeps the authored position', () => {
+    const html = render([
+      { id: 'a', type: 'echo', props: {}, style: { overflow: 'auto' } },
+      { id: 'b', type: 'echo', props: {}, style: { overflowY: 'scroll', position: 'sticky', top: '0' } },
+      { id: 'c', type: 'echo', props: {}, style: { overflow: 'hidden' } },
+      { id: 'd', type: 'echo', props: {}, style: { color: 'red' } },
+    ])
+    const echoOf = (id: string): string => {
+      const from = html.indexOf(`data-block-id="${id}"`)
+      const at = html.indexOf('data-echo', from)
+      return html.slice(html.lastIndexOf('<span', at), html.indexOf('</span>', at))
+    }
+    expect(echoOf('a')).toContain('position:relative')
+    expect(echoOf('b')).toContain('position:relative')
+    expect(wrapperStyle(html, 'b')).toContain('position:sticky')
+    expect(echoOf('c')).not.toContain('position')
+    expect(echoOf('d')).not.toContain('position')
+  })
+})
