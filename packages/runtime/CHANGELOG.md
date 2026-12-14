@@ -4,7 +4,9 @@
 
 Prerelease 4.5.0-next.1 (GitHub Packages).
 
-No changes in this package; released with the rest of the engine.
+### Changed (behaviour)
+
+- The first frame and the loading state no longer show a branch that depends on a source that hasn't answered; such blocks keep their space and appear when the data arrives. A block whose `visibleWhen`/`if`, `repeat` or (with no children) props read a source that is still loading is drawn as its wrapper only, marked `data-pwf-pending`, so "No such project" or an empty-state text is no longer baked into `index.html` or flashed while the data loads. A source that answered with zero rows has answered: the empty state shows. A block that reads `__loading`, `__anyLoading`, `__idle`, `__errors` (or any other `__` name) in one of its expressions guards itself and resolves as before; content that reads no unanswered source is drawn as before.
 
 ## 4.4.0
 

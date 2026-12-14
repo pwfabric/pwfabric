@@ -117,7 +117,8 @@ describe('DataBoundSurfaceRenderer — dataCache', () => {
         entityFacade={facadeAnswering([{ id: 'fresh-1' }], gate.promise)}
       />
     )
-    expect(screen.getByTestId('rows').textContent).toBe('')
+    // Nothing answered yet: the block that reads the source is its wrapper only (unknown, not empty).
+    expect(screen.queryByTestId('rows')).toBeNull()
     gate.resolve()
     await waitFor(() => expect(screen.getByTestId('rows').textContent).toBe('fresh-1'))
     expect(cache.store.size).toBe(1)
