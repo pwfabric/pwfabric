@@ -1,5 +1,11 @@
 # @pwfabric/cli
 
+## 4.5.0
+
+### Fixed
+
+- `pwf` no longer forgets the saved session on any failed refresh: it is deleted only when the token endpoint answers `invalid_grant`. A network error, a 5xx or another error keeps it and is reported as it is.
+
 ## 4.4.0
 
 Prereleases 4.4.0-next.1 and -next.2 were published to GitHub Packages.

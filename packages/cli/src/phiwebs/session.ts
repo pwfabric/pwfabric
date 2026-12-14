@@ -7,7 +7,7 @@
 import { CommandFailure } from '../commands/lib/failure.js'
 import { printable } from '../commands/lib/printable.js'
 import { authUrl, deleteTokens, MARKET_AUDIENCE, readTokens, saveTokens, type SavedTokens, type StoreOptions } from './config.js'
-import { jwtClaims, refreshTokens, type Fetch, type TokenResponse } from './oauth.js'
+import { GRANT_INVALID, jwtClaims, refreshTokens, type Fetch, type TokenResponse } from './oauth.js'
 
 /** A token this close to expiry is refreshed first. */
 const EXPIRY_MARGIN_MS = 60_000
@@ -89,7 +89,10 @@ const sessionOf = (server: string, t: SavedTokens): Session => ({
 
 /**
  * Refreshes `saved`, saves the rotated tokens and answers them. A refresh the
- * server refuses forgets the session and fails with SESSION_EXPIRED.
+ * server refuses as `invalid_grant` forgets the session and fails with
+ * SESSION_EXPIRED; any other failure (network, 5xx, another error) keeps the
+ * saved session and is thrown as it is, so a bad moment of the auth service
+ * does not sign the person out.
  */
 async function refreshed(server: string, saved: SavedTokens, now: number, options: SessionOptions): Promise<SavedTokens> {
   if (!saved.refreshToken) {
@@ -100,7 +103,7 @@ async function refreshed(server: string, saved: SavedTokens, now: number, option
   try {
     res = await refreshTokens(saved.tokenEndpoint, { refreshToken: saved.refreshToken, clientId: saved.clientId, resource: saved.resource }, options.fetch ?? fetch)
   } catch (e) {
-    if (e instanceof CommandFailure && e.code !== 'SERVER_UNREACHABLE') {
+    if (e instanceof CommandFailure && e.code === GRANT_INVALID) {
       await deleteTokens(server, options)
       throw new CommandFailure('SESSION_EXPIRED', `the session with ${server} has ended (${e.message}); run \`pwf login\``)
     }
