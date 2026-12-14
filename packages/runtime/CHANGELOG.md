@@ -2,13 +2,22 @@
 
 ## 4.4.0
 
-Prerelease 4.4.0-next.1 (GitHub Packages).
+Prereleases 4.4.0-next.1 and -next.2 were published to GitHub Packages.
 
-Prerelease 4.4.0-next.2 (GitHub Packages): verify installs third-party dependencies from npmjs; React 19.3.1.
+### Changed (behaviour)
+
+- **Values a query supplies in place of connection config are encoded by the engine, one segment each.** A query that names a connection-config key (`{ storePath: '/sites/Sayfa 1' }`) used to have its value put into the request as it was; it is now checked and `encodeURIComponent`-encoded per segment (`Sayfa 1` becomes `Sayfa%201`, `A1:C5` becomes `A1%3AC5`), and `.`, `..`, `/` inside a segment, `\`, `?`, `#`, control characters and a `%` sequence that decodes to one of these are refused (nothing is sent). **Pass raw values, do not pre-encode:** a value a pack encoded itself (`Sayfa%201`) is now encoded again (`Sayfa%25201`). The value is encoded once, when it is read from the query, so every template the key is bound into receives the encoded text. Values the author sets in the connection config are trusted and unchanged. The path segments for the entity type, the record id and file names were already encoded in 4.3.0.
+- **Query-string parameters are unchanged:** arguments a read sends in the query string (filter, order, limit, `params`) go through `URLSearchParams`, which has always encoded them (`:` goes out as `%3A`); they are not encoded a second time.
+
+### Security
+
+- A pagination `next` link is followed only when it is on the declared host AND under its base path (as every other request of the connector already was); a link that leaves either is not fetched and the result reports `hasMore`.
 
 No changes in this package; released with the rest of the engine.
 
 ## 4.3.1
+
+Never published; these changes ship in 4.4.0.
 
 ### Security
 

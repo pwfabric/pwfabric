@@ -177,6 +177,17 @@ describe('declared engine: mapped read and next links (B2)', () => {
     expect(calls.some((c) => c.url.includes('evil.example'))).toBe(false)
   })
 
+  it('never follows a next link outside the declared base path on the declared host', async () => {
+    for (const link of ['https://api.example.com/other/next', 'https://api.example.com/v1.0/../other/next', 'https://api.example.com/v1.0evil/next', 'https://u:p@api.example.com/v1.0/next']) {
+      calls.length = 0
+      stub((u) => (u.pathname.endsWith('/items') ? { value: [{ id: '1', fields: {} }], '@odata.nextLink': link } : {}))
+      const res = await engine().query('News' as EntityTypeId, {})
+      expect(res.success && res.result.hasMore, link).toBe(true)
+      expect(calls.filter((c) => c.url.includes('/items')), link).toHaveLength(1)
+      expect(calls.some((c) => c.url.includes('/other/') || c.url.includes('v1.0evil')), link).toBe(false)
+    }
+  })
+
   it('stops at maxPages', async () => {
     stub((u) =>
       u.pathname.endsWith('/items')

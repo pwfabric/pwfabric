@@ -15,6 +15,14 @@ test('embed.js and static.js are byte-for-byte the runner files', () => {
   }
 })
 
+test('the third-party notices ship with the copies of the bundles', () => {
+  const pkg = JSON.parse(readFileSync(new URL('../package.json', import.meta.url), 'utf8'))
+  assert.ok(pkg.files.includes('THIRD-PARTY-NOTICES.txt'))
+  const here = readFileSync(new URL('../THIRD-PARTY-NOTICES.txt', import.meta.url), 'utf8')
+  const runner = readFileSync(new URL('../../runner/THIRD-PARTY-NOTICES.txt', import.meta.url), 'utf8')
+  assert.ok(here.length > 100 && here === runner)
+})
+
 test('the package root re-exports @pwfabric/runner/embed, default export included', async () => {
   const shim = await import('@pwfabric/embed')
   const runner = await import('@pwfabric/runner/embed')

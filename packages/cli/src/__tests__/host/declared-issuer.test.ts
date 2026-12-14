@@ -48,6 +48,58 @@ describe('issuer key discovery', () => {
   })
 })
 
+describe('a jwksUri the declaration names', () => {
+  // Google: issuer https://accounts.google.com, keys at https://www.googleapis.com/oauth2/v3/certs
+  const GOOGLE = { issuer: 'https://accounts.google.com', clientId: 'client-1', audience: 'api://client-1' }
+  const KEYS = 'https://www.googleapis.com/oauth2/v3/certs'
+  const record = (calls: string[]): IssuerKeys =>
+    new IssuerKeys(async (url) => {
+      calls.push(url)
+      return { ok: true, json: async () => (url.endsWith('openid-configuration') ? { jwks_uri: KEYS } : { keys: [jwk] }) }
+    })
+  it('keeps the strict default: a discovery document that points to another origin is refused', async () => {
+    const calls: string[] = []
+    expect(await verifyIssuerToken(jwt({ ...GOOD, iss: GOOGLE.issuer }), GOOGLE, record(calls))).toBeUndefined()
+    expect(calls).not.toContain(KEYS)
+  })
+  it('accepts the keys of another origin when the declaration names them, without asking the discovery document', async () => {
+    const calls: string[] = []
+    const v = await verifyIssuerToken(jwt({ ...GOOD, iss: GOOGLE.issuer }), { ...GOOGLE, jwksUri: KEYS }, record(calls))
+    expect(v?.principal.id).toBe('u-1')
+    expect(calls).toEqual([KEYS])
+  })
+  it('still refuses a declared jwksUri that is plain http off loopback or internal, fetching nothing', async () => {
+    for (const bad of ['http://www.googleapis.com/oauth2/v3/certs', 'http://169.254.169.254/latest', 'ftp://x/keys']) {
+      const calls: string[] = []
+      expect(await verifyIssuerToken(jwt({ ...GOOD, iss: GOOGLE.issuer }), { ...GOOGLE, jwksUri: bad }, record(calls)), bad).toBeUndefined()
+      expect(calls, bad).toEqual([])
+    }
+  })
+  it('does not widen what it believes: a token signed by another key, or for another issuer, is still refused', async () => {
+    const other = generateKeyPairSync('rsa', { modulusLength: 2048 })
+    const check = { ...GOOGLE, jwksUri: KEYS }
+    expect(await verifyIssuerToken(jwt({ ...GOOD, iss: GOOGLE.issuer }, 'k1', other.privateKey), check, record([]))).toBeUndefined()
+    expect(await verifyIssuerToken(jwt({ ...GOOD, iss: 'https://evil.example' }), check, record([]))).toBeUndefined()
+  })
+  it('refuses a redirect on the declared key request', async () => {
+    const hits: string[] = []
+    const server = createServer((req, res) => {
+      hits.push(req.url ?? '')
+      if (req.url === '/keys') return void res.writeHead(302, { location: '/real-keys' }).end()
+      res.writeHead(200, { 'content-type': 'application/json' }).end(JSON.stringify({ keys: [jwk] }))
+    })
+    await new Promise<void>((ok) => server.listen(0, '127.0.0.1', ok))
+    const base = `http://127.0.0.1:${(server.address() as AddressInfo).port}`
+    try {
+      const check = { issuer: base, clientId: 'client-1', audience: 'api://client-1', jwksUri: `${base}/keys` }
+      expect(await verifyIssuerToken(jwt({ ...GOOD, iss: base }), check, new IssuerKeys())).toBeUndefined()
+      expect(hits).not.toContain('/real-keys')
+    } finally {
+      await new Promise<void>((ok) => server.close(() => ok()))
+    }
+  })
+})
+
 describe('issuer key discovery with the default fetcher', () => {
   async function issuerAt(redirect: 'discovery' | 'keys'): Promise<{ url: string; hits: string[]; close: () => Promise<void> }> {
     const hits: string[] = []

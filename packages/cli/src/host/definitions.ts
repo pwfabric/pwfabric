@@ -55,6 +55,8 @@ export interface AuthDeclaration {
     readonly subjectClaim?: string
     /** The token claim that holds the caller's e-mail (default `email`, believed only when `email_verified`). */
     readonly emailClaim?: string
+    /** The issuer's key set when it is not on the issuer's origin (https). */
+    readonly jwksUri?: string
   }
   readonly access: {
     readonly roles: readonly string[]
@@ -232,6 +234,7 @@ export function authDeclarationOf(raw: unknown): AuthDeclaration | undefined {
             ...(typeof iss.tokenUrl === 'string' && iss.tokenUrl ? { tokenUrl: iss.tokenUrl } : {}),
             ...(typeof iss.subjectClaim === 'string' && iss.subjectClaim ? { subjectClaim: iss.subjectClaim } : {}),
             ...(typeof iss.emailClaim === 'string' && iss.emailClaim ? { emailClaim: iss.emailClaim } : {}),
+            ...(typeof iss.jwksUri === 'string' && iss.jwksUri ? { jwksUri: iss.jwksUri } : {}),
           },
         }
       : {}),

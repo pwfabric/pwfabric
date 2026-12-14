@@ -39,8 +39,8 @@ const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 export const CLI = '@pwfabric/cli'
 /**
  * Packages that stay in the repository but are published by no release.
- * `@pwfabric/authoring` is frozen at its last 4.x release (4.3.1) and removed
- * in 5.0 (ADR-231): a block declares its props in manifest.json, and the
+ * `@pwfabric/authoring` is frozen (last published 4.3.0; its source carries
+ * 4.3.1, never published) and removed in 5.0 (ADR-231): a block declares its props in manifest.json, and the
  * renderer bundle seeds the old `@pwfabric/authoring` import for packs that
  * still use it (packages/runner/src/embed/authoring-compat.ts). Its source
  * keeps its own version; a tag's group never includes it.

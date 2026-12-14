@@ -1,7 +1,7 @@
 # @pwfabric/authoring
 
 > **Deprecated and frozen.** Blocks declare their props in `manifest.json`; this
-> package is frozen at its last 4.x release (4.3.1), is not published again and
+> package is frozen (last published 4.3.0), is not published again and
 > is removed in 5.0. A block that imports it still runs: the renderer
 > (`@pwfabric/runner`'s `embed.js`) seeds `@pwfabric/authoring` from a
 > compatibility module, and `pwf` no longer needs this package installed.

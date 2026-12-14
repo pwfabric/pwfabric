@@ -2,9 +2,9 @@
 
 ## 4.4.0
 
-Prerelease 4.4.0-next.1 (GitHub Packages).
+Prereleases 4.4.0-next.1 and -next.2 were published to GitHub Packages.
 
-Prerelease 4.4.0-next.2 (GitHub Packages): verify installs third-party dependencies from npmjs; React 19.3.1.
+The package ships `THIRD-PARTY-NOTICES.txt` (a copy of the runner's) with the copies of the bundles.
 
 ### Deprecated
 
@@ -14,6 +14,8 @@ Prerelease 4.4.0-next.2 (GitHub Packages): verify installs third-party dependenc
 - Until 5.0 the old specifiers keep working: the package root re-exports `@pwfabric/runner/embed`, and `embed.js` and `static.js` are byte-for-byte copies of the runner's files (they are classic scripts that export nothing, so a re-export cannot serve them). The package keeps the core version line and is removed in 5.0.
 
 ## 4.3.1
+
+Never published; these changes ship in 4.4.0.
 
 ### Security
 

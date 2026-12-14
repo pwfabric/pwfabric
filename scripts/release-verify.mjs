@@ -242,7 +242,7 @@ async function main(argv) {
       const pinned = source === 'checkout' ? Object.fromEntries(packages.map((p) => [p, version])) : {}
       writeFileSync(join(proj, 'package.json'), JSON.stringify({ name: 'verify-cli', version: '0.0.0', private: true, overrides: pinned }) + '\n')
       const wanted = source === 'checkout' ? [resolve(cliTarball), ...packages.map((p) => `${p}@${version}`)] : [`@pwfabric/cli@${cliVersion}`]
-      const inst = run('npm', ['install', '--no-audit', '--no-fund', ...wanted, ...flags], { env, cwd: proj })
+      const inst = run('npm', ['install', '--no-audit', '--no-fund', '--ignore-scripts', ...wanted, ...flags], { env, cwd: proj })
       const label = source === 'checkout' ? 'the CLI of this checkout, installed from its tarball against ' + where : `@pwfabric/cli@${cliVersion} from ${where}`
       if (!inst.ok) return fail(`installing ${label} failed`, inst.out)
       const expected = { '@pwfabric/cli': cliVersion, ...(source === 'checkout' ? pinned : {}) }

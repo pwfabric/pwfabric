@@ -11,15 +11,30 @@ GitHub Packages stay as they are. See [Registries](#registries).
 
 1. **Branch protection on `main`:** require the `ci` status check and one
    approving review.
-2. **Environment `release`:** add required reviewers (the maintainers who may
-   publish and promote) and the secret `NPM_TOKEN`, an npm automation token
-   with **publish and dist-tag rights** on the `@pwfabric` scope (the promote
-   job runs `npm dist-tag add`). Only the `publish` and `promote` jobs can
-   read it; no pull request, from a fork or not, ever does.
+2. **Two environments (founder action).** Which one a run uses follows the
+   kind of release, through separate jobs of `release.yml`:
+   - **`release`** (stable releases `X.Y.Z`): required reviewers (the
+     maintainers who may publish and promote) and the secret `NPM_TOKEN`, an
+     npm automation token with **publish and dist-tag rights** on the
+     `@pwfabric` scope (the promote job runs `npm dist-tag add`). Only the
+     `publish` and `promote` jobs use this environment and can read the
+     secret; no pull request, from a fork or not, ever does.
+   - **`prerelease`** (prereleases `X.Y.Z-next.N`): deployment tags limited to
+     `v*-next.*` and `cli@*-next.*`; **no secrets and no reviewers**. The job
+     `publish_prerelease` publishes to GitHub Packages with the run's own
+     `GITHUB_TOKEN` and never names `NPM_TOKEN` (a test in
+     `scripts/release-verify.test.mjs` fails if it does). The plan and verify
+     jobs use no environment.
+   The `release` environment must also allow the branch `main` as a deployment
+   ref, next to the tags: the verify-and-promote dispatch (below) runs from
+   `main` and its `promote` job uses `environment: release`, which GitHub
+   refuses when only tags are allowed. The dispatch cannot run from any other
+   ref (`plan` refuses it), still needs a reviewer's approval, and never
+   publishes. (Founder action.)
 3. **Tags and the environment (founder action).** Protect the tags `v*` and
    `cli@*` with a ruleset that blocks updates and deletions, so a tag cannot
    be moved or re-created after a release was approved; and restrict the
-   `release` environment's deployment tags to `v*` and `cli@*`. (Rulesets and
+   `release` environment's deployment tags to `v*` and `cli@*` (the `prerelease` environment's to `v*-next.*` and `cli@*-next.*`). (Rulesets and
    environment protection rules may not be available on the organisation's
    current GitHub plan for private repositories; this repository is public,
    so check the settings page.) The workflow does not rely on the tag staying
@@ -43,8 +58,8 @@ GitHub Packages stay as they are. See [Registries](#registries).
 Two packages are transitional and go in 5.0 (ADR-231). `@pwfabric/embed` moved
 into `@pwfabric/runner` (`@pwfabric/runner/embed`, `embed.js`, `static.js`) and
 stays as a thin shim that re-exports it; it is part of the core release and
-keeps the core version. `@pwfabric/authoring` is **frozen** at its last release
-(4.3.1): its source stays in `packages/authoring`, it is listed as frozen in
+keeps the core version. `@pwfabric/authoring` is **frozen**: last published
+4.3.0 (its source carries 4.3.1, which was never published): its source stays in `packages/authoring`, it is listed as frozen in
 `scripts/release-set.mjs` (`FROZEN`), and no tag publishes it, checks its
 version or counts it in the lockstep or the CLI floor. Do not bump it.
 
@@ -92,7 +107,7 @@ range (`^5.0.0`) picks it up.
       of the group at the tag's version, the CLI's floor consistent with the
       core), that a stable tag is on `main`, a core prerelease tag on `main` or
       `next-major` and a CLI prerelease tag on `main`, and pins the commit (`sha`) the other jobs build.
-   2. **publish** (environment `release`, waits for a reviewer) checks the
+   2. **publish** (stable: job `publish`, environment `release`, waits for a reviewer; prerelease: job `publish_prerelease`, environment `prerelease`, no reviewer) checks the
       licences, builds, tests, and publishes the group under the dist-tag
       `next` to **one** registry: a stable version to npmjs (with provenance,
       and not to GitHub Packages), a prerelease to GitHub Packages (and not to
@@ -236,3 +251,40 @@ there. Publishing there was paused from 2026-12-09 to 2026-12-13, so 3.15.0 and 
 Packages only; npm goes from 3.14.3 to 4.1.0. The `release` environment must
 hold `NPM_TOKEN`, an npm automation token with publish and dist-tag rights on
 the `@pwfabric` scope.
+
+## After a release
+
+Run once the stable core and the CLI are on npmjs and `latest` has moved
+(npm ignores the `deprecated` field of a `package.json`, so a package is
+deprecated with the command, by the maintainer who holds the npm token):
+
+```
+npm deprecate "@pwfabric/embed@<=4.4.0" "Moved into @pwfabric/runner: import from @pwfabric/runner/embed (embed.js and static.js are at @pwfabric/runner/embed.js and @pwfabric/runner/static.js). Removed in 5.0."
+npm deprecate "@pwfabric/authoring@<=4.3.0" "Frozen and removed in 5.0. Blocks declare their props in manifest.json."
+```
+
+Optionally, 4.3.0 sits on npm's `next` without the 4.3.1 security fixes (4.3.1
+was never published; they ship in 4.4.0):
+
+```
+npm deprecate "@pwfabric/core@4.3.0" "Use 4.4.0 (security fixes)"
+```
+
+(and the same for `runtime`, `runner`, `embed`, `contracts`, `compiler`, `pack`).
+
+## Known follow-ups
+
+- **Publish job.** `publish` and `publish_prerelease` install, build and test
+  third-party code in the job that holds `packages: write` (and, for stable,
+  `id-token: write`). Checkouts do not persist the job token
+  (`persist-credentials: false`) and pnpm blocks dependency install scripts, but
+  the better shape is a first job that builds and tests with read-only
+  permissions and a second job that only publishes the packed tarballs.
+- **Media addresses.** Pagination links are checked against the declared base
+  path; media URLs are only checked for the declared origin, because a
+  picture may live outside the API's base path.
+- **`<style>` writers.** Block `states`, `conditionalStates`, `groupStates`,
+  responsive styles and `keyframes` write their values into a `<style>` text
+  without the CSS value check theme tokens go through; applying
+  `isSafeCssValue` there would also refuse legitimate `url(...)` values, so it
+  needs a narrower check of its own.

@@ -29,7 +29,7 @@ Two more packages remain for a while, and both go in 5.0:
 | Package | Status |
 |---|---|
 | `@pwfabric/embed` | Deprecated shim. Since 4.4.0 its code is `@pwfabric/runner/embed`; the shim re-exports it, and its `embed.js` and `static.js` are copies of the runner's. Released with the core. |
-| `@pwfabric/authoring` | Frozen at 4.3.1, its last release. A block declares its props in `manifest.json`; the renderer still resolves `import { defineBlock } from '@pwfabric/authoring'` for blocks written that way. The source stays in `packages/authoring` and no release publishes it. |
+| `@pwfabric/authoring` | Frozen; last published 4.3.0. A block declares its props in `manifest.json`; the renderer still resolves `import { defineBlock } from '@pwfabric/authoring'` for blocks written that way. The source stays in `packages/authoring` and no release publishes it. |
 
 The core (contracts, core, runtime, runner, compiler, pack and the embed shim)
 is released as one version; the CLI has its own line.
@@ -117,7 +117,7 @@ pack as a `.pwpack` file puts it:
 | Windows | `%APPDATA%\pwfabric\packs` |
 | macOS, Linux | `$XDG_CONFIG_HOME/pwfabric/packs`, or `~/.config/pwfabric/packs` |
 
-Blocks written before 4.4 take one function. `@pwfabric/authoring` is frozen at 4.3.1 and removed in 5.0; a block now declares its props in its `manifest.json`, and `pwf` and the renderer still run blocks written this way. Their props are declared once, as
+Blocks written before 4.4 take one function. `@pwfabric/authoring` is frozen (last published 4.3.0) and removed in 5.0; a block now declares its props in its `manifest.json`, and `pwf` and the renderer still run blocks written this way. Their props are declared once, as
 data (the same list its `manifest.json` carries in `definition.props`); the
 runtime fills in defaults and checks shapes before the block renders:
 
@@ -141,7 +141,7 @@ export const priceTag = defineBlock<PriceTagProps>({
 ```
 
 Coming from 2.x? See
-[Upgrading to 3.0](https://pwfabric.com/upgrading-to-3). The packages are ES
+[Upgrading to 3.0](https://pwfabric.com/upgrading-to-3). Coming from 4.2 or earlier? A value a query supplies in place of a declared connector's connection config is now encoded by the engine (one segment each): pass raw values, do not pre-encode (see the runtime changelog, 4.4.0). The packages are ES
 modules only: a project that imports them sets `"type": "module"`. A block
 needs no validation library, and a block that imports `zod` is refused.
 
@@ -155,7 +155,7 @@ accepts any core of the same major from the one it was tested with).
 Stable releases are on npmjs only. The internal prereleases (`X.Y.Z-next.N`)
 are on [GitHub Packages](https://github.com/orgs/pwfabric/packages) only and
 need a token (`@pwfabric:registry=https://npm.pkg.github.com`); 3.15.0 and
-4.0.0, and the releases up to 4.3.x, stay there too.
+4.0.0, and the releases up to 4.3.0, stay there too.
 
 Full documentation is at [pwfabric.com](https://pwfabric.com).
 

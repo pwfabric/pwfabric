@@ -63,6 +63,18 @@ describe('query path overrides', () => {
     expect(urls[0]).toContain('/sites/files.example.com:/sites/team')
   })
 
+  it('encodes the override itself, one segment each: pass raw values, do not pre-encode', async () => {
+    const encoded = async (value: string): Promise<string> => {
+      const { engine, urls } = setup()
+      expect((await engine.query(ET, { storePath: value } as never)).success).toBe(true)
+      return urls[0] ?? ''
+    }
+    expect(await encoded('/sites/Sayfa 1')).toContain('/sites/files.example.com:/sites/Sayfa%201')
+    expect(await encoded('/sites/A1:C5')).toContain('/sites/files.example.com:/sites/A1%3AC5')
+    // A value the pack encoded itself is encoded again: that is what the engine now does to every override.
+    expect(await encoded('/sites/Sayfa%201')).toContain('/sites/files.example.com:/sites/Sayfa%25201')
+  })
+
   it('config values are not affected, even when unusual', async () => {
     const { engine, urls } = setup({ storeHost: 'files.example.com', storePath: '/sites/dev:/x' })
     const res = await engine.query(ET, {})

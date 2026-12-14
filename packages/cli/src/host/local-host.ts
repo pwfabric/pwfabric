@@ -208,6 +208,7 @@ export const createLocalHost: CreateLocalHost = (options: LocalHostOptions): Loc
         ...(auth.issuer.audience ? { audience: auth.issuer.audience } : {}),
         ...(auth.issuer.subjectClaim ? { subjectClaim: auth.issuer.subjectClaim } : {}),
         ...(auth.issuer.emailClaim ? { emailClaim: auth.issuer.emailClaim } : {}),
+        ...(auth.issuer.jwksUri ? { jwksUri: auth.issuer.jwksUri } : {}),
       },
       issuerKeys
     )

@@ -80,6 +80,8 @@ describe('a built app', () => {
     const readme = text(r.files.get('LICENSES/README.txt'))
     expect(readme).toContain(`@pwfabric/runner ${await versionOf('runner')}: Business Source License 1.1 (pwfabric-runner-BUSL-1.1.txt)`)
     expect(readme).toContain('belong to the author')
+    // The Apache block code the renderer bundle carries is named next to the runner.
+    expect(readme).toContain('former @pwfabric/authoring block code (Apache License 2.0')
     expect(readme).toContain('https://pwfabric.com/licence')
     // The fixture pack carries no LICENSE of its own, and the README says so.
     expect(readme).toContain('@pwpack/k/kit 1.0.0: the pack carries no LICENSE file')

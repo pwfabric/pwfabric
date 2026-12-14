@@ -29,6 +29,14 @@ export interface IssuerCheck {
    * token's `iss` must equal the declared issuer exactly, so it is that issuer's own.
    */
   readonly emailClaim?: string
+  /**
+   * The issuer's key set, when the declaration names it (`auth.json` `issuer.jwksUri`). By default the keys come
+   * from the `jwks_uri` of the issuer's discovery document, which has to be on the issuer's own origin. An issuer
+   * whose keys live on another origin (Google: `accounts.google.com` and `www.googleapis.com`) states them here:
+   * the declaration is the author's statement, so the discovery document is not consulted and no origin is
+   * compared. It must be https (or loopback), and a redirect is still never followed.
+   */
+  readonly jwksUri?: string
 }
 
 /** What a verified token stands for, and until when. */
@@ -50,22 +58,35 @@ const b64urlJson = (part: string): Record<string, unknown> | undefined => {
 
 export class IssuerKeys {
   private readonly keys = new Map<string, Promise<Map<string, JsonWebKey>>>()
+  private static cacheKey(issuer: string, declared?: string): string {
+    return declared ? `${issuer}\n${declared}` : issuer
+  }
 
   // A redirect is never followed: the origin check on `jwks_uri` would mean nothing if the keys could come from wherever it leads.
   constructor(private readonly fetchJson: Fetch = (url) => fetch(url, { redirect: 'error' })) {}
 
-  private load(issuer: string): Promise<Map<string, JsonWebKey>> {
+  private load(issuer: string, declared?: string): Promise<Map<string, JsonWebKey>> {
+    const cacheKey = IssuerKeys.cacheKey(issuer, declared)
     const pending = (async () => {
       const issuerRefusal = insecureTokenUrlReason(issuer, 'the issuer')
       if (issuerRefusal) throw new Error(issuerRefusal)
-      const disc = await this.fetchJson(`${issuer.replace(/\/+$/, '')}/.well-known/openid-configuration`)
-      if (!disc.ok) throw new Error('issuer discovery failed')
-      const jwksUri = ((await disc.json()) as { jwks_uri?: unknown }).jwks_uri
-      if (typeof jwksUri !== 'string') throw new Error('issuer publishes no jwks_uri')
-      // The keys come from the issuer's own origin, over https (or loopback): a discovery document does not send this machine anywhere else.
-      const jwksRefusal = insecureTokenUrlReason(jwksUri, 'jwks_uri')
-      if (jwksRefusal) throw new Error(jwksRefusal)
-      if (new URL(jwksUri).origin !== new URL(issuer).origin) throw new Error('jwks_uri is not on the issuer\'s origin')
+      let jwksUri: string
+      if (declared) {
+        // The declaration names the key set: it is used as written, over https (or loopback).
+        const declaredRefusal = insecureTokenUrlReason(declared, 'the declared jwksUri')
+        if (declaredRefusal) throw new Error(declaredRefusal)
+        jwksUri = declared
+      } else {
+        const disc = await this.fetchJson(`${issuer.replace(/\/+$/, '')}/.well-known/openid-configuration`)
+        if (!disc.ok) throw new Error('issuer discovery failed')
+        const found = ((await disc.json()) as { jwks_uri?: unknown }).jwks_uri
+        if (typeof found !== 'string') throw new Error('issuer publishes no jwks_uri')
+        // The keys come from the issuer's own origin, over https (or loopback): a discovery document does not send this machine anywhere else.
+        const jwksRefusal = insecureTokenUrlReason(found, 'jwks_uri')
+        if (jwksRefusal) throw new Error(jwksRefusal)
+        if (new URL(found).origin !== new URL(issuer).origin) throw new Error('jwks_uri is not on the issuer\'s origin')
+        jwksUri = found
+      }
       const set = await this.fetchJson(jwksUri)
       if (!set.ok) throw new Error('issuer keys unreachable')
       const list = ((await set.json()) as { keys?: unknown }).keys
@@ -77,15 +98,15 @@ export class IssuerKeys {
       }
       return out
     })()
-    pending.catch(() => this.keys.delete(issuer))
-    this.keys.set(issuer, pending)
+    pending.catch(() => this.keys.delete(cacheKey))
+    this.keys.set(cacheKey, pending)
     return pending
   }
 
-  async keyFor(issuer: string, kid: string): Promise<JsonWebKey | undefined> {
-    const cached = await (this.keys.get(issuer) ?? this.load(issuer))
+  async keyFor(issuer: string, kid: string, declaredJwksUri?: string): Promise<JsonWebKey | undefined> {
+    const cached = await (this.keys.get(IssuerKeys.cacheKey(issuer, declaredJwksUri)) ?? this.load(issuer, declaredJwksUri))
     if (cached.has(kid)) return cached.get(kid)
-    return (await this.load(issuer)).get(kid)
+    return (await this.load(issuer, declaredJwksUri)).get(kid)
   }
 }
 
@@ -104,7 +125,7 @@ export async function verifyIssuerToken(
   if (!header || !claims || header['alg'] !== 'RS256' || typeof header['kid'] !== 'string') return undefined
   let jwk: JsonWebKey | undefined
   try {
-    jwk = await keys.keyFor(check.issuer, header['kid'])
+    jwk = await keys.keyFor(check.issuer, header['kid'], check.jwksUri)
   } catch {
     return undefined
   }

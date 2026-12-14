@@ -709,9 +709,11 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
       const next = nextLink ? (!Array.isArray(body) && nextLink in body ? body[nextLink] : readPath(body, nextLink)) : undefined
       url = undefined
       if (typeof next === 'string' && next) {
+        // The token follows only a link on the declared host AND under its base path (`guarded`).
         let sameHost = false
         try {
-          sameHost = new URL(next, origin).origin === new URL(origin).origin
+          guarded(new URL(next, origin).toString())
+          sameHost = true
         } catch {
           sameHost = false
         }

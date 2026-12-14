@@ -2,9 +2,7 @@
 
 ## 4.4.0
 
-Prerelease 4.4.0-next.1 (GitHub Packages).
-
-Prerelease 4.4.0-next.2 (GitHub Packages): verify installs third-party dependencies from npmjs; React 19.3.1.
+Prereleases 4.4.0-next.1 and -next.2 were published to GitHub Packages.
 
 Depends on the core with `^4.4.0` (the floor moved: the CLI reads `@pwfabric/runner/embed.js` and `static.js`); ships with core 4.4.0.
 
@@ -12,12 +10,19 @@ Depends on the core with `^4.4.0` (the floor moved: the CLI reads `@pwfabric/run
 
 - Registries split by kind of release: a stable release is published to npmjs only (next, verify, then `latest`); a prerelease (`X.Y.Z-next.N`) is published to GitHub Packages only and never to npmjs, verified there with a read-only token, and never promoted. `release-verify.mjs` takes `--registry github|npmjs` (derived from the version). Versions already on GitHub Packages stay.
 
+### Security
+
+- `pwf dev --issuer declared`: the issuer keys come from the `jwks_uri` of the discovery document, which has to be on the issuer's own origin (https or loopback; a redirect is never followed). An issuer whose keys live on another origin (Google: `accounts.google.com`, keys at `www.googleapis.com`) names them in `auth.json` as `issuer.jwksUri` (https or loopback): the declaration is then used as written and the discovery document is not asked. The default stays strict.
+- The prerelease verify installs with `--ignore-scripts`.
+
 ### Changed
 
 - No longer depends on `@pwfabric/embed` or `@pwfabric/authoring`. The dev shell, the build, the licence texts and the static first paint read the renderer from `@pwfabric/runner`, and the import map still serves `@pwfabric/authoring` for blocks that import it (the renderer seeds it).
 - A built app's `LICENSES/` no longer holds texts for `@pwfabric/embed` and `@pwfabric/authoring`; the renderer's licence banner names `@pwfabric/runner`.
 
 ## 4.3.1
+
+Never published; these changes ship in 4.4.0.
 
 Depends on the core with `^4.3.1`; ships with core 4.3.1.
 
