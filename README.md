@@ -141,7 +141,7 @@ export const priceTag = defineBlock<PriceTagProps>({
 ```
 
 Coming from 2.x? See
-[Upgrading to 3.0](https://pwfabric.com/upgrading-to-3). The packages are ES
+[Upgrading to 3.0](https://pwfabric.com/upgrading-to-3). Coming from 4.2 or earlier? A value a query supplies in place of a declared connector's connection config is now encoded by the engine (one segment each): pass raw values, do not pre-encode (see the runtime changelog, 4.4.0). The packages are ES
 modules only: a project that imports them sets `"type": "module"`. A block
 needs no validation library, and a block that imports `zod` is refused.
 
