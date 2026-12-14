@@ -6,7 +6,7 @@
  * @module @pwfabric/runtime/render/__tests__/upload-form-progress.dom
  */
 import '../../__tests__/dom-test-setup.js'
-import { describe, it, expect, afterEach, vi } from 'vitest'
+import { describe, it, expect, afterEach } from 'vitest'
 import * as React from 'react'
 import { render, screen, cleanup, waitFor, act } from '@testing-library/react'
 import { DEFAULT_BLOCK_LAYOUT } from '@pwfabric/core'
