@@ -141,6 +141,25 @@ async function readRefusal(response: Response): Promise<{ code?: string; message
   }
 }
 
+/**
+ * `path` under `base` (a write that names its own address). It stays under the
+ * source's address: `..` or `.` as a segment is refused, as is a path that
+ * names a host. A query string in `path` is kept, and one already on `base` is
+ * moved behind it.
+ */
+export function underAddress(base: string, path: string): string {
+  const tail = path.replace(/^\/+/, '')
+  const [segments = ''] = tail.split(/[?#]/, 1)
+  if (/^[a-z][a-z0-9+.-]*:/i.test(segments) || segments.split('/').some((s) => s === '..' || s === '.' || s.toLowerCase() === '%2e%2e')) {
+    throw new Error(`The write's path "${path}" must stay under the source's address`)
+  }
+  const at = base.search(/[?#]/)
+  const head = (at >= 0 ? base.slice(0, at) : base).replace(/\/+$/, '')
+  const rest = at >= 0 ? base.slice(at) : ''
+  const suffix = tail.slice(segments.length)
+  return `${head}/${segments}${suffix}${suffix === '' ? rest : suffix.startsWith('?') && rest.startsWith('?') ? `&${rest.slice(1)}` : ''}`
+}
+
 function pluck(body: unknown, path: string | undefined): unknown {
   if (!path) return body
   let node: unknown = body
@@ -421,12 +440,13 @@ export class DataService implements DataServiceInterface {
     // One record of the collection, when the call names it. The source's
     // address is the collection; `<collection>/<id>` is how the platform (and
     // every REST API worth the name) addresses a row of it.
-    const url =
+    const recordUrl =
       options?.recordId !== undefined
         ? `${collection.replace(/\/+$/, '')}/${encodeURIComponent(options.recordId)}`
         : serverQuery
           ? withListParams(collection, source.query)
           : collection
+    const url = options?.path !== undefined ? underAddress(recordUrl, options.path) : recordUrl
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
       ...source.headers,

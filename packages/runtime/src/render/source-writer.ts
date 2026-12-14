@@ -38,6 +38,10 @@ export interface RecordWrite {
   readonly values?: Readonly<Record<string, unknown>>
   /** The HTTP verb of an update (`PATCH` unless a form binding says `PUT`). */
   readonly updateMethod?: 'PUT' | 'PATCH'
+  /** The verb a `write` action names; it replaces the one the operation implies. Over HTTP only. */
+  readonly method?: 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+  /** An address under the source's endpoint (and the record), a `write` action's `path`. Over HTTP only. */
+  readonly path?: string
 }
 
 /** The reserved key of a write's values that carries `File`s to upload (a connector's `write.upload`). */
@@ -182,11 +186,12 @@ export function createSourceWriter(deps: {
     if (!dataService) {
       return refused('connector', `This page writes to "${sourceId}", but has no data layer to write through.`)
     }
-    const method = write.op === 'create' ? 'POST' : write.op === 'delete' ? 'DELETE' : (write.updateMethod ?? 'PATCH')
+    const method = write.method ?? (write.op === 'create' ? 'POST' : write.op === 'delete' ? 'DELETE' : (write.updateMethod ?? 'PATCH'))
     const res = await dataService.fetchData(sourceId, {
       method,
-      ...(write.op === 'delete' ? {} : { body: values }),
+      ...(method === 'DELETE' || (write.op === 'delete' && write.method === undefined) ? {} : { body: values }),
       ...(write.id !== undefined && write.op !== 'create' ? { recordId: write.id } : {}),
+      ...(write.path !== undefined ? { path: write.path } : {}),
     })
     if (!res.success) return { success: false, error: toFormWriteError(res.error) }
     // A record answer is `{ data: Record }` (data-protocol §5.3): a source

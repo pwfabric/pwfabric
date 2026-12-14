@@ -1,0 +1,87 @@
+/**
+ * A `write` action names its verb and an address under the source (4.5):
+ * `POST <endpoint>/<id>/answer`, not only `PATCH <endpoint>/<id>`.
+ *
+ * @module @pwfabric/runtime/render/__tests__/source-writer-verb
+ */
+import { describe, it, expect, vi } from 'vitest'
+import { createSourceWriter } from '../source-writer.js'
+import { DataService, underAddress } from '../../data/manager.js'
+import type { SurfaceDataSourceDefinition } from '../data-binding-types.js'
+
+const source = { id: 'projects', kind: 'rest', endpoint: '/api/projects' } as SurfaceDataSourceDefinition
+
+function dataService() {
+  return { fetchData: vi.fn(async (_id: string, _opts: unknown) => ({ success: true as const, data: { id: 'x' }, metadata: {} })) }
+}
+
+describe('the verb and the path of a write reach the data layer', () => {
+  it('without them nothing changes', async () => {
+    const ds = dataService()
+    const write = createSourceWriter({ dataSources: [source], entityFacade: null, dataService: ds as never })
+    await write('projects', { op: 'update', id: 'p1', values: { a: 1 } })
+    expect(ds.fetchData.mock.calls[0]?.[1]).toEqual({ method: 'PATCH', body: { a: 1 }, recordId: 'p1' })
+  })
+
+  it('an update names POST and a path', async () => {
+    const ds = dataService()
+    const write = createSourceWriter({ dataSources: [source], entityFacade: null, dataService: ds as never })
+    await write('projects', { op: 'update', id: 'p1', values: { q: 'q1' }, method: 'POST', path: 'answer' })
+    expect(ds.fetchData.mock.calls[0]?.[1]).toEqual({ method: 'POST', body: { q: 'q1' }, recordId: 'p1', path: 'answer' })
+  })
+
+  it('a create names PUT; a delete sends no body unless it names another verb', async () => {
+    const ds = dataService()
+    const write = createSourceWriter({ dataSources: [source], entityFacade: null, dataService: ds as never })
+    await write('projects', { op: 'create', values: { a: 1 }, method: 'PUT', path: '/open' })
+    await write('projects', { op: 'delete', id: 'p1', values: { a: 1 }, path: 'close' })
+    await write('projects', { op: 'delete', id: 'p1', values: { a: 1 }, method: 'POST', path: 'archive' })
+    expect(ds.fetchData.mock.calls.map((c) => c[1])).toEqual([
+      { method: 'PUT', body: { a: 1 }, path: '/open' },
+      { method: 'DELETE', recordId: 'p1', path: 'close' },
+      { method: 'POST', body: { a: 1 }, recordId: 'p1', path: 'archive' },
+    ])
+  })
+})
+
+describe('the data layer sends it to <endpoint>[/<id>]/<path>', () => {
+  async function urlOf(options: Record<string, unknown>, endpoint = 'https://api.test/api/projects'): Promise<[string, RequestInit]> {
+    const original = globalThis.fetch
+    const spy = vi.fn(async () => ({ ok: true, status: 200, json: async () => ({}) }))
+    ;(globalThis.fetch as unknown) = spy
+    try {
+      const svc = new DataService({})
+      svc.registerSource({ id: 's', kind: 'rest', endpoint })
+      const res = await svc.fetchData('s', options as never)
+      if (!res.success) throw new Error(res.error.message)
+      return spy.mock.calls[0] as unknown as [string, RequestInit]
+    } finally {
+      globalThis.fetch = original
+    }
+  }
+
+  it('POSTs under the record', async () => {
+    const [url, init] = await urlOf({ method: 'POST', recordId: 'a b', path: 'answer', body: { q: 1 } })
+    expect(url).toBe('https://api.test/api/projects/a%20b/answer')
+    expect(init.method).toBe('POST')
+    expect(init.body).toBe('{"q":1}')
+  })
+
+  it('goes under the endpoint when no record is named', async () => {
+    const [url] = await urlOf({ method: 'POST', path: '/open?force=1' }, 'https://api.test/api/projects/')
+    expect(url).toBe('https://api.test/api/projects/open?force=1')
+  })
+
+  it('refuses a path that climbs out or names a host', async () => {
+    await expect(urlOf({ method: 'POST', path: '../admin' })).rejects.toThrow(/stay under/)
+    await expect(urlOf({ method: 'POST', path: 'a/%2E%2E/b' })).rejects.toThrow(/stay under/)
+    await expect(urlOf({ method: 'POST', path: 'https://evil.example/x' })).rejects.toThrow(/stay under/)
+  })
+})
+
+describe('underAddress', () => {
+  it('moves the base\'s own query behind the path', () => {
+    expect(underAddress('https://h/x?token=1', 'go')).toBe('https://h/x/go?token=1')
+    expect(underAddress('https://h/x?token=1', 'go?a=2')).toBe('https://h/x/go?a=2&token=1')
+  })
+})

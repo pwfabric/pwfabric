@@ -1872,6 +1872,8 @@ function DataBoundInner({
         op: action.op,
         ...(id !== undefined ? { id } : {}),
         ...(action.values ? { values: action.values } : {}),
+        ...(action.method ? { method: action.method } : {}),
+        ...(action.path ? { path: String(action.path) } : {}),
       })
       if (sk?.loading) setStateValue(sk.loading, false)
       if (result.success) {
