@@ -1,5 +1,11 @@
 # @pwfabric/embed
 
+## 4.5.0
+
+Prerelease 4.5.0-next.1 (GitHub Packages).
+
+No changes in this package; released with the rest of the engine.
+
 ## 4.4.0
 
 Prereleases 4.4.0-next.1 and -next.2 were published to GitHub Packages.

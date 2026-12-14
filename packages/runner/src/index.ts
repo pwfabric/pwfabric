@@ -38,6 +38,7 @@ export {
   sharedStyleTexts,
   fillSharedStyles,
   PAGE_ATTR,
+  FIRST_FRAME_SESSION_UNKNOWN,
   FIRST_FRAME_USER,
   anchorPageOf,
   pageBlocksOf,

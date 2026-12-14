@@ -1,6 +1,6 @@
 {
   "name": "@pwfabric/runner",
-  "version": "4.4.0",
+  "version": "4.5.0-next.1",
   "description": "pwapp runner — browser ES module that runs a pwpack source envelope at RUNTIME (hash/path router, navigation assembly, PKCE auth bridge), and the renderer it draws with: the embed API (`@pwfabric/runner/embed`), the browser bundle `embed.js` and the build's static first paint `static.js`",
   "type": "module",
   "license": "BUSL-1.1",

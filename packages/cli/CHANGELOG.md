@@ -1,5 +1,25 @@
 # @pwfabric/cli
 
+## 4.5.0
+
+Prerelease 4.5.0-next.1 (GitHub Packages).
+
+Depends on the core with `^4.5.0-next.1` (the floor moved: the first frame leaves the account control unknown); ships with core 4.5.0-next.1.
+
+### Changed
+
+- First paint runs in an isolated sandbox (`isolated-vm`, an optional dependency pinned to 6.2.0): block code gets no Node APIs, every call has a time limit (5 s per page, 20 s per load step) and the isolate a memory limit (128 MB); the page data goes in as text and the HTML comes out as text. One isolate serves a whole build and is disposed at its end. `PWF_SANDBOX_MEMORY_MB` and `PWF_SANDBOX_TIMEOUT_MS` change the limits. The in-process `node:vm` path is gone.
+- Where `isolated-vm` cannot be loaded (no prebuilt binary for the platform or Node version, e.g. Intel macOS, Windows on ARM, Node 25), the first frame is skipped and pages render in the browser, as when a page cannot be painted. The build prints one warning, `first paint skipped: isolated-vm is not available on this platform; pages render in the browser` (`STATIC_PAINT_SANDBOX_UNAVAILABLE`).
+- The first frame no longer draws the signed-out state: the account control is left unknown and the client fills it once the session is known (see `@pwfabric/runner`).
+
+### Added
+
+- `PWF_REQUIRE_SANDBOX=1` turns a missing sandbox into an error (`STATIC_PAINT_SANDBOX_REQUIRED`), for a CI that must ship a first frame.
+
+### For app authors
+
+No change to app code. A CI that must guarantee a first frame sets `PWF_REQUIRE_SANDBOX=1`.
+
 ## 4.4.0
 
 Prereleases 4.4.0-next.1 and -next.2 were published to GitHub Packages.

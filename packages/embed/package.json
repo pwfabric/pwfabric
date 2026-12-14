@@ -1,6 +1,6 @@
 {
   "name": "@pwfabric/embed",
-  "version": "4.4.0",
+  "version": "4.5.0-next.1",
   "description": "Deprecated: moved into @pwfabric/runner (import from @pwfabric/runner/embed). A thin shim that re-exports it, until 5.0",
   "deprecated": "Moved into @pwfabric/runner: import from \"@pwfabric/runner/embed\"; embed.js and static.js are at \"@pwfabric/runner/embed.js\" and \"@pwfabric/runner/static.js\". This package is a shim and is removed in 5.0.",
   "type": "module",

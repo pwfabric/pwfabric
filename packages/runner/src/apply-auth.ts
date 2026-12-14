@@ -86,7 +86,10 @@ export function buildAccountProp(input: {
   readonly toHref: ToHref
   /** The app's words (`account.*`). Default: none (every word empty). */
   readonly messages?: RunnerMessages | undefined
+  /** Who is signed in is not known yet: the prop says so and nothing more. */
+  readonly unknown?: boolean | undefined
 }): AccountProp {
+  if (input.unknown) return { state: 'unknown' }
   const { declaration, user, entry, toHref } = input
   const say = input.messages ?? NO_MESSAGES
   const who = user?.name ?? user?.email
@@ -154,6 +157,8 @@ export function applyAccountControl(
     readonly entry: string
     readonly toHref: ToHref
     readonly messages?: RunnerMessages | undefined
+    /** Who is signed in is not known yet (the static first frame): the control draws neither sign-in nor a visitor. */
+    readonly unknown?: boolean | undefined
   }
 ): SurfaceBlockNode[] {
   const { declaration, user } = input
@@ -164,6 +169,7 @@ export function applyAccountControl(
       entry: input.entry,
       toHref: input.toHref,
       messages: input.messages,
+      unknown: input.unknown,
     })
     return applyAccountToSurface(blocks, account, declaration.placement)
   }

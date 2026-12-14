@@ -85,19 +85,19 @@ importers:
         specifier: 1.32.2
         version: 1.32.2(zod@4.6.7)
       '@pwfabric/compiler':
-        specifier: workspace:^4.4.0
+        specifier: workspace:^4.5.0-next.1
         version: link:../compiler
       '@pwfabric/contracts':
-        specifier: workspace:^4.4.0
+        specifier: workspace:^4.5.0-next.1
         version: link:../contracts
       '@pwfabric/core':
-        specifier: workspace:^4.4.0
+        specifier: workspace:^4.5.0-next.1
         version: link:../core
       '@pwfabric/pack':
-        specifier: workspace:^4.4.0
+        specifier: workspace:^4.5.0-next.1
         version: link:../pack
       '@pwfabric/runner':
-        specifier: workspace:^4.4.0
+        specifier: workspace:^4.5.0-next.1
         version: link:../runner
       esbuild:
         specifier: 0.28.2
@@ -127,6 +127,10 @@ importers:
       vitest:
         specifier: ^5.1.2
         version: 5.1.2(@types/node@22.20.7)(@vitest/coverage-v8@5.1.2)(jsdom@26.1.0)(vite@6.4.6(@types/node@22.20.7)(yaml@2.9.1))
+    optionalDependencies:
+      isolated-vm:
+        specifier: 6.2.0
+        version: 6.2.0
 
   packages/compiler:
     dependencies:
@@ -1954,6 +1958,10 @@ packages:
   isexe@2.0.0:
     resolution: {integrity: sha512-RHxMLp9lnKHGHRng9QFhRCMbYAcVpn69smSGcq3f36xjgVVWThj4qqLbTLlq7Ssj8B+fIQ1EuCEGI2lKsyQeIw==}
 
+  isolated-vm@6.2.0:
+    resolution: {integrity: sha512-UuSlxSHWt2QuJ5WvBhzlIJx2VVZN/a44SqBbEZFKNdvuSyhOvhmyDo8SQ+njVbhnh/njoL/aW0bUTiFYlpweGQ==}
+    engines: {node: '>=22.0.0'}
+
   jose@6.2.18:
     resolution: {integrity: sha512-doV4thUwgkrycJH4yLeqwTGIIZphHl+pk7CPReuMIhYhncmgzdko85MaCG4YQFTxqMFr1/oEH32tZuKKovcDEg==}
 
@@ -2121,6 +2129,10 @@ packages:
         optional: true
       sass:
         optional: true
+
+  node-gyp-build@4.8.4:
+    resolution: {integrity: sha512-LA4ZjwlnUblHVgq0oBF3Jl/6h/Nvs5fzBLwdEF4nuxnFdsfajde4WfxtJr3CaiH+F6ewcIB/q4jQ4UzPyid+CQ==}
+    hasBin: true
 
   node-releases@2.0.67:
     resolution: {integrity: sha512-qgSZT38oj+YV4qyFmdPQEGRFQRP1l8a0wccOECrcrdGl9KldZlCXrEz7uOviThiOWR1KyqiQYeLrf7M9xRi1bg==}
@@ -4184,6 +4196,11 @@ snapshots:
 
   isexe@2.0.0: {}
 
+  isolated-vm@6.2.0:
+    dependencies:
+      node-gyp-build: 4.8.4
+    optional: true
+
   jose@6.2.18: {}
 
   joycon@3.1.1: {}
@@ -4352,6 +4369,9 @@ snapshots:
       - '@next/safe-image-optimization-wasm32'
       - '@types/node'
       - babel-plugin-macros
+
+  node-gyp-build@4.8.4:
+    optional: true
 
   node-releases@2.0.67: {}
 

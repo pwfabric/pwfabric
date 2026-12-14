@@ -1,5 +1,13 @@
 # @pwfabric/runner
 
+## 4.5.0
+
+Prerelease 4.5.0-next.1 (GitHub Packages).
+
+### Changed
+
+- The first frame no longer draws the signed-out state. Who is signed in is not known to the build, so the account control (`navigation.account`) is drawn as `{ state: 'unknown' }` in the static first frame and in the render that hydrates it: no "Sign in" for a visitor who is signed in. The client fills the control in once the session is known, in the update after hydration. `AccountProp.state` gains `'unknown'` (the prop then carries nothing else; a block that does not know the state draws no account); `PageContext` gains `accountUnknown`, and `FIRST_FRAME_SESSION_UNKNOWN` names it. Content that does not depend on the session stays in the static HTML.
+
 ## 4.4.0
 
 Prereleases 4.4.0-next.1 and -next.2 were published to GitHub Packages.

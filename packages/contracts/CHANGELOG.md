@@ -1,5 +1,11 @@
 # @pwfabric/contracts
 
+## 4.5.0
+
+Prerelease 4.5.0-next.1 (GitHub Packages).
+
+- `RUNTIME_CONTRACT` is `"4.5"`, the `MAJOR.MINOR` of `@pwfabric/runtime` 4.5.0 (the runtime's behaviour did not change; the contract follows the package version). A pack that declares `"runtime": "4.4"` or lower still runs.
+
 ## 4.4.0
 
 Prereleases 4.4.0-next.1 and -next.2 were published to GitHub Packages.
