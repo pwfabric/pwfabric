@@ -30,6 +30,7 @@ import { IdentityProviderSchema } from '@pwfabric/contracts/schemas'
 import { isTitleTemplate, pluralProblems, RENDERER_MESSAGE_IDS, RUNNER_MESSAGE_IDS } from '@pwfabric/runner'
 import { localesOf, PAGE_SLOT_TYPE, RUNTIME_CONTRACT } from '@pwfabric/contracts'
 import { checkLook, servedPages } from './look.js'
+import { checkPageData } from './page-data.js'
 import { cacheDir, cacheRelDir, readCachedPack } from './project.js'
 import { engineVersion, pinsOf } from './identity.js'
 import { faviconOf } from '../../dev/favicon.js'
@@ -270,7 +271,7 @@ function connectionNamesOf(root: string): Set<string> | undefined {
 }
 
 /** The members a `statusKeys` may name (data-protocol §4.2). */
-export const STATUS_KEY_MEMBERS: readonly string[] = ['loading', 'success', 'error', 'reason', 'fields', 'detail']
+export const STATUS_KEY_MEMBERS: readonly string[] = ['loading', 'progress', 'success', 'error', 'reason', 'fields', 'detail']
 
 /**
  * STATUS_KEY_UNKNOWN (a warning): a form binding's or a `write` action's
@@ -963,6 +964,7 @@ export function checkPages(loaded: LoadedSources): PackIssue[] {
   const { pages, layout, layoutPath, problems } = servedPages(loaded)
   const issues: PackIssue[] = []
   for (const page of pages) issues.push(...checkBlockIds({ path: page.path, receipt: page.drawn }))
+  issues.push(...checkPageData(pages))
   for (const problem of problems) {
     if (problem.kind === 'source') issues.push({ severity: 'error', code: 'SOURCE_ID_DUPLICATE', path: problem.page.path, message: `${problem.message} (${layoutPath})` })
   }
