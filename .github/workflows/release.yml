@@ -392,7 +392,7 @@ jobs:
   # `latest` moves only after verify passed, and never for a prerelease.
   promote:
     needs: [plan, verify]
-    if: needs.plan.outputs.promote == 'true'
+    if: ${{ !cancelled() && needs.verify.result == 'success' && needs.plan.outputs.promote == 'true' }}
     runs-on: ubuntu-latest
     environment: release
     env:
