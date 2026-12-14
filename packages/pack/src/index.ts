@@ -74,6 +74,7 @@ export {
   type PackMediaDeclaration,
   type ProvenanceRead,
 } from './media.js'
+export { containerQueryOnSelf } from './container-query.js'
 export {
   ATOM_FAMILIES,
   PUBLIC_RESERVED_DIRS,

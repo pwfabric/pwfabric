@@ -618,6 +618,33 @@ describe('validatePack — the block contract (3.0: the manifest declares the pr
     expect(messages).toContain('pwf migrate blocks')
   })
 
+  it('warns when an @container rule styles the element that declares the container (CONTAINER_QUERY_ON_SELF)', () => {
+    const sheet = (css: string): string => 'export const css = `' + css + '`\n'
+    const v = withIdentity(
+      { id: 'x', version: '1' },
+      {
+        'atoms/blocks/control/badge/component.tsx': sheet('.pw-files{container-type:inline-size}\n@container (max-width:30rem){\n .pw-files{display:block}\n}'),
+        'atoms/blocks/control/badge/manifest.json': blockManifest([]),
+        'atoms/blocks/control/badge/style.css': '.a{container:card / inline-size}@container card (min-width:20em){.a:hover{color:red}}',
+      }
+    )
+    expect(codes(v, 'warning').filter((c) => c === 'CONTAINER_QUERY_ON_SELF')).toEqual(['CONTAINER_QUERY_ON_SELF', 'CONTAINER_QUERY_ON_SELF'])
+    const messages = v.issues.map((i) => i.message).join('\n')
+    expect(messages).toContain('atoms/blocks/control/badge/component.tsx:3 an @container rule styles `.pw-files`')
+  })
+
+  it('does not warn for a rule on an inner element, a different element, or no container query', () => {
+    const sheet = (css: string): string => 'export const css = `' + css + '`\n'
+    const v = withIdentity(
+      { id: 'x', version: '1' },
+      {
+        'atoms/blocks/control/badge/component.tsx': sheet('.pw-files{container-type:inline-size}\n.pw-files-in{display:flex}\n@container (max-width:30rem){.pw-files-in{display:block}.pw-files .row{gap:0}.other{color:red}}\n.pw-files{color:red}'),
+        'atoms/blocks/control/badge/manifest.json': blockManifest([]),
+      }
+    )
+    expect(codes(v, 'warning')).not.toContain('CONTAINER_QUERY_ON_SELF')
+  })
+
   it("allows a type-only zod import, a comment that mentions zod, and the pack's own tests", () => {
     const v = withIdentity(
       { id: 'x', version: '1' },

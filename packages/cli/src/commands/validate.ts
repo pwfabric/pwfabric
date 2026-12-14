@@ -89,7 +89,10 @@ ship, not in the visitor's browser.
 
 The manifest is a block's only definition of its props (3.0). A source file
 that imports zod is an error (BLOCK_IMPORTS_ZOD; \`pwf migrate blocks\` moves
-the schema into the manifest), and a prop declaration the runtime cannot
+the schema into the manifest), an \`@container\` rule that styles the element
+declaring the container is a warning (CONTAINER_QUERY_ON_SELF: a container query
+is measured on the nearest ancestor container, never on the element itself, so
+the rule never applies), and a prop declaration the runtime cannot
 read, or whose default does not fit it, is a warning (BLOCK_PROP_DECLARATION).
 A block's relative value import of a file that is neither shared lib code
 (atoms/lib/) nor a _shared-* file is an error (BLOCK_IMPORT_NOT_COMPANION):

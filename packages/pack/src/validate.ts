@@ -4,6 +4,7 @@
  *
  * @module @pwfabric/pack/validate
  */
+import { containerQueryOnSelf } from './container-query.js'
 import {
   addressTable,
   checkPropValue,
@@ -886,6 +887,15 @@ export function validatePack(pack: PackFolder): PackValidation {
     const line = zodImportLine(text)
     if (line !== undefined) {
       add('error', 'BLOCK_IMPORTS_ZOD', `${path}:${line} imports zod. ${ZOD_REMEDY}`, path)
+    }
+  }
+
+  // ---- container queries: a rule on the container itself never applies ----
+  for (const path of paths) {
+    if (!(SOURCE_FILE.test(path) || /\.css$/.test(path)) || TEST_FILE.test(path)) continue
+    const found = containerQueryOnSelf(new TextDecoder().decode(pack.files.get(path) as Uint8Array))
+    if (found) {
+      add('warning', 'CONTAINER_QUERY_ON_SELF', `${path}:${found.line} an @container rule styles \`${found.selector}\`, the element that declares the container. A container query is measured on the nearest ANCESTOR container, never on the element itself, so this rule never applies. Put the rule on an inner element, or declare the container on a wrapper around \`${found.selector}\``, path)
     }
   }
 

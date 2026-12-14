@@ -1,5 +1,11 @@
 # @pwfabric/pack
 
+## 4.5.0
+
+### Added
+
+- `pwf validate` / `pwf build`: the warning `CONTAINER_QUERY_ON_SELF`. A rule inside an `@container` block that selects the very element declaring `container-type` (or `container`) never applies, because a container query is measured on the nearest *ancestor* container. It is read from the CSS in a block's source and from `.css` files, and names the file, the line and the selector; the fix is a rule on an inner element, or the container on a wrapper.
+
 ## 4.4.0
 
 Prereleases 4.4.0-next.1 and -next.2 were published to GitHub Packages.
