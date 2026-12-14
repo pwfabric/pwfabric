@@ -5,6 +5,7 @@
  *
  *   dist/index.js, dist/index.d.ts   re-export `@pwfabric/runner/embed`
  *   dist/embed.js, dist/static.js    byte-for-byte copies of the runner's
+ *   THIRD-PARTY-NOTICES.txt          a copy of the runner's (published with the package)
  *
  * `embed.js` and `static.js` are copies, not re-exports: they are classic
  * scripts that define a global (`PWFabric`, `PWFabricStatic`) and export
@@ -45,3 +46,5 @@ writeFileSync(
   ].join('\n')
 )
 for (const file of ['embed.js', 'static.js']) copyFileSync(require.resolve(`@pwfabric/runner/${file}`), join(dist, file))
+// The copies carry the third-party code the runner's bundles carry (React and others), so they carry its notices too.
+copyFileSync(join(dirname(require.resolve('@pwfabric/runner/embed.js')), '..', 'THIRD-PARTY-NOTICES.txt'), join(root, 'THIRD-PARTY-NOTICES.txt'))

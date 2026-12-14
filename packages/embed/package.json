@@ -29,6 +29,7 @@
   "files": [
     "dist",
     "LICENSE",
+    "THIRD-PARTY-NOTICES.txt",
     "README.md"
   ],
   "engines": {

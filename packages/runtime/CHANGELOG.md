@@ -2,15 +2,17 @@
 
 ## 4.4.0
 
-Prerelease 4.4.0-next.1 (GitHub Packages).
+Prereleases 4.4.0-next.1 and -next.2 were published to GitHub Packages.
 
-Prerelease 4.4.0-next.2 (GitHub Packages): verify installs third-party dependencies from npmjs; React 19.3.1.
+### Security
 
-Released 4.4.0.
+- A pagination `next` link is followed only when it is on the declared host AND under its base path (as every other request of the connector already was); a link that leaves either is not fetched and the result reports `hasMore`.
 
 No changes in this package; released with the rest of the engine.
 
 ## 4.3.1
+
+Never published; these changes ship in 4.4.0.
 
 ### Security
 

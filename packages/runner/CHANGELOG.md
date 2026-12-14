@@ -2,11 +2,7 @@
 
 ## 4.4.0
 
-Prerelease 4.4.0-next.1 (GitHub Packages).
-
-Prerelease 4.4.0-next.2 (GitHub Packages): verify installs third-party dependencies from npmjs; React 19.3.1.
-
-Released 4.4.0.
+Prereleases 4.4.0-next.1 and -next.2 were published to GitHub Packages.
 
 ### Added
 
@@ -19,9 +15,11 @@ Released 4.4.0.
 
 ### Changed
 
-- The `@pwfabric/authoring` import map entry (`__pwfabric_sdk`) is seeded from a compatibility module inside the bundle (`src/embed/authoring-compat.ts`): the runtime plus `defineBlock`, as before. `@pwfabric/authoring` is frozen at 4.3.1 and removed in 5.0; nothing here installs it.
+- The `@pwfabric/authoring` import map entry (`__pwfabric_sdk`) is seeded from a compatibility module inside the bundle (`src/embed/authoring-compat.ts`): the runtime plus `defineBlock`, as before. `@pwfabric/authoring` is frozen (last published 4.3.0) and removed in 5.0; nothing here installs it.
 
 ## 4.3.1
+
+Never published; these changes ship in 4.4.0.
 
 ### Security
 

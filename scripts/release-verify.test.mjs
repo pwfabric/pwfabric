@@ -187,3 +187,14 @@ test('release.yml: the floor check routes only @pwfabric to GitHub Packages, the
   // the publish job's scope-only .npmrc (setup-node) names the scope, never the whole registry
   assert.match(yml, /registry-url: https:\/\/npm\.pkg\.github\.com\n\s+scope: '@pwfabric'/)
 })
+
+test('release.yml: no checkout keeps the job token in .git/config', () => {
+  const yml = readFileSync(new URL('../.github/workflows/release.yml', import.meta.url), 'utf8')
+  const checkouts = yml.split('\n').filter((l) => l.includes('uses: actions/checkout@')).length
+  assert.ok(checkouts >= 5)
+  assert.equal(yml.split('persist-credentials: false').length - 1, checkouts)
+})
+
+test('the verify install runs no dependency install scripts', () => {
+  assert.match(readFileSync(new URL('./release-verify.mjs', import.meta.url), 'utf8'), /'install', '--no-audit', '--no-fund', '--ignore-scripts'/)
+})

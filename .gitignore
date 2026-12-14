@@ -13,3 +13,6 @@ spec/
 
 # defineBlock type test fixtures (created and removed by the test)
 .type-fixture-*
+
+# The embed shim's copy of the runner's notices (packages/embed/build-shim.mjs)
+packages/embed/THIRD-PARTY-NOTICES.txt

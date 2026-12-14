@@ -2,15 +2,13 @@
 
 ## 4.4.0
 
-Prerelease 4.4.0-next.1 (GitHub Packages).
+Prereleases 4.4.0-next.1 and -next.2 were published to GitHub Packages.
 
-Prerelease 4.4.0-next.2 (GitHub Packages): verify installs third-party dependencies from npmjs; React 19.3.1.
-
-Released 4.4.0.
-
-No changes in this package; released with the rest of the engine.
+- `host-imports.ts`: two messages name the new home of the renderer. The `reason` of the `@pwfabric/authoring` import says the package is frozen and that the renderer bundle seeds it from a compatibility module; the error a shim throws for an unseeded global (`shimSource`) says `@pwfabric/runner`'s `embed.js` seeds it, not `@pwfabric/embed`'s. No behaviour changes.
 
 ## 4.3.1
+
+Never published; these changes ship in 4.4.0.
 
 No changes in this package; released with the rest of the engine.
 
