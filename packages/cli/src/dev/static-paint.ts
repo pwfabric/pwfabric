@@ -54,7 +54,7 @@ import {
 import type { AssembleDiagnostic } from './diagnostics.js'
 import { escapeHtml, hintHref } from './shell.js'
 import { WIDE_BREAKPOINTS, staticLayoutOf } from './static-layout.js'
-import { moduleShims, type ModuleShim } from './module-shims.js'
+import type { ModuleShim } from './module-shims.js'
 
 const require = createRequire(import.meta.url)
 
@@ -99,6 +99,25 @@ export interface StaticPaintInput {
   readonly pages: readonly StaticPage[]
   /** How the built app writes a page's address: the runner's router's `toHref` for the build's router and base. */
   readonly toHref: (key: string) => string
+  /**
+   * The shared modules (lit-html, …) as CommonJS, by shim file: what
+   * `paintModules()` returns. Given, the paint runs no build of its own, so a
+   * host that paints in a process that may not start programs builds them
+   * first, outside it. Absent, the paint builds them here.
+   */
+  readonly sharedModules?: ReadonlyMap<string, string>
+}
+
+/**
+ * The shared modules a first paint loads, built and turned to CommonJS:
+ * hand the result to `paintPages` as `sharedModules`. Runs esbuild (once per
+ * process).
+ */
+export async function paintModules(): Promise<Map<string, string>> {
+  const { moduleShims } = await import('./module-shims.js')
+  const out = new Map<string, string>()
+  for (const [shim, built] of await moduleShims()) out.set(shim, await toCommonJs((built as ModuleShim).node))
+  return out
 }
 
 /** What a page's first frame came out as. */
@@ -182,10 +201,16 @@ export async function paintPages(input: StaticPaintInput): Promise<StaticPaintRe
   // in the same context, answers every specifier aliased to it.
   const moduleShimOf = new Map(BLOCK_HOST_IMPORTS.filter((i) => i.kind === 'module').map((i) => [i.specifier, i.shim]))
   const loadedModules = new Map<string, Record<string, unknown>>()
-  const builtModules = moduleShimOf.size > 0 ? await moduleShims() : new Map<string, ModuleShim>()
-  for (const [shim, built] of builtModules) {
+  let sharedModules: ReadonlyMap<string, string> = new Map()
+  if (moduleShimOf.size > 0) {
     try {
-      const body = await toCommonJs(built.node)
+      sharedModules = input.sharedModules ?? (await paintModules())
+    } catch {
+      // Not built here: a block importing one is drawn by the browser (STATIC_PAINT_BLOCK).
+    }
+  }
+  for (const [shim, body] of sharedModules) {
+    try {
       const fn = vm.runInContext(`(function (require, module, exports) {\n${body}\n})`, context, { filename: `shims/${shim}` }) as (r: unknown, m: { exports: Record<string, unknown> }, e: Record<string, unknown>) => void
       const module = { exports: {} as Record<string, unknown> }
       fn(() => { throw new Error('a shared module imports nothing') }, module, module.exports)

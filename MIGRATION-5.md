@@ -17,3 +17,8 @@
 11. **Check.** Run `pwf validate`, `pwf pack` and `pwf build`, then check bindings, permissions, theme, navigation and data writes against the environment you deploy to. A version field changed by hand is not a migration.
 
 The runtime contract (`5.0`), the pwpack format (`1.3`), the project envelope and the Interaction protocol (`1.0`) are versioned separately. Nothing here needs a hosted service or an account.
+
+## Hosts that run pwf from a linked engine or paint in a sandbox
+
+- Under a `link:` install (pnpm overrides to an engine checkout), the CLI's real path is outside `node_modules`. A host that recognises engine files by `/@pwfabric/cli/` in their path should compare real paths, and a TypeScript runner such as tsx must not apply the project's `paths` to the engine's own files.
+- The static first paint loads the shared modules (lit-html) a block imports. A host that paints in a process that may not start programs builds them first with `paintModules()` (it runs esbuild) and passes the result to `paintPages` as `sharedModules`.
