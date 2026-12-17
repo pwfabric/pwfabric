@@ -201,6 +201,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: pwfabric/spec
+          # next-major carries the 5.0 specification; main still has 4.x.
+          # Back to the default branch when 5.0 is merged to main.
+          ref: next-major
           persist-credentials: false
           path: spec
 
@@ -280,6 +283,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: pwfabric/spec
+          # next-major carries the 5.0 specification; main still has 4.x.
+          # Back to the default branch when 5.0 is merged to main.
+          ref: next-major
           persist-credentials: false
           path: spec
 
@@ -365,6 +371,9 @@ jobs:
         uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with:
           repository: pwfabric/spec
+          # next-major carries the 5.0 specification; main still has 4.x.
+          # Back to the default branch when 5.0 is merged to main.
+          ref: next-major
           persist-credentials: false
           path: spec
 

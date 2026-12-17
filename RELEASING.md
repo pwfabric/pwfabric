@@ -40,8 +40,8 @@ GitHub Packages stay as they are. See [Registries](#registries).
    so check the settings page.) The workflow does not rely on the tag staying
    put: the `plan` job resolves it to a commit, checks that commit, and
    `publish`, `verify` and `promote` all check out that exact commit. A
-   stable tag has to be on `main`, a core prerelease tag on `main` or `next-major`,
-   a CLI prerelease tag on `main`; anything else fails in `plan`. A tag on
+   stable tag has to be on `main`, a prerelease tag (core or CLI) on `main` or
+   `next-major`; anything else fails in `plan`. A tag on
    `next-major` publishes, so that branch needs the same review rules as
    `main` (founder action).
 4. **The other repository:** `pwfabric/spec` checks this repository out in
@@ -99,8 +99,8 @@ range (`^5.0.0`) picks it up.
 3. The `Release` workflow then runs four jobs:
    1. **plan** checks the tag against the packages' versions (every package
       of the group at the tag's version, the CLI's floor consistent with the
-      core), that a stable tag is on `main`, a core prerelease tag on `main` or
-      `next-major` and a CLI prerelease tag on `main`, and pins the commit (`sha`) the other jobs build.
+      core), that a stable tag is on `main`, a prerelease tag (core or CLI) on
+      `main` or `next-major`, and pins the commit (`sha`) the other jobs build.
    2. **publish** (stable: job `publish`, environment `release`, waits for a reviewer; prerelease: job `publish_prerelease`, environment `prerelease`, no reviewer) checks the
       licences, builds, tests, and publishes the group under the dist-tag
       `next` to **one** registry: a stable version to npmjs (with provenance,
@@ -180,7 +180,10 @@ raised to the new major's prerelease (`workspace:^5.0.0-next.0`), because
 the workspace core is no longer in the old major. Pushing the tag
 `v5.0.0-next.1` (a GitHub Release marked Pre-release) from the branch publishes
 the core prereleases to `next`, verifies them in the registry and skips
-promote. The stable `v5.0.0` is cut from `main` after the branch is merged.
+promote; `cli@5.0.0-next.1` from the branch then publishes the CLI, with the
+foundation it carries, against that core. On this branch CI checks out the
+spec's `next-major` branch (the 5.0 specification); point it back at the
+default branch when the major is merged. The stable `v5.0.0` is cut from `main` after the branch is merged.
 
 ## After the engine release
 

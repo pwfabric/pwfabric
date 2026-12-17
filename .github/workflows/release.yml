@@ -12,7 +12,7 @@ name: Release
 # A prerelease is <version> = X.Y.Z-next.N (mark the GitHub Release as
 # Pre-release): it is published to `next` and never promoted. A stable core
 # tag has to sit on a commit of `main`; a core prerelease on a commit of `main` or
-# of `next-major`, a CLI prerelease on `main`. The plan job resolves the tag to a commit once, after those
+# of `next-major`, a CLI prerelease likewise. The plan job resolves the tag to a commit once, after those
 # checks, and every later job checks out that exact commit (`sha`), not the
 # tag name. The tags `v*` and `cli@*` must be protected against update and
 # deletion; the `release` environment (stable releases) is limited to them and
@@ -119,11 +119,10 @@ jobs:
           git fetch --no-tags origin "+refs/heads/next-major:$next_ref" || echo "no next-major branch"
           case "$TAG" in
             *-next.*)
-              # A core prerelease sits on main or on the next-major branch, a
-              # CLI prerelease on main.
+              # A prerelease (core or CLI) sits on main or on the next-major
+              # branch: the CLI of a new major ships with that major's core.
               ok=no
               refs="$main_ref $next_ref"
-              case "$TAG" in cli@*) refs="$main_ref" ;; esac
               for ref in $refs; do
                 if git rev-parse --verify -q "$ref^{commit}" >/dev/null && git merge-base --is-ancestor HEAD "$ref"; then ok=yes; fi
               done
