@@ -11,7 +11,8 @@
       "Admin record list with status badges and a selection column (bulk actions)",
       "Enterprise data-grid with branded (teal/dark) header and per-row status stripes",
       "CRUD index page for an entity with linked cells (open/edit)",
-      "List with a link to each row detail page: link column with hrefTemplate \"/product?id={id}\""
+      "List with a link to each row detail page: link column with hrefTemplate \"/product?id={id}\"",
+      "A money column is type \"currency\" with currency (\"TRY\") or currencyKey (a row field): the amount is written in the app's language, the currency's own decimals unless decimals is set. Do not format money into the data or use a number column for it."
     ],
     "composesWith": [
       "layout.section",
@@ -65,6 +66,7 @@
                 "enum": [
                   "text",
                   "number",
+                  "currency",
                   "badge",
                   "link",
                   "avatar",
@@ -77,6 +79,15 @@
               "decimals": {
                 "type": "integer",
                 "minimum": 0
+              },
+              "currency": {
+                "type": "string",
+                "pattern": "^[A-Za-z]{3}$",
+                "description": "type currency: the ISO 4217 code (TRY, EUR, USD) every row is in."
+              },
+              "currencyKey": {
+                "type": "string",
+                "description": "type currency: the row field holding each row's own currency code."
               },
               "dateFormat": {
                 "type": "string",

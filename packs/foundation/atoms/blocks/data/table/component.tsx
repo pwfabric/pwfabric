@@ -153,8 +153,12 @@ interface TableColumnData {
   header: string
   width?: number | string
   align?: 'left' | 'center' | 'right'
-  type?: 'text' | 'number' | 'badge' | 'link' | 'avatar' | 'image' | 'button' | 'icon' | 'date'
+  type?: 'text' | 'number' | 'currency' | 'badge' | 'link' | 'avatar' | 'image' | 'button' | 'icon' | 'date'
   decimals?: number
+  /** `currency`: the ISO 4217 code (TRY, EUR, USD), or `currencyKey` for a row's own. */
+  currency?: string
+  /** `currency`: the row field holding each row's currency code. */
+  currencyKey?: string
   dateFormat?: 'short' | 'long' | 'datetime' | 'time'
   dateLocale?: string
   badgeColorKey?: string
@@ -302,6 +306,23 @@ export function formatNumberCell(raw: unknown, decimals: number, locale: string 
     return new Intl.NumberFormat(locale, { maximumFractionDigits: decimals }).format(n).replace(/-/g, '−')
   } catch {
     return String(n)
+  }
+}
+
+/**
+ * PURE. A `type: 'currency'` cell: the amount in its currency, in `locale`
+ * (the app's; undefined = the visitor's). `decimals` overrides the
+ * currency's own (TRY 2, JPY 0). No valid code or no number: the number
+ * cell, so a cell never reads as empty when the data is unexpected.
+ */
+export function formatCurrencyCell(raw: unknown, currency: string | undefined, decimals: number | undefined, locale: string | undefined): string {
+  const n = typeof raw === 'number' ? raw : typeof raw === 'string' && raw.trim() !== '' ? Number(raw) : NaN
+  if (!Number.isFinite(n) || !currency || !/^[A-Za-z]{3}$/.test(currency)) return formatNumberCell(raw, decimals ?? 2, locale)
+  try {
+    const digits = decimals === undefined ? {} : { minimumFractionDigits: decimals, maximumFractionDigits: decimals }
+    return new Intl.NumberFormat(locale, { style: 'currency', currency: currency.toUpperCase(), ...digits }).format(n).replace(/-/g, '−')
+  } catch {
+    return formatNumberCell(raw, decimals ?? 2, locale)
   }
 }
 
@@ -533,6 +554,11 @@ export const TableBlock: BlockComponent = ({ props, block, context }) => {
     const type = col.type ?? 'text'
 
     if (type === 'number') return formatNumberCell(raw, col.decimals ?? 2, context.locale)
+
+    if (type === 'currency') {
+      const code = col.currencyKey != null ? getNestedValue(row, col.currencyKey) : col.currency
+      return formatCurrencyCell(raw, typeof code === 'string' ? code : undefined, col.decimals, context.locale)
+    }
 
     if (type === 'date') {
       // An unparseable value keeps its raw text: a cell that silently empties
