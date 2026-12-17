@@ -276,20 +276,38 @@
         "type": "boolean",
         "jsonSchema": {
           "type": "boolean",
-          "description": "Click a header to sort asc/desc/none (Intl.Collator in the environment locale, numeric-aware)."
+          "description": "Shows sort buttons on the headers (asc → desc → none). The table does not sort: it writes { key, dir } (or null) to sortStateKey, and the page sorts its data with the engine helper sortBy, e.g. data \"{{sortBy(products, state.sort.key, state.sort.dir)}}\"."
         },
         "bindable": false,
         "default": false
+      },
+      {
+        "name": "sortStateKey",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string",
+          "description": "The page state key the sort request is written to. Without it no sort button is shown."
+        },
+        "bindable": false
       },
       {
         "name": "filterable",
         "type": "boolean",
         "jsonSchema": {
           "type": "boolean",
-          "description": "Adds a global text-filter box above the table."
+          "description": "Shows a search box above the table. The table does not filter: it writes the text to filterStateKey, and the page filters its data with the engine helper search, e.g. data \"{{search(products, state.q, 'name', 'city')}}\"."
         },
         "bindable": false,
         "default": false
+      },
+      {
+        "name": "filterStateKey",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string",
+          "description": "The page state key the search text is written to. Without it no search box is shown."
+        },
+        "bindable": false
       },
       {
         "name": "filterPlaceholder",
@@ -398,6 +416,10 @@
       {
         "name": "block:click",
         "description": "The visitor pressed the block or one of its items (a link, an action, a choice); the payload names which."
+      },
+      {
+        "name": "table:sort",
+        "description": "A header sort button was pressed; payload.sort is { key, dir } or null."
       }
     ],
     "defaultProps": {

@@ -4,6 +4,9 @@
 
 ### Breaking changes
 
+- `repeat` draws `repeatLoading` (a skeleton, `count` times, while `when` is true) and `repeatEmpty` (when the list is empty) in place of its rows. Every list's loading and empty states without a block of their own.
+- Expression helpers `sortBy(list, field, direction)` and `search(list, text, ...fields)`: the data layer sorts and searches, compared as a source's query does. A table's sort and search controls write the request to state and the page binds the sorted, searched list.
+
 - The engine names no framework and no host product. Removed: `NextImageAdapter` (`@pwfabric/runtime/adapters`; a host with its own image pipeline implements `ImageAdapter`), `useInstalledAtoms` and its types (a host's per-tenant install list), `resolveCapability` / `listCapabilities` (per-tenant capability lookup), the subpaths `@pwfabric/runtime/entity/postgres` (a server's database connector), `@pwfabric/runtime/seo`, `@pwfabric/runtime/analytics`, `@pwfabric/runtime/perf` and `@pwfabric/runtime/platform-capabilities` (the capability declarations are foundation's atoms). None was used by a page, the engine or a current host.
 - `next` is no longer a development dependency.
 - The registry singletons are gone: `blockRegistry`, `getBlockRegistry`, `compositionRuleEngine`, `getCompositionRuleEngine`, `defaultBlockMetaProvider`. Use `createBlockRegistry()` per app and `registryMetaProvider(registry)`; `canInsertBlock`, `canMoveBlock` and `validateBlockTree` take the engine.

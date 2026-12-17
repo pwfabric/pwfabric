@@ -86,7 +86,7 @@ describe('table: loading frame, image column, derived numbers, the app’s words
 
   it('its own words are the app’s (ui.table.*)', () => {
     render(
-      el(TableBlock, 't', 'table', { columns, data: [{ label: '09:00', temp: 4 }], selectable: true, filterable: true }, {
+      el(TableBlock, 't', 'table', { columns, data: [{ label: '09:00', temp: 4 }], selectable: true, filterable: true, filterStateKey: 'q' }, {
         messages: { 'ui.table.selectAll': 'Alle Zeilen wählen', 'ui.table.selectRow': 'Zeile {n} wählen', 'ui.table.filter': 'Filtern…' },
       })
     )

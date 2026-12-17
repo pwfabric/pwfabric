@@ -1,5 +1,7 @@
 # Moving to PWFabric 5.0
 
+> Lists: the `repeater` block is gone (widgets 4.x kept it for a while). Put `repeat` on any block, with `repeatEmpty` for the empty state and `repeatLoading` for the skeleton. Foundation's `table` no longer sorts or filters by itself: give it `sortStateKey` / `filterStateKey` and bind `data` to `{{sortBy(...)}}` / `{{search(...)}}`.
+
 5.0 removes what 4.x kept for older folders and adds explicit trust. Rebuild from a separate copy of the source and keep a working 4.x delivery until the 5.0 build checks out. A published static app already carries its own runner and renderer: rebuild it, do not swap files in it (the asset hashes would no longer match).
 
 1. **Layout.** Every atom family sits under `atoms/`, shared code under `atoms/lib/`; page receipts under `app/surfaces/`. Atom families at the root are an error (`LAYOUT_ROOTLESS`, `LAYOUT_MIXED`). A root `package.json` is tooling, never identity.

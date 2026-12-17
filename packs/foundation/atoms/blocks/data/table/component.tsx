@@ -1,9 +1,10 @@
 import * as React from 'react'
 import type { BlockDefinition } from '@pwfabric/core'
 import type { BlockComponent } from '../../../lib/component-types.js'
-import { CONTROL_BORDER, HIT_AREA_CSS, ICON_PATHS, iconOf, inkOn, listOf, safeHref, searchFold, textOf, PRESS_CSS } from '../../../lib/_shared-utils.js'
+import { CONTROL_BORDER, HIT_AREA_CSS, ICON_PATHS, iconOf, inkOn, listOf, safeHref, textOf, PRESS_CSS } from '../../../lib/_shared-utils.js'
 import { useAppMessage } from '@pwfabric/runtime'
 import { SURFACE_EVENTS } from '@pwfabric/contracts'
+import { useSurfaceEvents, useSurfaceId } from '../../../lib/hooks.js'
 
 /** Stacked-card layout for a narrow table (see the render). */
 const TABLE_STACK_CSS = [
@@ -71,10 +72,22 @@ export interface TableProps {
   readonly loadingRows?: number
   /** Bind to `"{{__errors.<sourceId>}}"`; truthy + zero rows renders a quiet error row. */
   readonly errorWhen?: string | boolean
-  /** Click a column header to cycle asc → desc → none. Client-side, numeric-aware. */
+  /**
+   * Shows sort buttons on the headers (asc → desc → none). The table does
+   * not sort: it writes `{ key, dir }` (or null) to `sortStateKey`, and the
+   * page sorts its data, e.g. `data: "{{sortBy(products, state.sort.key, state.sort.dir)}}"`.
+   */
   readonly sortable: boolean
-  /** A text input above the table that filters rows by substring across all column values. */
+  /** The state key the sort request is written to. Without it no sort button is shown. */
+  readonly sortStateKey?: string
+  /**
+   * Shows a search box above the table. The table does not filter: it writes
+   * the text to `filterStateKey`, and the page filters its data, e.g.
+   * `data: "{{search(products, state.q, 'name', 'city')}}"`.
+   */
   readonly filterable: boolean
+  /** The state key the search text is written to. Without it no search box is shown. */
+  readonly filterStateKey?: string
   /** The filter input's placeholder. Unset: "Filter…" (write it in the app language). */
   readonly filterPlaceholder?: string
   /** Shown in the body when there are no rows (nothing loading, nothing failed). Empty = no message. */
@@ -278,23 +291,6 @@ function formatDateCell(raw: unknown, col: TableColumnData, appLocale: string | 
 }
 
 /**
- * PURE. What the reader actually SEES in a cell — used by the filter so that
- * typing "15.10.2026" matches a column that displays 15.10.2026. The raw text
- * is kept alongside it, so the underlying "2026-10-15" still matches too.
- *
- * DELIBERATELY NOT USED BY SORT. Sorting compares `displayValue(raw)`, and for
- * an ISO timestamp that string order IS chronological order. Sorting the
- * formatted text instead would order 15.10.2026 by its leading day number —
- * every December before every January.
- */
-function filterText(raw: unknown, col: TableColumnData, appLocale: string | undefined): string {
-  const text = displayValue(raw)
-  if ((col.type ?? 'text') !== 'date') return text
-  const formatted = formatDateCell(raw, col, appLocale)
-  return formatted ? `${formatted} ${text}` : text
-}
-
-/**
  * PURE. A `type: 'number'` cell: grouped by `locale` (the render context's
  * app locale; undefined = the visitor's), at most `decimals` places. A value
  * that is not a number keeps its text.
@@ -373,7 +369,12 @@ export const TableBlock: BlockComponent = ({ props, block, context }) => {
     listOf(p.columns).length > 0
       ? listOf<TableColumnData>(p.columns)
       : derivedColumns ?? defaultColumns
-  const sortable = p.sortable
+  // The data layer sorts and filters (5.0): the table only asks, through state.
+  const sortStateKey = typeof p.sortStateKey === 'string' && p.sortStateKey ? p.sortStateKey : undefined
+  const filterStateKey = typeof p.filterStateKey === 'string' && p.filterStateKey ? p.filterStateKey : undefined
+  const sortable = Boolean(p.sortable && sortStateKey)
+  const { emit } = useSurfaceEvents()
+  const surfaceId = useSurfaceId()
   const scrollRef = React.useRef<HTMLDivElement>(null)
   const [scrolls, setScrolls] = React.useState(false)
   React.useEffect(() => {
@@ -387,43 +388,26 @@ export const TableBlock: BlockComponent = ({ props, block, context }) => {
     if (el.firstElementChild) ro.observe(el.firstElementChild)
     return () => ro.disconnect()
   }, [])
-  const filterable = p.filterable
+  const filterable = Boolean(p.filterable && filterStateKey)
+  // What the controls show; the request itself goes to the page's state.
   const [sort, setSort] = React.useState<{ key: string; dir: 'asc' | 'desc' } | null>(null)
   const [filter, setFilter] = React.useState('')
 
-  // Displayed rows: first the global filter (a substring over every column
-  // value, both sides through the search fold: case, Turkish I and accents), then sorting (numeric-aware, Turkish locale — "2" <
-  // "10", dotted/dotless I handled). Column keys resolve through the same
-  // getNestedValue path as the cells. With both features off, rawData passes
-  // through unchanged.
-  const data = React.useMemo(() => {
-    let rows = rawData
-    if (filterable && filter.trim()) {
-      const q = searchFold(filter.trim())
-      rows = rows.filter((row) =>
-        columns.some((col) => searchFold(filterText(getNestedValue(row, col.key), col, context.locale)).includes(q))
-      )
-    }
-    if (sortable && sort) {
-      const collator = new Intl.Collator('tr', { numeric: true, sensitivity: 'base' })
-      rows = [...rows].sort((a, b) => {
-        // RAW, NOT `filterText` — see its note. ISO string order is already
-        // chronological order; the formatted text is not.
-        const cmp = collator.compare(
-          displayValue(getNestedValue(a, sort.key)),
-          displayValue(getNestedValue(b, sort.key))
-        )
-        return sort.dir === 'asc' ? cmp : -cmp
-      })
-    }
-    return rows
-  }, [rawData, filterable, filter, sortable, sort, columns, context.locale])
+  // The rows as the page gives them: sorting and filtering are the data
+  // layer's (the page binds `data` to a sorted, searched list).
+  const data = rawData
 
   const cycleSort = (key: string): void => {
-    if (!sortable) return
-    setSort((prev) =>
-      prev?.key !== key ? { key, dir: 'asc' } : prev.dir === 'asc' ? { key, dir: 'desc' } : null
-    )
+    if (!sortable || !sortStateKey) return
+    const next: { key: string; dir: 'asc' | 'desc' } | null =
+      sort?.key !== key ? { key, dir: 'asc' } : sort.dir === 'asc' ? { key, dir: 'desc' } : null
+    setSort(next)
+    emit({ type: 'table:sort', surfaceId, blockId: block.id, payload: { sort: next, action: { type: 'setState', key: sortStateKey, value: next } } } as never)
+  }
+  const changeFilter = (text: string): void => {
+    setFilter(text)
+    if (!filterStateKey) return
+    emit({ type: SURFACE_EVENTS.INPUT_CHANGE, surfaceId, blockId: block.id, payload: { value: text, inputId: `${block.id}-filter`, action: { type: 'setState', key: filterStateKey, value: text } } } as never)
   }
 
   const bordered = p.bordered
@@ -839,7 +823,7 @@ export const TableBlock: BlockComponent = ({ props, block, context }) => {
           <input
             type="search"
             value={filter}
-            onChange={(e) => setFilter(e.target.value)}
+            onChange={(e) => changeFilter(e.target.value)}
             placeholder={filterPlaceholder}
             aria-label={filterPlaceholder}
             data-pw-table-filter=""

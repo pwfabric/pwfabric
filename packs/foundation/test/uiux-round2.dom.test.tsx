@@ -98,6 +98,7 @@ describe('A19 hover and A4 24px: text links that navigate', () => {
   it('table sort headers are 24px tall, the extra from the cell padding', () => {
     const out = html(TableBlock, 'table', {
       sortable: true,
+      sortStateKey: 'sort',
       columns: [{ key: 'd', header: 'Tarih' }],
       data: [{ d: '2026-12-01' }],
     })

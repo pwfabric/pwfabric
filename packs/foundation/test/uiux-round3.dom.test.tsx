@@ -59,7 +59,7 @@ describe('1 table on touch (SIDE EFFECT ×8: sort or search removed to pass touc
 
   it('sort buttons, the filter box and link cells are their own 44px box on a phone or touch, 24px elsewhere', () => {
     expect(TABLE_TOUCH_CSS).toContain('@media (max-width: 640px), (pointer: coarse) { [data-pw-table-sort], [data-pw-table-link], [data-pw-table-filter] { min-height: 44px !important; }')
-    const c = dom(TableBlock, 'table', { sortable: true, filterable: true, filterPlaceholder: 'Ara', columns, data: rows })
+    const c = dom(TableBlock, 'table', { sortable: true, sortStateKey: 'sort', filterable: true, filterStateKey: 'q', filterPlaceholder: 'Ara', columns, data: rows })
     expect(c.querySelector('style')!.textContent).toContain(TABLE_TOUCH_CSS)
     const sorts = c.querySelectorAll<HTMLButtonElement>('th button[data-pw-table-sort]')
     expect(sorts).toHaveLength(2)
