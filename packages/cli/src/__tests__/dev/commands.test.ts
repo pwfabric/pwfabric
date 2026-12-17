@@ -21,6 +21,11 @@ afterEach(async () => {
 async function app(withPack = true): Promise<string> {
   const a = await makeApp({ withPack })
   cleanups.push(a.cleanup)
+  // The words the runner shows (a missing page, a retry): pwf build refuses an app without them, as validate does.
+  await writeFile(
+    join(a.root, 'app', 'plan.json'),
+    JSON.stringify({ title: 'K Demo', messages: { 'notFound.title': 'Page not found', 'notFound.body': 'This page does not exist.', 'notFound.home': 'Back to the start', 'ui.retry': 'Try again' } })
+  )
   return a.root
 }
 /** The URL `pwf dev` printed. */
@@ -91,8 +96,8 @@ describe('pwf build', () => {
     const root = await app(false)
     const c = capture(root)
     expect(await main(['build'], c.io)).toBe(1)
-    expect(c.err.some((l) => l.includes('PACK_NOT_CACHED'))).toBe(true)
-    expect(c.err.at(-1)).toMatch(/errors; nothing written$/)
+    expect(c.err.some((l) => l.includes('PIN_NOT_CACHED'))).toBe(true)
+    expect(c.err.at(-1)).toMatch(/error; nothing written$/)
     await expect(readdir(join(root, '.pwf', 'out'))).rejects.toThrow()
   })
 

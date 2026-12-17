@@ -14,7 +14,8 @@ import { ROUTER_MODES, type RouterMode } from '../dev/shell.js'
 import type { Command, CommandIO, ParsedArgs } from './types.js'
 import { CommandFailure } from './lib/failure.js'
 import { UsageError } from './lib/flags.js'
-import { checkEntities } from './lib/report.js'
+import { validateProject } from './lib/report.js'
+import { readProject } from './lib/project.js'
 
 function shown(cwd: string, path: string): string {
   const rel = relative(cwd, path)
@@ -163,12 +164,13 @@ export async function runBuild(args: ParsedArgs, io: CommandIO): Promise<number>
     io.err(`pwf build: ${e.message}`)
     return 2
   }
-  // A source whose connection the app does not declare would draw only its
-  // fallback, silently: validate refuses it, so build does too.
-  const unwired = checkEntities(root).filter((i) => i.code === 'CONNECTION_NOT_FOUND')
-  if (unwired.length > 0) {
-    for (const i of unwired) io.err(`error ${i.code} ${i.path}: ${i.message}`)
-    io.err('pwf build: errors; nothing written')
+  // What validate refuses, build refuses: an app that does not validate is
+  // not written (a page without its words, a source with no connection).
+  const checked = await validateProject(root, await readProject(root))
+  if (!checked.ok) {
+    const errors = checked.issues.filter((i) => i.severity === 'error')
+    for (const i of errors) io.err(formatDiagnostic({ severity: 'error', code: i.code, message: i.message, ...(i.path ? { path: i.path } : {}) }))
+    io.err(`pwf build: ${errors.length} error${errors.length === 1 ? '' : 's'}; nothing written`)
     return 1
   }
   if (typeof appFlag === 'string') {

@@ -624,7 +624,7 @@ describe('ENGINE_RANGE_EXCLUDED (E8)', () => {
     const d = r.diagnostics.find((x) => x.code === 'ENGINE_RANGE_EXCLUDED')
     expect(d).toMatchObject({ severity: 'error', path: 'pwpack.json' })
     expect(d!.message).toContain('">=2.1 <3"')
-    expect(d!.message).toContain('">=3.0 <4"')
+    expect(d!.message).toContain('set runtime to "5"')
   })
 
   it('refuses a pinned pack made for another engine; a range that names the engine passes', async () => {
