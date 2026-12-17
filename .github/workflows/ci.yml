@@ -220,6 +220,12 @@ jobs:
       - name: Licences name their versions
         run: node scripts/check-licences.mjs
 
+      # The Node adapters of the isolated execution profiles (not published).
+      - name: Isolation adapters
+        run: |
+          pnpm -r --filter "@pwfabric/contracts..." build
+          pnpm --filter @pwfabric/isolated-block test
+
   # ── THE CLI ON EVERY OS ─────────────────────────────────────────────────
   # `pwf` and its workspace dependencies built and tested on Linux, Windows
   # and macOS, then a smoke (create → validate → pack twice → build) through
