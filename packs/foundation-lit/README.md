@@ -65,8 +65,9 @@ equivalent yet, so the Lit blocks do the closest honest thing:
   foundation draws only the active one.
 - **No `block.children` / authored props / `viewport`**: grid cannot see a
   child's `layout.span`; a vertical tab strip reads the width itself.
-- **First frame without children**: the static first paint draws a mount
-  container's `html()` only, so its children appear when the blocks mount.
+- **First-frame children**: a container's `html()` names their place
+  (`<pw-children>`, engine 5.0) and the static paint fills it. Under jsdom
+  (a document exists) the engine leaves it empty; the built page has them.
 - **The host element** (`<div data-pw-mount>`): the engine's
   `[data-pw-fill] > :not(style)` and `[data-block-wrapper]:empty` rules reach
   the host, not the block; `HOST_CSS` in lit-kit restates them for the block.
