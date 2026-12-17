@@ -273,6 +273,14 @@ export async function checkPage(browser: Browser, origin: string, key: string, i
   // A fixed window, not "until the network is quiet": a block may redraw on a timer well after the last request, and the
   // check must see it (the pages run in parallel instead, see runHydration).
   await page.waitForTimeout(info.isRecord ? 5000 : 3000)
+  // The frame's stylesheet goes when the page hydrates. On a loaded machine
+  // that can take longer than the window: give it up to 12 s more before
+  // judging, so a slow hydration is not reported as none (a page that never
+  // hydrates keeps it and is still reported).
+  for (let waited = 0; waited < 12000; waited += 250) {
+    if (!(await page.evaluate<boolean>(`Boolean(document.getElementById('pw-static-layout'))`))) break
+    await page.waitForTimeout(250)
+  }
   const seen = await page.evaluate<Seen>(`(() => {
     const root = window.__pwPaintedRoot
     const painted = window.__pwPainted ?? []
