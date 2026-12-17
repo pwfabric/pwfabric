@@ -1,6 +1,6 @@
 # @pwfabric/runner
 
-## 5.0.0
+## 5.0.0-next.0
 
 ### Breaking changes
 
