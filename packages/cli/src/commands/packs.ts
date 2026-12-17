@@ -15,6 +15,7 @@ import { CommandFailure } from './lib/failure.js'
 import { resolveFrom } from './lib/project.js'
 import { engineVersion, pinsOf, readIdentityFile, type PackPin } from './lib/identity.js'
 import { satisfiesSemverRange } from '@pwfabric/contracts/pack'
+import { judgeCompatibility } from '../dev/sources.js'
 import { compareVersions } from './lib/semver.js'
 import { ensureProjectId } from './lib/project-id.js'
 import { marketOf, type AddPackDeps } from './add.js'
@@ -119,7 +120,8 @@ const releaseOf = (v: string): string => v.replace(/-.*$/, '')
 /**
  * Downloads, for each pinned market pack that is behind, the newest licensed
  * version this engine can run (walking down the licensed versions newer than
- * the pin until one's `engines` admits this engine), then runs the upgrade
+ * the pin until one's `runtime`, or `engines` without one, admits this
+ * engine), then runs the upgrade
  * checks over them (and re-pins unless `check`).
  */
 export async function update(root: string, market: MarketOptions, options: { only?: string; check: boolean; engine?: string }): Promise<UpdateResult> {
@@ -134,9 +136,10 @@ export async function update(root: string, market: MarketOptions, options: { onl
   try {
     for (const r of behind) {
       const newer = (await packVersions(r.id, market)).filter((v) => v.licensed === true && compareVersions(v.version, r.pinned) > 0)
-      const target = newer.find((v) => satisfiesSemverRange(engine, v.engines))
+      // `runtime` decides when the market reports it (5.0 packs); `engines` only without it.
+      const target = newer.find((v) => (v.runtime !== undefined ? judgeCompatibility({ runtime: v.runtime }, engine).ok : satisfiesSemverRange(engine, v.engines)))
       if (!target) {
-        blocked.push({ id: r.id, pinned: r.pinned, newestLicensed: r.newestLicensed as string, reason: `no licensed version newer than ${r.pinned} runs on this engine (${engine}); the newest, ${r.newestLicensed}, needs ${printable(newer[0]?.engines ?? 'another engine')}` })
+        blocked.push({ id: r.id, pinned: r.pinned, newestLicensed: r.newestLicensed as string, reason: `no licensed version newer than ${r.pinned} runs on this engine (${engine}); the newest, ${r.newestLicensed}, needs ${printable(newer[0]?.runtime !== undefined ? `runtime ${newer[0].runtime}` : (newer[0]?.engines ?? 'another engine'))}` })
         continue
       }
       const got = await downloadVersion(r.id, target, projectId, market)
@@ -201,9 +204,10 @@ export const updateCommand: Command = {
 ${URL_HELP}
 
 Needs pwf login. Downloads (and checks against their sha256) the newest
-licensed build of each pinned pack that is behind whose engines range admits
-this engine (older licensed versions are tried when the newest does not), and passes it to the
-checks of \`pwf upgrade\`: whether its engines.pwfabric admits this engine,
+licensed build of each pinned pack that is behind and runs on this engine (its
+runtime, or its engines range when it declares no runtime; older licensed
+versions are tried when the newest does not), and passes it to the checks of
+\`pwf upgrade\`: whether it runs on this engine,
 whether its major changed, the blocks and props it no longer has and the
 receipts that still use them, its CHANGELOG. A build that runs on this engine
 is re-pinned as \`pwf add\` installs it; one that does not is reported and the

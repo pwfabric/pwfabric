@@ -20,6 +20,7 @@ import { posix } from 'node:path'
 import { hashPack } from '@pwfabric/pack'
 import { decideExecution, type ExecutionDecision, type ExecutionIdentity, type ExecutionPin, type ExecutionProfile } from '@pwfabric/contracts'
 import { isRecord, jsonOf, type SourcePack } from './sources.js'
+import { bundledFoundationPath, FOUNDATION_ID } from '../commands/lib/foundation-source.js'
 
 /** Who decides which packs run natively. */
 export type TrustPolicy =
@@ -111,11 +112,13 @@ function viewOnly(pack: SourcePack): SourcePack | undefined {
 export function admitDependency(pack: SourcePack, policy: TrustPolicy): Admission {
   const digest = hashPack(pack.folder)
   const name = `${pack.id}@${pack.version}`
+  // The foundation ships with pwf: it is added again from there, not from the market.
+  const again = pack.id === FOUNDATION_ID ? `pwf add ${bundledFoundationPath() ?? '<the foundation .pwpack>'}` : `pwf add ${name}`
   if (pack.pinnedHash === undefined) {
-    return { ok: false, code: 'PACK_PIN_UNHASHED', message: `${name} is pinned without a hash: run \`pwf add ${name}\` to pin its content (${digest})` }
+    return { ok: false, code: 'PACK_PIN_UNHASHED', message: `${name} is pinned without a hash: run \`${again}\` to pin its content (${digest})` }
   }
   if (pack.pinnedHash !== digest) {
-    return { ok: false, code: 'PACK_PIN_MISMATCH', message: `${name} in ${pack.label}/ is ${digest}, but pwpack.json pins ${pack.pinnedHash}: the cached build changed. Run \`pwf add ${name}\` again; never edit the cache` }
+    return { ok: false, code: 'PACK_PIN_MISMATCH', message: `${name} in ${pack.label}/ is ${digest}, but pwpack.json pins ${pack.pinnedHash}: the cached build changed. Run \`${again}\` again; never edit the cache` }
   }
   if (policy.mode === 'pinned' || policy.digests.has(digest)) return { ok: true, pack, as: 'native' }
   const view = viewOnly(pack)

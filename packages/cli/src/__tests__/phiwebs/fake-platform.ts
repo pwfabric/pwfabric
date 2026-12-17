@@ -193,6 +193,8 @@ export interface FakeVersion {
   readonly version: string
   readonly releasedAt: string
   readonly engines?: string
+  /** The version's runtime, as a market that reports it lists it. */
+  readonly runtime?: string
   readonly bytes: Uint8Array
 }
 
@@ -277,6 +279,7 @@ export async function startFakeMarket(options: FakeMarketOptions): Promise<FakeM
           releasedAt: v.releasedAt,
           // By default every version runs on this engine.
           engines: v.engines ?? `^${engineVersion()}`,
+          ...(v.runtime !== undefined ? { runtime: v.runtime } : {}),
           sha256: sha256Hex(v.bytes),
           sizeBytes: v.bytes.length,
           licensed: signedIn ? licensed(packId, v.releasedAt) : null,

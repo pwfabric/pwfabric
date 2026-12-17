@@ -43,6 +43,8 @@ const versionSchema = z.object({
   version: z.string().regex(SEMVER),
   releasedAt: z.string(),
   engines: z.string(),
+  /** The version's `runtime` contract major (5.0); when present it decides, not `engines`. */
+  runtime: z.string().optional(),
   sha256,
   sizeBytes: z.number(),
   /** null when the caller is not signed in */

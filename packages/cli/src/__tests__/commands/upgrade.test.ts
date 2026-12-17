@@ -8,13 +8,14 @@ import { capture, FIXTURE_FOUNDATION, tempDir } from './helpers.js'
 const json = async (path: string): Promise<Record<string, unknown>> => JSON.parse(await readFile(path, 'utf8'))
 
 /** A copy of the fixture foundation at `version`, its heading without `level`, with a changelog. */
-async function foundationAt(dir: string, version: string, engines?: string): Promise<string> {
+async function foundationAt(dir: string, version: string, engines?: string, runtime?: string): Promise<string> {
   const to = join(dir, `foundation-${version}`)
   await cp(FIXTURE_FOUNDATION, to, { recursive: true })
   const id = await json(join(to, 'pwpack.json'))
   id['version'] = version
   if (engines) delete id['runtime']
   if (engines) id['engines'] = { pwfabric: engines }
+  if (runtime) id['runtime'] = runtime
   await writeFile(join(to, 'pwpack.json'), JSON.stringify(id))
   const manifest = join(to, 'atoms', 'blocks', 'text', 'heading', 'manifest.json')
   const m = await json(manifest)
@@ -49,6 +50,19 @@ describe('versions and changelogs', () => {
 })
 
 describe('pwf upgrade', () => {
+  it('judges a build by its runtime when it declares one: another major is not for this engine', async () => {
+    const { cwd, root } = await app()
+    await foundationAt(cwd, '2.0.0')
+    await foundationAt(cwd, '3.0.0', undefined, '99')
+    const c = capture(root)
+    expect(await main(['upgrade', '--check', '--from', '..'], c.io)).toBe(0)
+    expect(c.text()).toMatch(/3\.0\.0 \(new major: expect breaking changes\) — not for this engine \(runtime "99"\)/)
+    expect(c.text()).toMatch(/would re-pin to 2\.0\.0/)
+    const t = capture(root)
+    expect(await main(['upgrade', '--check', '--from', '..', '--to', '@pwpack/fixture/foundation@3.0.0'], t.io)).toBe(1)
+    expect(t.text()).toMatch(/declares runtime "99", which this engine does not implement/)
+  })
+
   it('says it needs --from, and changes nothing without one', async () => {
     const { root } = await app()
     const c = capture(root)

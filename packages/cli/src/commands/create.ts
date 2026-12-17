@@ -120,10 +120,10 @@ export interface CreateAppOptions {
   /** The folder to write (absolute). */
   readonly dir: string
   /**
-   * The foundation pack: a folder or `.pwpack` (absolute), a PhiWebs pack id
-   * (`@pwpack/foundation[@<version>]`) downloaded from the PhiWebs market
-   * through `phiwebs`, or a pack already downloaded from there; undefined
-   * fails with FOUNDATION_MISSING.
+   * The foundation pack: a folder or `.pwpack` (absolute; by default the one
+   * shipped with pwf), a pack id downloaded from the PhiWebs market through
+   * `phiwebs`, or a pack already downloaded from there; undefined fails with
+   * FOUNDATION_MISSING.
    */
   readonly foundation: string | PhiWebsPack | undefined
   /** Where the PhiWebs session lives, for a foundation named by its id. */
@@ -301,10 +301,9 @@ pwf create --pack <name> [--dir <path>] [--id <pack id>] [--requires <folder|.pw
 
   <name>          lower-case letters, digits and hyphens; the app id is @pwpack/local/<name>
   --dir <path>    where to write it (default ./<name>)
-  --foundation    the foundation pack to stand on (default: $${FOUNDATION_ENV}):
-                  a folder or .pwpack, or ${FOUNDATION_ID}[@<version>], the
-                  PhiWebs pack, from the market (needs pwf login and
-                  a licence for it)
+  --foundation    another foundation pack to stand on (default: $${FOUNDATION_ENV},
+                  else the one shipped with pwf): a folder or .pwpack, or a
+                  pack id from the PhiWebs market (needs pwf login)
   --force         write into a folder that is not empty
 ${URL_HELP}
 
@@ -317,7 +316,8 @@ ships with pwf (@pwpack/foundation, Apache-2.0): no sign-in, no network.
 from the PhiWebs market.
 
 With --pack, writes an empty pack instead: pwpack.json (id @pwpack/<name>
-unless --id is given, version 0.1.0, engines.pwfabric this engine's major),
+unless --id is given, version 0.1.0, formatVersion 1.3, runtime this
+engine's major),
 README.md, atoms/README.md and .gitignore. --requires names a pack it stands
 on: copied into .pwf/packs/, pinned by content hash and required at
 ^<major>.0.0, as \`pwf add\` does. Add blocks with \`pwf add block\`.`,

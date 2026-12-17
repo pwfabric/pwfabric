@@ -21,7 +21,6 @@ import {
 } from '@pwfabric/pack'
 import type { AssembleDiagnostic } from './diagnostics.js'
 import { satisfiesSemverRange } from '@pwfabric/contracts/pack'
-import { engineRange } from '../commands/lib/identity.js'
 
 /** The project's working folder; never part of the app. */
 export const PWF_DIR = '.pwf'
@@ -301,7 +300,7 @@ export function engineRangeDiagnostics(sources: LoadedSources, engine: string, r
   if (sources.identity) {
     judge(sources.identity, 'the app', 'pwpack.json', {
       runtime: `move the app to an engine whose runtime contract is ${sources.identity.runtime ?? runtime}, or set runtime to "${runtime}" after checking it against this engine`,
-      engines: `move the app to this engine and set engines.pwfabric to "${engineRange(engine)}", or run it with an engine the range names`,
+      engines: `move the app to this engine and set runtime to "${runtime.split('.')[0]}" in pwpack.json (and remove engines), or run it with an engine the range names`,
     })
   }
   for (const pack of sources.packs) {

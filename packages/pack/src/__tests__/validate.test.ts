@@ -103,6 +103,17 @@ describe('validatePack — app', () => {
     expect(codes(app('home', ['home', 'home'], ['home']))).toEqual(['APP_SURFACE_DUPLICATE'])
   })
 
+  it('refuses a behavior listening to a dotted 4.x event name, which never fires', () => {
+    const identity = { id: 'x', version: '1', app: { entry: 'home', surfaceOrder: ['home'] } }
+    const page = (event: string): PackValidation =>
+      withIdentity(identity, {
+        'app/surfaces/home.receipt.json': JSON.stringify({ blocks: [], capabilities: [{ capability: 'platform/persistence', config: { behaviors: [{ id: 'b', event, action: { type: 'setState', key: 'x', value: 1 } }] } }] }),
+      })
+    expect(codes(page('block.click'), 'error')).toEqual(['BEHAVIOR_EVENT_INVALID'])
+    expect(codes(page('click'), 'error')).toEqual(['BEHAVIOR_EVENT_INVALID'])
+    expect(codes(page('block:click'))).toEqual([])
+  })
+
   it('warns on wiring written at a receipt\'s top level, where a pattern keeps it and a runner does not read it', () => {
     const identity = { id: 'x', version: '1', app: { entry: 'home', surfaceOrder: ['home'] } }
     const page = (receipt: unknown): PackValidation => withIdentity(identity, { 'app/surfaces/home.receipt.json': JSON.stringify(receipt) })

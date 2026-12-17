@@ -286,6 +286,21 @@ describe('pwf update', () => {
     expect(w.market.downloads.map((d) => d.version)).toEqual(['1.0.0', '1.0.5'])
   })
 
+  it('judges a listed runtime before engines: a version for another runtime is skipped, even when engines admits all', async () => {
+    const packs = {
+      [CARDS]: [
+        await version(CARDS, '1.0.0', '2026-01-01T00:00:00.000Z'),
+        await version(CARDS, '1.0.5', '2026-02-01T00:00:00.000Z'),
+        { ...(await version(CARDS, '1.1.0', '2026-03-01T00:00:00.000Z')), engines: '*', runtime: '99' },
+      ],
+    }
+    const w = await world({ packs })
+    expect(await add(args([`${CARDS}@1.0.0`]), capture(w.app, w.env).io)).toBe(0)
+    const c = capture(w.app, w.env)
+    expect(await update(args(), c.io), c.text()).toBe(0)
+    expect((await identityOf(w)).packs.find((p) => p.id === CARDS)?.version).toBe('1.0.5')
+  })
+
   it('leaves the pin and says why when no newer licensed version runs on this engine', async () => {
     const excl = { engines: { pwfabric: '>=99 <100' } }
     const packs = { [CARDS]: [await version(CARDS, '1.0.0', '2026-01-01T00:00:00.000Z'), await version(CARDS, '1.1.0', '2026-03-01T00:00:00.000Z', excl)] }

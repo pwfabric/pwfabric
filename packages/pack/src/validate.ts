@@ -97,6 +97,8 @@ const RECEIPT_WIRING: readonly (readonly [string, string])[] = [
   ['behaviors', 'platform/persistence'],
   ['formBindings', 'platform/entities'],
 ]
+/** A behavior's event, as the surface schema has it: `<namespace>:<name>`. */
+const BEHAVIOR_EVENT = /^[^.:\s]+:[^\s]+$/
 /** The app's appearance, whose theme names its fonts. */
 const APPEARANCE_FILE = 'app/definitions/appearance.json'
 /** The generic families a font stack may name without files (appearance §3.3). */
@@ -324,6 +326,20 @@ export function validatePack(pack: PackFolder): PackValidation {
         `${path} has "${member}" at its top level, where nothing reads it: a page's ${member} go in its capabilities, { "capability": "${capability}", "config": { "${member}": … } } (receipt §1)`,
         path
       )
+    }
+    // A behavior listens to a block event by its `<namespace>:<name>` (5.0); the
+    // dotted 4.x name (`block.click`) never fires, so the behavior would be dead.
+    const capabilities = Array.isArray(receipt['capabilities']) ? receipt['capabilities'] : []
+    for (const binding of capabilities) {
+      if (!isRecord(binding) || !isRecord(binding['config'])) continue
+      const behaviors = binding['config']['behaviors']
+      if (!Array.isArray(behaviors)) continue
+      behaviors.forEach((behavior, i) => {
+        const event = isRecord(behavior) ? behavior['event'] : undefined
+        if (typeof event === 'string' && !BEHAVIOR_EVENT.test(event)) {
+          add('error', 'BEHAVIOR_EVENT_INVALID', `${path} behaviors[${i}].event "${event}" is not a block event: write <namespace>:<name>, such as "block:click" (the dotted 4.x form never fires)`, path)
+        }
+      })
     }
   }
 
