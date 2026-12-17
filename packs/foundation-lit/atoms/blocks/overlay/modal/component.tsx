@@ -15,7 +15,7 @@
  */
 import type { BlockMountContext, MountedBlock } from '@pwfabric/contracts'
 import { HIT_AREA_CSS, OVERLAY_DISMISS_EVENT, OVERLAY_SCRIM, PRESS_CSS, TRIGGER_VARIANTS, lockBodyScroll, type Style } from '../../../lib/_shared-utils.js'
-import { childSlot, css, LIT, render, takeHost, type Kit, type Props, type State } from '../../../lib/lit-kit.js'
+import { childSlot, css, LIT, render, takeHost, type Kit, type Props, type State, firstFrame, STR } from '../../../lib/lit-kit.js'
 
 const MODAL_TOUCH_CSS = '@media (max-width: 640px), (pointer: coarse) { [data-pw-modal-touch] { min-height: 44px; min-width: 44px; } }'
 
@@ -218,6 +218,13 @@ function settle(st: ModalState): void {
   }
   if (shouldTrap && !st.release) st.release = trap(st)
   st.wasOpen = st.isOpen
+}
+
+/** The first frame: the trigger, and the dialog closed (or open when it opens by default or by its bound value). */
+export function html(props: Props, ctx: BlockMountContext): string {
+  const bound = boundOf(props)
+  const isOpen = bound ?? props['defaultOpen'] === true
+  return firstFrame(BLOCK_CSS, view(STR, props, ctx, { redraw: () => {}, isOpen, lastBound: bound, wasOpen: isOpen, returnFocus: null, props, ctx }))
 }
 
 export function mount(el: HTMLElement, props: Props, ctx: BlockMountContext): MountedBlock {

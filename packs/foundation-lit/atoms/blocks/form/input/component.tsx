@@ -12,7 +12,7 @@
  */
 import type { BlockMountContext, MountedBlock } from '@pwfabric/contracts'
 import { CONTROL_BORDER, CONTROL_HEIGHT, CONTROL_LABEL_STYLE, textOf, type Style } from '../../../lib/_shared-utils.js'
-import { css, LIT, render, takeHost, type Kit, type Props, type State } from '../../../lib/lit-kit.js'
+import { css, LIT, render, takeHost, type Kit, type Props, type State, firstFrame, STR } from '../../../lib/lit-kit.js'
 import { VISUALLY_HIDDEN } from '../../../lib/_forms.js'
 
 const INPUT_TOUCH_CSS = '@media (max-width: 640px), (pointer: coarse) { [data-pw-input-touch] { min-height: 44px; } }'
@@ -179,6 +179,14 @@ function settle(st: InputState): void {
   if (!explicit && p['type'] === 'password' && el instanceof HTMLInputElement) {
     el.autocomplete = el.form?.getAttribute('data-pw-auth') === 'register' ? 'new-password' : 'current-password'
   }
+}
+
+/**
+ * The first frame: the label and the field. The field's value is written by
+ * mount (it stays uncontrolled), so a `defaultValue` shows once it mounts.
+ */
+export function html(props: Props, ctx: BlockMountContext): string {
+  return firstFrame(BLOCK_CSS, view(STR, props, ctx, { redraw: () => {}, pendingEchoes: [], ctx, props }))
 }
 
 export function mount(el: HTMLElement, props: Props, ctx: BlockMountContext): MountedBlock {

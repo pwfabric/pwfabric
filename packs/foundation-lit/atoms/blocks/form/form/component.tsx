@@ -17,7 +17,7 @@
  */
 import type { BlockMountContext, MountedBlock } from '@pwfabric/contracts'
 import { cssUnit, PRESS_CSS, safeHref, turkishSoftHyphens, type CSSUnit, type Style } from '../../../lib/_shared-utils.js'
-import { childSlot, css, LIT, render, takeHost, type Kit, type Props, type State } from '../../../lib/lit-kit.js'
+import { childSlot, css, LIT, render, takeHost, type Kit, type Props, type State, firstFrame, STR } from '../../../lib/lit-kit.js'
 import { clearAllFieldErrors, clearFieldError, collectFormValues, fieldLabel, fieldMessage, invalidFields, showFieldError } from '../../../lib/_forms.js'
 
 export { collectFormValues, fieldMessage } from '../../../lib/_forms.js'
@@ -178,6 +178,15 @@ function view(k: Kit, p: Props, ctx: BlockMountContext, st: FormState): unknown 
   }
   const action = typeof p['action'] === 'string' && p['action'] ? p['action'] : k.nothing
   return k.html`<form data-pwl="" ${k.ref(st.formCb)} id=${id} data-block-id=${id} action=${action} method=${String(p['method'] ?? 'POST')} style=${css(style)} @submit=${(e: Event) => submit(e, st)} @input=${clearValid} @change=${clearValid} novalidate data-block-type="form" data-pw-auth=${authIntent ?? k.nothing}><div data-pw-form-fields="" style="display: contents" ${childSlot(k, ctx, st)}></div>${alert}${buttons}</form>`
+}
+
+/**
+ * The first frame: the form, its place for the fields (the engine puts their
+ * markup there) and its buttons, as mount draws them before any submit.
+ */
+export function html(props: Props, ctx: BlockMountContext): string {
+  const st: FormState = { redraw: () => {}, missing: [], inFlight: false, sawLoading: false, lastReset: flag(props['resetWhen']), ctx, props }
+  return firstFrame(BLOCK_CSS, view(STR, props, ctx, st))
 }
 
 export function mount(el: HTMLElement, props: Props, ctx: BlockMountContext): MountedBlock {

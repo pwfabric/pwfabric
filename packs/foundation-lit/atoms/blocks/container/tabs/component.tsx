@@ -155,7 +155,9 @@ function view(k: Kit, p: Props, ctx: BlockMountContext, st: State): unknown {
   const activeIndex = tabs.findIndex((t) => t.id === activeTab)
   const shown = (activeIndex >= 0 ? activeIndex : 0) + 1
   const slotSel = `[data-pw-tabs-panel="${cssId(id)}"]`
-  const panelCss = `${slotSel}>*:not(:nth-child(${shown})){display:none !important}`
+  // The children are block wrappers: live in the slot, in the first frame inside its <pw-children>.
+  const hide = `[data-block-wrapper]:not(:nth-child(${shown}))`
+  const panelCss = `${slotSel}>${hide}{display:none !important}${slotSel}>[data-pw-for]>${hide}{display:none !important}`
 
   return k.html`<div data-pwl="" id=${id} data-block-id=${id} style=${css(containerStyle)} data-block-type="tabs">${k.style(panelCss)}<div style=${css(tabListStyle)} role="tablist" aria-orientation=${isVertical ? 'vertical' : 'horizontal'} @keydown=${onKeyDown}>${buttons}</div><div id=${`${id}-panel-${activeTab}`} role="tabpanel" aria-labelledby=${`${id}-tab-${activeTab}`} data-active-tab=${activeTab ?? k.nothing} tabindex="0" style=${isVertical ? 'flex: 1; min-width: 0' : k.nothing}><div data-pw-tabs-panel=${id} style="display: contents" ${childSlot(k, ctx, st)}></div></div></div>`
 }

@@ -47,6 +47,16 @@ function spanOn(v: SpanValue | undefined, range: Range): number | undefined {
   return range === 'xs' ? xs : range === 'md' ? md : lg
 }
 
+/**
+ * The grid's children, live (its own children) and in the first frame (inside
+ * the `<pw-children>` place the static paint fills).
+ */
+function kids(sel: string, rest: string, decl: string, where = false): string {
+  const w = (x: string): string => (where ? `:where(${x})` : x)
+  // Two rules, not one selector list: a list mixing them is not matched by jsdom.
+  return `${w(`${sel}>${rest}`)}{${decl}}${w(`${sel}>[data-pw-for]>${rest}`)}{${decl}}`
+}
+
 /** One rule per child and range, scoped to this grid (as foundation's spanRules). */
 export function spanRules(sel: string, spans: unknown, tracks: Record<Range, number>): string {
   if (!Array.isArray(spans)) return ''
@@ -60,7 +70,7 @@ export function spanRules(sel: string, spans: unknown, tracks: Record<Range, num
       const decl = [col !== undefined ? `grid-column:span ${Math.min(col, tracks[range])}` : '', row !== undefined ? `grid-row:span ${row}` : '']
         .filter(Boolean)
         .join(';')
-      if (decl) byRange[range].push(`${sel}>:nth-child(${i + 1} of [data-block-wrapper]){${decl}}`)
+      if (decl) byRange[range].push(kids(sel, `:nth-child(${i + 1} of [data-block-wrapper])`, decl))
     }
   })
   return (['xs', 'md', 'lg'] as const)
@@ -112,7 +122,7 @@ function view(k: Kit, p: Props, ctx: BlockMountContext, st: State): unknown {
   // is behind the mount host for a Lit child, so both paths are named.
   const fillCells =
     p['alignItems'] === 'stretch'
-      ? `:where(${sel}>[data-block-wrapper]){display:flex;flex-direction:column}:where(${sel}>[data-block-wrapper]>:not(style)){flex:1 1 auto}:where(${sel}>[data-block-wrapper]>[data-pw-mount]>:not(style)){flex:1 1 auto}`
+      ? kids(sel, '[data-block-wrapper]', 'display:flex;flex-direction:column', true) + kids(sel, '[data-block-wrapper]>:not(style)', 'flex:1 1 auto', true) + kids(sel, '[data-block-wrapper]>[data-pw-mount]>:not(style)', 'flex:1 1 auto', true)
       : ''
   const phoneCss = phoneRule
     ? (tabletStep ? `@media (min-width: 641px) and (max-width: 1024px){${sel}{grid-template-columns:repeat(${tabletTracks},minmax(0,1fr)) !important}}` : '') +

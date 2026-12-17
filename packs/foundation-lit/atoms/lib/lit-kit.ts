@@ -116,6 +116,14 @@ class Markup {
 }
 const NOTHING: unique symbol = Symbol('nothing')
 const DROPPED: unique symbol = Symbol('dropped')
+/** `childSlot` in markup: the element it is bound on holds the children's place. */
+const SLOT: unique symbol = Symbol('slot')
+/**
+ * Where a mount container's children go in the first frame: the engine fills
+ * the block's first `<pw-children></pw-children>` with their markup (static
+ * paint), and the live children replace that copy once the block mounts.
+ */
+export const CHILDREN_PLACE = '<pw-children></pw-children>'
 
 function child(v: unknown): string {
   if (v === NOTHING || v === DROPPED || v === undefined || v === null) return ''
@@ -145,7 +153,12 @@ function markup(strings: TemplateStringsArray, ...values: unknown[]): Markup {
       }
       // `@event` and `.property` bindings have no markup.
     } else if (inTag) {
-      // An element-position binding (a ref): no markup.
+      // An element-position binding (a ref): no markup. A child slot puts the
+      // children's place right inside the element.
+      if (v === SLOT) {
+        const close = next.indexOf('>')
+        if (close !== -1) next = next.slice(0, close + 1) + CHILDREN_PLACE + next.slice(close + 1)
+      }
     } else {
       out += child(v)
     }
@@ -210,14 +223,18 @@ export const LIT: Kit = {
  *   root is laid out as the wrapper's child, as a React block's root is;
  * - a block that draws nothing hides its wrapper, as an empty wrapper is
  *   hidden for a React block that returns null;
- * - a wrapper that fills (`data-pw-fill`) lets the block's root fill it.
+ * - a wrapper that fills (`data-pw-fill`) lets the block's root fill it;
+ * - `<pw-children>` (the first frame's children) draws no box.
  * Engine gap: the engine's own rules (`[data-pw-fill] > :not(style)`,
  * `[data-block-wrapper]:empty`) reach the host, not the block.
  */
 export const HOST_CSS =
   '[data-pw-mount]:has(>[data-pwl]){display:contents}' +
   '[data-block-wrapper]:has(>[data-pw-mount]:empty){display:none}' +
-  ':where([data-pw-surface] [data-pw-fill]>[data-pw-mount]>:not(style)){flex:1 1 auto}'
+  ':where([data-pw-surface] [data-pw-fill]>[data-pw-mount]>:not(style)){flex:1 1 auto}' +
+  // The first frame's place for a container's children draws no box: they lay
+  // out as the container's own children, as they do once it mounts.
+  'pw-children,[data-pw-for]{display:contents}'
 
 /** Puts a stylesheet in the document once (by key). Inline `<style>` is allowed by the app's policy (style-src 'unsafe-inline'). */
 export function ensureCss(key: string, text: string): void {
@@ -262,11 +279,11 @@ export function frameState(): State {
  * element as where the engine draws the block's child blocks
  * (`ctx.placeChildren`), again whenever Lit draws a new element there. The
  * template must not bind that element's content: the children are the engine's.
- * Markup (the first frame) has no children: the engine draws a mount block's
- * own `html()` only.
+ * In markup (the first frame) the element holds `<pw-children></pw-children>`,
+ * where the engine's static paint puts the children's markup.
  */
 export function childSlot(k: Kit, ctx: BlockMountContext, st: State, key = 'slot'): unknown {
-  if (!k.live) return k.nothing
+  if (!k.live) return SLOT
   const cb = (st[`${key}:cb`] ??= (el: Element | undefined) => {
     if (!el || st[key] === el) return
     st[key] = el

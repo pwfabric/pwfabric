@@ -60,10 +60,21 @@ describe('container', () => {
     expectParity([{ id: 'c', type: 'container', props: { direction: 'row', maxWidth: 600, current: true, currentKind: 'page' }, children: kids }])
   })
 
-  it('first frame: the box is drawn from html(), escaped, without its children (the engine draws a mount block’s own html() only)', () => {
+  // The engine moves the children's markup into the place on a server render
+  // only (no document); under jsdom the place stays empty. The built page
+  // (pwf build) carries them: checked in the browser smoke.
+  it('first frame: the box is drawn from html(), escaped, and names the place of its children (<pw-children>)', () => {
     const host = firstFrame([{ id: 'c', type: 'container', props: { landmark: 'header', label: 'A "quoted" <label>' }, children: kids }])
     const header = host.querySelector('header')!
     expect(header.getAttribute('aria-label')).toBe('A "quoted" <label>')
-    expect(header.children.length).toBe(0)
+    const place = header.querySelector(':scope > pw-children')!
+    expect(place.getAttribute('data-pw-for')).toBe('c')
+  })
+
+  it('mounting replaces the first frame: the live children are drawn once, in the box', () => {
+    const r = draw({ id: 'c', type: 'container', props: {}, children: kids })
+    const box = rootOf(r.container, 'c')
+    expect(box.querySelectorAll('button').length).toBe(1)
+    expect(box.querySelector('pw-children')).toBeNull()
   })
 })

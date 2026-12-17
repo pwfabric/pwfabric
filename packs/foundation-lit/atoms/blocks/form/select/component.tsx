@@ -8,7 +8,7 @@
  */
 import type { BlockMountContext, MountedBlock } from '@pwfabric/contracts'
 import { CONTROL_BORDER, CONTROL_HEIGHT, CONTROL_LABEL_STYLE, textOf, type Style } from '../../../lib/_shared-utils.js'
-import { css, LIT, render, takeHost, type Kit, type Props, type State } from '../../../lib/lit-kit.js'
+import { css, LIT, render, takeHost, type Kit, type Props, type State, firstFrame, STR } from '../../../lib/lit-kit.js'
 import { VISUALLY_HIDDEN } from '../../../lib/_forms.js'
 
 const SELECT_TOUCH_CSS = '@media (max-width: 640px), (pointer: coarse) { [data-pw-select-touch] { min-height: 44px; } }'
@@ -158,6 +158,11 @@ function settle(st: SelectState, p: Props): void {
     o.selected = on
   }
   if (!el.multiple && !Array.from(el.options).some((o) => o.selected) && el.options.length > 0) el.selectedIndex = 0
+}
+
+/** The first frame: the label and the select with its options; mount writes the default choice. */
+export function html(props: Props, ctx: BlockMountContext): string {
+  return firstFrame(SELECT_TOUCH_CSS, view(STR, props, ctx, { redraw: () => {} }))
 }
 
 export function mount(el: HTMLElement, props: Props, ctx: BlockMountContext): MountedBlock {

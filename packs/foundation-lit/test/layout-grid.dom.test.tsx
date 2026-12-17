@@ -88,7 +88,9 @@ describe('7 grid spans, bento and a wide footer', () => {
     const css = spanRules(sel, [{ colSpan: 3, rowSpan: 2 }, null, { colSpan: { xs: 2, md: 1 } }], { xs: 2, md: 2, lg: 4 })
     expect(css).toContain(`@media (min-width: 1025px){${sel}>:nth-child(1 of [data-block-wrapper]){grid-column:span 3;grid-row:span 2}`)
     expect(css).toContain(`@media (min-width: 641px) and (max-width: 1024px){${sel}>:nth-child(1 of [data-block-wrapper]){grid-column:span 2;grid-row:span 2}`)
-    expect(css).toContain(`@media (max-width: 640px){${sel}>:nth-child(3 of [data-block-wrapper]){grid-column:span 2}}`)
+    expect(css).toContain(`@media (max-width: 640px){${sel}>:nth-child(3 of [data-block-wrapper]){grid-column:span 2}`)
+    // CHANGED: each rule has a twin for the first frame, where the children sit in the <pw-children> place.
+    expect(css).toContain(`${sel}>[data-pw-for]>:nth-child(3 of [data-block-wrapper]){grid-column:span 2}}`)
     expect(css).not.toMatch(/max-width: 640px\)\{[^@]*nth-child\(1 of/)
     expect(css).not.toContain('nth-child(2 of')
   })
