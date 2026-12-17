@@ -2,7 +2,7 @@ import { describe, expect, it } from 'vitest'
 import { request } from 'node:http'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
-import { hostHeaderAllowed } from '../../commands/lib/host-header.js'
+import { allowedHostName, hostHeaderAllowed } from '../../commands/lib/host-header.js'
 import { startStaticServer } from '../../commands/lib/static-server.js'
 import { safeReturnTo } from '../../host/http.js'
 import { tempDir } from './helpers.js'
@@ -18,6 +18,27 @@ describe('hostHeaderAllowed', () => {
   it('on a wildcard bind takes IP literals but no DNS name', () => {
     expect(hostHeaderAllowed('192.168.1.5:4600', '0.0.0.0')).toBe(true)
     expect(hostHeaderAllowed('rebind.evil.example:4600', '0.0.0.0')).toBe(false)
+  })
+})
+
+describe('extra allowed names (--allow-host)', () => {
+  it('adds exactly the names given, with any port, and nothing else', () => {
+    expect(hostHeaderAllowed('preview.test:4600', '127.0.0.1', ['preview.test'])).toBe(true)
+    expect(hostHeaderAllowed('PREVIEW.test', '127.0.0.1', ['preview.test'])).toBe(true)
+    for (const h of ['evil.example', 'xpreview.test', 'preview.test.evil.example', 'a.preview.test', 'a@preview.test']) {
+      expect(hostHeaderAllowed(h, '127.0.0.1', ['preview.test']), h).toBe(false)
+    }
+    // On a wildcard bind a DNS name is still refused unless named.
+    expect(hostHeaderAllowed('rebind.evil.example', '0.0.0.0', ['preview.test'])).toBe(false)
+    expect(hostHeaderAllowed('preview.test', '0.0.0.0', ['preview.test'])).toBe(true)
+  })
+  it('the default list is empty: 4.4.0 behaviour', () => {
+    expect(hostHeaderAllowed('preview.test', '127.0.0.1')).toBe(false)
+  })
+  it('takes only bare names', () => {
+    expect(allowedHostName(' Preview.Test ')).toBe('preview.test')
+    expect(allowedHostName('[::1]')).toBe('[::1]')
+    for (const bad of ['', '*', '*.test', 'a.test:4600', 'a.test/x', 'http://a.test', 'a@b.test', 'null', 'a b']) expect(allowedHostName(bad), bad).toBeUndefined()
   })
 })
 

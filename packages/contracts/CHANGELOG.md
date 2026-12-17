@@ -21,6 +21,7 @@
 - `definition.events` in a block manifest (`BlockEvent`: `name`, `description`, `payload?`): the events a block emits.
 - `AppInteraction` and its types (`app-interaction.ts`): the Interaction 1.0 contract an app instance offers an agent (observe, invoke at a revision, subscribe).
 - `decideExecution` and the execution types (`isolation.ts`): a host-owned, fail-closed decision (`trusted`, `isolated`, `blocked`) for executable pack content against exact host pins.
+- The `navigate` action takes an optional `target`: `"_top"` loads the address as a document (a page's own document, with its own head and policy) instead of swapping the page in place; `"_self"` or absent keeps the existing behaviour.
 
 ## 4.4.0
 

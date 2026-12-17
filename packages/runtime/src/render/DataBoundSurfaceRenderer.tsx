@@ -2033,8 +2033,12 @@ function DataBoundInner({
     (action: SurfaceAction, values?: Readonly<Record<string, unknown>>) => {
       executeSurfaceAction({
         persistNow, setStateValue, addToStateList, removeFromStateList, refreshSource, fetchAllSources,
-        navigate: url => {
-          if (onNavigateAction?.(url)) return
+        navigate: (url, target) => {
+          // Give the host a chance to handle this in place first (a connected
+          // preview swapping to a sibling page) — unless `target: "_top"` asks
+          // for the document load: the host's in-place swap keeps the old
+          // document's head and policy, a load does not.
+          if (target !== '_top' && onNavigateAction?.(url)) return
           if (isSafeNavigateUrl(url)) window.location.assign(url)
           else console.warn('[surface] blocked unsafe navigate URL:', url)
         },

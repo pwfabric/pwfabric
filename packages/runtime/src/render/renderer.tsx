@@ -326,15 +326,33 @@ const CHILD_LAYOUT_OWNER = 'split-view'
 // FLEX_HOIST_KEYS / LAYOUT_HOIST_KEYS live in scoped-css.ts — the responsive
 // CSS generator must read the SAME list (one hoisting rule, one place).
 
+/** Whether a style value scrolls: `auto`, `scroll` (or `overlay`, its old alias). */
+const scrolls = (v: unknown): boolean => v === 'auto' || v === 'scroll' || v === 'overlay'
+
+/**
+ * A SCROLLER IS A CONTAINING BLOCK. `position` is hoisted to the wrapper (a
+ * sticky or absolute block is placed by its parent), so the block's own root
+ * is static and an absolutely positioned child of a scroller was placed
+ * against something further out — a hidden label stretched the document
+ * instead of scrolling with the content. A block whose style scrolls
+ * (`overflow`, `overflowX` or `overflowY` of `auto`/`scroll`) gets
+ * `position: relative` on its root; nothing else about it changes.
+ */
+function scrollsItsContent(style: Record<string, unknown>): boolean {
+  return scrolls(style['overflow']) || scrolls(style['overflowX']) || scrolls(style['overflowY'])
+}
+
 /** block.style minus the hoisted keys — what the component itself may apply. */
 function stripHoistedStyle(block: Block): Block {
   const style = block.style as Record<string, unknown> | undefined
   if (!style) return block
   let has = false
   for (const key of LAYOUT_HOIST_KEYS) if (style[key] !== undefined) { has = true; break }
-  if (!has) return block
+  const holds = scrollsItsContent(style)
+  if (!has && !holds) return block
   const rest: Record<string, unknown> = { ...style }
   for (const key of LAYOUT_HOIST_KEYS) delete rest[key]
+  if (holds) rest['position'] = 'relative'
   return { ...block, style: rest } as Block
 }
 
@@ -547,6 +565,14 @@ function computeBlockLayoutStyle(
       }
     }
   }
+  // `minHeight` is CARRIED to the wrapper, not hoisted: the component keeps
+  // its own (a hero's `60vh` still sizes its root), and the wrapper — the
+  // flex or grid item — gets the same value. Without it a `minHeight: 0` on a
+  // scroller never reached the item, whose automatic minimum is its content:
+  // the scroller grew with its content and the end of the page was cut off.
+  // (`minWidth` is hoisted above, like `maxWidth`.)
+  const carriedMinHeight = (block.style as React.CSSProperties | undefined)?.minHeight
+  if (carriedMinHeight !== undefined) hoistedStyle.minHeight = carriedMinHeight
   // A MAX-WIDTH BLOCK IS NOT CENTRED UNLESS IT ASKS TO BE. The wrapper used
   // to get `margin: 0 auto` whenever `maxWidth` came without a margin, so a
   // left-aligned reading column needed `margin: '0'` to undo a rule nobody

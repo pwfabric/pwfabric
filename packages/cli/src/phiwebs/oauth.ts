@@ -16,6 +16,8 @@ export type Fetch = typeof fetch
 
 /** The failure code for a client the token endpoint does not know (`invalid_client`). */
 export const CLIENT_UNKNOWN = 'CLIENT_UNKNOWN'
+/** The token endpoint said `invalid_grant`: the refresh token is spent, revoked or expired. The only answer that ends a saved session. */
+export const GRANT_INVALID = 'GRANT_INVALID'
 
 const HTTP_TIMEOUT_MS = 30_000
 
@@ -156,7 +158,8 @@ async function tokenRequest(endpoint: string, form: Record<string, string>, fetc
   const body = (await bodyOf(res)) as Partial<TokenResponse>
   if (!res.ok || typeof body?.access_token !== 'string') {
     const unknownClient = (body as { error?: unknown } | null)?.error === 'invalid_client'
-    throw new CommandFailure(unknownClient ? CLIENT_UNKNOWN : code, serverError(body, res.status))
+    const grantInvalid = code === 'REFRESH_REFUSED' && (body as { error?: unknown } | null)?.error === 'invalid_grant'
+    throw new CommandFailure(unknownClient ? CLIENT_UNKNOWN : grantInvalid ? GRANT_INVALID : code, serverError(body, res.status))
   }
   return body as TokenResponse
 }

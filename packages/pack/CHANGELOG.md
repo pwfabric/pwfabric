@@ -13,6 +13,7 @@
 - Capability manifests are checked: `CAPABILITY_INVALID` (namespace, names, descriptions), `CAPABILITY_NAMESPACE_DUPLICATE`, `CAPABILITY_NOT_CALLABLE` (warning: no namespace, the 4.x form).
 - `checkThemeBlocks(app, sources, { judgeNames })`: with `judgeNames: false` an unknown block name is not reported (its pack is not read); the tokens of known blocks are still checked.
 - `BLOCK_EVENT_INVALID` (error) and `blockEventProblems`: a block manifest's `definition.events` is a list of `{ name, description, payload? }` with unique `<namespace>:<name>` names.
+- `pwf validate` / `pwf build`: the warning `CONTAINER_QUERY_ON_SELF`. A rule inside an `@container` block that selects the very element declaring `container-type` (or `container`) never applies, because a container query is measured on the nearest *ancestor* container. It is read from the CSS in a block's source and from `.css` files, and names the file, the line and the selector. `containerQueryOnSelf` is exported.
 
 ## 4.4.0
 

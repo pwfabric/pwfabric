@@ -1,5 +1,5 @@
 /**
- * `pwf dev [dir] [--port <n>] [--host <name>] [--router <mode>] [--base <path>] [--local-host | --no-host]` —
+ * `pwf dev [dir] [--port <n>] [--host <name>] [--allow-host <name>]... [--router <mode>] [--base <path>] [--local-host | --no-host]` —
  * serves the app locally, rebuilds on every change and reloads the page. Runs
  * until interrupted.
  *
@@ -13,7 +13,8 @@ import { createDevServer, DEFAULT_HOSTNAME, DEFAULT_PORT, HOST_PREFIX, type DevS
 import { createLocalHost } from '../host/index.js'
 import { readAuth } from '../host/definitions.js'
 import type { Command, CommandIO, ParsedArgs } from './types.js'
-import { corsFlags, UsageError } from './lib/flags.js'
+import { allowedHostName } from './lib/host-header.js'
+import { corsFlags, stringFlags, UsageError } from './lib/flags.js'
 import { buildRouting, type BuildRouting } from './build.js'
 
 /** Resolves when the process is asked to stop (Ctrl+C or a termination signal). */
@@ -55,7 +56,13 @@ export async function runDev(args: ParsedArgs, io: CommandIO, options: DevComman
   const hostname = typeof hostFlag === 'string' ? hostFlag : DEFAULT_HOSTNAME
   let cors: string[]
   let routing: BuildRouting
+  let allowHosts: string[]
   try {
+    allowHosts = stringFlags(args, 'allow-host').flatMap((v) => v.split(','))
+    for (const name of allowHosts) {
+      if (allowedHostName(name) === undefined) throw new UsageError(`--allow-host "${name}": give a bare host name or address (no port, path or wildcard)`)
+    }
+    allowHosts = allowHosts.map((n) => allowedHostName(n) as string)
     cors = [...corsFlags(args)]
     routing = buildRouting(args.flags['router'], args.flags['base'])
   } catch (e) {
@@ -123,6 +130,7 @@ export async function runDev(args: ParsedArgs, io: CommandIO, options: DevComman
         root,
         port,
         hostname,
+        ...(allowHosts.length > 0 ? { allowHosts } : {}),
         log: io.out,
         ...(debug ? { debug } : {}),
         ...(localHost !== undefined ? { localHost } : {}),
@@ -157,13 +165,21 @@ export async function runDev(args: ParsedArgs, io: CommandIO, options: DevComman
 export const devCommand: Command = {
   name: 'dev',
   summary: 'Serve the app locally and reload it on every change',
-  usage: `pwf dev [dir] [--port <n>] [--host <name>] [--router <hash|path|auto>] [--base <path>]
+  usage: `pwf dev [dir] [--port <n>] [--host <name>] [--allow-host <name>]... [--router <hash|path|auto>] [--base <path>]
                [--local-host | --no-host] [--as <role>[,<role>]] [--issuer <stand-in|declared>]
                [--cors <origin>]... [--debug]
 
   dir            the app folder (default: the current folder)
   --port <n>     port to listen on (default ${DEFAULT_PORT}; 0 picks a free one)
   --host <name>  interface to bind (default ${DEFAULT_HOSTNAME})
+  --allow-host <name>
+                 also answer requests whose Host header is this name (a bare
+                 host name or address, exact, no port or wildcard; repeat or
+                 comma-separate for more), for a preview reached through a
+                 proxy or a name of its own. It only adds names: every other
+                 Host but localhost and the interface's own is still refused
+                 with 403, which keeps a page on another site from reaching
+                 the dev host by DNS rebinding.
   --router <mode>
                  how the app routes, as pwf build --router (default hash)
   --base <path>  the path the app is served under, for path and auto, as

@@ -7,7 +7,8 @@ export interface ActionEffects {
   removeFromStateList(key: string, index: unknown): void
   refreshSource(sourceId: string): unknown
   fetchAllSources(): unknown
-  navigate(url: string): void
+  /** `target: '_top'` asks for a document load, never the host's in-place swap. */
+  navigate(url: string, target?: '_self' | '_top'): void
   runWrite(action: Extract<SurfaceAction,{type:'write'}>): unknown
   runDownload(action: Extract<SurfaceAction,{type:'download'}>): unknown
   runCapability(action: Extract<SurfaceAction,{type:'capability'}>): unknown
@@ -24,7 +25,7 @@ export function executeSurfaceAction(e: ActionEffects, action: SurfaceAction, va
     case 'refreshAll': e.fetchAllSources(); break
     case 'showBlock': e.setStateValue('__show:' + action.blockId,true); break
     case 'hideBlock': e.setStateValue('__show:' + action.blockId,false); break
-    case 'navigate': e.navigate(action.url); break
+    case 'navigate': e.navigate(action.url, action.target); break
     case 'write': void e.runWrite(action); break
     case 'download': void e.runDownload(action); break
     case 'capability': void e.runCapability(action); break

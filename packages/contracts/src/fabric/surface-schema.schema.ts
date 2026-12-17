@@ -357,7 +357,9 @@ const pageActionSchemas = [
   z.object({ type: z.literal('refreshAll') }),
   z.object({ type: z.literal('showBlock'), blockId: z.string().min(1) }),
   z.object({ type: z.literal('hideBlock'), blockId: z.string().min(1) }),
-  z.object({ type: z.literal('navigate'), url: z.string().min(1) }),
+  // `target: "_top"` loads `url` as a document (a page's own document, with its own head and policy)
+  // instead of swapping the page in place; absent or `"_self"`, the page is followed as a link would be.
+  z.object({ type: z.literal('navigate'), url: z.string().min(1), target: z.enum(['_self', '_top']).optional() }),
   /**
    * Save a FILE the visitor may read through a connection: `GET` of `path`
    * (an address on the connection's host, starting with `/`) with the

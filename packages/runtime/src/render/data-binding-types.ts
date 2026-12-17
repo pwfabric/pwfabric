@@ -157,7 +157,7 @@ export type SurfaceAction =
   | { readonly type: 'refreshAll' }
   | { readonly type: 'showBlock'; readonly blockId: string }
   | { readonly type: 'hideBlock'; readonly blockId: string }
-  | { readonly type: 'navigate'; readonly url: string }
+  | { readonly type: 'navigate'; readonly url: string; readonly target?: '_self' | '_top' }
   /** Save a file through a connection with the visitor's token (see the contracts schema, `download`). */
   | DownloadAction
   | WriteAction

@@ -16,19 +16,31 @@ function hostPart(header: string | undefined): string | undefined {
 const WILDCARD = new Set(['', '0.0.0.0', '::', '[::]'])
 const IP_LITERAL = /^(?:\d{1,3}(?:\.\d{1,3}){3}|\[[0-9a-f:.]+\])$/
 
-/** Whether a request with this Host header may be answered by a server listening on `configured`. */
-export function hostHeaderAllowed(header: string | undefined, configured: string): boolean {
+/** A name `--allow-host` may add: a bare host name or address, no port, path, wildcard or credentials. */
+export function allowedHostName(value: string): string | undefined {
+  const name = value.trim().toLowerCase()
+  if (name === '' || name === 'null' || name.includes('*')) return undefined
+  return /^(\[[0-9a-f:.]+\]|[a-z0-9]([a-z0-9._-]*[a-z0-9])?)$/.test(name) ? name : undefined
+}
+
+/**
+ * Whether a request with this Host header may be answered by a server listening on `configured`.
+ * `extra` are further names the person who started the server allowed (`pwf dev --allow-host`):
+ * they only add names; nothing else about the check changes.
+ */
+export function hostHeaderAllowed(header: string | undefined, configured: string, extra: readonly string[] = []): boolean {
   const host = hostPart(header)
   if (host === undefined) return false
   if (host === 'localhost' || host === '127.0.0.1' || host === '[::1]') return true
+  if (extra.includes(host)) return true
   const own = configured.toLowerCase()
   if (WILDCARD.has(own)) return IP_LITERAL.test(host)
   return host === own || host === `[${own}]`
 }
 
 /** Answers 403 and returns `true` when the Host is not allowed. */
-export function refuseForeignHost(req: IncomingMessage, res: ServerResponse, configured: string): boolean {
-  if (hostHeaderAllowed(req.headers.host, configured)) return false
+export function refuseForeignHost(req: IncomingMessage, res: ServerResponse, configured: string, extra: readonly string[] = []): boolean {
+  if (hostHeaderAllowed(req.headers.host, configured, extra)) return false
   res.writeHead(403, { 'content-type': 'text/plain; charset=utf-8', 'cache-control': 'no-store' }).end('forbidden host\n')
   return true
 }

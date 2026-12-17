@@ -82,6 +82,8 @@ export interface FakeAuth {
   readonly accessTokens: Set<string>
   /** Make every refresh fail with invalid_grant. */
   refuseRefresh: boolean
+  /** Make every refresh answer this status with a body that is no token (a bad moment of the auth service). */
+  failRefreshWith: number | undefined
   close(): Promise<void>
 }
 
@@ -100,6 +102,7 @@ export async function startFakeAuth(options: FakeAuthOptions = {}): Promise<Fake
     revoked: [],
     accessTokens: new Set(),
     refuseRefresh: false,
+    failRefreshWith: undefined,
     close: async () => {},
   }
   const issue = (scope: string): Record<string, unknown> => {
@@ -162,6 +165,8 @@ export async function startFakeAuth(options: FakeAuthOptions = {}): Promise<Fake
       }
       if (form['grant_type'] === 'refresh_token') {
         const rt = form['refresh_token'] ?? ''
+        if (state.failRefreshWith) return send(res, state.failRefreshWith, { error: 'server_error' })
+        if (state.failRefreshWith) return send(res, state.failRefreshWith, { error: 'server_error' })
         if (state.refuseRefresh || !refreshTokens.delete(rt)) return send(res, 400, { error: 'invalid_grant', error_description: 'refresh token is invalid' })
         return send(res, 200, issue(scope))
       }

@@ -21,6 +21,8 @@ Depends on the core with `^5.0.0`.
 - `SOURCE_DATE_EPOCH` sets `publish.json`'s `publishedAt` for a reproducible build.
 - The static first paint runs in an isolated sandbox (`isolated-vm`, an optional dependency pinned to 6.2.0): block, shared-module and capability code gets no Node APIs, every call has a time limit (5 s per page, 20 s per load step) and the isolate a memory limit (128 MB); page data goes in as text and the HTML comes out as text. One isolate serves a whole build. `PWF_SANDBOX_MEMORY_MB` and `PWF_SANDBOX_TIMEOUT_MS` change the limits; the in-process `node:vm` path is gone. Random bytes (the mount-children nonce) come from the host through one callback.
 - Where `isolated-vm` cannot be loaded (no prebuilt binary for the platform or Node version) the first frame is skipped with one warning per build (`STATIC_PAINT_SANDBOX_UNAVAILABLE`) and pages render in the browser; `PWF_REQUIRE_SANDBOX=1` makes that an error (`STATIC_PAINT_SANDBOX_REQUIRED`), for a CI that must ship a first frame.
+- `pwf validate` / `pwf build` report `CONTAINER_QUERY_ON_SELF` (see `@pwfabric/pack`).
+- `pwf dev --allow-host <name>` (repeatable, or comma-separated): also answers a request whose Host header is that bare name. It only adds names: every other Host but localhost and the interface's own is still refused with 403.
 
 ### Changed
 
@@ -32,6 +34,9 @@ Depends on the core with `^5.0.0`.
 - `pwf validate` of a pack folder no longer reports `THEME_BLOCK_UNKNOWN` for a block of a pack it requires but does not pin (a theme pack styling foundation's blocks); unknown names are judged when every required pack is read.
 - Inline styles that hold `url(` or `@import` are no longer moved into `assets/frame.css`, where a relative address would resolve against another base.
 - The first frame no longer draws the signed-out state: the account control is left unknown and the client fills it once the session is known (see `@pwfabric/runner`).
+- The content security policy opens `img-src`, `media-src` and `frame-src` for an address only when a prop that can hold one carries it, alone: a `placeholder`, `label`, `title`, `alt`, `text`, `description`, `helpText` or similar prop, and a sentence that merely starts with an address, no longer open the policy for it. `publish.json` `csp.unresolved` entries for a media address whose origin is an expression carry `directives` (`img-src`, `media-src`, `frame-src`), the directives a host that learns the origin at run time extends; see the README, "A host that extends the policy".
+- `pwf dev` holds its requests until the first build is done; it answered 404 to every address while it was building.
+- `pwf` no longer forgets the saved session on any failed refresh: it is deleted only when the token endpoint answers `invalid_grant`. A network error, a 5xx or another error keeps it and is reported as it is.
 
 ## 4.4.0
 
