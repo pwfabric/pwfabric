@@ -226,7 +226,7 @@ describe('the runner rewrites none of the app’s text', () => {
     // It used to be found by its English/Turkish prefix and overwritten; an
     // app writes `{{me.name}}` instead.
     const blocks: SurfaceBlockNode[] = [
-      { id: 'n', type: 'navbar', props: { rightInfo: [{ value: 'Welcome, guest' }], avatarName: 'guest' } },
+      { id: 'n', type: 'navbar', props: { logoText: 'Welcome, guest', avatarName: 'guest' } },
     ]
     const out = applyAccountControl(blocks, {
       declaration: undefined,
@@ -627,7 +627,7 @@ describe('applyAccountControl — the slot is drawn only where there is a door',
 
   it('no door + account declared + a stale visitor: no control, and the page as the app wrote it', () => {
     const tree: SurfaceBlockNode[] = [
-      { id: 'n', type: 'navbar', props: { rightInfo: [{ value: 'Welcome, guest' }] } },
+      { id: 'n', type: 'navbar', props: { logoText: 'Welcome, guest' } },
     ]
     const out = applyAccountControl(tree, {
       ...common,

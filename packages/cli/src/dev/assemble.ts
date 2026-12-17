@@ -18,7 +18,7 @@ import { shipCapabilities } from './capabilities.js'
 import { moduleShims } from './module-shims.js'
 import { blockModuleShims } from '@pwfabric/core/host-imports'
 import { createHash as admissionHash } from 'node:crypto'
-import { appIconsOf, ambiguousBlockTypeMessage, BLOCK_TYPE_AMBIGUOUS, blockPropDescriptors, blockTypeFirstUses, blockTypeNames, checkBlockIds, resolveBlockType, checkReceiptBlockProps, hashPack, publicReservedReason, publicScriptReason, unknownBlockTypeIssue } from '@pwfabric/pack'
+import { appIconsOf, sanitizeIconSvg, ambiguousBlockTypeMessage, BLOCK_TYPE_AMBIGUOUS, blockPropDescriptors, blockTypeFirstUses, blockTypeNames, checkBlockIds, resolveBlockType, checkReceiptBlockProps, hashPack, publicReservedReason, publicScriptReason, unknownBlockTypeIssue } from '@pwfabric/pack'
 import {
   addressTable,
   catalogueFor,
@@ -1094,7 +1094,27 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   // them before their pack's set (`context.icons`).
   const appIcons = appIconsOf(app.folder.files)
   diagnostics.push(...appIconFindings(appIcons))
-  const icons = Object.keys(appIcons.icons).length > 0 ? appIcons.icons : undefined
+  // A pinned pack's own icon set (`atoms/icons/icons.json`, e.g. a pack of
+  // brand marks): the icons the app names reach the blocks the same way, after
+  // the app's own. Only the names the app's documents use, so a page does not
+  // carry a whole set it never draws.
+  const packIcons: Record<string, readonly string[]> = {}
+  for (const dependency of sources.packs) {
+    const bytes = dependency.folder.files.get('atoms/icons/icons.json')
+    if (!bytes) continue
+    let set: unknown
+    try { set = JSON.parse(new TextDecoder().decode(bytes)) } catch { continue }
+    const table = isRecord(set) && isRecord(set['icons']) ? set['icons'] : undefined
+    if (!table) continue
+    for (const [name, drawing] of Object.entries(table)) {
+      if (name in appIcons.icons || name in packIcons || !appText.includes(`"${name}"`)) continue
+      if (!Array.isArray(drawing) || !drawing.every((d) => typeof d === 'string')) continue
+      const clean = sanitizeIconSvg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">${(drawing as string[]).join('')}</svg>`)
+      if (!clean.unreadable && clean.paths.length > 0) packIcons[name] = clean.paths
+    }
+  }
+  const allIcons = { ...packIcons, ...appIcons.icons }
+  const icons = Object.keys(allIcons).length > 0 ? allIcons : undefined
   // The app in a sentence (`app/plan.json` `description`): every page's
   // <meta name="description"> that states none of its own.
   const appDescription = textOf(plan, 'description')
