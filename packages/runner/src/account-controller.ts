@@ -136,9 +136,9 @@ export function createAccountController(deps: AccountControllerDeps): AccountCon
 
   const signOut = async (): Promise<void> => {
     const app = deps.getAppSession()
-    // Best effort: `revokeAppSession` swallows a network failure, and the
-    // local clear below happens either way.
-    if (app) await revokeAppSession(deps.auth, app.token)
+    // The page stops using the session first, then the server revokes it: a
+    // request the page sent while the revoke was on its way carried a token
+    // that was already dead, and came back 401.
     if (deps.bridge?.session) deps.bridge.logout()
     deps.clearAppSession()
     // Before anything is drawn again: a re-render must never show the previous
@@ -146,6 +146,9 @@ export function createAccountController(deps: AccountControllerDeps): AccountCon
     deps.clearCaches()
     deps.regate()
     deps.rerender()
+    // Best effort: `revokeAppSession` swallows a network failure; the visitor
+    // is signed out locally either way.
+    if (app) await revokeAppSession(deps.auth, app.token)
   }
 
   const controller: AccountController = {

@@ -265,10 +265,13 @@ const PROJECT: PwappProject = { entrySurfaceId: 'home', surfaceReceiptFiles: {ho
 
 describe('createAccountController — sign-out', () => {
   it('clears the platform session, the bridge and the data cache, then re-gates and re-renders', async () => {
-    const fetchMock = vi.fn(async () => ({ ok: true }))
+    const order: string[] = []
+    const fetchMock = vi.fn(async (url: string) => {
+      order.push(`revoke ${url}`)
+      return { ok: true }
+    })
     vi.stubGlobal('fetch', fetchMock)
     const bridge = fakeBridge(issuer({ id: 'u' }))
-    const order: string[] = []
     const deps = {
       project: PROJECT,
       auth: { provider: 'password', logoutUrl: 'https://api/x/logout' } as PwappAuth,
@@ -299,8 +302,9 @@ describe('createAccountController — sign-out', () => {
     expect(deps.clearAppSession).toHaveBeenCalled()
     expect(deps.clearCaches).toHaveBeenCalled()
     // The caches are gone BEFORE anything is drawn again — a re-render must
-    // never show the previous visitor's rows.
-    expect(order).toEqual(['session', 'caches', 'regate', 'rerender'])
+    // never show the previous visitor's rows. The page stops using the token
+    // before the server revokes it: nothing goes out with a dead token.
+    expect(order).toEqual(['session', 'caches', 'regate', 'rerender', 'revoke https://api/x/logout', 'revoke /_auth/logout'])
   })
 
   it('a network failure on revoke still signs the visitor out locally', async () => {
