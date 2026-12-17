@@ -134,17 +134,13 @@ production use is what the licence governs.
 
 ## Packs
 
-A pack is a separate work with a licence of its own; the licences of this
-repository do not cover it. The Licensor's first-party packs, `foundation` and
-`widgets` among them, are proprietary: they are not open source, not
-source-available and not under the Business Source License. They are available
-only to PhiWebs subscribers and to holders of a commercial licence, from the
-Licensor's service, with a signed-in account, under the Licensor's terms. The
-community grant covers the engine, not these packs: an individual who uses the
-engine under the grant writes their own packs or uses packs of others. Versions of
-`foundation` and `widgets` that were released under the Apache License 2.0 stay
-under that licence for everyone who has a copy; they are no longer published.
-Packs you write are yours, under whatever terms you choose. `pwf build` copies
+A pack is a separate work with a licence of its own. `@pwpack/foundation`, in
+`packs/foundation`, is under the Apache License 2.0 (see above). Every other
+first-party pack of the Licensor (`@pwpack/phiwebs/*`, `@pwpack/phimajor/*`) is
+proprietary: not open source, not source-available and not under the Business
+Source License; it is available from the PhiWebs market under the Licensor's
+terms. The community grant covers the engine and the foundation, not those
+packs. Packs you write are yours, under whatever terms you choose. `pwf build` copies
 the `LICENSE` and `NOTICE` of each pack an app uses into the built app's
 `LICENSES/` folder, whatever that licence is.
 

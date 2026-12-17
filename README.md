@@ -77,40 +77,22 @@ releases) and, for internal prereleases, on GitHub Packages.
 
 ```bash
 npm install -g @pwfabric/cli
-pwf login        # sign in to PhiWebs (subscription or commercial licence)
-pwf create my-app --foundation @pwpack/foundation
+pwf create my-app
 cd my-app
 pwf dev          # serves the app and reloads on every change
 pwf build        # writes the static app to .pwf/out/
 ```
 
 An app's blocks and themes come from packs, and every app stands on a
-foundation pack: a pack that carries the basic blocks, shells and themes.
-`--foundation` takes its `.pwpack` file or its folder, or the PhiWebs pack id
-`@pwpack/foundation`. The Licensor's own packs (`foundation`, and `widgets`
-for the occasional blocks) are not part of this repository and are not open
-source: they are proprietary and available only to PhiWebs subscribers and
-commercial licensees, from the Licensor's service, with a signed-in account
-(`pwf login`). Signed in to a [PhiWebs](https://phiwebs.com) workspace that
-has a subscription or a commercial licence,
-`pwf create my-app --foundation @pwpack/foundation` and
-`pwf add @pwpack/phiwebs/widgets` download them from it. They are not available
-anonymously or under the community grant (see
-[LICENCE.md](./LICENCE.md#packs)). The engine itself stays usable under the
-community grant: a foundation pack you wrote yourself works the same way.
+foundation pack: the basic blocks, one theme with its dark mode, the icons and
+the REST connector. `@pwpack/foundation` is open source (Apache License 2.0),
+lives in this repository (`packs/foundation`) and ships inside `pwf`, so
+`pwf create` needs no download and no account. `--foundation` takes another
+foundation's `.pwpack` file or folder instead. More packs (widgets, themes,
+patterns, connectors, solutions) are added with `pwf add`, from a `.pwpack`,
+a folder or, signed in with `pwf login`, a pack id of the PhiWebs market.
 
-Without `--foundation`, `pwf create` looks for the foundation pack itself:
-signed in, it downloads `@pwpack/foundation` from your PhiWebs workspace;
-otherwise, or when that fails, it takes the highest version found in the packs
-folder of pwf's config folder, where a subscriber or licensee who received the
-pack as a `.pwpack` file puts it:
-
-| System | Folder |
-|---|---|
-| Windows | `%APPDATA%\pwfabric\packs` |
-| macOS, Linux | `$XDG_CONFIG_HOME/pwfabric/packs`, or `~/.config/pwfabric/packs` |
-
-Declare the block in `atoms/blocks/content/price/manifest.json`. Put its prop declarations in `definition.props`. The adjacent `component.tsx` can use a default export. The compiler emits the named `Component` binding used by the runtime loader.
+A block of your own lives in the app folder. Declare it in `atoms/blocks/content/price/manifest.json`. Put its prop declarations in `definition.props`. The adjacent `component.tsx` can use a default export. The compiler emits the named `Component` binding used by the runtime loader.
 
 ```tsx
 export default function Price({ props }: { props: { amount: number, currency: string } }) {
