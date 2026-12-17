@@ -460,14 +460,37 @@ export function firstPaintData(input: {
  * Texts keep their order of first appearance; `css` is empty when no text is
  * shared.
  */
+/**
+ * True when a style text means the same in assets/frame.css as inline in the
+ * document: no `@import`, and every `url(...)` a `data:` URL or an address
+ * that does not depend on the document's (`/x`, `https://…`, `#id` is not:
+ * it names the document). A relative URL would change its base when moved.
+ */
+export function relocatableCss(text: string): boolean {
+  if (/@import\b/i.test(text)) return false
+  const re = /\burl\s*\(\s*/gi
+  while (re.exec(text) !== null) {
+    let i = re.lastIndex
+    const quote = text[i] === '"' || text[i] === "'" ? text[i] : ''
+    if (quote) i++
+    const end = quote ? text.indexOf(quote, i) : text.indexOf(')', i)
+    if (end < 0) return false
+    const target = text.slice(i, end).trim()
+    if (!/^(?:data:|https?:\/\/|\/(?!\/))/i.test(target)) return false
+    re.lastIndex = end + 1
+  }
+  return true
+}
+
 export function shareFrameStyles(pages: readonly PaintedPage[]): { pages: PaintedPage[]; css: string } {
   const STYLE = /<style([^>]*)>([\s\S]*?)<\/style>/g
   const seen = new Map<string, number>()
   for (const page of pages) {
-    for (const text of new Set([...page.html.matchAll(STYLE)].map((m) => m[2] as string))) {
-      // Relative URLs in inline CSS resolve against the document. Moving
-      // those rules to assets/frame.css silently changes their base.
-      if (text !== '' && !/\burl\s*\(|@import\b/i.test(text)) seen.set(text, (seen.get(text) ?? 0) + 1)
+    // Every occurrence counts: a block placed ten times on one page writes its
+    // rules ten times, and they are sent once like a rule two pages share.
+    for (const m of page.html.matchAll(STYLE)) {
+      const text = m[2] as string
+      if (text !== '' && relocatableCss(text)) seen.set(text, (seen.get(text) ?? 0) + 1)
     }
   }
   const shared = new Map<string, number>()

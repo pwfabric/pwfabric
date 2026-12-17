@@ -7,6 +7,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { RUNTIME_CONTRACT } from '@pwfabric/contracts'
+import { satisfiesSemverRange } from '@pwfabric/contracts/pack'
 import { CommandFailure } from './failure.js'
 
 /** The order `pwpack.json` members are written in. Members not listed follow, in their original order. */
@@ -98,9 +99,17 @@ export function upsertPin(doc: IdentityJson, pin: PackPin): void {
 }
 
 /** Adds `{ id, range }` to `requires`, or updates the entry (object or bare name) for that id. */
-export function upsertRequirement(doc: IdentityJson, id: string, range: string): void {
+export function upsertRequirement(doc: IdentityJson, id: string, range: string, version?: string): void {
   const list = Array.isArray(doc.requires) ? [...(doc.requires as unknown[])] : []
   const at = list.findIndex((r) => r === id || (r !== null && typeof r === 'object' && (r as { id?: unknown }).id === id))
+  // A range the author wrote that the installed version satisfies is kept
+  // (`^4.1.0` stays `^4.1.0`, not widened to `^4.0.0`); one it excludes is
+  // replaced, so the pin and the requirement agree.
+  const current = at >= 0 && list[at] !== null && typeof list[at] === 'object' ? (list[at] as { range?: unknown }).range : undefined
+  if (version !== undefined && typeof current === 'string' && satisfiesSemverRange(version, current)) {
+    doc.requires = list
+    return
+  }
   const entry = { id, range }
   if (at >= 0) list[at] = entry
   else list.push(entry)

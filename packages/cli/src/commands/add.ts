@@ -121,9 +121,10 @@ async function installPack(root: string, doc: IdentityJson, incoming: PackFolder
   const hash = hashPack(content)
   await writePackFolder(cacheDir(root, id, version), content)
   upsertPin(doc, { id, version, hash })
-  upsertRequirement(doc, id, caretRange(version))
+  upsertRequirement(doc, id, caretRange(version), version)
   await writeIdentityFile(root, doc)
-  return { id, version, hash, cachedIn: cacheRelDir(id, version), range: caretRange(version) }
+  const kept = (Array.isArray(doc.requires) ? (doc.requires as { id?: string; range?: string }[]) : []).find((r) => r && typeof r === 'object' && r.id === id)?.range
+  return { id, version, hash, cachedIn: cacheRelDir(id, version), range: kept ?? caretRange(version) }
 }
 
 /** Where the PhiWebs session lives and which services it talks to, for a pack named by its id; tests replace each. */
