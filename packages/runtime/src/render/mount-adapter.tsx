@@ -41,52 +41,64 @@ function attr(value: string): string {
   return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#x27;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
 }
 
+/** The marker nonce of the server render in progress (inlineMountChildrenOf); null otherwise. */
+let renderNonce: string | null = null
+
+function randomNonce(): string {
+  const bytes = new Uint8Array(16)
+  globalThis.crypto.getRandomValues(bytes)
+  return Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
 /**
- * The first frame of a page with `mount` containers, children in place.
+ * Renders a page on the server and puts each `mount` container's children
+ * into its first frame.
  *
- * On the server a `mount` container cannot hand React its own markup with
- * the children inside it: React writes the block's `html()` as one string. So
- * the server writes the children beside it in a `<template data-pw-mount-children>`,
- * and this moves each template's content into the container's
- * `<pw-children data-pw-for>` (outermost first, so nested containers work),
- * removing the template. In the browser the page hydrates against the moved
- * markup: the container's element is the block's (React does not compare
- * it), and its children are drawn live once the block calls `placeChildren`.
- * A container whose `html()` names no place keeps no children in the first frame.
+ * React writes a block's `html()` as one string, so it cannot place the
+ * block's children inside it. The server writes them beside the block between
+ * two markers instead, and this moves them into the container's
+ * `<pw-children>`. The markers and the place carry a nonce drawn for this
+ * render only: nothing a page draws (a record's text, a block's own HTML, a
+ * script's content) can forge or close one, so a match is exact and no tag
+ * is counted. In the browser the page hydrates against the moved markup; the
+ * live children replace the copy once the block calls `placeChildren`. A
+ * container whose `html()` names no place keeps no children in the first frame.
  */
-export function inlineMountChildren(html: string): string {
-  const OPEN = '<template data-pw-mount-children="'
-  let out = html
-  for (let guard = 0; guard < 10_000; guard++) {
-    const start = out.indexOf(OPEN)
-    if (start === -1) return out
-    const idEnd = out.indexOf('"', start + OPEN.length)
-    const id = out.slice(start + OPEN.length, idEnd)
-    const contentStart = out.indexOf('>', idEnd) + 1
-    // The matching </template>: templates may nest (a container in a container).
-    let depth = 1
-    let at = contentStart
-    let contentEnd = -1
-    while (depth > 0) {
-      const nextOpen = out.indexOf('<template', at)
-      const nextClose = out.indexOf('</template>', at)
-      if (nextClose === -1) return out
-      if (nextOpen !== -1 && nextOpen < nextClose) {
-        depth++
-        at = nextOpen + 9
-      } else {
-        depth--
-        at = nextClose + 11
-        if (depth === 0) contentEnd = nextClose
-      }
-    }
-    const content = out.slice(contentStart, contentEnd)
-    out = out.slice(0, start) + out.slice(contentEnd + 11)
-    const place = `<${MOUNT_CHILDREN_TAG} data-pw-for="${id}"></${MOUNT_CHILDREN_TAG}>`
-    const i = out.indexOf(place)
-    if (i !== -1) out = out.slice(0, i) + `<${MOUNT_CHILDREN_TAG} data-pw-for="${id}">` + content + out.slice(i + place.length - `</${MOUNT_CHILDREN_TAG}>`.length)
+export function inlineMountChildrenOf(render: () => string): string {
+  const nonce = randomNonce()
+  renderNonce = nonce
+  let html: string
+  try {
+    html = render()
+  } finally {
+    renderNonce = null
   }
-  return out
+  return inlineMountChildren(html, nonce)
+}
+
+/** The moving step of {@link inlineMountChildrenOf}, for the markers of one render's nonce. */
+export function inlineMountChildren(html: string, nonce: string): string {
+  const open = `<template data-pw-mount-children="${nonce}:`
+  let out = html
+  for (;;) {
+    const start = out.indexOf(open)
+    if (start === -1) break
+    const idEnd = out.indexOf('"', start + open.length)
+    const key = `${nonce}:${out.slice(start + open.length, idEnd)}`
+    const contentStart = out.indexOf('>', idEnd) + 1
+    const end = `<template data-pw-mount-end="${key}"></template>`
+    const close = out.indexOf(end, contentStart)
+    if (contentStart === 0 || close === -1) break
+    // Drop the start marker's own closing tag: the content is everything up to the end marker.
+    const opened = out.slice(contentStart, close)
+    const content = opened.endsWith('</template>') ? opened.slice(0, -'</template>'.length) : opened
+    out = out.slice(0, start) + out.slice(close + end.length)
+    const place = `<${MOUNT_CHILDREN_TAG} data-pw-for="${key}"></${MOUNT_CHILDREN_TAG}>`
+    const at = out.indexOf(place)
+    if (at !== -1) out = out.slice(0, at) + `<${MOUNT_CHILDREN_TAG} data-pw-for="${key}">${content}</${MOUNT_CHILDREN_TAG}>` + out.slice(at + place.length)
+  }
+  // The places keep the plain block id, as the browser's own render names them.
+  return out.split(`data-pw-for="${nonce}:`).join('data-pw-for="')
 }
 
 /** The renderer component that hosts one `mount` block. */
@@ -139,14 +151,16 @@ export function componentFromMount(mod: MountModule): BlockComponent {
         const frame = String(html(props as Readonly<Record<string, unknown>>, contextOf(new AbortController().signal)) ?? '')
         // Name the children's place with this placement, for the static paint (inlineMountChildren).
         const empty = `<${MOUNT_CHILDREN_TAG}></${MOUNT_CHILDREN_TAG}>`
-        return frame.includes(empty) ? frame.replace(empty, `<${MOUNT_CHILDREN_TAG} data-pw-for="${attr(block.id)}"></${MOUNT_CHILDREN_TAG}>`) : frame
+        const key = renderNonce !== null ? `${renderNonce}:${attr(block.id)}` : attr(block.id)
+        return frame.includes(empty) ? frame.replace(empty, `<${MOUNT_CHILDREN_TAG} data-pw-for="${key}"></${MOUNT_CHILDREN_TAG}>`) : frame
       } catch (err) {
         console.error(`[pwfabric] block "${block.type}" html() failed:`, err)
         return ''
       }
     })
-    // On the server: the children go beside the frame, for inlineMountChildren to move in.
-    const onServer = typeof document === 'undefined'
+    // On the server, inside inlineMountChildrenOf: the children go beside the
+    // frame, between this render's markers, to be moved in.
+    const nonce = typeof document === 'undefined' ? renderNonce : null
 
     const mounted = React.useRef<{ handle: MountedBlock | void; controller: AbortController } | null>(null)
     const start = React.useCallback(() => {
@@ -204,7 +218,12 @@ export function componentFromMount(mod: MountModule): BlockComponent {
     return (
       <>
         <div ref={ref} data-block-id={block.id} data-pw-mount="" dangerouslySetInnerHTML={{ __html: first }} />
-        {onServer && children && first.includes(`data-pw-for=`) ? <template data-pw-mount-children={block.id}>{children}</template> : null}
+        {nonce !== null && children && first.includes(`data-pw-for="${nonce}:`) ? (
+          <>
+            <template data-pw-mount-children={`${nonce}:${block.id}`}>{children}</template>
+            <template data-pw-mount-end={`${nonce}:${block.id}`} />
+          </>
+        ) : null}
         {slot && children ? createPortal(children, slot) : null}
       </>
     )

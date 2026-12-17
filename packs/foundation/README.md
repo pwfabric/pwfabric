@@ -28,7 +28,6 @@ foundation/
 ├── test/            the pack's tests (never shipped)
 └── atoms/
     ├── blocks/        the core block vocabulary (manifest.json + component.tsx)
-    ├── capabilities/  entities · persistence · navigation · interaction
     ├── appearance/    the base theme (theme-base, with its dark mode)
     ├── patterns/      block arrangements (pure JSON, no code)
     ├── icons/         the icon dictionary (icons.json)

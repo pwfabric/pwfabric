@@ -173,7 +173,7 @@ export type { SurfaceData } from './surface-data-context.js'
 
 // The app's words (`plan.json` `messages`), for the words a block draws itself
 export { AppLocaleContext, AppMessagesContext, useAppMessage, useAppMessages } from './app-messages.js'
-export { componentFromMount, inlineMountChildren, isMountModule, MOUNT_CHILDREN_TAG, type MountModule } from './mount-adapter.js'
+export { componentFromMount, inlineMountChildren, inlineMountChildrenOf, isMountModule, MOUNT_CHILDREN_TAG, type MountModule } from './mount-adapter.js'
 export { formatMessage, messageOf, appMessagesOf, pluralProblems, messageHelpers, readsMessages } from './messages.js'
 export type { AppMessages, MessageVars } from './messages.js'
 
