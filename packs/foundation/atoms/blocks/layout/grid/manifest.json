@@ -1,0 +1,204 @@
+{
+  "id": "layout.grid",
+  "kind": "block",
+  "version": "1.0.0",
+  "category": "layout",
+  "name": "grid",
+  "state": "stable",
+  "knowledge": {
+    "purpose": "Responsive multi-column grid that lays out children in evenly distributed columns",
+    "useCases": [
+      "Marketing feature grid (3 or 4 cards across)",
+      "Pricing tier comparison row",
+      "Image gallery thumbnail layout"
+    ],
+    "composesWith": [
+      "layout.section",
+      "layout.container",
+      "container.card",
+      "media.image"
+    ],
+    "antiPatterns": [
+      "Single-column or simple flex layout — use layout.container",
+      "Nested grids as direct children — wrap inner grid in a container first",
+      "Tabular data with rows + columns — a grid lays out tiles; it has no header row and no column alignment"
+    ],
+    "implementation": "Further use cases:\n- Dashboard tile arrangement that reflows on mobile\nEQUAL CARDS: alignItems \"stretch\" makes every cell's block fill the row's height, repeated cards included (\"repeat\" on the card). Inside such a card, pin the price or footer row to the bottom with style {\"marginTop\": \"auto\"} on that row, so it lines up across the row whatever the title's length.\nSPANS (bento, asymmetric splits): `spans` lists, in child order, how many tracks each child spans — [{\"colSpan\":2,\"rowSpan\":2},{\"colSpan\":2},null,null] for a 2×2 lead tile beside 1×1 tiles in a columns 4 grid. A number applies from a tablet up (a phone stacks); {\"xs\":2} sets the phone too. Never style.gridColumn / gridRow by hand. Pattern `bento` places one."
+  },
+  "definition": {
+    "props": [
+      {
+        "name": "columns",
+        "type": "number",
+        "jsonSchema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 12
+        },
+        "bindable": false,
+        "default": 2
+      },
+      {
+        "name": "columnsXs",
+        "type": "number",
+        "jsonSchema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 6,
+          "description": "Columns on a phone (640px and below). Unset = one column. Set 2 for small tiles (stats, shortcuts) that should sit side by side on a phone."
+        },
+        "bindable": false
+      },
+      {
+        "name": "gap",
+        "type": "number | string",
+        "jsonSchema": {
+          "type": [
+            "number",
+            "string"
+          ],
+          "description": "Space between cells: a number of pixels or a CSS length. Unset → the theme grid gap."
+        },
+        "bindable": false
+      },
+      {
+        "name": "minChildWidth",
+        "type": "number | string",
+        "jsonSchema": {
+          "type": [
+            "number",
+            "string"
+          ]
+        },
+        "bindable": false
+      },
+      {
+        "name": "alignItems",
+        "type": "\"start\" | \"center\" | \"end\" | \"stretch\" | \"baseline\"",
+        "jsonSchema": {
+          "type": "string",
+          "enum": [
+            "start",
+            "center",
+            "end",
+            "stretch",
+            "baseline"
+          ],
+          "description": "How each cell's block sits in its row. \"stretch\": equal cells — every block fills its cell's height (a row of repeated cards ends level). Unset: each block keeps its own height."
+        },
+        "bindable": false
+      },
+      {
+        "name": "rowGap",
+        "type": "number",
+        "description": "Vertical gap override in px; falls back to `gap`.",
+        "jsonSchema": {
+          "type": "number"
+        },
+        "bindable": false
+      },
+      {
+        "name": "columnGap",
+        "type": "number",
+        "description": "Horizontal gap override in px; falls back to `gap`.",
+        "jsonSchema": {
+          "type": "number"
+        },
+        "bindable": false
+      },
+      {
+        "name": "rows",
+        "type": "integer",
+        "description": "Explicit row count for 2D compositions — pairs with honest column tracks so child spans are deterministic.",
+        "jsonSchema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 24
+        },
+        "bindable": false
+      },
+      {
+        "name": "spans",
+        "type": "[{colSpan, rowSpan}]",
+        "jsonSchema": {
+          "type": "array",
+          "items": {
+            "type": [
+              "object",
+              "null"
+            ],
+            "properties": {
+              "colSpan": {
+                "type": [
+                  "integer",
+                  "object"
+                ],
+                "minimum": 1,
+                "maximum": 12,
+                "properties": {
+                  "xs": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 12
+                  },
+                  "md": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 12
+                  },
+                  "lg": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 12
+                  }
+                },
+                "additionalProperties": false
+              },
+              "rowSpan": {
+                "type": [
+                  "integer",
+                  "object"
+                ],
+                "minimum": 1,
+                "maximum": 12,
+                "properties": {
+                  "xs": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 12
+                  },
+                  "md": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 12
+                  },
+                  "lg": {
+                    "type": "integer",
+                    "minimum": 1,
+                    "maximum": 12
+                  }
+                },
+                "additionalProperties": false
+              }
+            },
+            "additionalProperties": false
+          },
+          "description": "How many tracks each child spans, in child order (a repeat's clones count; null skips a child): {\"colSpan\": 2, \"rowSpan\": 2}. A number spans from a tablet up and is 1 on a phone, where the grid stacks; a map {\"xs\": 2, \"md\": 2, \"lg\": 3} sets each screen (xs ≤ 640px, md 641–1024px, lg above; read phone-first). A column span never exceeds the tracks drawn on that screen. For a bento, a 7/5 split, a wide footer brand column — no style.gridColumn needed."
+        },
+        "bindable": false
+      }
+    ],
+    "defaultProps": {
+      "columns": 2,
+      "gap": 16
+    },
+    "canHaveChildren": true,
+    "icon": "⊞",
+    "traits": [
+      "modal-content"
+    ]
+  },
+  "tags": [
+    "tier:structure"
+  ]
+}

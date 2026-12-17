@@ -1,0 +1,17 @@
+{
+  "id": "@pwpack/foundation",
+  "version": "4.0.0",
+  "formatVersion": "1.3",
+  "name": "Foundation",
+  "description": "The smallest general-purpose block library every app stands on: layout, text, media (image, video, audio), controls, forms (slider and file dropzone included), navigation, data (list, table, progress bar and ring), feedback and overlays; every app frame (top-bar, bottom-bar, rail, composite and chrome-less shells with their page parts) and four app layouts; the base theme with its dark mode; the icon dictionary, four capabilities and the REST connector. Repeat, conditions, binding, state, events, routing, sign-in and languages are the engine's, not blocks.",
+  "category": "ui-design",
+  "runtime": "5",
+  "requires": [],
+  "tokens": [
+    "--pw-color-primary-ink"
+  ],
+  "license": {
+    "fork": true,
+    "redistribute": false
+  }
+}

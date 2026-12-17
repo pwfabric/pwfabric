@@ -1,0 +1,286 @@
+{
+  "id": "layout.sidebar",
+  "kind": "block",
+  "version": "1.1.0",
+  "category": "layout",
+  "name": "sidebar",
+  "state": "stable",
+  "knowledge": {
+    "purpose": "Side navigation for a documentation site or an app section: a tree of links and collapsible groups held in its own props, with the page in view marked.",
+    "useCases": [
+      "Documentation sidebar: groups of pages with nested sub-pages",
+      "Settings or admin section navigation beside the content",
+      "Handbook or course outline with chapters and lessons"
+    ],
+    "composesWith": [
+      "layout.split-view",
+      "layout.grid",
+      "layout.container",
+      "layout.navbar"
+    ],
+    "antiPatterns": [
+      "The site's top navigation: use layout.navbar",
+      "A file or data hierarchy the visitor explores: that is a tree view, not navigation",
+      "Hand-written links in a layout.container for the same tree: the sidebar marks the current page and opens its group"
+    ],
+    "implementation": "A <nav> landmark (named by title or navLabel) over nested lists. `items` is the tree: each entry is {label, href?, children?, open?}: a link, a group (children), or a page that is also a group. A group without href is a toggle button carrying its label; a group with href is its link with a chevron toggle beside it, named in the app's words (ui.tree.expand / ui.tree.collapse). Toggles carry aria-expanded and aria-controls; a closed group's entries are hidden. `activeHref` is the page in view: its link carries aria-current=\"page\" (the same route matcher as navbar and app-rail) and every group above it opens. `open: true` starts a group open; `collapsible: false` shows every group open with no toggle (group labels become small headings). Each entry's href arrives in the router's form, as the host rewrites href members; in the editor a click reports the destination instead of leaving the page. Everything is reachable with Tab, Enter and Space. On a phone (below 768px) the tree folds behind one button with aria-expanded and aria-controls, named by the title or the app word ui.sidebar.menu (English \"Menu\" when unset); CSS decides, so the first frame is right at every width, and choosing a link folds it again. foldOnPhone: false always shows the tree."
+  },
+  "definition": {
+    "props": [
+      {
+        "name": "items",
+        "type": "[{label, href?, open?, children?: [{label, href?, open?, children?}]}]",
+        "jsonSchema": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "href": {
+                "type": "string"
+              },
+              "open": {
+                "type": "boolean"
+              },
+              "children": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "href": {
+                      "type": "string"
+                    },
+                    "open": {
+                      "type": "boolean"
+                    },
+                    "children": {
+                      "type": "array"
+                    },
+                    "match": {
+                      "type": "string",
+                      "enum": [
+                        "exact",
+                        "prefix"
+                      ],
+                      "description": "exact (default): current only on its own address. prefix: also marks the section on every page below it (\"/guides\" on \"/guides/records\"); aria-current=\"page\" stays on the exact page."
+                    }
+                  },
+                  "required": [
+                    "label"
+                  ]
+                }
+              },
+              "match": {
+                "type": "string",
+                "enum": [
+                  "exact",
+                  "prefix"
+                ],
+                "description": "exact (default): current only on its own address. prefix: also marks the section on every page below it (\"/guides\" on \"/guides/records\"); aria-current=\"page\" stays on the exact page."
+              }
+            },
+            "required": [
+              "label"
+            ]
+          },
+          "description": "The tree. An entry with children is a group; with href it is also a page. Deeper levels take the same shape."
+        },
+        "bindable": true,
+        "default": []
+      },
+      {
+        "name": "title",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string",
+          "description": "A heading over the tree (\"Documentation\"); it names the navigation landmark too."
+        },
+        "bindable": true
+      },
+      {
+        "name": "navLabel",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string",
+          "description": "The navigation landmark's name when there is no title, or a different one."
+        },
+        "bindable": true
+      },
+      {
+        "name": "activeHref",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string",
+          "description": "The page in view: its link is marked current and the groups above it open."
+        },
+        "bindable": true
+      },
+      {
+        "name": "collapsible",
+        "type": "boolean",
+        "jsonSchema": {
+          "type": "boolean",
+          "description": "Groups open and close (default). false shows every group open, with no toggle."
+        },
+        "bindable": false,
+        "default": true
+      },
+      {
+        "name": "foldOnPhone",
+        "type": "boolean",
+        "jsonSchema": {
+          "type": "boolean",
+          "description": "Below 768px the tree folds behind one button (named by the title, else the app word ui.sidebar.menu), so a long tree does not sit above every page. false always shows the tree."
+        },
+        "bindable": false,
+        "default": true
+      }
+    ],
+    "events": [
+      {
+        "name": "block:click",
+        "description": "The visitor pressed the block or one of its items (a link, an action, a choice); the payload names which."
+      }
+    ],
+    "defaultProps": {
+      "items": [],
+      "collapsible": true,
+      "foldOnPhone": true
+    },
+    "canHaveChildren": false,
+    "icon": "☰",
+    "traits": [
+      "chrome"
+    ],
+    "messages": [
+      {
+        "id": "ui.sidebar.menu",
+        "prop": "title"
+      }
+    ],
+    "tokens": [
+      {
+        "name": "ink",
+        "type": "color",
+        "default": "var(--pw-color-text)",
+        "description": "Ink of a link."
+      },
+      {
+        "name": "currentInk",
+        "type": "color",
+        "default": "var(--pw-color-text)",
+        "description": "Ink of the link to the page in view."
+      },
+      {
+        "name": "currentSurface",
+        "type": "color",
+        "default": "color-mix(in srgb, var(--pw-color-primary) 10%, transparent)",
+        "description": "Fill behind the link to the page in view."
+      },
+      {
+        "name": "currentWeight",
+        "type": "fontWeight",
+        "default": "600",
+        "description": "Weight of the link to the page in view and of the section it is in."
+      },
+      {
+        "name": "groupWeight",
+        "type": "fontWeight",
+        "default": "600",
+        "description": "Weight of a group label."
+      },
+      {
+        "name": "itemPaddingBlock",
+        "type": "length",
+        "default": "6px",
+        "description": "Space above and below a row’s text."
+      },
+      {
+        "name": "itemPaddingInline",
+        "type": "length",
+        "default": "10px",
+        "description": "Space left and right of a row’s text."
+      },
+      {
+        "name": "itemRadius",
+        "type": "length",
+        "default": "var(--pw-border-radius-sm, 6px)",
+        "description": "Corner radius of a row."
+      },
+      {
+        "name": "lineHeight",
+        "type": "lineHeight",
+        "default": "inherit",
+        "description": "Line height of a row."
+      },
+      {
+        "name": "rowGap",
+        "type": "length",
+        "default": "2px",
+        "description": "Space between two rows."
+      },
+      {
+        "name": "depthIndent",
+        "type": "length",
+        "default": "12px",
+        "description": "How far a row’s text moves in per level of depth."
+      },
+      {
+        "name": "nestIndent",
+        "type": "length",
+        "default": "0px",
+        "description": "How far a nested list sits in from its parent."
+      },
+      {
+        "name": "nestPadding",
+        "type": "length",
+        "default": "0px",
+        "description": "Space between a nested list’s guide line and its rows."
+      },
+      {
+        "name": "nestSpaceAbove",
+        "type": "length",
+        "default": "0px",
+        "description": "Space above a nested list."
+      },
+      {
+        "name": "nestRuleWidth",
+        "type": "length",
+        "default": "0px",
+        "description": "Thickness of the guide line beside a nested list; 0 draws none."
+      },
+      {
+        "name": "nestRuleColor",
+        "type": "color",
+        "default": "var(--pw-color-border)",
+        "description": "Colour of the guide line beside a nested list."
+      },
+      {
+        "name": "edgeWidth",
+        "type": "length",
+        "default": "3px",
+        "description": "Thickness of the edge on a row’s left; 0 draws none."
+      },
+      {
+        "name": "currentEdgeColor",
+        "type": "color",
+        "default": "var(--pw-color-primary)",
+        "description": "Edge colour of the link to the page in view."
+      },
+      {
+        "name": "sectionEdgeColor",
+        "type": "color",
+        "default": "color-mix(in srgb, var(--pw-color-primary) 45%, transparent)",
+        "description": "Edge colour of the section the page is in."
+      }
+    ]
+  },
+  "tags": [
+    "tier:structure"
+  ]
+}

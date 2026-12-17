@@ -1,0 +1,160 @@
+{
+  "id": "media.video",
+  "kind": "block",
+  "version": "1.3.0",
+  "category": "media",
+  "name": "video",
+  "state": "stable",
+  "knowledge": {
+    "purpose": "Video player block (HTML5 / external URL) with poster, autoplay, and control settings",
+    "useCases": [
+      "Marketing hero video background",
+      "Product demo or onboarding clip",
+      "Embedded testimonial"
+    ],
+    "composesWith": [
+      "layout.section",
+      "container.card"
+    ],
+    "antiPatterns": [
+      "A playing YouTube / Vimeo embed inside the page — use an embed block (widgets pack; this block only links to such a page)",
+      "Animated GIF — embed via media.image instead"
+    ],
+    "implementation": "Operational constraints (install, permissions, polling, read-only scope):\n- Audio only — use media.audio\n- src may be a media file (mp4, m4v, webm, ogv, ogg, mov), a blob: address or an own path: it plays in place. An http(s) address that is not a media file (a YouTube, Vimeo, Microsoft Stream or Teams page) is drawn as a frame (the poster behind it) with an open link (openLabel) to that address in a new tab (rel noopener noreferrer). Other schemes (javascript:, data:) draw no link and no player.\n- Empty src: missingLabel is said in the frame; unset, nothing is drawn.\n\nFurther use cases:\n- Short tutorial inside a doc surface"
+  },
+  "definition": {
+    "props": [
+      {
+        "name": "src",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": true,
+        "default": ""
+      },
+      {
+        "name": "autoplay",
+        "type": "boolean",
+        "jsonSchema": {
+          "type": "boolean"
+        },
+        "bindable": false,
+        "default": false
+      },
+      {
+        "name": "controls",
+        "type": "boolean",
+        "jsonSchema": {
+          "type": "boolean"
+        },
+        "bindable": false,
+        "default": true
+      },
+      {
+        "name": "loop",
+        "type": "boolean",
+        "jsonSchema": {
+          "type": "boolean"
+        },
+        "bindable": false,
+        "default": false
+      },
+      {
+        "name": "muted",
+        "type": "boolean",
+        "jsonSchema": {
+          "type": "boolean"
+        },
+        "bindable": false,
+        "default": false
+      },
+      {
+        "name": "poster",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": true
+      },
+      {
+        "name": "aspectRatio",
+        "type": "number | string",
+        "description": "CSS aspect-ratio for the player. Accepts the legacy colon presets ('16:9'|'4:3'|'1:1') AND any CSS aspect-ratio string ('16/9', '4/3', '1/1', '21/9', '3/2') or a number. Colon forms are normalised to the CSS '/' form.",
+        "jsonSchema": {
+          "type": [
+            "number",
+            "string"
+          ]
+        },
+        "bindable": false,
+        "default": "16/9"
+      },
+      {
+        "name": "caption",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": true
+      },
+      {
+        "name": "preload",
+        "type": "'none' | 'metadata' | 'auto'",
+        "description": "How much the browser loads before play: metadata (size, length, first frame), none (nothing until play) or auto.",
+        "jsonSchema": {
+          "type": "string",
+          "enum": [
+            "none",
+            "metadata",
+            "auto"
+          ]
+        },
+        "bindable": false,
+        "default": "metadata"
+      },
+      {
+        "name": "label",
+        "type": "string",
+        "description": "The video's accessible name, e.g. \"Product tour, 2 minutes\".",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": true
+      },
+      {
+        "name": "missingLabel",
+        "type": "string",
+        "description": "The text shown in the frame when src is empty (\"No video yet\"). Unset, an empty video draws nothing in a published app.",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": true
+      },
+      {
+        "name": "openLabel",
+        "type": "string",
+        "description": "Text of the link drawn when src is a page (YouTube, Vimeo, Microsoft Stream, Teams) and not a media file; the link opens that address in a new tab. Unset, the link shows the address.",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": true
+      }
+    ],
+    "defaultProps": {
+      "src": "",
+      "autoplay": false,
+      "controls": true,
+      "loop": false,
+      "muted": false,
+      "aspectRatio": "16/9",
+      "preload": "metadata"
+    },
+    "canHaveChildren": false,
+    "icon": "▶",
+    "traits": []
+  },
+  "tags": [
+    "tier:widget"
+  ]
+}

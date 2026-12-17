@@ -1,0 +1,238 @@
+{
+  "name": "shell-bottombar-grid",
+  "role": "shell",
+  "description": "Bottom navigation bar + a lead band + a tile grid. A start screen scanned like an app launcher: the lead answers the question it is opened for, the tiles are shortcuts. From md up the bar gives way to a top navbar with the same destinations. A brand row (the logo, or the name as text when there is none) sits on top.",
+  "provenPattern": "Shell matrix — chrome × body: 5 chromes × 4 bodies = 20, four eliminated (with no chrome a grid has no way out, a dense surface has no interaction, a split refutes itself) → 16 cells.",
+  "knowledge": {
+    "purpose": "The frame of a start screen scanned on a narrow screen: tiles are shortcuts, the bottom bar switches sections",
+    "useCases": [
+      "App home screen (shortcut tiles)",
+      "Service catalogue",
+      "An announcement board on a narrow screen"
+    ],
+    "composesWith": [
+      "layout.grid",
+      "container.card"
+    ],
+    "antiPatterns": [
+      "Making the tiles the same as the bottom-bar destinations — the same destination in two places",
+      "Leaving the grid at three columns — a narrow screen is one or two columns",
+      "Giving a tile the full screen height — a board must be scanned at a glance",
+      "Putting a page band among the tiles — it becomes one squeezed cell; it belongs in the lead above them",
+      "Adding a top bar of your own at one breakpoint — the shell already draws one from md up in place of the bar; two navigations on one screen make it unclear which is right"
+    ],
+    "implementation": "Below md (768px) the bottom bar is the navigation and the brand row names the app; from md up both hide and a sticky `navbar` takes their place with the same destinations, the same brand and the same active page. The app declares the account in BOTH bars, in `app/definitions/navigation.json`: `\"account\": {\"placement\": [\"bottom-bar\", \"navbar\"]}` — one value reaches only the bar shown on one side of md, and on the other the visitor has no way to sign in."
+  },
+  "mobileCollapse": "Already the narrow-screen form — from 768px (md) up the bar and the brand row give way to a top bar with the same destinations. The grid collapses to one column and tile priority is declared SEPARATELY — grid order does not give it.",
+  "placeholders": {
+    "{{BRAND}}": "brand name as TEXT (the site/app name) — drawn when there is no logo (a logo already carries the name) and always the logo's alt; needs no logo",
+    "{{LOGO}}": "OPTIONAL brand image URL, drawn 28px tall (width follows the picture) IN PLACE of the name; leave it empty (\"\") when there is no logo and the name is drawn as text",
+    "{{BAR_ITEMS}}": "bottom-bar destinations: [{label, href, icon}] — one item per REAL destination of the app, at most five; never invent, pad or repeat one to fill the bar — the same items are the top bar's links from md up",
+    "{{ACTIVE}}": "href of the active destination",
+    "{{MAIN}}": "main slot — the LEAD, full width above the tiles: the one band that answers the question the screen is opened for (what is on now, what changed); leave it empty when the tiles say it all. The TILES (cards, stats) go in {{ID}}-tiles, one tile per grid cell — never a page band in the tiles",
+    "{{LEGAL}}": "copyright / legal line — PLAIN TEXT, one line (e.g. \"© 2026 Example Co.\"). The ONLY place the copyright appears: the `footer` band carries link columns and never a copyright. Leave it empty (\"\") for none"
+  },
+  "usesBlocks": [
+    "bottom-bar",
+    "container",
+    "grid",
+    "image",
+    "navbar",
+    "text"
+  ],
+  "snippet": {
+    "id": "{{ID}}",
+    "type": "container",
+    "props": {
+      "direction": "column",
+      "padding": 0
+    },
+    "layout": {
+      "widthScope": {
+        "xs": "viewport"
+      }
+    },
+    "children": [
+      {
+        "id": "{{ID}}-nav",
+        "type": "navbar",
+        "style": {
+          "position": "sticky",
+          "top": "0",
+          "zIndex": "var(--pw-z-sticky, var(--pw-z-nav))",
+          "--pw-navbar-padding-inline": "max(16px, var(--pw-layout-surface-padding, 24px))"
+        },
+        "props": {
+          "logoText": "{{BRAND}}",
+          "logoSrc": "{{LOGO}}",
+          "logoCarriesName": true,
+          "links": "{{BAR_ITEMS}}",
+          "activeHref": "{{ACTIVE}}",
+          "contentMaxWidth": "var(--pw-layout-container-max-width, 1280px)",
+          "skipTo": "{{ID}}-content"
+        },
+        "layout": {
+          "widthScope": {
+            "xs": "viewport"
+          },
+          "showOn": [
+            "md",
+            "lg",
+            "xl",
+            "2xl"
+          ]
+        }
+      },
+      {
+        "id": "{{ID}}-brand",
+        "type": "container",
+        "props": {
+          "direction": "row",
+          "keepRow": true,
+          "align": "center",
+          "gap": 10,
+          "padding": 12,
+          "landmark": "header"
+        },
+        "style": {
+          "width": "100%",
+          "maxWidth": "var(--pw-layout-container-max-width, 1280px)",
+          "marginInline": "auto",
+          "paddingInline": "max(16px, var(--pw-layout-surface-padding, 24px))",
+          "boxSizing": "border-box"
+        },
+        "children": [
+          {
+            "id": "{{ID}}-brand-logo",
+            "type": "image",
+            "props": {
+              "src": "{{LOGO}}",
+              "alt": "{{BRAND}}",
+              "height": 28,
+              "width": "auto",
+              "objectFit": "contain",
+              "hideWhenEmpty": true,
+              "priority": true
+            },
+            "style": {
+              "flex": "0 0 auto"
+            }
+          },
+          {
+            "id": "{{ID}}-brand-name",
+            "type": "text",
+            "props": {
+              "content": "{{BRAND}}",
+              "fontWeight": "bold",
+              "hideWhenSet": "{{LOGO}}"
+            },
+            "style": {
+              "flex": "0 1 auto",
+              "fontSize": "var(--pw-font-size-lg)"
+            }
+          }
+        ],
+        "layout": {
+          "hideOn": [
+            "md",
+            "lg",
+            "xl",
+            "2xl"
+          ]
+        }
+      },
+      {
+        "id": "{{ID}}-content",
+        "type": "container",
+        "props": {
+          "direction": "column",
+          "landmark": "main"
+        },
+        "style": {
+          "width": "100%",
+          "maxWidth": "var(--pw-layout-container-max-width, 1280px)",
+          "marginInline": "auto",
+          "paddingInline": "max(16px, var(--pw-layout-surface-padding, 24px))",
+          "--pw-section-inset": "0px",
+          "boxSizing": "border-box",
+          "flex": "1 0 auto"
+        },
+        "children": [
+          {
+            "id": "{{ID}}-main",
+            "type": "container",
+            "props": {
+              "direction": "column",
+              "gap": 16
+            },
+            "children": []
+          },
+          {
+            "id": "{{ID}}-tiles",
+            "type": "grid",
+            "props": {
+              "columns": 3
+            },
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "{{ID}}-foot",
+        "type": "container",
+        "props": {
+          "direction": "column",
+          "padding": 0,
+          "landmark": "footer"
+        },
+        "style": {
+          "width": "100%",
+          "maxWidth": "var(--pw-layout-container-max-width, 1280px)",
+          "marginInline": "auto",
+          "paddingInline": "max(16px, var(--pw-layout-surface-padding, 24px))",
+          "boxSizing": "border-box"
+        },
+        "children": [
+          {
+            "id": "{{ID}}-legal",
+            "type": "text",
+            "props": {
+              "content": "{{LEGAL}}",
+              "textAlign": "left",
+              "color": "var(--pw-color-text-muted)"
+            },
+            "style": {
+              "fontSize": "var(--pw-font-size-xs)",
+              "padding": "16px 0"
+            }
+          }
+        ]
+      },
+      {
+        "id": "{{ID}}-bar",
+        "type": "bottom-bar",
+        "props": {
+          "items": "{{BAR_ITEMS}}",
+          "activeHref": "{{ACTIVE}}"
+        },
+        "layout": {
+          "widthScope": {
+            "xs": "viewport"
+          },
+          "hideOn": [
+            "md",
+            "lg",
+            "xl",
+            "2xl"
+          ]
+        }
+      }
+    ],
+    "style": {
+      "minHeight": "100dvh"
+    }
+  },
+  "chrome": "bottombar",
+  "body": "grid",
+  "layoutOnly": true
+}

@@ -1,0 +1,25 @@
+{
+  "id": "platform/entities",
+  "kind": "capability",
+  "version": "1.0.0",
+  "name": "Entity System",
+  "description": "Schema-driven entity definitions, CRUD store, connector abstraction",
+  "tags": ["entities", "schema", "crud"],
+  "state": "stable",
+  "knowledge": {
+    "purpose": "Schema-first entity layer that defines collection shapes and exposes typed CRUD against a connector",
+    "useCases": [
+      "Declare a tenant collection like Customer, Product, Order",
+      "Validate incoming records against a record schema (any safeParse validator) before save",
+      "Plug a different storage backend (postgres, in-memory, external API) without changing call sites",
+      "Render a list/detail surface bound to an entity collection"
+    ],
+    "composesWith": ["platform/persistence", "data.list", "data.table", "form.form"],
+    "antiPatterns": [
+      "Storing transient UI state as an entity — keep it in form/local state until submit",
+      "Embedding business workflow inside entity schemas — use platform/interaction rules",
+      "Cross-tenant joins — entities are tenant-isolated by contract",
+      "Registering an external, read-only REST source (e.g. SharePoint/Graph) as an EntityDefinition — it doesn't live in the platform's own DB; use a connector + platform/persistence instead"
+    ]
+  }
+}

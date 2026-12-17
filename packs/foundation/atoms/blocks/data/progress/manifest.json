@@ -1,0 +1,166 @@
+{
+  "id": "data.progress",
+  "kind": "block",
+  "version": "1.2.0",
+  "category": "data",
+  "name": "progress",
+  "state": "stable",
+  "knowledge": {
+    "purpose": "Determinate progress toward completion (0–100%): a linear bar, or a ring (shape: \"ring\") for a compact meter on a card",
+    "useCases": [
+      "File upload progress",
+      "Multi-step wizard completion bar",
+      "Onboarding checklist progress",
+      "Profile or setup completion ring (shape: \"ring\")",
+      "Goal or KPI attainment ring on a dashboard card"
+    ],
+    "composesWith": [
+      "form.form",
+      "container.card",
+      "platform/entities",
+      "text.heading"
+    ],
+    "antiPatterns": [
+      "Indeterminate loading — use data.skeleton or feedback.spinner",
+      "Discrete step indicator — numbered badges, one per step",
+      "Rating display — a rating is a score out of N shown as marks, not a completion amount"
+    ],
+    "implementation": "Always name the bar: `label` (bindable text, e.g. \"{{item.name}} completion\") or `labelledBy` (the id of the heading or text beside it). An unnamed progressbar fails axe aria-progressbar-name; the fallback name is a bare \"Progress\". aria-valuetext carries the formatted value (\"64%\", \"3/5\").\nFurther use cases:\n- Quota or usage meter\nRING: shape \"ring\" draws a circle of size sm 48px, md 72px, lg 96px with stroke width `thickness` (default 6); showLabel puts the formatted value in its centre. In a row beside other blocks give the ring a style width equal to its size so it keeps its own width."
+  },
+  "definition": {
+    "props": [
+      {
+        "name": "value",
+        "type": "number",
+        "jsonSchema": {
+          "type": "number"
+        },
+        "bindable": true,
+        "default": 0
+      },
+      {
+        "name": "max",
+        "type": "number",
+        "jsonSchema": {
+          "type": "number"
+        },
+        "bindable": true,
+        "default": 100
+      },
+      {
+        "name": "showLabel",
+        "type": "boolean",
+        "jsonSchema": {
+          "type": "boolean"
+        },
+        "bindable": false,
+        "default": false
+      },
+      {
+        "name": "labelFormat",
+        "type": "\"percent\" | \"value\" | \"fraction\" | \"none\"",
+        "jsonSchema": {
+          "type": "string",
+          "enum": [
+            "percent",
+            "value",
+            "fraction",
+            "none"
+          ]
+        },
+        "bindable": false,
+        "default": "percent"
+      },
+      {
+        "name": "size",
+        "type": "\"sm\" | \"md\" | \"lg\"",
+        "jsonSchema": {
+          "type": "string",
+          "enum": [
+            "sm",
+            "md",
+            "lg"
+          ]
+        },
+        "bindable": false,
+        "default": "md"
+      },
+      {
+        "name": "color",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": false
+      },
+      {
+        "name": "animated",
+        "type": "boolean",
+        "jsonSchema": {
+          "type": "boolean"
+        },
+        "bindable": false,
+        "default": false
+      },
+      {
+        "name": "label",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string",
+          "description": "The bar's accessible name (aria-label), e.g. \"Sprint points done\". Not drawn: the page's own text says it. Without label or labelledBy the bar is named \"Progress\"."
+        },
+        "bindable": true
+      },
+      {
+        "name": "labelledBy",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string",
+          "description": "The id of the block whose text names the bar (aria-labelledby); wins over label."
+        },
+        "bindable": false
+      },
+      {
+        "name": "shape",
+        "type": "\"bar\" | \"ring\"",
+        "jsonSchema": {
+          "type": "string",
+          "enum": [
+            "bar",
+            "ring"
+          ],
+          "description": "bar: a line that fills its box. ring: a circle of `size` that fills clockwise."
+        },
+        "bindable": false,
+        "default": "bar"
+      },
+      {
+        "name": "thickness",
+        "type": "number",
+        "jsonSchema": {
+          "type": "number",
+          "minimum": 1,
+          "description": "The ring's stroke width in px (shape ring only)."
+        },
+        "bindable": false,
+        "default": 6
+      }
+    ],
+    "defaultProps": {
+      "value": 50,
+      "max": 100,
+      "showLabel": false,
+      "labelFormat": "percent",
+      "size": "md",
+      "animated": false,
+      "shape": "bar",
+      "thickness": 6
+    },
+    "canHaveChildren": false,
+    "icon": "▬",
+    "traits": []
+  },
+  "tags": [
+    "tier:data"
+  ]
+}

@@ -1,0 +1,193 @@
+{
+  "name": "shell-composite-grid",
+  "role": "shell",
+  "description": "Top bar + persistent icon rail + a lead band + a tile grid. The corporate portal's main screen: the lead answers what the screen is opened for, the tiles summarise the rest. One plain legal line closes the frame.",
+  "provenPattern": "Shell matrix — chrome × body: 5 chromes × 4 bodies = 20, four eliminated (with no chrome a grid has no way out, a dense surface has no interaction, a split refutes itself) → 16 cells.",
+  "knowledge": {
+    "purpose": "The frame of a multi-area portal's entry screen: the rail lists the area's pages with the one in view marked, the tiles summarise it",
+    "useCases": [
+      "Corporate intranet home page",
+      "Dashboard of a multi-module product",
+      "Department portal"
+    ],
+    "composesWith": [
+      "layout.grid",
+      "container.card"
+    ],
+    "antiPatterns": [
+      "Leaving the current page out of the rail — the rail always holds the page in view, marked by {{ACTIVE}}; the area's first page may sit in both the top bar and the rail, any other destination in only one of them",
+      "Using the top bar for the logo only — then the shell is not composite but a left rail",
+      "Going past twelve tiles — a board must be scanned at a glance",
+      "Putting a page band among the tiles — it becomes one squeezed cell; it belongs in the lead above them"
+    ]
+  },
+  "mobileCollapse": "The rail becomes a bottom bar, the top bar stays — two navigations never stack on one screen. The grid collapses to one column and tile priority is declared SEPARATELY — grid order does not give it.",
+  "placeholders": {
+    "{{HEADER}}": "top bar — brand name",
+    "{{NAV_LINKS}}": "top-bar links: [{label, href}]",
+    "{{RAIL_ITEMS}}": "icon-rail destinations: [{label, href, icon}] — the pages of the current area, the current page among them (the area's first page may also be a top-bar link); one item per real destination, at most five; never invent or repeat items to fill the rail",
+    "{{ACTIVE}}": "href of the page in view — it must be one of the {{RAIL_ITEMS}} hrefs, so the rail marks where the visitor is",
+    "{{NAV_ACTIVE}}": "href of the TOP-BAR link of the area this page belongs to (e.g. /settings for every page of the Workspace area, billing included) — the top bar marks the area, the rail marks the page",
+    "{{MAIN}}": "main slot — the LEAD, full width above the tiles: the page heading and the band(s) the screen is opened for (a KPI spine, a filter, a notice). The TILES (cards, stats, charts) go in {{ID}}-tiles, one tile per grid cell — never a page heading or a list wall in the tiles",
+    "{{LEGAL}}": "copyright / legal line as PLAIN TEXT (one line, e.g. \"© 2026 Example Co.\") — the ONLY place for the copyright in this shell; leave it empty (\"\") when there is none"
+  },
+  "usesBlocks": [
+    "app-rail",
+    "container",
+    "grid",
+    "navbar",
+    "text"
+  ],
+  "snippet": {
+    "id": "{{ID}}",
+    "type": "container",
+    "style": {
+      "paddingBottom": "var(--pw-bottom-bar-height, 0px)",
+      "minHeight": "100dvh"
+    },
+    "props": {
+      "direction": "column",
+      "padding": 0
+    },
+    "layout": {
+      "widthScope": {
+        "xs": "viewport"
+      }
+    },
+    "children": [
+      {
+        "id": "{{ID}}-nav",
+        "type": "navbar",
+        "props": {
+          "logoText": "{{HEADER}}",
+          "links": "{{NAV_LINKS}}",
+          "activeHref": "{{NAV_ACTIVE}}",
+          "contentMaxWidth": "var(--pw-layout-container-max-width, 1280px)",
+          "skipTo": "{{ID}}-page"
+        },
+        "style": {
+          "position": "sticky",
+          "top": "0",
+          "zIndex": "var(--pw-z-sticky, var(--pw-z-nav))",
+          "--pw-navbar-padding-inline": "max(16px, var(--pw-layout-surface-padding, 24px))"
+        },
+        "layout": {
+          "widthScope": {
+            "xs": "viewport"
+          }
+        }
+      },
+      {
+        "id": "{{ID}}-body",
+        "type": "container",
+        "props": {
+          "direction": "row"
+        },
+        "children": [
+          {
+            "id": "{{ID}}-rail",
+            "type": "app-rail",
+            "props": {
+              "items": "{{RAIL_ITEMS}}",
+              "activeHref": "{{ACTIVE}}"
+            },
+            "layout": {
+              "widthScope": {
+                "xs": "viewport"
+              },
+              "order": {
+                "xs": 1,
+                "sm": 0
+              }
+            },
+            "style": {
+              "alignSelf": "stretch"
+            }
+          },
+          {
+            "id": "{{ID}}-work",
+            "type": "container",
+            "props": {
+              "direction": "column",
+              "padding": 0
+            },
+            "style": {
+              "width": "100%",
+              "maxWidth": "var(--pw-layout-container-max-width, 1280px)",
+              "marginInline": "auto",
+              "paddingInline": "max(16px, var(--pw-layout-surface-padding, 24px))",
+              "--pw-section-inset": "0px",
+              "boxSizing": "border-box",
+              "alignSelf": "stretch",
+              "flex": "1 1 auto"
+            },
+            "children": [
+              {
+                "id": "{{ID}}-page",
+                "type": "container",
+                "props": {
+                  "direction": "column",
+                  "padding": 0,
+                  "landmark": "main"
+                },
+                "children": [
+                  {
+                    "id": "{{ID}}-main",
+                    "type": "container",
+                    "props": {
+                      "direction": "column",
+                      "gap": 16
+                    },
+                    "children": []
+                  },
+                  {
+                    "id": "{{ID}}-tiles",
+                    "type": "grid",
+                    "props": {
+                      "columns": 3,
+                      "minChildWidth": 260
+                    },
+                    "children": []
+                  }
+                ],
+                "style": {
+                  "flex": "1 0 auto"
+                }
+              },
+              {
+                "id": "{{ID}}-foot",
+                "type": "container",
+                "props": {
+                  "direction": "column",
+                  "padding": 0,
+                  "landmark": "footer"
+                },
+                "children": [
+                  {
+                    "id": "{{ID}}-legal",
+                    "type": "text",
+                    "props": {
+                      "content": "{{LEGAL}}",
+                      "textAlign": "left",
+                      "color": "var(--pw-color-text-muted)"
+                    },
+                    "style": {
+                      "fontSize": "var(--pw-font-size-xs)",
+                      "padding": "16px 0"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "style": {
+          "flex": "1 0 auto"
+        }
+      }
+    ]
+  },
+  "chrome": "composite",
+  "body": "grid",
+  "layoutOnly": true
+}

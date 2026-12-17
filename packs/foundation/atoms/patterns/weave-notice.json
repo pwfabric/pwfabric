@@ -1,0 +1,45 @@
+{
+  "name": "weave-notice",
+  "role": "weave",
+  "layoutOnly": true,
+  "bodies": [
+    "flow",
+    "dense",
+    "grid"
+  ],
+  "description": "Reports a state: icon → what happened → way out.",
+  "provenPattern": "From the compatibility matrix: the looms this arrangement is legal on were determined from measured page spines.",
+  "knowledge": {
+    "purpose": "The spine that reports a state and sets the user on their way",
+    "useCases": [
+      "404",
+      "Empty state",
+      "Maintenance notice"
+    ],
+    "composesWith": [
+      "text.alert",
+      "control.button"
+    ],
+    "antiPatterns": [
+      "Writing only \"an error occurred\" — what to do must be said",
+      "Offering no way out"
+    ]
+  },
+  "mobileCollapse": "Unchanged; already one column, with the way out directly under the message.",
+  "placeholders": {
+    "{{BANDS}}": "the bands of the spine, in order"
+  },
+  "usesBlocks": [
+    "container"
+  ],
+  "snippet": {
+    "id": "{{ID}}",
+    "type": "container",
+    "props": {
+      "direction": "column",
+      "gap": 12,
+      "padding": 0
+    },
+    "children": []
+  }
+}

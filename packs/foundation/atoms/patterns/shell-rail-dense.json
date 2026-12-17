@@ -1,0 +1,200 @@
+{
+  "name": "shell-rail-dense",
+  "role": "shell",
+  "description": "Persistent icon rail + one dense work area that opens with its page header. No footer. The brand name heads the frame as text; one plain legal line closes it.",
+  "provenPattern": "Shell matrix — chrome × body: 5 chromes × 4 bodies = 20, four eliminated (with no chrome a grid has no way out, a dense surface has no interaction, a split refutes itself) → 16 cells.",
+  "knowledge": {
+    "purpose": "The frame of a multi-task tool: navigation persistent, the main region one work area",
+    "useCases": [
+      "Leave request and approval tool",
+      "Record management",
+      "Calendar and notes tool"
+    ],
+    "composesWith": [
+      "weave-notice"
+    ],
+    "antiPatterns": [
+      "Turning the main region into a widget grid — that is the grid body",
+      "Adding a footer — in a tool with persistent navigation a footer goes unread",
+      "Thinning the rail on a narrow screen — it must TURN INTO a bottom bar or a drawer"
+    ]
+  },
+  "mobileCollapse": "The rail does not thin: it TURNS INTO a bottom bar or a collapsible drawer. The context row collapses into the heading; tables turn into card rows instead of scrolling horizontally.",
+  "placeholders": {
+    "{{BRAND}}": "brand name as TEXT (the site/app name) — always shown at the top of the frame, needs no logo",
+    "{{RAIL_ITEMS}}": "icon-rail destinations: [{label, href, icon}] — one item per real destination, at most five; never invent or repeat items to fill the rail",
+    "{{ACTIVE}}": "href of the active destination",
+    "{{MAIN}}": "regions, in document order: (1) {{ID}}-tools at the right end of the top row — the search (a button opening a command palette), the SAME on every page of the app so it never moves; (2) {{ID}}-main — the page: its header first (breadcrumb, then the h1, then the lead, together in one header band, as the doc-header pattern arranges them), then its bands",
+    "{{LEGAL}}": "copyright / legal line as PLAIN TEXT (one line, e.g. \"© 2026 Example Co.\") — the ONLY place for the copyright in this shell; leave it empty (\"\") when there is none"
+  },
+  "usesBlocks": [
+    "app-rail",
+    "container",
+    "text"
+  ],
+  "snippet": {
+    "id": "{{ID}}",
+    "type": "container",
+    "style": {
+      "paddingBottom": "var(--pw-bottom-bar-height, 0px)",
+      "minHeight": "100dvh"
+    },
+    "props": {
+      "direction": "column",
+      "padding": 0
+    },
+    "layout": {
+      "widthScope": {
+        "xs": "viewport"
+      }
+    },
+    "children": [
+      {
+        "id": "{{ID}}-brand",
+        "type": "container",
+        "props": {
+          "direction": "row",
+          "keepRow": true,
+          "align": "center",
+          "gap": 10,
+          "padding": 12,
+          "landmark": "header",
+          "justify": "between"
+        },
+        "style": {
+          "paddingInline": "max(16px, var(--pw-layout-surface-padding, 24px))"
+        },
+        "children": [
+          {
+            "id": "{{ID}}-brand-name",
+            "type": "text",
+            "props": {
+              "content": "{{BRAND}}",
+              "fontWeight": "bold"
+            },
+            "style": {
+              "fontSize": "var(--pw-font-size-lg)",
+              "flex": "1 1 auto",
+              "minWidth": "0"
+            }
+          },
+          {
+            "id": "{{ID}}-tools",
+            "type": "container",
+            "props": {
+              "direction": "row",
+              "align": "center",
+              "gap": 8,
+              "padding": 0
+            },
+            "style": {
+              "flex": "0 0 auto"
+            },
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "{{ID}}-body",
+        "type": "container",
+        "props": {
+          "direction": "row"
+        },
+        "children": [
+          {
+            "id": "{{ID}}-rail",
+            "type": "app-rail",
+            "props": {
+              "items": "{{RAIL_ITEMS}}",
+              "activeHref": "{{ACTIVE}}",
+              "skipTo": "{{ID}}-page"
+            },
+            "layout": {
+              "widthScope": {
+                "xs": "viewport"
+              },
+              "order": {
+                "xs": 1,
+                "sm": 0
+              }
+            },
+            "style": {
+              "alignSelf": "stretch"
+            }
+          },
+          {
+            "id": "{{ID}}-work",
+            "type": "container",
+            "props": {
+              "direction": "column"
+            },
+            "style": {
+              "width": "100%",
+              "maxWidth": "var(--pw-layout-container-max-width, 1280px)",
+              "marginInline": "auto",
+              "paddingInline": "max(16px, var(--pw-layout-surface-padding, 24px))",
+              "--pw-section-inset": "0px",
+              "boxSizing": "border-box",
+              "alignSelf": "stretch",
+              "flex": "1 1 auto"
+            },
+            "children": [
+              {
+                "id": "{{ID}}-page",
+                "type": "container",
+                "props": {
+                  "direction": "column",
+                  "padding": 0,
+                  "landmark": "main"
+                },
+                "children": [
+                  {
+                    "id": "{{ID}}-main",
+                    "type": "container",
+                    "props": {
+                      "direction": "column"
+                    },
+                    "children": []
+                  }
+                ],
+                "style": {
+                  "flex": "1 0 auto"
+                }
+              },
+              {
+                "id": "{{ID}}-foot",
+                "type": "container",
+                "props": {
+                  "direction": "column",
+                  "padding": 0,
+                  "landmark": "footer"
+                },
+                "children": [
+                  {
+                    "id": "{{ID}}-legal",
+                    "type": "text",
+                    "props": {
+                      "content": "{{LEGAL}}",
+                      "textAlign": "left",
+                      "color": "var(--pw-color-text-muted)"
+                    },
+                    "style": {
+                      "fontSize": "var(--pw-font-size-xs)",
+                      "padding": "16px 0"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "style": {
+          "flex": "1 0 auto"
+        }
+      }
+    ]
+  },
+  "chrome": "rail",
+  "body": "dense",
+  "layoutOnly": true
+}

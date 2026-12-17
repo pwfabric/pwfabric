@@ -1,0 +1,279 @@
+{
+  "id": "form.input",
+  "kind": "block",
+  "version": "1.1.0",
+  "category": "form",
+  "name": "input",
+  "state": "stable",
+  "knowledge": {
+    "purpose": "Single-line text input field bound to form state with validation messaging",
+    "useCases": [
+      "Email or username field",
+      "Single-line free text (title, name, search query)",
+      "Inline editable cell"
+    ],
+    "composesWith": [
+      "form.form",
+      "control.button",
+      "platform/entities"
+    ],
+    "antiPatterns": [
+      "Multi-line text — use form.textarea",
+      "Choice from a fixed list — use form.select",
+      "Boolean value — a text field is the wrong shape; offer both answers with form.segmented-control"
+    ],
+    "implementation": "Further use cases:\n- Numeric value entry (with type=number)\n\nWith `stateKey` the field carries a declarative setState on change, the same way segmented-control and pagination do: a data source whose query reads `{{state.<key>}}` re-queries as the visitor types.\n\nTo let something else change the box (a suggestion chip writing `q`, a Clear button), also bind `value` to the same key: `\"stateKey\": \"q\", \"value\": \"{{state.q}}\"`. The field writes the key as the visitor types and shows a value set from outside, without remounting. The visible label is tied to the native field (`<label for>` → the field’s own id), so the field has an accessible name.\nPERSONAL FIELDS (WCAG 1.3.5): a field about the visitor names its autocomplete token — \"name\", \"given-name\", \"family-name\", \"organization\", \"street-address\", \"postal-code\", \"address-level2\" (city), \"country\", \"bday\", \"tel\", \"email\". e-mail, tel and password fields get theirs by type. A field that is not about the visitor (a product name) sets none."
+  },
+  "definition": {
+    "props": [
+      {
+        "name": "type",
+        "type": "\"text\" | \"email\" | \"password\" | \"number\" | \"tel\" | \"url\" | \"search\" | \"date\" | \"time\" | \"datetime-local\" | \"textarea\" | \"hidden\"",
+        "jsonSchema": {
+          "type": "string",
+          "enum": [
+            "text",
+            "email",
+            "password",
+            "number",
+            "tel",
+            "url",
+            "search",
+            "date",
+            "time",
+            "datetime-local",
+            "textarea",
+            "hidden"
+          ],
+          "description": "textarea renders a multi-line field (prefer form.textarea, which carries resize and maxLength). hidden is a carry field: no label and nothing on screen, its defaultValue (or bound value) is submitted with the form — use it instead of style.display none."
+        },
+        "bindable": false,
+        "default": "text"
+      },
+      {
+        "name": "name",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": false
+      },
+      {
+        "name": "label",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": true
+      },
+      {
+        "name": "hideLabel",
+        "type": "boolean",
+        "jsonSchema": {
+          "type": "boolean",
+          "description": "Keep the label as the accessible name but do not draw it (a search box whose toolbar already says what it searches). With no label at all the field is named by its placeholder, else its name."
+        },
+        "bindable": false
+      },
+      {
+        "name": "placeholder",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": true
+      },
+      {
+        "name": "required",
+        "type": "boolean",
+        "jsonSchema": {
+          "type": "boolean"
+        },
+        "bindable": false,
+        "default": false
+      },
+      {
+        "name": "disabled",
+        "type": "boolean",
+        "jsonSchema": {
+          "type": "boolean"
+        },
+        "bindable": true,
+        "default": false
+      },
+      {
+        "name": "minLength",
+        "type": "number",
+        "jsonSchema": {
+          "type": "integer",
+          "minimum": 0
+        },
+        "bindable": false
+      },
+      {
+        "name": "maxLength",
+        "type": "number",
+        "jsonSchema": {
+          "type": "integer",
+          "minimum": 1
+        },
+        "bindable": false
+      },
+      {
+        "name": "min",
+        "type": "number | string",
+        "jsonSchema": {
+          "type": [
+            "number",
+            "string"
+          ],
+          "description": "Lowest accepted value — a number for type=number, an ISO date/time string for date/time types."
+        },
+        "bindable": true
+      },
+      {
+        "name": "max",
+        "type": "number | string",
+        "jsonSchema": {
+          "type": [
+            "number",
+            "string"
+          ],
+          "description": "Highest accepted value — a number for type=number, an ISO date/time string for date/time types."
+        },
+        "bindable": true
+      },
+      {
+        "name": "step",
+        "type": "number | \"any\"",
+        "jsonSchema": {
+          "anyOf": [
+            {
+              "type": "number",
+              "exclusiveMinimum": 0
+            },
+            {
+              "type": "string",
+              "const": "any"
+            }
+          ],
+          "description": "Granularity for number/date/time values. Set 0.01 (or \"any\") for money and decimals — without it type=number accepts whole numbers only."
+        },
+        "bindable": false
+      },
+      {
+        "name": "pattern",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": false
+      },
+      {
+        "name": "patternMessage",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string",
+          "description": "What the visitor reads when the text does not match pattern, in human words (\"Enter a UK postcode, e.g. XX1 2AB\") — replaces the browser default \"Please match the requested format.\""
+        },
+        "bindable": true
+      },
+      {
+        "name": "autocomplete",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string",
+          "description": "What the browser may fill in (the HTML autocomplete token: \"name\", \"street-address\", \"one-time-code\"…). Unset: a password field is current-password (new-password inside a form whose submit registers), an e-mail field email, a phone field tel."
+        },
+        "bindable": false
+      },
+      {
+        "name": "rows",
+        "type": "number",
+        "jsonSchema": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 20
+        },
+        "bindable": false
+      },
+      {
+        "name": "leadingIcon",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string",
+          "description": "Name of an icon rendered inside the field on the leading (left) edge. One of: search, check, x, mail, lock, eye, user, phone, calendar, bell, globe, or an icon the app draws in app/icons. Ignored for type=textarea."
+        },
+        "bindable": true
+      },
+      {
+        "name": "trailingIcon",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string",
+          "description": "Name of an icon rendered inside the field on the trailing (right) edge. One of: search, check, x, mail, lock, eye, user, phone, calendar, bell, globe, or an icon the app draws in app/icons. Ignored for type=textarea."
+        },
+        "bindable": true
+      },
+      {
+        "name": "defaultValue",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string",
+          "description": "Initial value — expression-bindable ({{source[0].Field}}); applied by remount once the data resolves. With display:none it forms the hidden-field pattern."
+        },
+        "bindable": true
+      },
+      {
+        "name": "stateKey",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": false
+      },
+      {
+        "name": "value",
+        "type": "string | number",
+        "jsonSchema": {
+          "type": [
+            "string",
+            "number"
+          ],
+          "description": "The value page state holds for this field — bind it to the key it writes (\"{{state.q}}\" beside stateKey \"q\"). A change from outside (a suggestion chip, a reset) is shown in the box; the echo of the visitor’s own typing is ignored, so the field never remounts mid-word."
+        },
+        "bindable": true
+      }
+    ],
+    "events": [
+      {
+        "name": "input:change",
+        "description": "The visitor changed the value; the payload carries the new value and the field name."
+      }
+    ],
+    "defaultProps": {
+      "type": "text",
+      "required": false,
+      "disabled": false
+    },
+    "canHaveChildren": false,
+    "allowedParents": [
+      "form",
+      "container"
+    ],
+    "icon": "▭",
+    "traits": [
+      "form-field",
+      "modal-content"
+    ],
+    "messages": [
+      {
+        "id": "ui.form.required",
+        "when": "required"
+      }
+    ]
+  },
+  "tags": [
+    "tier:widget"
+  ]
+}

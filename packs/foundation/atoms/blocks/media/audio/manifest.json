@@ -1,0 +1,133 @@
+{
+  "id": "media.audio",
+  "kind": "block",
+  "version": "1.0.0",
+  "category": "media",
+  "name": "audio",
+  "state": "stable",
+  "knowledge": {
+    "purpose": "Audio player: the browser's native player for one sound file, with an accessible name and a caption line",
+    "useCases": [
+      "Podcast episode on its show page",
+      "Voice message or interview clip in an article",
+      "Pronunciation or sample sound beside a text"
+    ],
+    "composesWith": [
+      "layout.section",
+      "container.card",
+      "text.heading"
+    ],
+    "antiPatterns": [
+      "A video file or a picture with sound — use media.video",
+      "Background music that starts by itself — autoplay is muted by browsers and startles visitors; leave autoplay off",
+      "A player with controls off and no autoplay — the visitor has no way to start it",
+      "Leaving label empty — the player is announced only as \"audio\"; name what plays"
+    ],
+    "implementation": "src is an http(s) address, a blob: address (a file the app fetched itself) or an own path (media/…); any other scheme (javascript:, data:) is never played. label is the player's accessible name; caption is a short line under it (a credit). Every word comes from the app: with no src and no missingLabel the block draws nothing; missingLabel is said in place of the player while src is empty. preload: metadata (default: length and format), none (nothing until play) or auto. autoplay implies muted, since browsers refuse sound without a gesture."
+  },
+  "definition": {
+    "props": [
+      {
+        "name": "src",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": true,
+        "default": ""
+      },
+      {
+        "name": "controls",
+        "type": "boolean",
+        "jsonSchema": {
+          "type": "boolean"
+        },
+        "bindable": false,
+        "default": true
+      },
+      {
+        "name": "autoplay",
+        "type": "boolean",
+        "jsonSchema": {
+          "type": "boolean"
+        },
+        "bindable": false,
+        "default": false
+      },
+      {
+        "name": "loop",
+        "type": "boolean",
+        "jsonSchema": {
+          "type": "boolean"
+        },
+        "bindable": false,
+        "default": false
+      },
+      {
+        "name": "muted",
+        "type": "boolean",
+        "jsonSchema": {
+          "type": "boolean"
+        },
+        "bindable": false,
+        "default": false
+      },
+      {
+        "name": "preload",
+        "type": "'none' | 'metadata' | 'auto'",
+        "description": "How much the browser loads before play: metadata (length and format), none (nothing until play) or auto.",
+        "jsonSchema": {
+          "type": "string",
+          "enum": [
+            "none",
+            "metadata",
+            "auto"
+          ]
+        },
+        "bindable": false,
+        "default": "metadata"
+      },
+      {
+        "name": "label",
+        "type": "string",
+        "description": "The player's accessible name, e.g. \"Episode 12: the harbour, 34 minutes\".",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": true
+      },
+      {
+        "name": "caption",
+        "type": "string",
+        "description": "A short line under the player (a credit or a note).",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": true
+      },
+      {
+        "name": "missingLabel",
+        "type": "string",
+        "description": "Said in place of the player while src is empty (\"No recording yet\"). Unset, an empty player draws nothing.",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": true
+      }
+    ],
+    "defaultProps": {
+      "src": "",
+      "controls": true,
+      "autoplay": false,
+      "loop": false,
+      "muted": false,
+      "preload": "metadata"
+    },
+    "canHaveChildren": false,
+    "icon": "♪",
+    "traits": []
+  },
+  "tags": [
+    "tier:content"
+  ]
+}

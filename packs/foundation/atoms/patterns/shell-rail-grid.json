@@ -1,0 +1,221 @@
+{
+  "name": "shell-rail-grid",
+  "role": "shell",
+  "description": "Persistent icon rail + a grid of tiles. Area selection on the left, that area's board on the right. The brand name heads the frame as text; one plain legal line closes it.",
+  "provenPattern": "Shell matrix — chrome × body: 5 chromes × 4 bodies = 20, four eliminated (with no chrome a grid has no way out, a dense surface has no interaction, a split refutes itself) → 16 cells.",
+  "knowledge": {
+    "purpose": "The frame of a multi-area board: pick the area on the left, scan its tiles on the right",
+    "useCases": [
+      "Department boards (HR / Finance / IT)",
+      "Multi-project status board",
+      "App start screen"
+    ],
+    "composesWith": [
+      "layout.grid",
+      "container.card"
+    ],
+    "antiPatterns": [
+      "Filling the rail and the tiles with the same destinations — the rail picks the area, the tile shows content",
+      "Turning the rail into an index — the rail is a set of shortcuts",
+      "Leaving tile priority to grid order — on a narrow screen it must be declared separately"
+    ]
+  },
+  "mobileCollapse": "The rail does not thin: it TURNS INTO a bottom bar or a collapsible drawer. The grid collapses to one column and tile priority is declared SEPARATELY — grid order does not give it.",
+  "placeholders": {
+    "{{BRAND}}": "brand name as TEXT (the site/app name) — always shown at the top of the frame, needs no logo",
+    "{{RAIL_ITEMS}}": "icon-rail destinations: [{label, href, icon}] — one item per real destination, at most five; never invent or repeat items to fill the rail",
+    "{{ACTIVE}}": "href of the active destination",
+    "{{MAIN}}": "regions, in document order: (1) {{ID}}-tools at the right end of the top row — the search (a button opening a command palette), the SAME on every page of the app so it never moves; (2) {{ID}}-main — the lead, full width: a heading, a notice, a band; (3) {{ID}}-tiles — the TILES (cards, stats, charts), one tile per grid cell; never the heading or a list wall",
+    "{{LEGAL}}": "copyright / legal line as PLAIN TEXT (one line, e.g. \"© 2026 Example Co.\") — the ONLY place for the copyright in this shell; leave it empty (\"\") when there is none"
+  },
+  "usesBlocks": [
+    "app-rail",
+    "container",
+    "grid",
+    "text"
+  ],
+  "snippet": {
+    "id": "{{ID}}",
+    "type": "container",
+    "style": {
+      "paddingBottom": "var(--pw-bottom-bar-height, 0px)",
+      "minHeight": "100dvh"
+    },
+    "props": {
+      "direction": "column",
+      "padding": 0
+    },
+    "layout": {
+      "widthScope": {
+        "xs": "viewport"
+      }
+    },
+    "children": [
+      {
+        "id": "{{ID}}-brand",
+        "type": "container",
+        "props": {
+          "direction": "row",
+          "keepRow": true,
+          "align": "center",
+          "gap": 10,
+          "padding": 12,
+          "landmark": "header",
+          "justify": "between"
+        },
+        "style": {
+          "paddingInline": "max(16px, var(--pw-layout-surface-padding, 24px))"
+        },
+        "children": [
+          {
+            "id": "{{ID}}-brand-name",
+            "type": "text",
+            "props": {
+              "content": "{{BRAND}}",
+              "fontWeight": "bold"
+            },
+            "style": {
+              "fontSize": "var(--pw-font-size-lg)",
+              "flex": "1 1 auto",
+              "minWidth": "0"
+            }
+          },
+          {
+            "id": "{{ID}}-tools",
+            "type": "container",
+            "props": {
+              "direction": "row",
+              "align": "center",
+              "gap": 8,
+              "padding": 0
+            },
+            "style": {
+              "flex": "0 0 auto"
+            },
+            "children": []
+          }
+        ]
+      },
+      {
+        "id": "{{ID}}-body",
+        "type": "container",
+        "props": {
+          "direction": "row"
+        },
+        "children": [
+          {
+            "id": "{{ID}}-rail",
+            "type": "app-rail",
+            "props": {
+              "items": "{{RAIL_ITEMS}}",
+              "activeHref": "{{ACTIVE}}",
+              "skipTo": "{{ID}}-page"
+            },
+            "layout": {
+              "widthScope": {
+                "xs": "viewport"
+              },
+              "order": {
+                "xs": 1,
+                "sm": 0
+              }
+            },
+            "style": {
+              "alignSelf": "stretch"
+            }
+          },
+          {
+            "id": "{{ID}}-work",
+            "type": "container",
+            "props": {
+              "direction": "column",
+              "padding": 0
+            },
+            "style": {
+              "width": "100%",
+              "maxWidth": "var(--pw-layout-container-max-width, 1280px)",
+              "marginInline": "auto",
+              "paddingInline": "max(16px, var(--pw-layout-surface-padding, 24px))",
+              "--pw-section-inset": "0px",
+              "boxSizing": "border-box",
+              "alignSelf": "stretch",
+              "flex": "1 1 auto"
+            },
+            "children": [
+              {
+                "id": "{{ID}}-page",
+                "type": "container",
+                "props": {
+                  "direction": "column",
+                  "padding": 0,
+                  "landmark": "main"
+                },
+                "children": [
+                  {
+                    "id": "{{ID}}-content",
+                    "type": "container",
+                    "props": {
+                      "direction": "column"
+                    },
+                    "children": [
+                      {
+                        "id": "{{ID}}-main",
+                        "type": "container",
+                        "props": {
+                          "direction": "column"
+                        },
+                        "children": []
+                      },
+                      {
+                        "id": "{{ID}}-tiles",
+                        "type": "grid",
+                        "props": {
+                          "columns": 3,
+                          "minChildWidth": 260
+                        },
+                        "children": []
+                      }
+                    ]
+                  }
+                ],
+                "style": {
+                  "flex": "1 0 auto"
+                }
+              },
+              {
+                "id": "{{ID}}-foot",
+                "type": "container",
+                "props": {
+                  "direction": "column",
+                  "padding": 0,
+                  "landmark": "footer"
+                },
+                "children": [
+                  {
+                    "id": "{{ID}}-legal",
+                    "type": "text",
+                    "props": {
+                      "content": "{{LEGAL}}",
+                      "textAlign": "left",
+                      "color": "var(--pw-color-text-muted)"
+                    },
+                    "style": {
+                      "fontSize": "var(--pw-font-size-xs)",
+                      "padding": "16px 0"
+                    }
+                  }
+                ]
+              }
+            ]
+          }
+        ],
+        "style": {
+          "flex": "1 0 auto"
+        }
+      }
+    ]
+  },
+  "chrome": "rail",
+  "body": "grid",
+  "layoutOnly": true
+}
