@@ -806,6 +806,23 @@ export interface AtomBlockDefinitionMetadata {
    * app does not set (`MESSAGES_MISSING`).
    */
   readonly messages?: readonly BlockMessage[]
+  /**
+   * The events the block emits (5.0), each under its `<namespace>:<name>`
+   * (`block:click`, `form:submit`), so a builder knows what a behavior can
+   * listen to. A validator checks the names; an event the block emits that is
+   * not declared still reaches behaviors.
+   */
+  readonly events?: readonly BlockEvent[]
+}
+
+/** One event a block emits: its name, what it means, and the shape of its payload. */
+export interface BlockEvent {
+  /** `<namespace>:<name>`, e.g. `block:click`. */
+  readonly name: string
+  /** What happened, in one sentence. */
+  readonly description: string
+  /** JSON Schema of `event.payload`; absent: the event carries none. */
+  readonly payload?: Readonly<Record<string, unknown>>
 }
 
 /** A `ui.*` word a block reads of its own, the prop that replaces it, and the prop it is read under. */

@@ -7,11 +7,8 @@
  *   cli@4.3.1         only @pwfabric/cli
  *   cli@4.4.0-next.0  only @pwfabric/cli, as a prerelease
  *
- * The core packages (contracts, core, runtime, runner, compiler, pack, and
- * `embed` while it lives as a shim of the runner) share one version. The
- * frozen packages (FROZEN below: `authoring`) stay in packages/ but are in no
- * release set: no tag publishes them, the lockstep check and the CLI floor
- * ignore them. The CLI has its own version line and depends
+ * The core packages (contracts, core, runtime, runner, compiler, pack) share
+ * one version. The CLI has its own version line and depends
  * on the core with caret ranges inside one major: `workspace:^X.Y.Z` in its
  * package.json, which pnpm publishes as `^X.Y.Z`. X.Y.Z is the oldest core the
  * CLI is built and tested against (the "floor"); raise it by hand when the CLI
@@ -37,17 +34,6 @@ import { fileURLToPath, pathToFileURL } from 'node:url'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 export const CLI = '@pwfabric/cli'
-/**
- * Packages that stay in the repository but are published by no release.
- * `@pwfabric/authoring` is frozen (last published 4.3.0; its source carries
- * 4.3.1, never published) and removed in 5.0 (ADR-231): a block declares its props in manifest.json, and the
- * renderer bundle seeds the old `@pwfabric/authoring` import for packs that
- * still use it (packages/runner/src/embed/authoring-compat.ts). Its source
- * keeps its own version; a tag's group never includes it.
- */
-export const FROZEN = Object.freeze(['@pwfabric/authoring'])
-/** Is `name` a frozen package? */
-export const isFrozen = (name) => FROZEN.includes(name)
 const STABLE = /^(\d+)\.(\d+)\.(\d+)$/
 const NEXT = /^(\d+)\.(\d+)\.(\d+)-next\.(\d+)$/
 
@@ -91,7 +77,7 @@ export function tagFromInputs(kind, version) {
 export function cliFloor(packages) {
   const cli = packages.find((p) => p.name === CLI)
   if (!cli) throw new Error(`${CLI} is not in packages/`)
-  const core = packages.filter((p) => p.name !== CLI && !isFrozen(p.name))
+  const core = packages.filter((p) => p.name !== CLI)
   const coreVersion = core[0]?.version
   const floors = []
   for (const [name, range] of Object.entries(cli.deps)) {
@@ -138,12 +124,12 @@ export function planRelease(tag, prereleaseFlag, packages) {
         : `${tag} is a stable version but the GitHub Release is marked Pre-release`
     )
   }
-  const group = packages.filter((p) => !isFrozen(p.name) && (kind === 'cli') === (p.name === CLI))
+  const group = packages.filter((p) => (kind === 'cli') === (p.name === CLI))
   if (!group.length) throw new Error(`no package in the ${kind} group`)
   const bad = group.filter((p) => p.version !== version).map((p) => `${p.name}@${p.version}`)
   if (bad.length) throw new Error(`tag ${tag} but: ${bad.join(', ')}`)
   const floor = cliFloor(packages)
-  const coreVersion = packages.find((p) => p.name !== CLI && !isFrozen(p.name)).version
+  const coreVersion = packages.find((p) => p.name !== CLI).version
   return {
     kind,
     version,
@@ -173,7 +159,7 @@ export function planRelease(tag, prereleaseFlag, packages) {
  */
 export function floorPlan(packages) {
   const floor = cliFloor(packages)
-  const coreVersion = packages.find((p) => p.name !== CLI && !isFrozen(p.name))?.version
+  const coreVersion = packages.find((p) => p.name !== CLI)?.version
   return { floor, coreVersion, current: floor === coreVersion, tag: `v${floor}` }
 }
 

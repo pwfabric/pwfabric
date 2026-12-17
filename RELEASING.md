@@ -55,7 +55,7 @@ GitHub Packages stay as they are. See [Registries](#registries).
 | **core** | `contracts`, `core`, `runtime`, `runner`, `compiler`, `pack` | one version for all six | `v<version>` |
 | **CLI** | `cli` | its own | `cli@<version>` |
 
-The embed entry belongs to the runner. The authoring workspace is retained for tooling tests and excluded from publication. Version 5 ships no browser SDK shim.
+The embed entry belongs to the runner. `@pwfabric/embed` and `@pwfabric/authoring` are removed in 5.0 (ADR-231); version 5 ships no browser SDK shim.
 
 The core is released in lockstep. The CLI depends on the core with caret
 ranges inside one major: `"workspace:^5.0.0"` in `packages/cli/package.json`,

@@ -861,6 +861,17 @@ export function validatePack(pack: PackFolder): PackValidation {
     }
   }
 
+  // ---- block events (5.0): what a behavior can listen to ----
+  for (const dir of blockDirs) {
+    const path = `${dir}manifest.json`
+    const bytes = pack.files.get(path)
+    const parsed = bytes ? parseJson(bytes) : undefined
+    if (!parsed?.ok || !isRecord(parsed.value) || !isRecord(parsed.value['definition'])) continue
+    const events = parsed.value['definition']['events']
+    if (events === undefined) continue
+    for (const problem of blockEventProblems(events)) add('error', 'BLOCK_EVENT_INVALID', `${path} definition.events — ${problem}`, path)
+  }
+
   // ---- block props: the manifest is their only definition ----
   for (const dir of blockDirs) {
     const path = `${dir}manifest.json`
@@ -931,4 +942,28 @@ export function validatePack(pack: PackFolder): PackValidation {
     layout,
     atoms: deriveAtoms(pack),
   }
+}
+
+const EVENT_NAME = /^[a-z][a-z0-9-]*:[a-z][a-z0-9-]*$/
+
+/** What is wrong with a block manifest's `definition.events`: a list of `{ name, description, payload? }`, names `<namespace>:<name>` and unique. */
+export function blockEventProblems(events: unknown): string[] {
+  if (!Array.isArray(events)) return ['is not a list']
+  const problems: string[] = []
+  const seen = new Set<string>()
+  events.forEach((event: unknown, i) => {
+    if (!isRecord(event)) {
+      problems.push(`[${i}] is not an object`)
+      return
+    }
+    const extra = Object.keys(event).filter((k) => !['name', 'description', 'payload'].includes(k))
+    if (extra.length) problems.push(`[${i}] has unknown member${extra.length > 1 ? 's' : ''} ${extra.join(', ')}`)
+    const name = event['name']
+    if (typeof name !== 'string' || !EVENT_NAME.test(name)) problems.push(`[${i}].name ${JSON.stringify(name ?? null)} is not <namespace>:<name> (e.g. block:click)`)
+    else if (seen.has(name)) problems.push(`[${i}].name ${name} is declared twice`)
+    else seen.add(name)
+    if (typeof event['description'] !== 'string' || event['description'].trim() === '') problems.push(`[${i}].description is missing`)
+    if (event['payload'] !== undefined && !isRecord(event['payload'])) problems.push(`[${i}].payload is not a JSON Schema object`)
+  })
+  return problems
 }

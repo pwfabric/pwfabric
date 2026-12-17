@@ -1,6 +1,6 @@
 import { compileNumericWasm } from './wasm.mjs'
 import { createHash } from 'node:crypto'
-import { decideExecution } from '../../packages/contracts/dist/fabric/isolation.js'
+import { decideExecution } from '@pwfabric/contracts'
 import { renderText } from './index.mjs'
 
 function check(condition) {

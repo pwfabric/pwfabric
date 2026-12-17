@@ -53,6 +53,7 @@ import type {
   SurfaceEventDescriptor,
 } from '@pwfabric/contracts'
 import type { ColorScheme } from './types.js'
+import { isNamespacedEvent, warnLegacyEvent } from './event-names.js'
 // `defaultBlockComponents` retired. Production render
 // path goes exclusively through the install pipeline — `customComponents`
 // (typically wired from `useDynamicArtifacts`) supplies the runtime
@@ -963,7 +964,11 @@ export function SurfaceRenderer({
   const busOnEvent = React.useMemo(() => {
     if (!effectiveOnEvent) return undefined
     return (event: SurfaceEventDescriptor): void => {
-      if (event.type.startsWith('surface:') || !/^[^.:\s]+:[^\s]+$/.test(event.type)) return
+      if (event.type.startsWith('surface:')) return
+      if (!isNamespacedEvent(event.type)) {
+        warnLegacyEvent(event.type, event.blockId)
+        return
+      }
       effectiveOnEvent({ ...event, type: event.type as `${string}:${string}`, blockId: event.blockId ?? '' })
     }
   }, [effectiveOnEvent])

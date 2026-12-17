@@ -19,11 +19,11 @@ An unapproved dependency can supply a data-only rendering for **every** block in
 }
 ```
 
-This portable subset supports 8 KiB per view, 64 nodes, depth 6, 1–16 children per stack and 512 UTF-16 units per text. It has no input, secrets, scripts, forms, host controls or network grants. Run accept/view-test.sh in the delivery for a complete pack, install, build, SSR and three-browser example. Mixing unknown engines with a view requires separating those engines into another pack.
+This portable subset supports 8 KiB per view, 64 nodes, depth 6, 1–16 children per stack and 512 UTF-16 units per text. It has no input, secrets, scripts, forms, host controls or network grants. The CLI tests cover the view/1 path of a build (`packages/cli/src/__tests__/dev/isolation.test.ts`). Mixing unknown engines with a view requires separating those engines into another pack.
 
 ## Node host
 
-Build @pwfabric/contracts and install this directory's dependencies with npm ci. Run the four test scripts named in accept/run-acceptance.sh. The trusted host supplies a policy lookup, public data projection and operation catalog. Bind createIsolationHost from host.mjs to an app AbortSignal. Call revoke on policy, login or page changes and await close on teardown. Policy ownership and change detection belong to the host.
+Build @pwfabric/contracts and install this directory's dependencies with pnpm install (it is a workspace package). Run its tests with `pnpm --filter @pwfabric/isolated-block test`. The trusted host supplies a policy lookup, public data projection and operation catalog. Bind createIsolationHost from host.mjs to an app AbortSignal. Call revoke on policy, login or page changes and await close on teardown. Policy ownership and change detection belong to the host.
 
 The host caps an application at 32 active placements, 4 in-flight jobs and 40 starts per rolling second. Excess starts fail. Each placement permits one active job and 10 starts per rolling second. The Node adapter accepts four explicit profiles.
 

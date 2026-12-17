@@ -22,6 +22,7 @@
 import * as React from 'react'
 import { SurfaceRenderer } from './renderer.js'
 import { executeSurfaceAction } from './action-executor.js'
+import { isNamespacedEvent, warnLegacyEvent } from './event-names.js'
 import { literalPropsOf, resolveBlockExpressions, rowScopeOf, type RowScope } from './resolve-expressions.js'
 import { useDynamicBlocks } from './dynamic-artifact-context.js'
 import { readableUrl, urlSchemeOf, type LinkHref } from './links.js'
@@ -2048,6 +2049,7 @@ function DataBoundInner({
         }
 
         const fired = event.type
+        if (!isNamespacedEvent(fired)) warnLegacyEvent(fired, event.blockId)
 
         // A block's own `action` prop (one action or a list, run in order) is
         // what its CLICK does — and only its click. It used to run on every

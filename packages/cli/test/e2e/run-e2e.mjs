@@ -686,25 +686,16 @@ async function cspProbe(browser, s) {
   return
 }
 
-// L2 with one more app block written the documented way: `defineBlock` from
-// `@pwfabric/authoring`, exporting only the definition, on a page that runs
-// only the renderer and the runner — as every published app does.
-const SDK_BLOCK = `import { defineBlock } from '@pwfabric/authoring'
-
-export const QuoteCard = defineBlock({
-  type: 'quote-card',
-  name: 'Quote card',
-  category: 'text',
-  props: [{ name: 'quote', type: 'string', required: false, default: 'A great product to work with.', bindable: true }],
-  defaultProps: { quote: 'A great product to work with.' },
-  component: ({ props, block }) => (
-    <blockquote data-block-id={block?.id ?? 'quote'} data-block-type="quote-card">{props.quote}</blockquote>
-  ),
-})
+// L2 with one more app block written the 5.0 way: its props are declared in
+// manifest.json, the component is a default export, and the page runs only
+// the renderer and the runner, with no authoring kit — as every published app does.
+const SDK_BLOCK = `export default function QuoteCard({ props, block }) {
+  return <blockquote data-block-id={block?.id ?? 'quote'} data-block-type="quote-card">{props.quote}</blockquote>
+}
 `
 
 async function sdkBlock(browser, s) {
-  s.rename('sdk block: defineBlock() renders under the renderer and the runner alone (pwf run)')
+  s.rename('manifest block: a default-export block renders under the renderer and the runner alone (pwf run)')
   const app = await prepare(s, 'l2-custom-block')
   try {
     const receiptPath = join(app.root, 'app', 'surfaces', 'home.receipt.json')
@@ -721,8 +712,8 @@ async function sdkBlock(browser, s) {
     if (!(await validateAndBuild(s, app.root))) return
     const { server, page } = await openBuilt(s, browser, app.root, textOf('[data-block-type="quote-card"]'))
     try {
-      s.check('the defineBlock() block renders', (await page.evaluate(textOf('[data-block-type="quote-card"]'))) === 'It just rendered.')
-      s.check('the renderer seeded the authoring kit', (await page.evaluate('typeof globalThis.__pwfabric_sdk?.defineBlock')) === 'function')
+      s.check('the manifest block renders', (await page.evaluate(textOf('[data-block-type="quote-card"]'))) === 'It just rendered.')
+      s.check('no authoring kit is seeded (removed in 5.0)', (await page.evaluate('typeof globalThis.__pwfabric_sdk')) === 'undefined')
       s.check('the greeting still renders', (await page.evaluate(textOf('[data-block-id="greeting"]'))) === 'Hello, visitor!')
       await checkClean(s, page, 'home')
     } finally {

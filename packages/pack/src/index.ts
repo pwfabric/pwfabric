@@ -82,6 +82,7 @@ export {
   publicScriptReason,
   SUPPORTED_FORMAT_MAJOR,
   validatePack,
+  blockEventProblems,
   zodImportLine,
   ZOD_REMEDY,
   type PackLayout,
