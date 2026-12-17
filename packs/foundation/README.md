@@ -24,7 +24,7 @@ The canonical pwpack folder (see `tools/lib/pack-layout.mjs`):
 foundation/
 ├── pwpack.json      identity: id, version, requires, license (generated from
 │                    pack-map.json by tools/apply-pack-map.mjs)
-├── LICENSE, NOTICE  PhiWebs Pack Licence 1.0 (LicenseRef-PhiWebs-Pack)
+├── LICENSE, NOTICE  Apache License 2.0 (the names and marks are not licensed: NOTICE)
 ├── test/            the pack's tests (never shipped)
 └── atoms/
     ├── blocks/        the core block vocabulary (manifest.json + component.tsx)

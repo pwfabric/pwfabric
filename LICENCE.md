@@ -19,18 +19,19 @@ stands by it.
 ## Apache License 2.0
 
 - `packages/contracts` — `@pwfabric/contracts`
-- `packages/authoring` — `@pwfabric/authoring`
 - `packages/pack` — `@pwfabric/pack`
 - `packages/cli` — `@pwfabric/cli`
+- `packs/foundation` — `@pwpack/foundation`, the foundation pack (also shipped inside `@pwfabric/cli`)
 
-These are the interface and the tools: the types, schemas and authoring
-functions that anything interoperating with PWFabric has to agree on, and the
-command line. An interface that is not free to adopt is not an interface, so
+These are the interface and the tools: the types and schemas that anything
+interoperating with PWFabric has to agree on, the command line, and the
+foundation blocks every app stands on. An interface that is not free to adopt is not an interface, so
 these are under the Apache License 2.0. See [`LICENSE-APACHE`](./LICENSE-APACHE).
 
-The Apache License 2.0 covers the code of these four packages only.
-`@pwfabric/authoring` and `@pwfabric/cli` need Business Source License packages
-to work (`core` and `runtime`; `core`, `compiler` and `runner`), and
+The Apache License 2.0 covers the code of these packages only. It grants no
+right to the names and marks "PWFabric", "PhiWebs" and "PhiMajor" (see each
+`NOTICE`). `@pwfabric/cli` and the foundation's blocks need Business Source
+License packages to work (`core`, `compiler` and `runner`; `runtime`), and
 installing them installs those packages under their own licence. An app that
 `pwf build` writes contains the runner, so the Business Source License decides
 whether you may run that app in production. `@pwfabric/contracts` and
@@ -41,7 +42,6 @@ whether you may run that app in production. `@pwfabric/contracts` and
 - `packages/core` — `@pwfabric/core`
 - `packages/runtime` — `@pwfabric/runtime`
 - `packages/runner` — `@pwfabric/runner`
-- `packages/embed` — `@pwfabric/embed` (deprecated shim of the runner; removed in 5.0)
 - `packages/compiler` — `@pwfabric/compiler`
 
 The engine. It is source-available, not open source. Anyone — a business
@@ -123,8 +123,8 @@ package's `LICENSE`.
 
 Pages, plans, messages, content, images and data you write are yours, under
 whatever terms you choose, and so are the blocks and packs you write yourself.
-Placing a block in your app, or writing a block against `@pwfabric/authoring`,
-does not make your work part of the engine. The files `pwf create` and
+Placing a block in your app, or writing a block against the engine's block
+contract, does not make your work part of the engine. The files `pwf create` and
 `pwf add block` write into your folder are a starting point and are yours too.
 HTML and other files that `pwf build` generates from your app are yours as
 well. A built app also

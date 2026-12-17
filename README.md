@@ -30,9 +30,10 @@ Version 5 uses six core packages and a separately versioned CLI. See [the 5.0 mi
 
 PWFabric is licensed in two parts.
 
-**The interface and the tools are open source (Apache-2.0)**: `contracts`,
-`pack` and `cli` (and the frozen `authoring`). Anything that has to agree with PWFabric should
-be free to do so without asking.
+**The interface, the tools and the foundation blocks are open source
+(Apache-2.0)**: `contracts`, `pack`, `cli` and the foundation pack
+(`packs/foundation`). Anything that has to agree with PWFabric should be free
+to do so without asking.
 
 **The engine is source-available (Business Source License 1.1), not open
 source**: `core`, `runtime`, `runner`, `compiler`.

@@ -6,6 +6,7 @@ Depends on the core with `^5.0.0`.
 
 ### Breaking changes
 
+- `pwf create` stands a new app on the foundation pack shipped with pwf (`foundation/foundation.pwpack`, built from the engine repository's `packs/foundation`, Apache-2.0): no sign-in, no network. The PhiWebs market download and the drop folder for a foundation received as a file are gone; `--foundation` still names a folder, a `.pwpack` or a pack id. `pwf_create_app` takes `foundation` as optional.
 - Builds 5.0 folders only: `pwpack.json` needs `"formatVersion": "1.3"` (or a later 1.x) and `"runtime": "5"`, and the canonical layout. See MIGRATION-5.md.
 - A pinned pack is compiled only when its cached content matches the pin `pwf add` wrote: `PACK_PIN_UNHASHED` (a pin without a hash) and `PACK_PIN_MISMATCH` (the cache changed) are errors. Never edit `.pwf/packs/`.
 - `pwf page add --pattern` reads patterns from `atoms/patterns/` only.

@@ -83,7 +83,22 @@ export interface PwpackEngines {
   readonly pwfabric?: string
 }
 
-/** A lowercase slug: `ui-design`, `marketing`. What {@link PwpackIdentity.category} must look like. */
+/**
+ * What a pack is (engine 5.0): the kind of knowledge it carries. A pack may
+ * hold atoms of several kinds; its category says what it is for.
+ *
+ * - `foundation`: the primitive blocks every app stands on
+ * - `widgets`: richer functional components (charts, calendars, editors)
+ * - `themes`: visual identity (colours, type, spacing, dark mode)
+ * - `patterns`: how blocks compose (heroes, dashboards, checkouts); used while an app is made, not at runtime
+ * - `connectors`: links to outside systems (a REST API, a database, a vendor's service)
+ * - `capabilities`: reusable functions an app calls (actions, expression helpers)
+ * - `solutions`: ready answers to one business need (a team portal, a shop, an event)
+ */
+export const PWPACK_CATEGORIES = ['foundation', 'widgets', 'themes', 'patterns', 'connectors', 'capabilities', 'solutions'] as const
+export type PwpackCategory = (typeof PWPACK_CATEGORIES)[number]
+
+/** A lowercase slug. Kept for readers of the slug shape; a 5.0 category is one of {@link PWPACK_CATEGORIES}. */
 export const PWPACK_CATEGORY_PATTERN = /^[a-z0-9]+(-[a-z0-9]+)*$/
 
 /** A CSS custom property name: `--pw-color-primary-ink`. What each {@link PwpackIdentity.tokens} entry must look like. */
@@ -111,11 +126,10 @@ export interface PwpackIdentity {
   /** One or two sentences on what the pack is for. Format 1.1. */
   readonly description?: string
   /**
-   * Where a catalogue files the pack: a lowercase slug (`ui-design`,
-   * `marketing`). Format 1.1. A free string — the engine does not interpret
-   * it; a host's catalogue decides which slugs it understands.
+   * What the pack is: one of {@link PWPACK_CATEGORIES} (engine 5.0; a 4.x
+   * reader took any slug). A market files the pack by it.
    */
-  readonly category?: string
+  readonly category?: PwpackCategory
   /**
    * Engine releases the pack runs on. Absent: no constraint is stated. Kept
    * for packs that predate `runtime`; ignored when `runtime` is present.

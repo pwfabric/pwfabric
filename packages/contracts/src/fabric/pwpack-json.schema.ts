@@ -5,7 +5,7 @@
 import { z } from 'zod'
 import { PwpackPackRequirementSchema } from './pack-requires.schema.js'
 import { isValidSemverRange } from './pack-requires.js'
-import { PWPACK_CATEGORY_PATTERN, PWPACK_TOKEN_PATTERN, PwpackIdentity, PwpackIdentityValidation } from './pwpack-json.js'
+import { PWPACK_CATEGORIES, PWPACK_TOKEN_PATTERN, PwpackIdentity, PwpackIdentityValidation } from './pwpack-json.js'
 import { PWPACK_RUNTIME_PATTERN } from './pwpack-runtime.js'
 
 export const PwpackIdentityPinSchema = z.object({
@@ -44,8 +44,7 @@ export const PwpackIdentitySchema = z.object({
   name: z.string().min(1, 'name must be a non-empty string').optional(),
   description: z.string().optional(),
   category: z
-    .string()
-    .regex(PWPACK_CATEGORY_PATTERN, 'category must be a lowercase slug, e.g. "ui-design"')
+    .enum(PWPACK_CATEGORIES, { message: `category must be one of ${PWPACK_CATEGORIES.join(', ')}` })
     .optional(),
   engines: PwpackEnginesSchema.optional(),
   runtime: z

@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- `pwpack.json` `category` is one of seven kinds of pack (`PWPACK_CATEGORIES`: foundation, widgets, themes, patterns, connectors, capabilities, solutions); any other value is invalid.
 - `RUNTIME_CONTRACT` is `"5.0"`. A pack binds with `pwpack.json` `"runtime": "5"`; a pack of runtime 4 is refused (`RUNTIME_UNSUPPORTED`).
 - `classifyAtom` and `classifyPackPath` read the canonical layout only: atoms under `atoms/`, shared code under `atoms/lib/`. The rootless layout (`blocks/…`, root `lib/`) classifies as nothing.
 - A behavior's `event` is `<namespace>:<name>` only (`block:click`); the dotted 4.x form is refused by the schema.

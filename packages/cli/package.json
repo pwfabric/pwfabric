@@ -44,6 +44,7 @@
   },
   "files": [
     "dist",
+    "foundation",
     "LICENSE",
     "README.md"
   ],
@@ -51,7 +52,7 @@
     "node": ">=22"
   },
   "scripts": {
-    "build": "rm -rf dist tsconfig.tsbuildinfo && tsc",
+    "build": "rm -rf dist tsconfig.tsbuildinfo && tsc && node scripts/bundle-foundation.mjs",
     "dev": "tsc --watch",
     "test": "vitest run",
     "test:watch": "vitest",

@@ -137,7 +137,7 @@ describe('pwpack.json listing members (format 1.1)', () => {
     formatVersion: '1.1',
     name: 'Acme Foundation',
     description: 'The blocks every app starts from.',
-    category: 'ui-design',
+    category: 'foundation',
     tokens: ['--pw-color-primary-ink', '--pw-radius-2'],
   }
 
@@ -159,13 +159,17 @@ describe('pwpack.json listing members (format 1.1)', () => {
     if (!r.ok) expect(r.issues).toEqual(['name: name must be a non-empty string'])
   })
 
-  it('refuses a category that is not a lowercase slug', () => {
-    for (const category of ['UI Design', 'ui_design', '-ui', 'ui-', 'ui--design', '']) {
+  it('refuses a category outside the seven kinds of pack', () => {
+    for (const category of ['ui-design', 'marketing', 'Foundation', 'pattern', '']) {
       const r = safeParsePwpackIdentity({ id: 'a', version: '1', category })
       expect(r.ok, category).toBe(false)
-      if (!r.ok) expect(r.issues).toEqual(['category: category must be a lowercase slug, e.g. "ui-design"'])
+      if (!r.ok) expect(r.issues).toEqual(['category: category must be one of foundation, widgets, themes, patterns, connectors, capabilities, solutions'])
+    }
+    for (const category of ['foundation', 'widgets', 'themes', 'patterns', 'connectors', 'capabilities', 'solutions']) {
+      expect(safeParsePwpackIdentity({ id: 'a', version: '1', category }).ok, category).toBe(true)
     }
   })
+
 
   it('refuses a token that is not a CSS custom property name', () => {
     for (const token of ['pw-color', '--PW-color', '--pw color', '--', 'var(--pw-color)']) {

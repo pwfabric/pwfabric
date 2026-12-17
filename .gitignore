@@ -16,3 +16,6 @@ spec/
 
 # The embed shim's copy of the runner's notices (packages/embed/build-shim.mjs)
 packages/embed/THIRD-PARTY-NOTICES.txt
+
+# The foundation pack the CLI ships, packed at build (scripts/bundle-foundation.mjs)
+packages/cli/foundation/

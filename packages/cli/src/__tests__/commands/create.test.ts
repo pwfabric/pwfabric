@@ -6,7 +6,8 @@ import { RUNTIME_CONTRACT } from '@pwfabric/contracts'
 import { hashPack, packContent, packFromRecord, readFolder, writePwpack } from '@pwfabric/pack'
 import { create, FOUNDATION_ENV, runCreate } from '../../commands/create.js'
 import { main } from '../../index.js'
-import { packDropDir, scanDropFolder } from '../../commands/lib/foundation-source.js'
+import { bundledFoundationPath } from '../../commands/lib/foundation-source.js'
+import { parseArgs } from '../../args.js'
 import { capture, FIXTURE_FOUNDATION, schemaErrors, SPEC_SCHEMAS_MISSING, tempDir } from './helpers.js'
 
 const readJson = async (path: string): Promise<any> => JSON.parse(await readFile(path, 'utf8'))
@@ -127,78 +128,32 @@ describe('pwf create', () => {
     expect(c.out).toContain(`  cd ${elsewhere}`)
   })
 
-  it('says who gets the foundation and where to put it when none is named or found', async () => {
+  it('stands the app on the foundation shipped with pwf when none is named: no sign-in, no network', async () => {
     const cwd = await tempDir()
-    const home = await tempDir()
-    const env = { APPDATA: home, XDG_CONFIG_HOME: home }
-    const dropDir = join(home, 'pwfabric', 'packs')
-    const c = capture(cwd, env)
-    expect(await main(['create', 'demo'], c.io)).toBe(1)
-    const text = c.err.join('\n')
-    expect(text).toContain('proprietary and available only to PhiWebs subscribers and commercial licensees')
-    expect(text).toContain('Sign in with `pwf login` to a PhiWebs organisation that has a subscription or a commercial licence')
-    expect(text).toContain('@pwpack/foundation')
-    expect(text).toContain('or put the foundation .pwpack you received into')
-    expect(text).toContain(dropDir)
-    expect(text).toContain('one of your own')
-    expect(text).not.toContain('github.com/pwfabric/packs')
-    expect(text).toContain('--foundation')
-    expect(text).toContain(FOUNDATION_ENV)
-    expect(existsSync(join(cwd, 'demo'))).toBe(false)
-  })
-
-  it('takes the highest foundation version from the drop folder when not signed in', async () => {
-    const cwd = await tempDir()
-    const home = await tempDir()
-    const env = { APPDATA: home, XDG_CONFIG_HOME: home }
-    const dropDir = join(home, 'pwfabric', 'packs')
-    await mkdir(dropDir, { recursive: true })
-    const base = await readFolder(FIXTURE_FOUNDATION)
-    const build = async (id: string, version: string): Promise<Uint8Array> => {
-      const files = new Map(base.files)
-      const identity = JSON.parse(new TextDecoder().decode(files.get('pwpack.json') as Uint8Array))
-      files.set('pwpack.json', new TextEncoder().encode(JSON.stringify({ ...identity, id, version })))
-      return writePwpack({ ...base, files })
-    }
-    // File names say nothing: the version is read from each pack.
-    await writeFile(join(dropDir, 'a.pwpack'), await build('@pwpack/fixture/foundation', '1.9.0'))
-    await writeFile(join(dropDir, 'b.pwpack'), await build('@pwpack/fixture/foundation', '1.10.0'))
-    await writeFile(join(dropDir, 'c.pwpack'), await build('@pwpack/fixture/foundation', '1.10.0-rc.1'))
-    // Not a foundation (another pack delivered the same way) and not a pack at all.
-    await writeFile(join(dropDir, 'widgets.pwpack'), await build('@pwpack/fixture/widgets', '9.0.0'))
-    await writeFile(join(dropDir, 'broken.pwpack'), 'not an archive')
-    await writeFile(join(dropDir, 'notes.txt'), 'x')
-
-    const c = capture(cwd, env)
+    const shipped = bundledFoundationPath()
+    expect(shipped, 'the CLI build packs packs/foundation into foundation/foundation.pwpack').toBeDefined()
+    const c = capture(cwd, {})
     expect(await main(['create', 'demo'], c.io)).toBe(0)
-    expect((await readJson(join(cwd, 'demo', 'pwpack.json'))).packs).toMatchObject([{ id: '@pwpack/fixture/foundation', version: '1.10.0' }])
-    expect(c.out.join('\n')).toContain(`taken from ${join(dropDir, 'b.pwpack')}`)
+    expect((await readJson(join(cwd, 'demo', 'pwpack.json'))).packs).toMatchObject([{ id: '@pwpack/foundation' }])
+    expect(c.out.join('\n')).toContain('taken from the foundation shipped with pwf')
 
-    // A named foundation wins over the folder.
-    const named = capture(cwd, env)
+    // A named foundation wins over the shipped one.
+    const named = capture(cwd, {})
     expect(await main(['create', 'named', '--foundation', FIXTURE_FOUNDATION], named.io)).toBe(0)
-    expect((await readJson(join(cwd, 'named', 'pwpack.json'))).packs).toMatchObject([{ version: '1.2.0' }])
+    expect((await readJson(join(cwd, 'named', 'pwpack.json'))).packs).toMatchObject([{ id: '@pwpack/fixture/foundation' }])
     expect(named.out.join('\n')).not.toContain('taken from')
   })
 
-  it('names the files in the drop folder that are not packs when no foundation is among them', async () => {
+  it('says what to do when this pwf was built without its foundation', async () => {
     const cwd = await tempDir()
-    const home = await tempDir()
-    const env = { APPDATA: home, XDG_CONFIG_HOME: home }
-    const dropDir = join(home, 'pwfabric', 'packs')
-    await mkdir(dropDir, { recursive: true })
-    await writeFile(join(dropDir, 'foundation-3.8.0.pwpack'), 'cut short')
-    expect((await scanDropFolder(dropDir)).found).toBeUndefined()
-    const c = capture(cwd, env)
-    expect(await main(['create', 'demo'], c.io)).toBe(1)
-    expect(c.err.join('\n')).toMatch(/Not used: foundation-3\.8\.0\.pwpack in that folder is not a readable pack/)
+    const c = capture(cwd, {})
+    const { args } = parseArgs(['create', 'demo'])
+    await expect(runCreate(args, c.io, { bundledFoundation: null })).rejects.toMatchObject({ code: 'FOUNDATION_MISSING' })
     expect(existsSync(join(cwd, 'demo'))).toBe(false)
-  })
-
-  it('finds the drop folder next to the saved session on every platform', () => {
-    const home = join('home', 'a')
-    expect(packDropDir({ env: {}, platform: 'win32', home })).toBe(join(home, 'AppData', 'Roaming', 'pwfabric', 'packs'))
-    expect(packDropDir({ env: {}, platform: 'linux', home })).toBe(join(home, '.config', 'pwfabric', 'packs'))
+    const lines = (await runCreate(args, c.io, { bundledFoundation: null }).catch((e: { lines?: string[] }) => e.lines ?? [])) as string[]
+    expect(lines.join('\n')).toContain('Apache-2.0')
+    expect(lines.join('\n')).toContain('--foundation')
+    expect(lines.join('\n')).not.toMatch(/subscri|proprietary/)
   })
 
   it('refuses a non-empty target without --force and writes into it with --force', async () => {
