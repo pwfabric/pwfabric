@@ -226,6 +226,14 @@ jobs:
           pnpm -r --filter "@pwfabric/contracts..." build
           pnpm --filter @pwfabric/isolated-block test
 
+      # Foundation lives with the engine and is tested against its sources:
+      # behaviour tests, a clean validate, and a byte-stable pack.
+      - name: Foundation
+        run: |
+          pnpm -r --filter "./packages/*" build
+          pnpm --filter @pwfabric/packs-dev test
+          node packages/cli/dist/bin.js validate packs/foundation
+
   # ── THE CLI ON EVERY OS ─────────────────────────────────────────────────
   # `pwf` and its workspace dependencies built and tested on Linux, Windows
   # and macOS, then a smoke (create → validate → pack twice → build) through
