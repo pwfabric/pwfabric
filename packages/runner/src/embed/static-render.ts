@@ -61,6 +61,15 @@ export interface StaticRenderResult {
 let failures = new Map<string, string>()
 
 /**
+ * Block types left out of the page's HTML: an empty place the browser fills.
+ * React never needs it (a throw inside the block's `<Suspense>` already leaves
+ * a client-rendered boundary); a string renderer with no such boundary
+ * (preact-render-to-string) throws the whole page, so the page is written
+ * again without the block that threw.
+ */
+let leftOut = new Set<string>()
+
+/**
  * The component, called through a function that records a throw against its
  * block type. Calling the component from inside another function component
  * keeps its hooks where they were; the markup is the component's own.
@@ -71,6 +80,7 @@ function recording(blockType: string, component: unknown): unknown {
   // A class component cannot be called; it is rendered as it is.
   if ((Component as { prototype?: { isReactComponent?: unknown } }).prototype?.isReactComponent) return component
   const wrapped = (props: unknown): React.ReactNode => {
+    if (leftOut.has(blockType)) return null
     try {
       return Component(props)
     } catch (err) {
@@ -109,6 +119,19 @@ export function registerBlocks(blocks: readonly StaticBlock[]): void {
 }
 
 /**
+ * A stylesheet's text as written. `<style>` is raw text to the HTML parser:
+ * an entity in it is not decoded, so `[aria-disabled=&quot;true&quot;]` is a
+ * selector that matches nothing. React writes the text as it is; a string
+ * renderer that escapes it (preact-render-to-string) is undone here. `&lt;`
+ * stays escaped, so no text can close the element early.
+ */
+export function rawStyleText(html: string): string {
+  return html.replace(/(<style\b[^>]*>)([^<]*)(<\/style>)/g, (_m, open: string, css: string, close: string) =>
+    open + css.replace(/&quot;|&#39;|&#x27;|&gt;|&amp;/g, (e) => ({ '&quot;': '"', '&#39;': "'", '&#x27;': "'", '&gt;': '>', '&amp;': '&' })[e] as string) + close
+  )
+}
+
+/**
  * The page's first frame as HTML. `surface` and `options` are what the
  * browser's first render is handed (`PWFabric.render(target, { surface },
  * options)` — the runner builds both from the same functions, first-frame.ts),
@@ -121,11 +144,24 @@ export function renderStatic(surface: RenderableSurface, options: EmbedOptions):
   // failure is reported once, by block type, in `failed`.
   const error = console.error
   console.error = (): void => {}
+  leftOut = new Set()
   let html: string
   try {
-    html = inlineMountChildrenOf(() => renderToString(createSurfaceElement(fatCoreOptions(fatOptionsOf(surface, options)))))
+    const write = (): string => inlineMountChildrenOf(() => renderToString(createSurfaceElement(fatCoreOptions(fatOptionsOf(surface, options)))))
+    for (;;) {
+      try {
+        html = write()
+        break
+      } catch (err) {
+        // The page threw: written again without each block that did, while that names a new one.
+        const before = leftOut.size
+        for (const blockType of failures.keys()) leftOut.add(blockType)
+        if (leftOut.size === before) throw err
+      }
+    }
   } finally {
     console.error = error
+    leftOut = new Set()
   }
-  return { html, failed: [...failures].map(([blockType, message]) => ({ blockType, message })) }
+  return { html: rawStyleText(html), failed: [...failures].map(([blockType, message]) => ({ blockType, message })) }
 }

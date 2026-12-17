@@ -9,7 +9,7 @@ import * as React from 'react'
 import type { DynamicBlockDescriptor, RenderableSurface } from '@pwfabric/contracts'
 import type { BlockComponentProps } from '@pwfabric/runtime'
 import { BlockModuleLoader } from '@pwfabric/runtime'
-import { registerBlocks, renderStatic } from '../static-render.js'
+import { rawStyleText, registerBlocks, renderStatic } from '../static-render.js'
 import { renderFat } from '../fat.js'
 import { autoload } from '../index.js'
 
@@ -143,5 +143,13 @@ describe('autoload', () => {
     autoload(container)
     expect(warn).not.toHaveBeenCalled()
     expect(container.querySelector('[data-pw-hydrated]')).toBeNull()
+  })
+})
+
+describe('a stylesheet in the first frame', () => {
+  it('is written as its text: an entity in <style> is not decoded by the browser', () => {
+    expect(rawStyleText('<style data-x="a&quot;">[a=&quot;1&quot;]&gt;b{} &amp;:hover{} &#39;q&#39; &lt;/style></style><p>&quot;</p>')).toBe(
+      '<style data-x="a&quot;">[a="1"]>b{} &:hover{} \'q\' &lt;/style></style><p>&quot;</p>'
+    )
   })
 })

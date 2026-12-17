@@ -184,6 +184,10 @@ describe('embed.js, the visitor bundle', () => {
     // 4.4.0 (react and react-dom 19.3.1): 170,681 bytes — React 19.3 itself is
     // +8.7 KB gzip (ViewTransition and the other 19.3 features, react-dom's
     // client build is 89 KB larger before minification); no engine code changed.
-    expect(gzipSync(code, { level: 9 }).length).toBeLessThan(172_500)
+    // 5.0.0: 172,675 bytes — capabilities (helpers in expressions, the
+    // capability action, the verified loader), mount blocks and their first-frame
+    // children, one execution decision, repeat's empty and loading states, the
+    // sortBy and search helpers, a first paint that survives a block that throws.
+    expect(gzipSync(code, { level: 9 }).length).toBeLessThan(174_000)
   })
 })

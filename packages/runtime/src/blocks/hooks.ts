@@ -6,7 +6,7 @@
  * @module @pwfabric/runtime/blocks/hooks
  */
 
-import { useContext } from 'react'
+import { useCallback, useContext } from 'react'
 import type { SurfaceEventDescriptor } from '@pwfabric/contracts'
 import { SurfaceEventContext } from './surface-event-context.js'
 import { SurfaceIdContext } from './surface-id-context.js'
@@ -31,10 +31,15 @@ export function useSurfaceEvents(): {
 } {
   const bus = useContext(SurfaceEventContext)
 
-  const emit = (partial: Omit<SurfaceEventDescriptor, 'timestamp'>): void => {
-    if (!bus) return
-    bus.emit({ ...partial, timestamp: Date.now() })
-  }
+  // One `emit` per bus: a block that lists it in an effect's dependencies
+  // emits once, not again on every render.
+  const emit = useCallback(
+    (partial: Omit<SurfaceEventDescriptor, 'timestamp'>): void => {
+      if (!bus) return
+      bus.emit({ ...partial, timestamp: Date.now() })
+    },
+    [bus]
+  )
 
   return { emit }
 }
