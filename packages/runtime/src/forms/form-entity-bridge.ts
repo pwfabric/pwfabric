@@ -77,6 +77,12 @@ export interface FormEntityBridgeConfig {
      */
     reason?: string
     /**
+     * Where an upload's progress goes while a file is sent: a number, 0 to 100
+     * (back to 0 when the write fails). Written only when the form's values
+     * carry a file the source takes.
+     */
+    progress?: string
+    /**
      * Where the field names a refusal named go (`['email']`) — what a form
      * highlights. Cleared (`[]`) like `reason`.
      */
@@ -103,7 +109,9 @@ export interface FormWriter {
   write(
     sourceId: string,
     values: Record<string, unknown>,
-    method: 'POST' | 'PUT' | 'PATCH'
+    method: 'POST' | 'PUT' | 'PATCH',
+    /** Told how much of an upload has been sent (0 to 1). */
+    onProgress?: (fraction: number) => void
   ): Promise<EntityMutationResult>
 }
 
@@ -162,13 +170,21 @@ export function attachFormEntityBridge(
     // Lifecycle start: loading on, clear any prior success/error so the UI is
     // accurate for THIS attempt.
     if (sk?.loading) setState(descriptor.surfaceId, descriptor.blockId, sk.loading, true)
+    if (sk?.progress) setState(descriptor.surfaceId, descriptor.blockId, sk.progress, 0)
     if (sk?.success) setState(descriptor.surfaceId, descriptor.blockId, sk.success, false)
     if (sk?.error) setState(descriptor.surfaceId, descriptor.blockId, sk.error, false)
     if (sk?.reason) setState(descriptor.surfaceId, descriptor.blockId, sk.reason, '')
     if (sk?.fields) setState(descriptor.surfaceId, descriptor.blockId, sk.fields, [])
     if (sk?.detail) setState(descriptor.surfaceId, descriptor.blockId, sk.detail, '')
 
-    const result = await writer.write(config.sourceId, mapped, config.method ?? 'POST')
+    const progressKey = sk?.progress
+    const method = config.method ?? 'POST'
+    const result = progressKey
+      ? await writer.write(config.sourceId, mapped, method, (fraction) =>
+          setState(descriptor.surfaceId, descriptor.blockId, progressKey, Math.round(fraction * 100))
+        )
+      : await writer.write(config.sourceId, mapped, method)
+    if (progressKey && !result.success) setState(descriptor.surfaceId, descriptor.blockId, progressKey, 0)
 
     // Loading off regardless of outcome.
     if (sk?.loading) setState(descriptor.surfaceId, descriptor.blockId, sk.loading, false)

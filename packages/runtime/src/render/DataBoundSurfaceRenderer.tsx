@@ -1861,6 +1861,7 @@ function DataBoundInner({
     async (action: WriteAction) => {
       const sk = action.statusKeys
       if (sk?.loading) setStateValue(sk.loading, true)
+      if (sk?.progress) setStateValue(sk.progress, 0)
       if (sk?.success) setStateValue(sk.success, false)
       if (sk?.error) setStateValue(sk.error, false)
       if (sk?.reason) setStateValue(sk.reason, '')
@@ -1871,8 +1872,12 @@ function DataBoundInner({
         op: action.op,
         ...(id !== undefined ? { id } : {}),
         ...(action.values ? { values: action.values } : {}),
+        ...(action.method ? { method: action.method } : {}),
+        ...(action.path ? { path: String(action.path) } : {}),
+        ...(sk?.progress ? { onProgress: (fraction: number) => setStateValue(sk.progress as string, Math.round(fraction * 100)) } : {}),
       })
       if (sk?.loading) setStateValue(sk.loading, false)
+      if (sk?.progress && !result.success) setStateValue(sk.progress, 0)
       if (result.success) {
         if (sk?.success) setStateValue(sk.success, true)
         await fetchAllSources()
@@ -2088,8 +2093,17 @@ function DataBoundInner({
         const payload = event.payload as Record<string, unknown> | undefined
         const action = payload?.action
 
-        if (isSurfaceAction(action)) {
-          dispatchAction(action, eventValues(event))
+        // One action, or a list run in order (like a block's `action` prop).
+        // A value that is no action, or a list holding one that is not, is
+        // said once in the console instead of vanishing.
+        // (A string is a form's submit address, not an action.)
+        if (typeof action === 'object' && action !== null) {
+          const named = blockActionsOf(action)
+          const count = Array.isArray(action) ? action.length : 1
+          if (named.length < count) {
+            console.warn(`[surface] block "${event.blockId}" sent a payload.action that is not a surface action (or a list of them); ${count - named.length} of ${count} ignored`)
+          }
+          for (const each of named) dispatchAction(each, eventValues(event))
         }
 
         const fired = event.type

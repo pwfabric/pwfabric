@@ -167,3 +167,35 @@ describe('assembleIntoLayout — the frame root decides its own widths', () => {
     expect(given.blocks[0]).not.toHaveProperty('layout')
   })
 })
+
+describe('assembleIntoLayout — form bindings of the layout (4.5)', () => {
+  const entities = (formBindings: unknown[], extra: Record<string, unknown> = {}) => ({ capability: 'platform/entities', config: { ...extra, formBindings } })
+  const slotLayout = (capabilities: unknown[]) => ({ blocks: [{ id: 'nav', type: 'navbar' }, { type: PAGE_SLOT_TYPE }], capabilities }) as never
+
+  it('joins the layout\'s bindings to the page\'s, the layout\'s first', () => {
+    const { receipt } = assembleIntoLayout(
+      slotLayout([entities([{ formId: 'signup', sourceId: 'signups' }])]),
+      { ...page, capabilities: [entities([{ formId: 'contact', sourceId: 'messages' }])] } as never,
+      { currentHref: '/about' }
+    )
+    const caps = receipt.capabilities as { config: { formBindings: { formId: string }[] } }[]
+    expect(caps).toHaveLength(1)
+    expect(caps[0]?.config.formBindings.map((b) => b.formId)).toEqual(['signup', 'contact'])
+  })
+
+  it('keeps the page\'s own binding of a form id both declare, and the page\'s other settings', () => {
+    const { receipt } = assembleIntoLayout(
+      slotLayout([entities([{ formId: 'f', sourceId: 'fromLayout' }, { formId: 'g', sourceId: 'g1' }], { other: 'layout' })]),
+      { ...page, capabilities: [entities([{ formId: 'f', sourceId: 'fromPage' }], { other: 'page' })] } as never,
+      { currentHref: '/about' }
+    )
+    const cfg = (receipt.capabilities as { config: { other: string; formBindings: { formId: string; sourceId: string }[] } }[])[0]!.config
+    expect(cfg.other).toBe('page')
+    expect(cfg.formBindings).toEqual([{ formId: 'g', sourceId: 'g1' }, { formId: 'f', sourceId: 'fromPage' }])
+  })
+
+  it('adds the layout\'s entities capability whole when the page binds none', () => {
+    const { receipt } = assembleIntoLayout(slotLayout([entities([{ formId: 'signup', sourceId: 'signups' }])]), page as never, { currentHref: '/about' })
+    expect((receipt.capabilities as { config: { formBindings: unknown[] } }[])[0]?.config.formBindings).toHaveLength(1)
+  })
+})

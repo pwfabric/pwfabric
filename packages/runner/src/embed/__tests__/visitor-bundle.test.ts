@@ -188,6 +188,9 @@ describe('embed.js, the visitor bundle', () => {
     // capability action, the verified loader), mount blocks and their first-frame
     // children, one execution decision, repeat's empty and loading states, the
     // sortBy and search helpers, a first paint that survives a block that throws.
-    expect(gzipSync(code, { level: 9 }).length).toBeLessThan(174_000)
+    // 5.0.0 with the 4.5 fixes: 174,986 bytes — an unanswered source is unknown
+    // (pending blocks, unknown props), a write's verb, path and multipart upload
+    // with progress, write-only sources named by a write action, navigate _top.
+    expect(gzipSync(code, { level: 9 }).length).toBeLessThan(176_000)
   })
 })

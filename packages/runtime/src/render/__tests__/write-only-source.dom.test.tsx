@@ -210,4 +210,90 @@ describe('writeOnlySourceIds', () => {
     const ids = writeOnlySourceIds({ blocks: [], dataSources: sources, capabilities: caps([{ sourceId: 'missing' }]) })
     expect(ids.size).toBe(0)
   })
+
+  describe('4.5: a source only a write action names', () => {
+    const none = { blocks: [], dataSources: sources } as const
+    const like = (extra: Record<string, unknown> = {}) => ({
+      id: 'like',
+      type: 'button',
+      props: { action: { type: 'write', sourceId: 'records', op: 'create', values: { x: 1 }, ...extra } },
+    })
+
+    it('is write-only with no form binding at all', () => {
+      expect([...writeOnlySourceIds({ ...none, blocks: [like()] })]).toEqual(['records'])
+    })
+
+    it('is write-only when the write is in a behavior or in an onSuccess', () => {
+      const action = { type: 'write', sourceId: 'records', op: 'create' }
+      expect([...writeOnlySourceIds({ ...none, blocks: [], behaviors: [{ id: 'b', event: 'block:click', actions: [action] }] })]).toEqual(['records'])
+      expect([...writeOnlySourceIds({ ...none, blocks: [like({ onSuccess: [{ type: 'refresh', sourceId: 'other' }] })] })]).toEqual(['records'])
+    })
+
+    it('is read when anything else reads it', () => {
+      const read = { id: 'n', type: 'text', props: { content: '{{length(records)}}' } }
+      expect(writeOnlySourceIds({ ...none, blocks: [like(), read] }).size).toBe(0)
+    })
+
+    it('stays fetched when a form also PATCHes it', () => {
+      const ids = writeOnlySourceIds({ ...none, blocks: [like()], capabilities: caps([{ sourceId: 'records', method: 'PATCH' }]) })
+      expect(ids.size).toBe(0)
+    })
+
+    it('a name that is only a member of something else is not a read', () => {
+      const t = (content: string) => ({ id: 't', type: 'text', props: { content } })
+      expect([...writeOnlySourceIds({ ...none, blocks: [like(), t('{{app.records}}')] })]).toEqual(['records'])
+      expect([...writeOnlySourceIds({ ...none, blocks: [like(), t('{{ items[0].records }}')] })]).toEqual(['records'])
+      expect([...writeOnlySourceIds({ ...none, blocks: [like(), t('{{app?.records}}')] })]).toEqual(['records'])
+      // The page's own maps are keyed by source: those read it.
+      expect(writeOnlySourceIds({ ...none, blocks: [like(), t('{{__errors.records}}')] }).size).toBe(0)
+      expect(writeOnlySourceIds({ ...none, blocks: [like(), t('{{ records }}')] }).size).toBe(0)
+      expect(writeOnlySourceIds({ ...none, blocks: [like(), t('{{ x ? records : 0 }}')] }).size).toBe(0)
+    })
+  })
+})
+
+
+const ClickBlock = ({ block }: { block: { id: string } }) => {
+  const { emit } = useSurfaceEvents()
+  const sid = useSurfaceId()
+  return (
+    <button data-testid={block.id} onClick={() => emit({ type: SURFACE_EVENTS.BLOCK_CLICK, surfaceId: sid, blockId: block.id } as never)}>
+      Go
+    </button>
+  )
+}
+
+describe('write-only source written by an action only (rest)', () => {
+  const originalFetch = globalThis.fetch
+  afterEach(() => {
+    globalThis.fetch = originalFetch
+  })
+
+  it('is not fetched at load, nor after the write', async () => {
+    const fetchMock = vi.fn(async () => ({ ok: true, status: 201, statusText: 'Created', json: async () => ({ data: { id: 'n1' } }) }))
+    globalThis.fetch = fetchMock as never
+    render(
+      <DataBoundSurfaceRenderer
+        surface={
+          {
+            id: 'p',
+            blocks: [{ id: 'save', type: 'btn', layout: { x: 0, y: 0, w: 12, h: 1 }, props: { action: { type: 'write', sourceId: 'open', op: 'create', values: { page: 'p' } } } }],
+            capabilities: [
+              {
+                capability: 'platform/persistence',
+                config: { dataSources: [{ id: 'open', kind: 'rest', endpoint: 'https://api.test/session/open', method: 'POST', returns: 'data' }] },
+              },
+            ],
+          } as never
+        }
+        components={{ btn: ClickBlock as never }}
+        interactionMode="live"
+      />
+    )
+    fireEvent.click(await screen.findByTestId('save'))
+    await waitFor(() => expect(fetchMock).toHaveBeenCalled())
+    await new Promise((r) => setTimeout(r, 30))
+    const methods = fetchMock.mock.calls.map(([, init]) => (init as RequestInit | undefined)?.method ?? 'GET')
+    expect(methods).toEqual(['POST'])
+  })
 })

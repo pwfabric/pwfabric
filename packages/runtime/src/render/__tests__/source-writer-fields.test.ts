@@ -65,9 +65,12 @@ describe('a write sends the record fields only', () => {
     expect(ds.fetchData.mock.calls[0]?.[1].body).toEqual({ threshold: 10, alerts: true, muted: false, note: '10', limit: 'ten' })
   })
 
-  it('a file in the values is refused with the field named, and nothing is sent', async () => {
+  it('a file in the values of a record store is refused with the field named, and nothing is sent', async () => {
+    // A source that names an entity type is a record store: it takes values. (A plain rest
+    // source is the author's own server and takes the file as multipart: upload-multipart.test.ts.)
     const ds = dataService()
-    const write = createSourceWriter({ dataSources: [bookings()], entityFacade: null, dataService: ds as never })
+    const store = { ...bookings(), entityType: 'Booking' } as SurfaceDataSourceDefinition
+    const write = createSourceWriter({ dataSources: [store], entityFacade: null, dataService: ds as never })
     const res = await write('bookings', { op: 'create', values: { logo: new Blob(['x']), name: 'Ada' } })
     expect(res.success).toBe(false)
     expect(res.success === false && res.error.message).toContain('"logo" holds a file')

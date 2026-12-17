@@ -23,6 +23,7 @@ Depends on the core with `^5.0.0`.
 - Where `isolated-vm` cannot be loaded (no prebuilt binary for the platform or Node version) the first frame is skipped with one warning per build (`STATIC_PAINT_SANDBOX_UNAVAILABLE`) and pages render in the browser; `PWF_REQUIRE_SANDBOX=1` makes that an error (`STATIC_PAINT_SANDBOX_REQUIRED`), for a CI that must ship a first frame.
 - `pwf validate` / `pwf build` report `CONTAINER_QUERY_ON_SELF` (see `@pwfabric/pack`).
 - `pwf dev --allow-host <name>` (repeatable, or comma-separated): also answers a request whose Host header is that bare name. It only adds names: every other Host but localhost and the interface's own is still refused with 403.
+- `pwf validate` / `pwf build`: `ENDPOINT_NAMES_SOURCE` (warning), a rest source's `endpoint` reads another data source (an endpoint's expressions see page state only, so the address resolves to nothing); `FORM_FIELD_DUPLICATE` (warning), two fields of one name in a form (both are sent, and a hidden `required` one blocks the form). `statusKeys.progress` is a known member.
 
 ### Changed
 

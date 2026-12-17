@@ -549,6 +549,33 @@ describe('DataService', () => {
       expect(spy.mock.calls[0]?.[1]).toMatchObject({ credentials: 'omit' })
     })
 
+    it('sends the page\'s own cookie to an address with no host (same-origin), even with no platform origin declared', async () => {
+      const svc = new DataService({})
+      const spy = vi.fn(async () => ({ ok: true, status: 200, json: async () => [] }))
+      ;(globalThis.fetch as unknown) = spy
+
+      svc.registerSource({ id: 'own', kind: 'rest', endpoint: '/api/projects' })
+      svc.registerSource({ id: 'bare', kind: 'rest', endpoint: 'api/projects' })
+      svc.registerSource({ id: 'proto', kind: 'rest', endpoint: '//elsewhere.example/api' })
+      svc.registerSource({ id: 'abs', kind: 'rest', endpoint: 'https://api.example.com/x' })
+      for (const id of ['own', 'bare', 'proto', 'abs']) await svc.fetchData(id)
+
+      expect(spy.mock.calls[0]?.[1]).toMatchObject({ credentials: 'same-origin' })
+      expect(spy.mock.calls[1]?.[1]).toMatchObject({ credentials: 'same-origin' })
+      // A protocol-relative address names a host: nobody else's cookie.
+      expect(spy.mock.calls[2]?.[1]).toMatchObject({ credentials: 'omit' })
+      expect(spy.mock.calls[3]?.[1]).toMatchObject({ credentials: 'omit' })
+    })
+
+    it('a protocol-relative address is not the platform\'s origin just because it has no scheme', async () => {
+      const svc = new DataService({ platformApiOrigin: 'https://api.example.com' })
+      const spy = vi.fn(async () => ({ ok: true, status: 200, json: async () => [] }))
+      ;(globalThis.fetch as unknown) = spy
+      svc.registerSource({ id: 'proto', kind: 'rest', endpoint: '//elsewhere.example/api' })
+      await svc.fetchData('proto')
+      expect(spy.mock.calls[0]?.[1]).toMatchObject({ credentials: 'omit' })
+    })
+
     it('should handle REST 4xx error as network error', async () => {
       ;(globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
         ok: false,
@@ -1009,6 +1036,34 @@ describe('fetchData — writes against a REST source', () => {
       expect(result.error.code).toBe('NOT_FOUND')
       expect(result.error.message).toBe('Route not found')
     }
+  })
+
+  it('a refusal that is a bare string keeps its text', async () => {
+    ;(globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ok: false,
+      status: 400,
+      statusText: 'Bad Request',
+      json: async () => ({ error: 'The file is too large' }),
+    })
+    const result = await service.fetchData('me', { method: 'POST', body: {} })
+    expect(result.success).toBe(false)
+    if (!result.success) {
+      expect(result.error.status).toBe(400)
+      expect(result.error.code).toBeUndefined()
+      expect(result.error.message).toBe('The file is too large')
+    }
+  })
+
+  it('a refusal whose error is neither a string nor an object falls back to the status line', async () => {
+    ;(globalThis.fetch as ReturnType<typeof vi.fn>).mockResolvedValue({
+      ok: false,
+      status: 500,
+      statusText: 'Server Error',
+      json: async () => ({ error: 42 }),
+    })
+    const result = await service.fetchData('me', { method: 'POST', body: {} })
+    expect(result.success).toBe(false)
+    if (!result.success) expect(result.error.message).toBe('HTTP 500: Server Error')
   })
 
   it('a refusal without a JSON body still reports the HTTP status line', async () => {

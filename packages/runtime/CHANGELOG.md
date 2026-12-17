@@ -24,6 +24,10 @@
 - `@pwfabric/runtime/headless`: the state store, event buses, data sources, expressions, interaction rules, form write targeting and `executeSurfaceAction`, without React.
 - `executeSurfaceAction(effects, action, values?)`: the action dispatch of the renderer with its effects injected.
 - A `navigate` action with `target: "_top"` is not offered to the host's in-place swap (`onNavigateAction`): the address is loaded as a document. `ActionEffects.navigate` receives the action's `target` as its second argument. Without a target nothing changes.
+- **A `write` action names its verb and an address.** `method` (`POST`, `PUT`, `PATCH`, `DELETE`) replaces the verb the operation implies, and `path` goes under the source's endpoint (`<endpoint>[/<id>]/<path>`), so `POST <endpoint>/<id>/answer` is `{ op: "update", id, method: "POST", path: "answer" }`. The request never leaves the source's address: a `..` segment or a host in `path` is refused. Over HTTP only; an `entity` source writes through its store.
+- **A rest `write` (and a bound form) that carries a `File` sends `multipart/form-data`.** Files go under their field's name (a list or a `FileList` repeats it), other values as text. `statusKeys.progress` (a write action's, or a form binding's) follows the upload from 0 to 100 (over `XMLHttpRequest`, as `fetch` reports no upload progress) and returns to 0 when the write fails. A source that names an `entityType` or sets `serverQuery` is a record store and still refuses a file, naming the field.
+- **A `write` action makes its source a write-only candidate.** A source only a `write` action names (no form binding) is no longer fetched at load or after a write. A name that is only a member of something else (`{{app.open}}`) is not a read of a source called `open`; `{{__errors.open}}` and its like still are.
+- A block event's `payload.action` may be a list of actions, run in order like a block's `action` prop. An object that is no action is said in the console instead of being dropped without a word.
 
 ### Fixed
 
@@ -31,6 +35,8 @@
 - The first frame and the loading state no longer show a branch that depends on a source that has not answered. A block whose `visibleWhen`/`if` or `repeat` reads a source still loading is drawn as its wrapper only, marked `data-pwf-pending`, so "No such project" or an empty-state text is no longer baked into `index.html` or flashed while the data loads. A text prop that reads such a source resolves to nothing instead of what an empty source would give (`{{length(items)}} items` is no longer "0 items"); the block keeps its other props. A source that answered with zero rows has answered: the empty state shows. A block that reads a `__` name (`__loading`, `__anyLoading`, `__idle`, `__errors`, …) guards itself and resolves as before.
 - A block's `minHeight` is carried to its wrapper as well (the block keeps its own). The wrapper is the flex or grid item, so `minHeight: 0` on a scroller now lets the item shrink to its track instead of growing with its content and cutting off the end of the page.
 - A block whose style scrolls (`overflow`, `overflowX` or `overflowY` of `auto` or `scroll`) gets `position: relative` on its root, so it is the containing block of its positioned children (`position` itself still goes to the wrapper).
+- **A rest source whose address has no host sends the page's own cookies** (`credentials: "same-origin"`, was `"omit"`), so an HttpOnly session cookie of the page's own server reaches it. Every other origin still gets none; a protocol-relative address (`//host/x`) names a host and is no longer taken for the platform's origin.
+- A rest refusal `{ "error": "text" }` keeps its text (it was reduced to the status line); `{ "error": { "code", "message" } }` is read as before.
 
 ## 4.4.0
 

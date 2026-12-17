@@ -22,6 +22,11 @@
 - `AppInteraction` and its types (`app-interaction.ts`): the Interaction 1.0 contract an app instance offers an agent (observe, invoke at a revision, subscribe).
 - `decideExecution` and the execution types (`isolation.ts`): a host-owned, fail-closed decision (`trusted`, `isolated`, `blocked`) for executable pack content against exact host pins.
 - The `navigate` action takes an optional `target`: `"_top"` loads the address as a document (a page's own document, with its own head and policy) instead of swapping the page in place; `"_self"` or absent keeps the existing behaviour.
+- The `write` action takes `method` and `path`, and its `statusKeys` take `progress` (see `@pwfabric/runtime`).
+
+### Fixed
+
+- A page that binds `platform/entities` no longer drops the layout's `formBindings`: they are concatenated, the layout's first, and the page's binding of a form id both declare wins. The layout's write-only sources were fetched (POSTed) at every load.
 
 ## 4.4.0
 

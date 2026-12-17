@@ -402,9 +402,14 @@ export const surfaceActionSchema = z.discriminatedUnion('type', [
     op: z.enum(['create', 'update', 'delete']),
     id: z.union([z.string(), z.number()]).optional(),
     values: z.record(z.string(), z.unknown()).optional(),
+    // The HTTP verb and an address under the source's endpoint, for a server
+    // whose write is not `POST <endpoint>` / `PATCH <endpoint>/<id>`.
+    method: z.enum(['POST', 'PUT', 'PATCH', 'DELETE']).optional(),
+    path: z.string().min(1).optional(),
     statusKeys: z
       .object({
         loading: z.string().min(1).optional(),
+        progress: z.string().min(1).optional(),
         success: z.string().min(1).optional(),
         error: z.string().min(1).optional(),
         reason: z.string().min(1).optional(),

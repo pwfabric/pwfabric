@@ -38,6 +38,12 @@ export interface RecordWrite {
   readonly values?: Readonly<Record<string, unknown>>
   /** The HTTP verb of an update (`PATCH` unless a form binding says `PUT`). */
   readonly updateMethod?: 'PUT' | 'PATCH'
+  /** The verb a `write` action names; it replaces the one the operation implies. Over HTTP only. */
+  readonly method?: 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+  /** An address under the source's endpoint (and the record), a `write` action's `path`. Over HTTP only. */
+  readonly path?: string
+  /** Told how much of an upload has been sent (0 to 1), when the values carry a file and the source takes one. */
+  readonly onProgress?: (fraction: number) => void
 }
 
 /** The reserved key of a write's values that carries `File`s to upload (a connector's `write.upload`). */
@@ -111,10 +117,13 @@ function asFieldType(type: string, value: unknown): unknown {
 }
 
 /**
- * A FILE IS NOT A FIELD VALUE. A file control inside a bound form handed the
- * write a `File`, which JSON writes as `{}`: every save failed while a file
- * was chosen, and nothing said why. Refused here with the field named; a file
- * goes through an upload (media), and the record stores what it answered.
+ * A FILE IS NOT A FIELD VALUE OF A RECORD. A file control inside a bound form
+ * handed the write a `File`, which JSON writes as `{}`: every save failed
+ * while a file was chosen, and nothing said why. Refused here with the field
+ * named; a file goes through an upload (media), and the record stores what it
+ * answered. A plain `rest` source is the exception: it is the author's own
+ * server, and the write sends the file to it as `multipart/form-data`
+ * ({@link multipartOf}).
  */
 function fileFieldOf(values: Readonly<Record<string, unknown>>): string | undefined {
   const isFile = (v: unknown): boolean =>
@@ -122,6 +131,33 @@ function fileFieldOf(values: Readonly<Record<string, unknown>>): string | undefi
     (typeof FileList !== 'undefined' && v instanceof FileList) ||
     (Array.isArray(v) && v.some(isFile))
   return Object.keys(values).find((k) => k !== FILES_KEY && k !== IMAGES_KEY && isFile(values[k]))
+}
+
+/** Is `v` a file, a list of files, or a `FileList`? */
+function isFileValue(v: unknown): boolean {
+  return (
+    (typeof Blob !== 'undefined' && v instanceof Blob) ||
+    (typeof FileList !== 'undefined' && v instanceof FileList) ||
+    (Array.isArray(v) && v.length > 0 && v.every((x) => typeof Blob !== 'undefined' && x instanceof Blob))
+  )
+}
+
+/**
+ * The values of a write that carries a file, as a `multipart/form-data` body:
+ * a file under its field's name (a list or a `FileList` repeats the name), any
+ * other value as text — an object or a list as JSON, `null` and `undefined`
+ * left out. The server reads it as it reads an HTML form.
+ */
+export function multipartOf(values: Readonly<Record<string, unknown>>): FormData {
+  const form = new FormData()
+  for (const [name, value] of Object.entries(values)) {
+    if (value === undefined || value === null) continue
+    if (typeof FileList !== 'undefined' && value instanceof FileList) for (const f of Array.from(value)) form.append(name, f)
+    else if (isFileValue(value)) for (const f of Array.isArray(value) ? value : [value]) form.append(name, f as Blob)
+    else if (typeof value === 'object') form.append(name, JSON.stringify(value))
+    else form.append(name, String(value))
+  }
+  return form
 }
 
 export function createSourceWriter(deps: {
@@ -135,14 +171,20 @@ export function createSourceWriter(deps: {
   return async (sourceId, write) => {
     const source = byId.get(sourceId)
     const file = fileFieldOf(write.values ?? {})
-    if (file !== undefined) {
+    // Only a source that is the author's own server takes a file; a record store
+    // (an entity, the own-records endpoints) takes values.
+    const takesFiles = source?.kind === 'rest' && source.entityType === undefined && source.serverQuery !== true
+    if (file !== undefined && !takesFiles) {
       return refused(
         'validation',
         `"${file}" holds a file. A record stores values, not files: upload the file first and write what the upload answered.`,
         [file]
       )
     }
-    const values = recordFieldsOf(write.values ?? {}, source?.fields)
+    // A file a rest source takes is never dropped as "not a field": it was chosen on purpose.
+    const sent = recordFieldsOf(write.values ?? {}, source?.fields)
+    const files = file !== undefined ? Object.fromEntries(Object.entries(write.values ?? {}).filter(([k, v]) => k !== FILES_KEY && k !== IMAGES_KEY && isFileValue(v))) : {}
+    const values = { ...sent, ...files }
     if ((write.op === 'update' || write.op === 'delete') && !write.id) {
       return refused('validation', `A ${write.op} of "${sourceId}" names no record id.`)
     }
@@ -182,11 +224,14 @@ export function createSourceWriter(deps: {
     if (!dataService) {
       return refused('connector', `This page writes to "${sourceId}", but has no data layer to write through.`)
     }
-    const method = write.op === 'create' ? 'POST' : write.op === 'delete' ? 'DELETE' : (write.updateMethod ?? 'PATCH')
+    const method = write.method ?? (write.op === 'create' ? 'POST' : write.op === 'delete' ? 'DELETE' : (write.updateMethod ?? 'PATCH'))
+    const payload = method === 'DELETE' || (write.op === 'delete' && write.method === undefined) ? undefined : file !== undefined ? multipartOf(values) : values
     const res = await dataService.fetchData(sourceId, {
       method,
-      ...(write.op === 'delete' ? {} : { body: values }),
+      ...(payload !== undefined ? { body: payload } : {}),
+      ...(file !== undefined && write.onProgress ? { onProgress: write.onProgress } : {}),
       ...(write.id !== undefined && write.op !== 'create' ? { recordId: write.id } : {}),
+      ...(write.path !== undefined ? { path: write.path } : {}),
     })
     if (!res.success) return { success: false, error: toFormWriteError(res.error) }
     // A record answer is `{ data: Record }` (data-protocol §5.3): a source

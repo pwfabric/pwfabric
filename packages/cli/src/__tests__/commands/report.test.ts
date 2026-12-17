@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { checkPageData } from '../../commands/lib/page-data.js'
 import { checkAccess, checkSignIn, checkSignedOutSources, checkEntities, checkMessages, checkReservedSources, checkSourceLimits, checkSeeds, checkFontMetrics, checkPlanScripts, checkStatusKeys, checkTitleTemplate, injectedProps, reachableMessageIds } from '../../commands/lib/report.js'
 import { tempDir } from './helpers.js'
 
@@ -616,5 +617,84 @@ describe('MESSAGES_MISSING: gate.noProvider', () => {
     })
     const [issue] = checkMessages(root).filter((i) => i.code === 'MESSAGES_MISSING')
     expect(issue?.message).toContain('gate.noProvider')
+  })
+})
+
+describe('ENDPOINT_NAMES_SOURCE and FORM_FIELD_DUPLICATE (4.5)', () => {
+  const persistence = (dataSources: unknown[]) => ({ capability: 'platform/persistence', config: { dataSources } })
+  const page = (receipt: unknown) => [{ path: 'app/surfaces/home.receipt.json', drawn: receipt }]
+
+  it('flags an endpoint expression that names another data source', () => {
+    const issues = checkPageData(
+      page({
+        blocks: [],
+        capabilities: [
+          persistence([
+            { id: 'files', kind: 'rest', endpoint: '/api/files' },
+            { id: 'file', kind: 'rest', endpoint: '/api/files/{{ includes(files, state.pick) ? state.pick : "" }}' },
+            { id: 'ok', kind: 'rest', endpoint: '/api/x/{{state.files}}?q={{state.q}}' },
+            { id: 'member', kind: 'rest', endpoint: '/api/x/{{state.pick.files}}' },
+            { id: 'quoted', kind: 'rest', endpoint: '/api/x/{{"files"}}' },
+            { id: 'entity', kind: 'entity', endpoint: '/api/{{files}}' },
+          ]),
+        ],
+      })
+    )
+    expect(issues.map((i) => [i.code, i.severity])).toEqual([['ENDPOINT_NAMES_SOURCE', 'warning']])
+    expect(issues[0]!.message).toContain('"file"')
+    expect(issues[0]!.message).toContain('"files"')
+    expect(issues[0]!.path).toBe('app/surfaces/home.receipt.json')
+  })
+
+  it('flags two fields of one name in a form, and says when a hidden required one blocks it', () => {
+    const issues = checkPageData(
+      page({
+        blocks: [
+          {
+            id: 'signup',
+            type: 'form.form',
+            children: [
+              { id: 'a', type: 'form.input', props: { name: 'email' } },
+              { id: 'b', type: 'form.input', props: { name: 'email', required: true }, visibleWhen: '{{state.other}}' },
+              { id: 'c', type: 'form.input', props: { name: 'city' } },
+              { id: 'i1', type: 'icon', props: { name: 'check' } },
+              { id: 'i2', type: 'icon', props: { name: 'check' } },
+              { id: 'r1', type: 'form.radio', props: { name: 'plan' } },
+              { id: 'r2', type: 'form.radio', props: { name: 'plan' } },
+            ],
+          },
+          { id: 'search', type: 'form.input', props: { name: 'email' } },
+        ],
+      })
+    )
+    expect(issues.map((i) => i.code)).toEqual(['FORM_FIELD_DUPLICATE'])
+    expect(issues[0]!.message).toContain('"email"')
+    expect(issues[0]!.message).toContain('hidden by visibleWhen')
+  })
+
+  it('judges a form named by a binding, and a plain pair without the hidden note', () => {
+    const issues = checkPageData(
+      page({
+        blocks: [{ id: 'f', type: 'section', children: [{ type: 'text-input', props: { name: 'x' } }, { type: 'text-input', props: { name: 'x' } }] }],
+        capabilities: [{ capability: 'platform/entities', config: { formBindings: [{ formId: 'f', sourceId: 's' }] } }],
+      })
+    )
+    expect(issues.map((i) => i.code)).toEqual(['FORM_FIELD_DUPLICATE'])
+    expect(issues[0]!.message).not.toContain('hidden')
+  })
+
+  it('reports what the layout gives every page once', () => {
+    const drawn = { blocks: [{ id: 'f', type: 'form.form', children: [{ type: 'form.input', props: { name: 'q' } }, { type: 'form.input', props: { name: 'q' } }] }] }
+    const issues = checkPageData([
+      { path: 'app/surfaces/a.receipt.json', drawn },
+      { path: 'app/surfaces/b.receipt.json', drawn },
+    ])
+    expect(issues).toHaveLength(1)
+    expect(issues[0]!.path).toBe('app/surfaces/a.receipt.json')
+  })
+
+  it('accepts statusKeys.progress', async () => {
+    const root = await project({ 'app/surfaces/a.receipt.json': { blocks: [], capabilities: [{ capability: 'platform/entities', config: { formBindings: [{ formId: 'f', sourceId: 's', statusKeys: { progress: 'pct' } }] } }] } })
+    expect(checkStatusKeys(root)).toEqual([])
   })
 })
