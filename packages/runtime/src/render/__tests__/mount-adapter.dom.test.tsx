@@ -1,0 +1,165 @@
+// @vitest-environment jsdom
+/**
+ * A framework-neutral block (`mount`) under the React renderer: the engine
+ * hands it an element, tells it about new props, and takes it off the page.
+ */
+import '../../__tests__/dom-test-setup.js'
+import { describe, it, expect, afterEach, vi } from 'vitest'
+import * as React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { render, cleanup, act } from '@testing-library/react'
+import type { Block } from '@pwfabric/core'
+import { DEFAULT_BLOCK_LAYOUT } from '@pwfabric/core'
+import type { BlockMountContext } from '@pwfabric/contracts'
+import { SurfaceRenderer } from '../renderer.js'
+import type { BlockComponentRegistry, RenderableSurface } from '../types.js'
+import { AppMessagesContext } from '../app-messages.js'
+import { componentFromMount, isMountModule } from '../mount-adapter.js'
+
+afterEach(() => {
+  cleanup()
+  vi.restoreAllMocks()
+})
+
+const counter = (props: Record<string, unknown>): Block => ({ id: 'c1', type: 'counter', layout: DEFAULT_BLOCK_LAYOUT, props })
+const surface = (props: Record<string, unknown>): RenderableSurface => ({ blocks: [counter(props)] })
+
+function counterModule(log: string[]) {
+  return {
+    sizing: 'intrinsic' as const,
+    html: (props: Readonly<Record<string, unknown>>) => `<output>${String(props['start'] ?? 0)}</output>`,
+    mount: (el: HTMLElement, props: Readonly<Record<string, unknown>>, ctx: BlockMountContext) => {
+      log.push(`mount ${String(props['start'])} ${ctx.blockId} interactive=${ctx.interactive}`)
+      const button = document.createElement('button')
+      button.textContent = `${ctx.word('ui.counter.label')} ${String(props['start'])}`
+      button.addEventListener('click', () => ctx.emit('block:click', { start: props['start'] }), { signal: ctx.signal })
+      el.replaceChildren(button)
+      ctx.signal.addEventListener('abort', () => log.push('aborted'))
+      return {
+        update: (next: Readonly<Record<string, unknown>>) => {
+          log.push(`update ${String(next['start'])}`)
+          button.textContent = `${ctx.word('ui.counter.label')} ${String(next['start'])}`
+        },
+        unmount: () => log.push('unmount'),
+      }
+    },
+  }
+}
+
+// One component per log, as a loaded module is one component for the page.
+const registries = new WeakMap<string[], Partial<BlockComponentRegistry>>()
+function draw(props: Record<string, unknown>, log: string[], onEvent?: (e: unknown) => void, inert = false) {
+  let components = registries.get(log)
+  if (!components) {
+    components = { counter: componentFromMount(counterModule(log)) } as Partial<BlockComponentRegistry>
+    registries.set(log, components)
+  }
+  return (
+    <AppMessagesContext.Provider value={{ 'ui.counter.label': 'Count' }}>
+      <SurfaceRenderer surface={surface(props)} components={components as BlockComponentRegistry} {...(onEvent ? { onEvent } : {})} {...(inert ? { interactionMode: 'inert' as const } : {})} />
+    </AppMessagesContext.Provider>
+  )
+}
+
+describe('a mount block in the renderer', () => {
+  it('is told apart from a React block', () => {
+    expect(isMountModule({ mount: () => {} })).toBe(true)
+    expect(isMountModule({ mount: () => {}, Component: () => null })).toBe(false)
+    expect(isMountModule({ Component: () => null })).toBe(false)
+  })
+
+  it('draws its first frame from html() without a DOM', () => {
+    const html = renderToStaticMarkup(draw({ start: 4 }, []))
+    expect(html).toContain('data-pw-mount=""')
+    expect(html).toContain('<output>4</output>')
+  })
+
+  it('mounts into its own element, reads the app words, and sends namespaced events', () => {
+    const log: string[] = []
+    const onEvent = vi.fn()
+    const { container } = render(draw({ start: 1 }, log, onEvent))
+    const host = container.querySelector('[data-pw-mount]') as HTMLElement
+    expect(host.getAttribute('data-block-id')).toBe('c1')
+    expect(host.textContent).toBe('Count 1')
+    expect(log).toEqual(['mount 1 c1 interactive=true'])
+    act(() => (host.querySelector('button') as HTMLButtonElement).click())
+    expect(onEvent).toHaveBeenCalledWith(expect.objectContaining({ type: 'block:click', blockId: 'c1', payload: { start: 1 } }))
+  })
+
+  it('updates in place when the props change, and leaves cleanly', () => {
+    const log: string[] = []
+    const { rerender, unmount, container } = render(draw({ start: 1 }, log))
+    rerender(draw({ start: 2 }, log))
+    expect(container.querySelector('[data-pw-mount]')?.textContent).toBe('Count 2')
+    expect(log).toEqual(['mount 1 c1 interactive=true', 'update 2'])
+    unmount()
+    // The signal is aborted before unmount() runs.
+    expect(log.slice(2)).toEqual(['aborted', 'unmount'])
+  })
+
+  it('mounts again when the block has no update()', () => {
+    const log: string[] = []
+    const mod = { mount: (el: HTMLElement, props: Readonly<Record<string, unknown>>) => { log.push(`mount ${String(props['n'])}`); el.textContent = String(props['n']) } }
+    const components = { counter: componentFromMount(mod) } as Partial<BlockComponentRegistry>
+    const view = (n: number) => <SurfaceRenderer surface={surface({ n })} components={components as BlockComponentRegistry} />
+    const { rerender, container } = render(view(1))
+    rerender(view(2))
+    expect(log).toEqual(['mount 1', 'mount 2'])
+    expect(container.querySelector('[data-pw-mount]')?.textContent).toBe('2')
+  })
+
+  it('tells the block when the page is inert', () => {
+    const log: string[] = []
+    render(draw({ start: 1 }, log, undefined, true))
+    expect(log[0]).toContain('interactive=false')
+  })
+
+  it('a 4.x event name is said, not sent', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const onEvent = vi.fn()
+    let emit!: BlockMountContext['emit']
+    const mod = { mount: (_el: HTMLElement, _p: Readonly<Record<string, unknown>>, ctx: BlockMountContext) => { emit = ctx.emit } }
+    const components = { counter: componentFromMount(mod) } as Partial<BlockComponentRegistry>
+    render(<SurfaceRenderer surface={surface({})} components={components as BlockComponentRegistry} onEvent={onEvent} />)
+    emit('tap' as never)
+    expect(onEvent).not.toHaveBeenCalled()
+    expect(warn).toHaveBeenCalled()
+  })
+
+  it('a block whose mount throws leaves the rest of the page drawn', () => {
+    const error = vi.spyOn(console, 'error').mockImplementation(() => {})
+    const mod = { mount: () => { throw new Error('boom') } }
+    const components = { counter: componentFromMount(mod) } as Partial<BlockComponentRegistry>
+    const { container } = render(<SurfaceRenderer surface={surface({})} components={components as BlockComponentRegistry} />)
+    expect(container.querySelector('[data-pw-mount]')).not.toBeNull()
+    expect(error.mock.calls.some((c) => String(c[0]).includes('mount() failed'))).toBe(true)
+  })
+})
+
+describe('a mount block that takes child blocks', () => {
+  const panel = {
+    mount: (el: HTMLElement, props: Readonly<Record<string, unknown>>, ctx: BlockMountContext) => {
+      el.innerHTML = `<section><h2></h2><div data-slot></div></section>`
+      ;(el.querySelector('h2') as HTMLElement).textContent = String(props['title'] ?? '')
+      ctx.placeChildren(el.querySelector('[data-slot]'))
+      return { update: (next: Readonly<Record<string, unknown>>) => { (el.querySelector('h2') as HTMLElement).textContent = String(next['title'] ?? '') } }
+    },
+  }
+  const text = (({ props }: { props: Record<string, unknown> }) => <p data-child>{String(props['content'] ?? '')}</p>) as never
+  const components = { panel: componentFromMount(panel), text } as Partial<BlockComponentRegistry>
+  const view = (title: string, content: string) => (
+    <SurfaceRenderer
+      surface={{ blocks: [{ id: 'p', type: 'panel', layout: DEFAULT_BLOCK_LAYOUT, props: { title }, children: [{ id: 't', type: 'text', layout: DEFAULT_BLOCK_LAYOUT, props: { content } }] }] }}
+      components={components as BlockComponentRegistry}
+    />
+  )
+
+  it('draws its children into the element it names, and keeps them there across updates', () => {
+    const { container, rerender } = render(view('Panel', 'first'))
+    const slot = container.querySelector('[data-pw-mount] [data-slot]') as HTMLElement
+    expect(slot.querySelector('[data-child]')?.textContent).toBe('first')
+    rerender(view('Panel 2', 'second'))
+    expect(container.querySelector('h2')?.textContent).toBe('Panel 2')
+    expect(container.querySelector('[data-pw-mount] [data-slot] [data-child]')?.textContent).toBe('second')
+  })
+})

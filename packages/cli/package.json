@@ -69,6 +69,7 @@
     "@pwfabric/pack": "workspace:^5.0.0",
     "@pwfabric/runner": "workspace:^5.0.0",
     "esbuild": "0.28.2",
+    "lit-html": "3.3.3",
     "zod": "^4.6.7"
   },
   "devDependencies": {

@@ -13,6 +13,8 @@ import {
   blockBundleExternals,
   blockImportMap,
   blockShimFiles,
+  blockGlobalShimFiles,
+  blockModuleShims,
   blockHostGlobals,
   unseededHostGlobals,
   specifiersForShim,
@@ -153,13 +155,29 @@ describe('derivations', () => {
     expect(jsx?.global).toBe('__pwfabric_jsx_runtime')
   })
 
-  it('gives every entry a global and a seeding status', () => {
-    // Every specifier here is resolved through a shim that reads a global, so
-    // an entry without one describes a shim that cannot be written.
+  it('gives every global entry a global and a seeding status, and every module entry its package', () => {
+    // A global shim reads a seeded global, so a global entry without one
+    // describes a shim that cannot be written; a module entry is built from
+    // its package and seeds nothing.
     for (const entry of BLOCK_HOST_IMPORTS) {
-      expect(entry.global, entry.specifier).toBeTruthy()
-      expect(entry.seeding, entry.specifier).toBeTruthy()
+      if (entry.kind === 'global') {
+        expect(entry.global, entry.specifier).toBeTruthy()
+        expect(entry.seeding, entry.specifier).toBeTruthy()
+      } else {
+        expect(entry.kind).toBe('module')
+        expect(entry.package, entry.specifier).toBeTruthy()
+        expect(entry.global, entry.specifier).toBeUndefined()
+      }
     }
+  })
+
+  it('serves lit-html and its directives as one shared module, built only from the listed packages', () => {
+    expect(blockModuleShims()).toEqual([{ shim: 'lit-html.mjs', packages: expect.arrayContaining(['lit-html', 'lit-html/directives/class-map.js', 'lit-html/directives/ref.js']) }])
+    expect(blockModuleShims()[0]?.packages).not.toContain('lit-html/directives/unsafe-html.js')
+    expect(blockGlobalShimFiles()).not.toContain('lit-html.mjs')
+    expect(blockShimFiles()).toContain('lit-html.mjs')
+    // A module entry seeds no global for a host to provide.
+    expect(blockHostGlobals()).not.toContain(undefined)
   })
 
   it('reverses the shim alias', () => {

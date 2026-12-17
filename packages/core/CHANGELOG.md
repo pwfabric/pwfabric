@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- Host imports have a second kind, `module`: a library served as one shared file the browser fetches only when a block imports it (`HostImport.package`, `blockModuleShims()`, `blockGlobalShimFiles()`). The first is `lit-html` with `class-map`, `style-map`, `repeat`, `if-defined`, `live` and `ref` (no `unsafe-html`).
 - `BLOCK_HOST_IMPORTS` no longer lists `@pwfabric/authoring`: no page seeds `__pwfabric_sdk`. A block declares its props in `manifest.json`.
 
 ## 4.4.0

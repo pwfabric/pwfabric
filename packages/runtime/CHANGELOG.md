@@ -12,6 +12,7 @@
 
 ### Added
 
+- A block module may export `mount` (and `html`, `sizing`) instead of a React component: `componentFromMount` and `isMountModule` host it in the renderer. The block gets its own element, `update` on new props (or a fresh mount without one), `unmount` after its `signal` aborts, the app's words, `emit` for 5.0 events, and `placeChildren` to say where its child blocks go.
 - A block may declare `sizing` as a function of its props (`BlockSizingDeclaration`), read per instance: a progress ring keeps its content width while the bar fills the line. A throw or an unknown word counts as no declaration.
 - `@pwfabric/runtime/headless`: the state store, event buses, data sources, expressions, interaction rules, form write targeting and `executeSurfaceAction`, without React.
 - `executeSurfaceAction(effects, action, values?)`: the action dispatch of the renderer with its effects injected.

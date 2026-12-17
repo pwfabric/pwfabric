@@ -22,7 +22,7 @@ import vm from 'node:vm'
 import {
   BLOCK_HOST_IMPORTS,
   blockImportMap,
-  blockShimFiles,
+  blockGlobalShimFiles,
   shimSource,
 } from '@pwfabric/core/host-imports'
 import { FRAME_CSS_ATTR, STATIC_LAYOUT_ID } from '@pwfabric/runner'
@@ -135,7 +135,8 @@ export async function buildShims(embedJs: string): Promise<Map<string, string>> 
   const seeded = seededGlobals(embedJs)
   const vendor = (seeded[VENDOR_GLOBAL] ?? {}) as Record<string, unknown>
   const out = new Map<string, string>()
-  for (const shim of blockShimFiles()) {
+  // Global shims only: a shared module file (kind "module") is built by module-shims.ts.
+  for (const shim of blockGlobalShimFiles()) {
     const global = shimGlobal(shim)
     let names: string[] | null = null
     const value = seeded[global]
@@ -680,8 +681,11 @@ export function buildShellHtml(options: ShellOptions): string {
     <script async src="./${escapeHtml(assets.embed)}"></script>`
   // The shims every block imports: fetched and compiled with the page (a
   // module preload does not evaluate them), not one round trip after the
-  // first block module is imported.
-  const shims = [...new Set(Object.values(importMap().imports))]
+  // first block module is imported. A shared module file (kind 'module') is
+  // not preloaded: only an app whose blocks import it carries it, and only a
+  // page that draws such a block fetches it.
+  const shims = blockGlobalShimFiles()
+    .map((f) => `./shims/${f}`)
     .map((f) => `
     <link rel="modulepreload" href="${hint(f)}" />`)
     .join('')

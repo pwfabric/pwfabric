@@ -13,6 +13,7 @@
 import type { BlockDefinition } from '@pwfabric/core'
 import type { DynamicBlockDescriptor } from '@pwfabric/contracts'
 import type { BlockComponent } from './types.js'
+import { componentFromMount, isMountModule } from './mount-adapter.js'
 
 // ============================================================
 // TYPES
@@ -202,8 +203,9 @@ class BlockModuleLoaderImpl {
 
     const mod = await Promise.race([loadPromise, timeoutPromise])
 
-    // wrapper convention emits `Component` + `definition`.
-    const component = mod.Component
+    // wrapper convention emits `Component` + `definition`; a framework-neutral
+    // block emits `mount` (and `html`, `sizing`) instead (mount-adapter.tsx).
+    const component = typeof mod.Component === 'function' ? mod.Component : isMountModule(mod) ? componentFromMount(mod) : undefined
     if (!component || typeof component !== 'function') {
       throw new Error(`Module at ${descriptor.moduleUrl} does not export a valid block component`)
     }

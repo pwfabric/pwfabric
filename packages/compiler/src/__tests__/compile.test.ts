@@ -40,7 +40,7 @@ describe('compileAtom — golden output', () => {
     expect(a.hash).toBe(b.hash)
     expect(a.hash).toMatch(/^sha256:[a-f0-9]{64}$/)
     expect(a.size).toBe(Buffer.byteLength(a.code))
-    expect(a.hash).toMatchInlineSnapshot(`"sha256:c7f348778a7b5fe04253a70ae3a37f01781b1b6609707b610f1c94d4a27f917d"`)
+    expect(a.hash).toMatchInlineSnapshot(`"sha256:0e63911ed7142cb6e96405ea0b1260bc6c25b3c2b3d184fce97853c54e2966e3"`)
   })
 
   it('plain block: the wrapper re-exports Component + definition under stable names', async () => {
@@ -59,7 +59,7 @@ describe('compileAtom — golden output', () => {
     expect(a.code).toBe(b.code)
     expect(a.code).not.toContain('notPartOfThisAtom')
     expect(a.code).not.toContain('42')
-    expect(a.hash).toMatchInlineSnapshot(`"sha256:623f3e65617e75b7f206cbf64f958d05e55e6ba7d5067d7d7b25ff0734e52755"`)
+    expect(a.hash).toMatchInlineSnapshot(`"sha256:864645752c09bb530542ef9243f2506170f2861f3f83ad1b7e6145513d743066"`)
     const mod = await load(a.code)
     expect((mod.Component as (p: { name: string }) => string)({ name: 'you' })).toBe('HELLO, YOU!')
   })
@@ -76,7 +76,7 @@ describe('compileAtom — golden output', () => {
     // The type-only relative import is erased; core (type-only) never appears.
     expect(a.code).not.toContain('component-types')
     expect(a.code).not.toContain('@pwfabric/core')
-    expect(a.hash).toMatchInlineSnapshot(`"sha256:c9e0e9819192318382c733bd98f27c0b3bcae268c2069776c4d255bab0509c07"`)
+    expect(a.hash).toMatchInlineSnapshot(`"sha256:9343ef159a3d32c6e18bb3acad3f80f851e06de442d22444fe6aa91e5dbb6ce1"`)
   })
 
   it('records the compiler and esbuild versions', async () => {
@@ -548,5 +548,44 @@ export class AcmeVendor {
     })
     const mod = await load(r.code)
     expect((mod.createConnector as (t: unknown, c: unknown) => unknown)(null, 'cfg')).toEqual({ factory: 'cfg' })
+  })
+})
+
+describe('compileAtom — a framework-neutral (mount) block', () => {
+  const MOUNT_BLOCK = {
+    entry: 'blocks/content/counter/component.tsx',
+    files: {
+      'blocks/content/counter/component.tsx': `export const sizing = 'intrinsic'
+export function html(props: { start?: number }): string {
+  return '<b>' + String(props.start ?? 0) + '</b>'
+}
+export function mount(el: { textContent: string | null }, props: { start?: number }) {
+  el.textContent = String(props.start ?? 0)
+  return { update(next: { start?: number }) { el.textContent = String(next.start ?? 0) } }
+}
+`,
+    },
+  }
+
+  it('exports mount, html and sizing, and no React component', async () => {
+    const r = await compileAtom(MOUNT_BLOCK)
+    expect(r.ok, JSON.stringify(r.diagnostics)).toBe(true)
+    expect(r.externals).toEqual([])
+    const mod = await load(r.code)
+    expect(mod.Component).toBeNull()
+    expect(typeof mod.mount).toBe('function')
+    expect((mod.html as (p: { start: number }) => string)({ start: 3 })).toBe('<b>3</b>')
+    expect(mod.sizing).toBe('intrinsic')
+    const el = { textContent: '' as string | null }
+    const handle = (mod.mount as (e: typeof el, p: { start: number }) => { update(n: { start: number }): void })(el, { start: 1 })
+    expect(el.textContent).toBe('1')
+    handle.update({ start: 2 })
+    expect(el.textContent).toBe('2')
+  })
+
+  it('a React block exports no mount', async () => {
+    const mod = await load((await compileAtom(PLAIN_BLOCK)).code)
+    expect(mod.mount).toBeNull()
+    expect(typeof mod.Component).toBe('function')
   })
 })

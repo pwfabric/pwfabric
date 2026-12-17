@@ -80,7 +80,12 @@ describe('dev server', () => {
     expect(runner.status).toBe(200)
     expect(runner.headers.get('content-type')).toBe('text/javascript; charset=utf-8')
     expect(await runner.text()).toContain('runApp')
+    // Every global shim is served; a shared module file (lit-html) is served only to an app whose blocks import it.
     for (const target of new Set(Object.values(map.imports))) {
+      if (target.endsWith('/lit-html.mjs')) {
+        expect((await get(target.replace(/^\.\//, '/'))).status, target).toBe(404)
+        continue
+      }
       const res = await get(target.replace(/^\.\//, '/'))
       expect(res.status, target).toBe(200)
       expect(res.headers.get('content-type')).toBe('text/javascript; charset=utf-8')

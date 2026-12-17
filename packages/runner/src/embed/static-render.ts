@@ -30,7 +30,7 @@
 import './embed-global.js'
 import * as React from 'react'
 import { renderToString } from 'react-dom/server'
-import { BlockModuleLoader } from '@pwfabric/runtime'
+import { BlockModuleLoader, componentFromMount, isMountModule } from '@pwfabric/runtime'
 import type { BlockDefinition } from '@pwfabric/core'
 import type { RenderableSurface } from '@pwfabric/runtime'
 import { createSurfaceElement } from './render-core.js'
@@ -85,7 +85,8 @@ function recording(blockType: string, component: unknown): unknown {
 /** Puts each block module in the block loader, as a browser that loaded it would. */
 export function registerBlocks(blocks: readonly StaticBlock[]): void {
   for (const { blockType, module } of blocks) {
-    const component = module['Component'] ?? module['default'] ?? module['component'] ?? module['render']
+    // A framework-neutral block (`mount`) draws its first frame from `html()`.
+    const component = isMountModule(module) ? componentFromMount(module) : module['Component'] ?? module['default'] ?? module['component'] ?? module['render']
     if (typeof component !== 'function') continue
     const definition = module['definition']
     BlockModuleLoader.register(blockType, {

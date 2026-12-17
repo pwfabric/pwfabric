@@ -14,6 +14,8 @@
 import { join } from 'node:path'
 import { checkDarkPalette, checkThemeBlocks, checkThemeReach } from '@pwfabric/pack'
 import { admitDependency, trustPolicyFromEnv, type TrustPolicy } from './isolation.js'
+import { moduleShims } from './module-shims.js'
+import { blockModuleShims } from '@pwfabric/core/host-imports'
 import { createHash as admissionHash } from 'node:crypto'
 import { appIconsOf, ambiguousBlockTypeMessage, BLOCK_TYPE_AMBIGUOUS, blockPropDescriptors, blockTypeFirstUses, blockTypeNames, checkBlockIds, resolveBlockType, checkReceiptBlockProps, hashPack, publicReservedReason, publicScriptReason, unknownBlockTypeIssue } from '@pwfabric/pack'
 import {
@@ -1254,6 +1256,18 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   files.set(assets.theme, themeCss)
   for (const [path, bytes] of fontAssets.files) files.set(path, bytes)
   for (const [name, source] of await shimsFor(runtime.embedJs)) files.set(`shims/${name}`, enc.encode(source))
+  // A shared module file (host import `kind: 'module'`, e.g. lit-html) is
+  // written, with its licence, only when a block of this app imports it.
+  const moduleCode = [...modules.values()].map((bytes) => new TextDecoder().decode(bytes))
+  for (const { shim, packages } of blockModuleShims()) {
+    const imported = packages.some((spec) => moduleCode.some((code) => code.includes(`"${spec}"`) || code.includes(`'${spec}'`)))
+    if (!imported) continue
+    const built = (await moduleShims()).get(shim)
+    if (!built) continue
+    files.set(`shims/${shim}`, enc.encode(built.browser))
+    const { name, version, spdx, text } = built.licence
+    files.set(`LICENSES/${name.replace(/[^a-z0-9.-]/gi, '-')}-${spdx}.txt`, enc.encode(`${name} ${version} (${spdx}), served as shims/${shim} because a block of this app imports it.\n\n${text}`))
+  }
   for (const [file, bytes] of [...modules].sort((a, b) => (a[0] < b[0] ? -1 : 1))) files.set(file, bytes)
   files.set('blocks/manifest.json', json(blockManifest))
   files.set('engines/manifest.json', json(engineManifest))

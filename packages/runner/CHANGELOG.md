@@ -10,6 +10,7 @@
 
 ### Added
 
+- The static first paint draws a `mount` block's `html()`.
 - Block and engine trust: `authorizeBlock` and `authorizeEngine` on `runApp` and `mountApp`, and `authorizedBlocks(registry, authorize)`. Default (`defaultBlockDecision`): a module with an integrity, which the renderer verifies before evaluating it, is trusted; one without is blocked. A blocked block type or engine is said on the console, never dropped silently. Trusted modules are still fetched ahead (`warm`).
 - `manifestLocks` on `runApp` (written by `pwf build` into the boot script): the blocks and engines manifests must hash to the build's before the app mounts.
 - Interaction 1.0 (opt-in, `interaction` on `runApp`/`mountApp`): `AppInstance.interaction` (observe, invoke, subscribe), `registerInteraction` for the host, a `navigate_page` operation over allowed pages, trusted block publication (`pw:publish`), and `createMcpToolAdapter`, a transport-free tool projection. Deny by default; every write needs the host's confirmation.

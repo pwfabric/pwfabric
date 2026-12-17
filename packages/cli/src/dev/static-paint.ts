@@ -54,6 +54,7 @@ import {
 import type { AssembleDiagnostic } from './diagnostics.js'
 import { escapeHtml, hintHref } from './shell.js'
 import { WIDE_BREAKPOINTS, staticLayoutOf } from './static-layout.js'
+import { moduleShims, type ModuleShim } from './module-shims.js'
 
 const require = createRequire(import.meta.url)
 
@@ -174,7 +175,29 @@ export async function paintPages(input: StaticPaintInput): Promise<StaticPaintRe
   // A block's host imports, answered with what static.js seeded — the shim's
   // own shape: the namespace, and itself as the default export.
   const globals = new Map(BLOCK_HOST_IMPORTS.map((i) => [i.specifier, i.global]))
+  // A shared module (kind 'module', e.g. lit-html): its server build, run once
+  // in the same context, answers every specifier aliased to it.
+  const moduleShimOf = new Map(BLOCK_HOST_IMPORTS.filter((i) => i.kind === 'module').map((i) => [i.specifier, i.shim]))
+  const loadedModules = new Map<string, Record<string, unknown>>()
+  const builtModules = moduleShimOf.size > 0 ? await moduleShims() : new Map<string, ModuleShim>()
+  for (const [shim, built] of builtModules) {
+    try {
+      const body = await toCommonJs(built.node)
+      const fn = vm.runInContext(`(function (require, module, exports) {\n${body}\n})`, context, { filename: `shims/${shim}` }) as (r: unknown, m: { exports: Record<string, unknown> }, e: Record<string, unknown>) => void
+      const module = { exports: {} as Record<string, unknown> }
+      fn(() => { throw new Error('a shared module imports nothing') }, module, module.exports)
+      loadedModules.set(shim, module.exports)
+    } catch {
+      // A block importing it then fails to load here and the browser draws it (STATIC_PAINT_BLOCK).
+    }
+  }
   const requireIn = (specifier: string): unknown => {
+    const shim = moduleShimOf.get(specifier)
+    if (shim) {
+      const value = loadedModules.get(shim)
+      if (!value) throw new Error(`a block imports "${specifier}", which the page does not provide`)
+      return { __esModule: true, ...value }
+    }
     const name = globals.get(specifier)
     const value = name ? (box[name] as Record<string, unknown> | undefined) : undefined
     if (!value) throw new Error(`a block imports "${specifier}", which the page does not provide`)
