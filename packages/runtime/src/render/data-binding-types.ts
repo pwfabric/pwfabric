@@ -161,6 +161,7 @@ export type SurfaceAction =
   /** Save a file through a connection with the visitor's token (see the contracts schema, `download`). */
   | DownloadAction
   | WriteAction
+  | CapabilityRunAction
   | AuthAction
 
 // ============================================================
@@ -275,6 +276,24 @@ export interface WriteAction {
    * a string that reads it is resolved after the write; every other string
    * is read with the rest of the action, at the click.
    */
+  readonly onSuccess?: readonly SurfaceAction[]
+}
+
+/** Run an action of a capability module (5.0; see the contracts schema, `capability`). */
+export interface CapabilityRunAction {
+  readonly type: 'capability'
+  /** The capability's namespace. */
+  readonly capability: string
+  /** The action's name in that module. */
+  readonly action: string
+  readonly input?: Readonly<Record<string, unknown>>
+  /** State key set `true` while the action runs. */
+  readonly loadingKey?: string
+  /** State key that receives the reason when it fails; cleared when it starts. */
+  readonly errorKey?: string
+  /** State key that receives the action's JSON result. */
+  readonly resultKey?: string
+  /** Page actions run in order once it succeeded; they may read `result`. */
   readonly onSuccess?: readonly SurfaceAction[]
 }
 

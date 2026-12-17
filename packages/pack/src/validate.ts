@@ -836,9 +836,11 @@ export function validatePack(pack: PackFolder): PackValidation {
   // ---- atoms ----
   const firstDir = new Map<string, string>()
   const blockDirs = new Set<string>()
+  const capabilityDirs = new Set<string>()
   for (const { ref, dir } of atomOccurrences(pack)) {
     const key = `${ref.kind}:${ref.id}`
     if (ref.kind === 'block') blockDirs.add(dir)
+    if (ref.kind === 'capability') capabilityDirs.add(dir)
     const seenDir = firstDir.get(key)
     if (seenDir === undefined) firstDir.set(key, dir)
     else if (seenDir !== dir) {
@@ -858,6 +860,27 @@ export function validatePack(pack: PackFolder): PackValidation {
     const result = safeParseBlockOrigins(origins)
     if (!result.ok) {
       for (const issue of result.issues) add('error', 'BLOCK_ORIGIN_INVALID', `${path} definition.origins — ${issue}`, path)
+    }
+  }
+
+  // ---- capability modules (5.0): what an app can call ----
+  const namespaces = new Map<string, string>()
+  for (const dir of capabilityDirs) {
+    const path = `${dir}manifest.json`
+    const bytes = pack.files.get(path)
+    const parsed = bytes ? parseJson(bytes) : undefined
+    if (!parsed?.ok || !isRecord(parsed.value)) continue
+    const m = parsed.value
+    if (m['namespace'] === undefined) {
+      add('warning', 'CAPABILITY_NOT_CALLABLE', `${path} declares no namespace: no app can call it (5.0 capabilities export helpers and actions under a namespace)`, path)
+      continue
+    }
+    for (const problem of capabilityManifestProblems(m)) add('error', 'CAPABILITY_INVALID', `${path} — ${problem}`, path)
+    const ns = m['namespace']
+    if (typeof ns === 'string') {
+      const other = namespaces.get(ns)
+      if (other) add('error', 'CAPABILITY_NAMESPACE_DUPLICATE', `namespace "${ns}" is claimed by ${other} and ${path}`, path)
+      else namespaces.set(ns, path)
     }
   }
 
@@ -965,5 +988,33 @@ export function blockEventProblems(events: unknown): string[] {
     if (typeof event['description'] !== 'string' || event['description'].trim() === '') problems.push(`[${i}].description is missing`)
     if (event['payload'] !== undefined && !isRecord(event['payload'])) problems.push(`[${i}].payload is not a JSON Schema object`)
   })
+  return problems
+}
+
+const CAPABILITY_NAMESPACE = /^[a-z][a-z0-9_]{0,31}$/
+const CAPABILITY_MEMBER = /^[a-z][A-Za-z0-9_]{0,63}$/
+
+/** What is wrong with a 5.0 capability manifest: a namespace, and helpers and actions as `[{ name, description }]` with unique names. */
+export function capabilityManifestProblems(m: Record<string, unknown>): string[] {
+  const problems: string[] = []
+  const ns = m['namespace']
+  if (typeof ns !== 'string' || !CAPABILITY_NAMESPACE.test(ns)) problems.push(`namespace ${JSON.stringify(ns ?? null)} is not one an app can write (a-z, 0-9, _; a letter first; at most 32)`)
+  const seen = new Set<string>()
+  for (const list of ['helpers', 'actions'] as const) {
+    const value = m[list]
+    if (value === undefined) continue
+    if (!Array.isArray(value)) {
+      problems.push(`${list} is not a list`)
+      continue
+    }
+    value.forEach((entry: unknown, i) => {
+      const name = isRecord(entry) ? entry['name'] : undefined
+      if (typeof name !== 'string' || !CAPABILITY_MEMBER.test(name)) problems.push(`${list}[${i}].name ${JSON.stringify(name ?? null)} is not a name (a lower-case letter, then letters, digits, _)`)
+      else if (seen.has(name)) problems.push(`${list}[${i}].name ${name} is declared twice`)
+      else seen.add(name)
+      if (!isRecord(entry) || typeof entry['description'] !== 'string' || entry['description'].trim() === '') problems.push(`${list}[${i}].description is missing`)
+    })
+  }
+  if (m['helpers'] === undefined && m['actions'] === undefined) problems.push('declares neither helpers nor actions')
   return problems
 }

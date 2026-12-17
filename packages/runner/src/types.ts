@@ -441,6 +441,8 @@ export interface PWFabricGlobal {
    * settles when they are in (or a cap has passed); never rejects.
    */
   loadBlocks(blocks: unknown, descriptors: BlockManifest): Promise<void>
+  /** Loads, verifies and registers the app's capability modules (5.0). */
+  loadCapabilities?(list: readonly import('@pwfabric/contracts').CapabilityModuleDescriptor[]): Promise<void>
 }
 
 declare global {
@@ -463,7 +465,7 @@ declare global {
 export type RouterMode = 'hash' | 'path' | 'auto'
 
 export interface RunAppOptions {
-  readonly manifestLocks?: { readonly blocks: string; readonly engines: string }
+  readonly manifestLocks?: { readonly blocks: string; readonly engines: string; readonly capabilities?: string }
   /**
    * Host-owned trust decision for each fetched executable block. Default
    * (`defaultBlockDecision`): a module with an integrity is trusted (the

@@ -22,6 +22,7 @@
 import * as React from 'react'
 import { SurfaceRenderer } from './renderer.js'
 import { executeSurfaceAction } from './action-executor.js'
+import { capabilityAction, hasCapability } from '../capability-modules.js'
 import { isNamespacedEvent, warnLegacyEvent } from './event-names.js'
 import { literalPropsOf, resolveBlockExpressions, rowScopeOf, type RowScope } from './resolve-expressions.js'
 import { useDynamicBlocks } from './dynamic-artifact-context.js'
@@ -37,6 +38,7 @@ import type {
   RuntimeBehavior,
   WriteAction,
   DownloadAction,
+  CapabilityRunAction,
   AuthAction,
   SurfaceAuthHost,
   SurfaceAuthState,
@@ -1562,6 +1564,7 @@ export function isSurfaceAction(value: unknown): value is SurfaceAction {
     obj.type === 'navigate' ||
     obj.type === 'download' ||
     obj.type === 'write' ||
+    obj.type === 'capability' ||
     isAuthAction(value)
   )
 }
@@ -1932,6 +1935,43 @@ function DataBoundInner({
     [setStateValue]
   )
 
+  // A CAPABILITY'S ACTION (`capability`, 5.0): run by the module the build
+  // shipped under that namespace. Its result goes to `resultKey` and to
+  // `onSuccess` as `result`; a failure is never silent: `errorKey` and the
+  // console say why. On an inert page it is not run.
+  const capabilityAborts = React.useRef(new AbortController())
+  React.useEffect(() => () => capabilityAborts.current.abort(), [])
+  const runCapability = React.useCallback(
+    async (action: CapabilityRunAction) => {
+      if (interactionMode === 'inert') return
+      if (action.loadingKey) setStateValue(action.loadingKey, true)
+      if (action.errorKey) setStateValue(action.errorKey, '')
+      const fail = (reason: string): void => {
+        if (action.errorKey) setStateValue(action.errorKey, reason)
+        console.warn(`[surface] capability action "${action.capability}.${action.action}" failed: ${reason}`)
+      }
+      try {
+        const fn = capabilityAction(action.capability, action.action)
+        if (!fn) return fail(hasCapability(action.capability) ? `the capability "${action.capability}" has no action "${action.action}"` : `no capability "${action.capability}" is on this page`)
+        const value = await fn({ ...(action.input ?? {}) }, { signal: capabilityAborts.current.signal, ...(locale ? { locale } : {}), interactive: true })
+        // Only JSON reaches the page.
+        const result = value === undefined ? null : (JSON.parse(JSON.stringify(value)) as unknown)
+        if (action.resultKey) setStateValue(action.resultKey, result)
+        const onSuccess = resolveAfterWrite(
+          (action.onSuccess ?? []).filter((next) => next.type !== 'write' && next.type !== 'capability' && !isAuthAction(next)),
+          { ...expressionDataRef.current, result },
+          resolveOptionsRef.current
+        )
+        for (const next of onSuccess) dispatchRef.current?.(next)
+      } catch (err) {
+        fail(err instanceof Error ? err.message : String(err))
+      } finally {
+        if (action.loadingKey) setStateValue(action.loadingKey, false)
+      }
+    },
+    [setStateValue, interactionMode, locale]
+  )
+
   // The page's address (render/address.ts): its declared `urlState` keys are
   // written back there, and a record source that finds nothing says so.
   const ownAddress = React.useMemo(() => hostAddress ?? documentAddress(), [hostAddress])
@@ -1998,11 +2038,11 @@ function DataBoundInner({
           if (isSafeNavigateUrl(url)) window.location.assign(url)
           else console.warn('[surface] blocked unsafe navigate URL:', url)
         },
-        runWrite, runDownload,
+        runWrite, runDownload, runCapability,
         performAuth: (authAction, formValues) => performAuthAction(auth, authAction, formValues),
       }, action, values)
     },
-    [persistNow, setStateValue, addToStateList, removeFromStateList, refreshSource, fetchAllSources, onNavigateAction, runWrite, runDownload, auth]
+    [persistNow, setStateValue, addToStateList, removeFromStateList, refreshSource, fetchAllSources, onNavigateAction, runWrite, runDownload, runCapability, auth]
   )
   dispatchRef.current = dispatchAction
 

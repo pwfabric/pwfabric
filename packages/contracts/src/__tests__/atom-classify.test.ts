@@ -86,10 +86,10 @@ describe('classifyAtom — id derivation', () => {
     })
   })
 
-  it('namespaces a capability under platform/', () => {
+  it('names a capability capability.<name> (5.0; the engine names no platform)', () => {
     expect(classifyAtom('atoms/capabilities/persistence/handler.ts')).toEqual({
       kind: 'capability',
-      id: 'platform/persistence',
+      id: 'capability.persistence',
     })
   })
 

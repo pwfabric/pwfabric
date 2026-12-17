@@ -39,7 +39,7 @@ const flag = (name) => {
   return i >= 0 ? argv[i + 1] : undefined
 }
 const foundationDir = flag('foundation') ?? process.env.PWF_E2E_FOUNDATION
-const only = new Set((flag('only') ?? `l1,l1-path,l2,l3,l3-dev,l3-loop,csp-probe,sdk-block,mount-block,lit-block${foundationDir ? ',foundation' : ''}`).split(','))
+const only = new Set((flag('only') ?? `l1,l1-path,l2,l3,l3-dev,l3-loop,csp-probe,sdk-block,mount-block,lit-block,capability${foundationDir ? ',foundation' : ''}`).split(','))
 const log = (line) => process.stdout.write(`${line}\n`)
 const finish = (summary, code = 0) => {
   process.stdout.write(`${JSON.stringify(summary)}\n`)
@@ -840,6 +840,70 @@ async function litBlock(browser, s) {
   return
 }
 
+// L2 with a capability of the app's own (5.0): a helper in an expression,
+// drawn in the first frame, and an action a click runs.
+const IBAN_HANDLER = `export const helpers = {
+  format: (v) => String(v ?? '').replace(/\\s+/g, '').replace(/(.{4})/g, '$1 ').trim(),
+}
+export const actions = {
+  validate: async (input) => ({ ok: /^TR[0-9]{24}$/.test(String(input.iban ?? '').replace(/\\s+/g, '')) }),
+}
+`
+const IBAN_MANIFEST = { id: 'capability.iban', kind: 'capability', version: '1.0.0', name: 'iban', state: 'stable',
+  knowledge: { purpose: 'Formats and checks a Turkish IBAN', useCases: [], composesWith: [], antiPatterns: [] },
+  namespace: 'iban', helpers: [{ name: 'format', description: 'Groups an IBAN by four.' }], actions: [{ name: 'validate', description: 'Checks an IBAN.' }] }
+
+async function capabilityScenario(browser, s) {
+  s.rename('capability: a helper in the first frame and an action on click (pwf run)')
+  const app = await prepare(s, 'l2-custom-block')
+  try {
+    const receiptPath = join(app.root, 'app', 'surfaces', 'home.receipt.json')
+    const receipt = JSON.parse(await readFile(receiptPath, 'utf8'))
+    receipt.blocks[0].children.push(
+      { id: 'formatted', type: 'text', props: { content: 'IBAN {{iban.format(state.iban)}}' } },
+      { id: 'counter', type: 'counter', props: { label: 'Check' } },
+      { id: 'verdict', type: 'text', props: { content: 'valid={{state.check.ok}}' } },
+    )
+    receipt.capabilities = [{ capability: 'platform/persistence', config: {
+      initialState: { iban: 'TR330006100519786457841326' },
+      behaviors: [{ id: 'check', event: 'block:click', targetBlockId: 'counter', actions: [{ type: 'capability', capability: 'iban', action: 'validate', input: { iban: '{{state.iban}}' }, resultKey: 'check' }] }],
+    } }]
+    await writeFile(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`)
+    const blockDir = join(app.root, 'atoms', 'blocks', 'custom', 'counter')
+    await mkdir(blockDir, { recursive: true })
+    await writeFile(join(blockDir, 'component.tsx'), MOUNT_BLOCK)
+    await writeFile(join(blockDir, 'manifest.json'), `${JSON.stringify({ id: 'custom.counter', kind: 'block', version: '1.0.0', category: 'custom', name: 'counter', state: 'stable', knowledge: { purpose: 'Counts clicks', useCases: [], composesWith: [], antiPatterns: [] }, definition: { props: [{ name: 'label', type: 'string', required: false, default: 'Clicked', bindable: true }], defaultProps: { label: 'Clicked' }, canHaveChildren: false, traits: [], events: [{ name: 'block:click', description: 'The counter was pressed.' }] } }, null, 2)}\n`)
+    const capDir = join(app.root, 'atoms', 'capabilities', 'iban')
+    await mkdir(capDir, { recursive: true })
+    await writeFile(join(capDir, 'handler.ts'), IBAN_HANDLER)
+    await writeFile(join(capDir, 'manifest.json'), `${JSON.stringify(IBAN_MANIFEST, null, 2)}\n`)
+    if (!(await validateAndBuild(s, app.root))) return
+    const out = join(app.root, '.pwf', 'out')
+    s.check('the app ships the capability it uses', existsSync(join(out, 'capabilities', 'manifest.json')))
+    const index = await readFile(join(out, 'index.html'), 'utf8').catch(() => '')
+    s.check('the first frame carries the helper\'s result', index.includes('IBAN TR33 0006 1005 1978 6457 8413 26'))
+    const { server, page } = await openBuilt(s, browser, app.root, textOf('[data-mount-button]'))
+    try {
+      s.check('the helper draws in the browser too', (await page.evaluate(textOf('[data-block-id="formatted"]'))).includes('TR33 0006 1005'))
+      await page.evaluate(`document.querySelector('[data-mount-button]').click()`)
+      await page.evaluate('new Promise((r) => setTimeout(r, 300))')
+      s.check('the action ran and wrote its result', (await page.evaluate(textOf('[data-block-id="verdict"]'))).includes('valid=true'))
+      await checkClean(s, page, 'home')
+    } finally {
+      await server.stop()
+    }
+  } finally {
+    await app.cleanup()
+  }
+  const plain = await prepare(s, 'l2-custom-block')
+  try {
+    if (await validateAndBuild(s, plain.root)) s.check('an app that uses no capability ships none', !existsSync(join(plain.root, '.pwf', 'out', 'capabilities')))
+  } finally {
+    await plain.cleanup()
+  }
+  return
+}
+
 async function realFoundation(browser, s) {
   s.rename(`real foundation (pwf create + pwf dev): ${foundationDir}`)
   const dir = await mkdtemp(join(tmpdir(), 'pwf-e2e-foundation-'))
@@ -902,7 +966,7 @@ async function describePage(page) {
 
 // ── main ─────────────────────────────────────────────────────────────
 
-const SCENARIOS = { l1, 'l1-path': l1Path, l2, l3, 'l3-dev': l3Dev, 'l3-loop': l3Loop, 'csp-probe': cspProbe, 'sdk-block': sdkBlock, 'mount-block': mountBlock, 'lit-block': litBlock, foundation: realFoundation }
+const SCENARIOS = { l1, 'l1-path': l1Path, l2, l3, 'l3-dev': l3Dev, 'l3-loop': l3Loop, 'csp-probe': cspProbe, 'sdk-block': sdkBlock, 'mount-block': mountBlock, 'lit-block': litBlock, capability: capabilityScenario, foundation: realFoundation }
 const browser = await launchChrome({ chrome: chromePath })
 log(`chrome: ${browser.version} (${chromePath})`)
 const results = []

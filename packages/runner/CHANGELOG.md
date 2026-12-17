@@ -11,6 +11,7 @@
 
 ### Added
 
+- The runner loads the app's capability modules (`capabilities/manifest.json`, locked by `manifestLocks.capabilities`) through the renderer bundle before the first page is drawn; the static first paint registers them so helpers draw in the first frame.
 - `defaultBlockDecision` follows the build's `execution` decision: `trusted`/`native` and `isolated`/`view/1` load, any other isolated profile is blocked.
 - Interaction writes take an idempotency key: a completed write retried with its key returns its first result without running again; after `outcome_unknown` the retry runs and the handler receives the key (`InteractionCall`) for its backend; the same key with another input is `invalid_input`.
 - The static first paint draws a `mount` block's `html()`.

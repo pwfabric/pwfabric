@@ -120,6 +120,13 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
   let unmounted = false
   const container: HTMLElement = opts.target
 
+  // Capability modules (5.0) load beside the envelope; the first page waits for both.
+  // Through the renderer bundle (its PWFabric global), as blocks are: runner.js imports no runtime.
+  const capabilitiesLoaded = (opts.capabilities ? opts.capabilities() : Promise.resolve(null)).then(async (list) => {
+    if (!list || list.length === 0) return
+    const fabric = await loadRenderer(rendererUrl)
+    await fabric.loadCapabilities?.(list)
+  })
   const { project, navigation, appearance, auth, connections, blockManifest, engineManifest, editPolicy } = await loadEnvelopeFrom(
     <T,>(file: string) => src.read<T>(file),
     registry.descriptors(),
@@ -1486,6 +1493,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     },
   }
   try {
+    await capabilitiesLoaded
     await route()
     consent.start()
     return instance

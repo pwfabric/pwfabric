@@ -12,9 +12,10 @@
  * @module @pwfabric/runtime/binding/expression
  */
 
-import { matchesEntityFilter } from '../entity/apply-query.js'
+import { applyEntityQuery, matchesEntityFilter, matchesSearch, searchWordsOf } from '../entity/apply-query.js'
 import type { EntityFilter } from '../entity/types.js'
 import { CALENDAR_HELPERS, namedDateHelpers } from './date-helpers.js'
+import { capabilityHelper, hasCapability } from '../capability-modules.js'
 
 // ============================================================
 // EXPRESSION CONTEXT
@@ -625,13 +626,25 @@ function evalNode(node: Node, scope: NameResolver): unknown {
       if (typeof fn !== 'function') throw new Error(`Unknown helper: ${node.name}`)
       return fn(...node.args.map((a) => evalNode(a, scope)))
     }
-    case 'method':
+    case 'method': {
+      // `<namespace>.<helper>(…)`: a capability's helper (5.0), when the
+      // namespace is not one of the page's own names.
+      if (node.obj.k === 'name') {
+        const own = scope.lookup(node.obj.name)
+        if (own === undefined) {
+          const fn = capabilityHelper(node.obj.name, node.name)
+          if (fn) return fn(...node.args.map((a) => evalNode(a, scope)))
+          if (hasCapability(node.obj.name)) throw new Error(`Unknown helper: ${node.obj.name}.${node.name}`)
+        }
+        return callMethod(own, node.name, node.args.map((a) => evalNode(a, scope)), scope.locale)
+      }
       return callMethod(
         evalNode(node.obj, scope),
         node.name,
         node.args.map((a) => evalNode(a, scope)),
         scope.locale
       )
+    }
     case 'unary': {
       const v = evalNode(node.arg, scope)
       if (node.op === '!') return !v
@@ -970,6 +983,37 @@ function filterList(list: unknown, field: unknown, op: unknown, value: unknown):
 }
 
 /**
+ * `sortBy(list, field, direction = 'asc')` — the list ordered by one field,
+ * as a source query sorts (stable; numbers, dates and text compared as
+ * such). No field: the list as it is. A table's sort control writes the
+ * field and direction to state; the page sorts with this (5.0).
+ */
+function sortByList(list: unknown, field: unknown, direction: unknown): unknown[] {
+  if (!Array.isArray(list)) return []
+  if (typeof field !== 'string' || field === '') return [...list]
+  const rows = list.filter((el) => el !== null && typeof el === 'object' && !Array.isArray(el)) as Record<string, unknown>[]
+  return [...applyEntityQuery(rows, { sort: [{ field, direction: direction === 'desc' ? 'desc' : 'asc' }] }).items]
+}
+
+/**
+ * `search(list, text, ...fields)` — the rows whose fields hold every word of
+ * `text`, compared as a source query's search does (Turkish letters and
+ * accents folded). No fields: every text and number field. No text: the
+ * list whole, as an emptied search box widens a list.
+ */
+function searchList(list: unknown, text: unknown, ...fields: unknown[]): unknown[] {
+  if (!Array.isArray(list)) return []
+  const words = searchWordsOf(text)
+  if (words.length === 0) return [...list]
+  const only = fields.filter((f): f is string => typeof f === 'string' && f !== '')
+  return list.filter((el) => {
+    if (el === null || typeof el !== 'object' || Array.isArray(el)) return false
+    const row = el as Record<string, unknown>
+    return matchesSearch(only.length ? Object.fromEntries(only.map((f) => [f, row[f]])) : row, words)
+  })
+}
+
+/**
  * Default helper functions for expressions
  */
 export const DEFAULT_BINDING_HELPERS: Record<string, (...args: unknown[]) => unknown> = {
@@ -1066,6 +1110,8 @@ export const DEFAULT_BINDING_HELPERS: Record<string, (...args: unknown[]) => unk
   },
   map: mapList,
   filter: filterList,
+  sortBy: sortByList,
+  search: searchList,
 
   /**
    * The `field` of every element, in order — `join(pluck(state.cart, 'label'), '; ')`

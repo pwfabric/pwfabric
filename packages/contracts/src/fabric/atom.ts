@@ -418,7 +418,7 @@ function classifyFamilyPath(relPath: string): AtomClassification | null {
     return { kind: 'surface', id: [...parts.slice(1, -1), leaf].join('.') }
   }
   if (parts[0] === 'capabilities' && parts.length >= 3 && last === 'handler.ts') {
-    return { kind: 'capability', id: `platform/${parts[1] ?? 'unknown'}` }
+    return { kind: 'capability', id: `capability.${parts[1] ?? 'unknown'}` }
   }
   // ui-appearance: a real, in-use convention (e.g. a first-party pack's appearance/<theme>)
   // that went unclassified for months — walked into the tgz as inert cargo and

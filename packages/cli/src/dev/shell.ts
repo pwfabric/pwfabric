@@ -584,7 +584,7 @@ export function importMapText(): string {
 }
 
 export interface BootOptions {
-  readonly manifestLocks?: { blocks: string; engines: string }
+  readonly manifestLocks?: { blocks: string; engines: string; capabilities?: string }
   /** The runtime files' served names; default {@link PLAIN_ASSETS}. */
   readonly assets?: ShellAssets
   /** `runApp`'s `router`; default `hash`. */

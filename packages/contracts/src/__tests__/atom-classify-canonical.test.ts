@@ -27,7 +27,7 @@ const ROOTLESS: ReadonlyArray<readonly [string, { kind: string; id: string }]> =
   ['blocks/hero/component.tsx', { kind: 'block', id: 'hero' }],
   ['surfaces/landing.receipt.json', { kind: 'surface', id: 'landing' }],
   ['surfaces/marketing/landing.receipt.json', { kind: 'surface', id: 'marketing.landing' }],
-  ['capabilities/persistence/handler.ts', { kind: 'capability', id: 'platform/persistence' }],
+  ['capabilities/persistence/handler.ts', { kind: 'capability', id: 'capability.persistence' }],
   ['appearance/default/manifest.json', { kind: 'ui-appearance', id: 'default' }],
   ['patterns/two-column.json', { kind: 'pattern', id: 'two-column' }],
   ['icons/icons.json', { kind: 'icon-set', id: 'icons' }],

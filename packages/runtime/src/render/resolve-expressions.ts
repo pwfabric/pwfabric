@@ -177,7 +177,8 @@ function resolveValue(value: unknown, context: ResolveContext): unknown {
     // that reads `result` is left as written; the write resolves it then
     // (resolveAfterWrite). Every other string is read now — at the click,
     // inside its row — like the action's own values.
-    const writeAction = (value as { type?: unknown }).type === 'write'
+    // The same for a `capability` action (5.0): `result` is its JSON result.
+    const writeAction = (value as { type?: unknown }).type === 'write' || (value as { type?: unknown }).type === 'capability'
     for (const [key, val] of Object.entries(value)) {
       resolved[key] = resolveValue(
         val,
@@ -464,6 +465,27 @@ function resolveVisibleBlock(block: Block, context: ResolveContext, insideForm: 
     const items = Array.isArray(resolved) ? resolved : []
     const template = block.children
     const expanded: Block[] = []
+    // While the list loads, its skeleton; when it is empty, its empty state
+    // (5.0: `repeatLoading`, `repeatEmpty`). Each copy gets its own ids.
+    const extra = block as Block & { repeatEmpty?: readonly Block[]; repeatLoading?: { when: string; count?: number; blocks: readonly Block[] } }
+    const loadingWhen = extra.repeatLoading ? resolveValue(extra.repeatLoading.when, context) : undefined
+    const stand = (blocks: readonly Block[], tag: string): void => {
+      for (const child of blocks) {
+        const one = resolveBlock(suffixTag(child, tag), context, insideForm)
+        if (one) expanded.push(one)
+      }
+    }
+    if (extra.repeatLoading && loadingWhen !== undefined && loadingWhen !== null && loadingWhen !== false && loadingWhen !== '' && loadingWhen !== 'false' && loadingWhen !== 0) {
+      const count = Math.min(Math.max(extra.repeatLoading.count ?? 1, 1), 50)
+      for (let i = 0; i < count; i++) stand(extra.repeatLoading.blocks, `loading-${i}`)
+      const { repeat: _r, repeatEmpty: _e, repeatLoading: _l, ...rest } = extra
+      return withRow(markRepeatExpanded({ ...(rest as Block), props: resolvedProps, children: expanded }), context.row)
+    }
+    if (items.length === 0 && extra.repeatEmpty?.length) {
+      stand(extra.repeatEmpty, 'empty')
+      const { repeat: _r, repeatEmpty: _e, repeatLoading: _l, ...rest } = extra
+      return withRow(markRepeatExpanded({ ...(rest as Block), props: resolvedProps, children: expanded }), context.row)
+    }
     for (let index = 0; index < items.length; index++) {
       const itemContext: ResolveContext = {
         ...context,
@@ -475,7 +497,7 @@ function resolveVisibleBlock(block: Block, context: ResolveContext, insideForm: 
         if (clone) expanded.push(clone)
       }
     }
-    const { repeat: _repeat, ...rest } = block as Block & { repeat?: unknown }
+    const { repeat: _repeat, repeatEmpty: _empty, repeatLoading: _loading, ...rest } = block as Block & { repeat?: unknown; repeatEmpty?: unknown; repeatLoading?: unknown }
     return withRow(markRepeatExpanded({ ...(rest as Block), props: resolvedProps, children: expanded }), context.row)
   }
 
@@ -568,6 +590,15 @@ export function isRepeatExpanded(block: Block | undefined): boolean {
  * expanded clones stay unique across rows (React keys, data-block-id lookups,
  * label htmlFor targets).
  */
+/** A stand-in copy's ids: `<id>--<tag>`, down the tree. */
+function suffixTag(block: Block, tag: string): Block {
+  return {
+    ...block,
+    id: `${block.id}--${tag}`,
+    ...(block.children ? { children: block.children.map((c) => suffixTag(c, tag)) } : {}),
+  }
+}
+
 function suffixIds(block: Block, index: number): Block {
   return {
     ...block,

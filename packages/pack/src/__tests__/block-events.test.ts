@@ -26,3 +26,19 @@ describe('definition.events (5.0)', () => {
     expect(blockEventProblems({})).toEqual(['is not a list'])
   })
 })
+
+describe('capability manifests (5.0)', () => {
+  it('takes a namespace with named, described helpers and actions', async () => {
+    const { capabilityManifestProblems } = await import('../validate.js')
+    expect(capabilityManifestProblems({ namespace: 'iban', helpers: [{ name: 'format', description: 'Groups an IBAN by four.' }], actions: [{ name: 'validate', description: 'Checks an IBAN.' }] })).toEqual([])
+  })
+  it('refuses a bad namespace, a bad or repeated name, a missing description, and an empty capability', async () => {
+    const { capabilityManifestProblems } = await import('../validate.js')
+    const problems = capabilityManifestProblems({ namespace: 'Bad-NS', helpers: [{ name: 'Format', description: 'x' }, { name: 'ok' }], actions: [{ name: 'ok', description: 'x' }] })
+    expect(problems.join('\n')).toMatch(/namespace "Bad-NS"/)
+    expect(problems.join('\n')).toMatch(/helpers\[0\]\.name "Format"/)
+    expect(problems.join('\n')).toMatch(/helpers\[1\]\.description is missing/)
+    expect(problems.join('\n')).toMatch(/actions\[0\]\.name ok is declared twice/)
+    expect(capabilityManifestProblems({ namespace: 'empty' })).toEqual(['declares neither helpers nor actions'])
+  })
+})

@@ -48,6 +48,11 @@ export interface AppLinks {
 export interface MountAppOptions {
   readonly authorizeBlock?: import('./types.js').RunAppOptions['authorizeBlock']
   readonly authorizeEngine?: (entry: PwappEngineManifest[number]) => boolean
+  /**
+   * The capability modules the app uses (`capabilities/manifest.json`, 5.0),
+   * loaded and verified before the first page is drawn. Absent: none.
+   */
+  readonly capabilities?: () => Promise<readonly import('@pwfabric/contracts').CapabilityModuleDescriptor[] | null>
   /** Opt-in interaction API. Omit for unchanged behavior. */
   readonly interaction?: InteractionOptions
   /** The element the app draws into. Its theme, page attributes and chrome live inside it. */

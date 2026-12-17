@@ -59,7 +59,7 @@ describe('validatePack — identity', () => {
   })
 
   it('parses listing fields but rejects older formats', () => {
-    const listed = { name: 'Shop', description: 'Blocks for a shop.', category: 'ecommerce', tokens: ['--pw-color-primary-ink'] }
+    const listed = { name: 'Shop', description: 'Blocks for a shop.', category: 'solutions', tokens: ['--pw-color-primary-ink'] }
     for (const formatVersion of ['1.1', '1.0']) {
       const v = withIdentity({ id: 'x', version: '1', formatVersion, ...listed })
       expect(codes(v,'error'), formatVersion).toEqual(['FORMAT_VERSION_UNSUPPORTED'])
@@ -72,7 +72,7 @@ describe('validatePack — identity', () => {
     expect(codes(v, 'error')).toEqual(['IDENTITY_INVALID', 'IDENTITY_INVALID', 'IDENTITY_INVALID'])
     expect(v.issues.map((i) => i.message)).toEqual([
       'pwpack.json name: name must be a non-empty string',
-      'pwpack.json category: category must be a lowercase slug, e.g. "ui-design"',
+      'pwpack.json category: category must be one of foundation, widgets, themes, patterns, connectors, capabilities, solutions',
       'pwpack.json tokens.0: each token must be a CSS custom property name, e.g. "--pw-color-primary-ink"',
     ])
   })

@@ -14,6 +14,7 @@
 
 ### Added
 
+- Capability modules: `registerCapability`, `loadCapabilities` (fetch, verify the integrity, register), `capabilityHelper`, `capabilityAction`. An expression calls `<namespace>.<helper>(…)` (a page's own names win over a namespace); the `capability` action runs an action with its input resolved, writes `resultKey`, runs `onSuccess` with `result`, reports a failure in `errorKey`, and runs nothing on an inert page.
 - A `mount` container's children are in the static first frame: its `html()` marks their place with `<pw-children></pw-children>`, the server writes them there (`inlineMountChildren`), and the live children replace them when the block calls `placeChildren`.
 - A block module may export `mount` (and `html`, `sizing`) instead of a React component: `componentFromMount` and `isMountModule` host it in the renderer. The block gets its own element, `update` on new props (or a fresh mount without one), `unmount` after its `signal` aborts, the app's words, `emit` for 5.0 events, and `placeChildren` to say where its child blocks go.
 - A block may declare `sizing` as a function of its props (`BlockSizingDeclaration`), read per instance: a progress ring keeps its content width while the bar fills the line. A throw or an unknown word counts as no declaration.

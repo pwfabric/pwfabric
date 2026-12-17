@@ -139,13 +139,15 @@ export function blockExecution(block: {
   readonly atomId: string
   readonly moduleHex: string
   readonly as: 'native' | 'view'
+  /** The atom's kind; default `block`. A capability of a pack drawn from view/1 data is blocked. */
+  readonly kind?: 'block' | 'capability'
 }): ExecutionDecision {
   const identity: ExecutionIdentity = {
     appId: block.appId,
     packId: block.packId,
     packVersion: block.packVersion,
     atomId: block.atomId,
-    kind: 'block',
+    kind: block.kind ?? 'block',
     sourceDigest: block.packDigest as `sha256:${string}`,
     closureDigest: block.packDigest as `sha256:${string}`,
     artifactDigest: `sha256:${block.moduleHex}`,
@@ -154,5 +156,5 @@ export function blockExecution(block: {
   const profile: ExecutionProfile = block.as === 'native' ? 'native' : 'view/1'
   const pin: ExecutionPin = { ...identity, mode: block.as === 'native' ? 'trusted' : 'isolated', profile, grants: [], policyEpoch: 1 }
   // The build realizes view/1 itself (a generated display component).
-  return decideExecution(identity, { atomId: block.atomId, kind: 'block', profile, requiredGrants: [] }, [pin], new Set<ExecutionProfile>(['view/1']), 1)
+  return decideExecution(identity, { atomId: block.atomId, kind: block.kind ?? 'block', profile, requiredGrants: [] }, [pin], new Set<ExecutionProfile>(['view/1']), 1)
 }

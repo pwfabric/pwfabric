@@ -14,6 +14,7 @@
 import { join } from 'node:path'
 import { checkDarkPalette, checkThemeBlocks, checkThemeReach } from '@pwfabric/pack'
 import { admitDependency, blockExecution, trustPolicyFromEnv, type TrustPolicy } from './isolation.js'
+import { shipCapabilities } from './capabilities.js'
 import { moduleShims } from './module-shims.js'
 import { blockModuleShims } from '@pwfabric/core/host-imports'
 import { createHash as admissionHash } from 'node:crypto'
@@ -1037,6 +1038,30 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   }
   const engineManifest: EngineManifestEntry[] = engineSlots.filter((e): e is EngineManifestEntry => e !== undefined)
 
+  // ── capabilities (5.0) ──────────────────────────────────────────
+  // The capability modules the app uses, with their integrity and the same
+  // execution decision as a block's (capabilities.ts).
+  const appText = [...app.folder.files].filter(([p]) => p.startsWith('app/') && p.endsWith('.json')).map(([, b]) => new TextDecoder().decode(b)).join('\n')
+  const shipped = shipCapabilities(
+    atoms,
+    appText,
+    (atom) =>
+      blockExecution({
+        appId: app.id,
+        packId: atom.source.id,
+        packVersion: atom.source.version,
+        packDigest: atom.source.origin === 'app' ? (appDigest ??= hashPack(app.folder)) : (atom.source.pinnedHash ?? hashPack(atom.source.folder)),
+        atomId: atom.id,
+        moduleHex: (atom.hash ?? '').replace(/^sha256:/, ''),
+        as: admittedAs.get(atom.source) ?? 'native',
+        kind: 'capability',
+      }),
+    (namespace, hex) => `capabilities/${moduleFileName(namespace, hex)}`
+  )
+  diagnostics.push(...shipped.diagnostics)
+  for (const [file, bytes] of shipped.modules) modules.set(file, bytes)
+  const capabilityManifest = shipped.manifest
+
   // ── atom diagnostics ─────────────────────────────────────────────
   // The app's own atoms and the atoms it uses speak at full volume; an unused
   // atom of a pinned pack cannot break this app, so its errors are warnings.
@@ -1186,7 +1211,7 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   }
   const lock = (manifest: unknown) => admissionHash('sha256').update(JSON.stringify(manifest)).digest('hex')
   const bootJs = bootScript({ assets: { ...assets0, boot: '' }, router,
-    manifestLocks: { blocks: lock(blockManifest), engines: lock(engineManifest) } })
+    manifestLocks: { blocks: lock(blockManifest), engines: lock(engineManifest), ...(capabilityManifest.length ? { capabilities: lock(capabilityManifest) } : {}) } })
   const assets: ShellAssets = { ...assets0, boot: hashedName('assets/boot.js', bootJs) }
   let painted: readonly PaintedPage[] = []
   // The rules every painted page writes the same, linked from every document (static-paint.ts shareFrameStyles).
@@ -1293,6 +1318,7 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   for (const [file, bytes] of [...modules].sort((a, b) => (a[0] < b[0] ? -1 : 1))) files.set(file, bytes)
   files.set('blocks/manifest.json', json(blockManifest))
   files.set('engines/manifest.json', json(engineManifest))
+  if (capabilityManifest.length) files.set('capabilities/manifest.json', json(capabilityManifest))
 
   // ── each page's words per locale (envelope §2.3): a page fetches only the
   // ids it, its layout and the runner read, its locale's over the default's;
@@ -1467,6 +1493,7 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
       return paintPages({
         staticJs: runtime.staticJs as string,
         blockManifest,
+        capabilityManifest,
         files,
         // The project as a page in that locale reads it: its locale and its words.
         project: lang !== undefined && locales ? { ...project, locale: lang, messages: catalogueFor(localed.catalogues, locales, lang) } : project,

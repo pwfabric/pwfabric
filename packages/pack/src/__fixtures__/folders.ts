@@ -24,7 +24,7 @@ export const CANONICAL_APP: Record<string, string> = {
   'atoms/blocks/panel/card/component.tsx': 'export default function Card() { return null }\n',
   'atoms/blocks/panel/card/manifest.json': json({ id: 'panel.card' }),
   'atoms/capabilities/booking/handler.ts': 'export const handler = () => null\n',
-  'atoms/capabilities/booking/manifest.json': json({ id: 'booking' }),
+  'atoms/capabilities/booking/manifest.json': json({ id: 'booking', namespace: 'booking', helpers: [{ name: 'slots', description: 'The free slots of a day.' }] }),
   'atoms/appearance/calm/manifest.json': json({ id: 'calm' }),
   'atoms/patterns/hero-split.json': json({ id: 'hero-split' }),
   'atoms/icons/icons.json': json({ check: '<svg/>' }),

@@ -257,3 +257,6 @@ export {
 // SurfaceIdContext / useSurfaceId / defaultBlockComponents / 21 block
 // components) now resolve via `runtime/render/*` → `runtime/blocks/*`
 // preserving React-context identity.
+
+// Capability modules (5.0): the helpers and actions a pack offers an app.
+export { registerCapability, loadCapabilities, capabilityHelper, capabilityAction, hasCapability, clearCapabilities } from './capability-modules.js'

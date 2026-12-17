@@ -10,6 +10,7 @@ export interface ActionEffects {
   navigate(url: string): void
   runWrite(action: Extract<SurfaceAction,{type:'write'}>): unknown
   runDownload(action: Extract<SurfaceAction,{type:'download'}>): unknown
+  runCapability(action: Extract<SurfaceAction,{type:'capability'}>): unknown
   performAuth(action: AuthAction, values?: Readonly<Record<string,unknown>>): void
 }
 /** Never expose this raw dispatcher to agents. They invoke registered, authorized operations. */
@@ -26,6 +27,7 @@ export function executeSurfaceAction(e: ActionEffects, action: SurfaceAction, va
     case 'navigate': e.navigate(action.url); break
     case 'write': void e.runWrite(action); break
     case 'download': void e.runDownload(action); break
+    case 'capability': void e.runCapability(action); break
     case 'auth:signIn':
     case 'auth:register':
     case 'auth:signOut': e.performAuth(action,values); break

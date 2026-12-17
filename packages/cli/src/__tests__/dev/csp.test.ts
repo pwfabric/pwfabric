@@ -230,14 +230,15 @@ describe('content security policy', () => {
     expect(cacheOf('/assets/embed.1a2b3c4d.js')).toEqual(immutable)
     expect(cacheOf('/blocks/card.1a2b3c4d.mjs')).toEqual(immutable)
     expect(cacheOf('/engines/Acme.1a2b3c4d.mjs')).toEqual(immutable)
-    for (const p of ['/', '/index.html', '/blocks/manifest.json', '/engines/manifest.json', '/shims/react.mjs', '/pwpack/project.json']) {
+    expect(cacheOf('/capabilities/iban.1a2b3c4d.mjs')).toEqual(immutable)
+    for (const p of ['/', '/index.html', '/blocks/manifest.json', '/engines/manifest.json', '/capabilities/manifest.json', '/shims/react.mjs', '/pwpack/project.json']) {
       expect(cacheOf(p), p).toEqual(['no-cache'])
     }
     expect(cacheOf('/pwpack/media/logo.svg')).toEqual(['public, max-age=3600'])
     // Every page of a path-routed app, and its file, without a rule of its own.
     for (const p of ['/hakkimizda/', '/hakkimizda/index.html', '/en/about/', '/404.html']) expect(cacheOf(p), p).toEqual(['no-cache'])
     // One rule per kind: the count does not grow with the pages.
-    expect(rules).toHaveLength(5)
+    expect(rules).toHaveLength(6)
     expect(robotsTxt()).toBe('User-agent: *\nAllow: /\n')
   })
 })

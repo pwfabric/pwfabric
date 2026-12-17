@@ -83,6 +83,7 @@ export {
   SUPPORTED_FORMAT_MAJOR,
   validatePack,
   blockEventProblems,
+  capabilityManifestProblems,
   zodImportLine,
   ZOD_REMEDY,
   type PackLayout,

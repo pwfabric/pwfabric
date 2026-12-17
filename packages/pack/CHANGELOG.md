@@ -10,6 +10,7 @@
 
 ### Added
 
+- Capability manifests are checked: `CAPABILITY_INVALID` (namespace, names, descriptions), `CAPABILITY_NAMESPACE_DUPLICATE`, `CAPABILITY_NOT_CALLABLE` (warning: no namespace, the 4.x form).
 - `checkThemeBlocks(app, sources, { judgeNames })`: with `judgeNames: false` an unknown block name is not reported (its pack is not read); the tokens of known blocks are still checked.
 - `BLOCK_EVENT_INVALID` (error) and `blockEventProblems`: a block manifest's `definition.events` is a list of `{ name, description, payload? }` with unique `<namespace>:<name>` names.
 

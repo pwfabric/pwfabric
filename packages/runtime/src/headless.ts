@@ -8,3 +8,4 @@ export { resolveFormWriteTarget, writeFailureReason } from './forms/form-write-t
 export { executeSurfaceAction, type ActionEffects } from './render/action-executor.js'
 export type { SurfaceAction } from './render/data-binding-types.js'
 export { createSurfaceEventBus } from './render/surface-event-bus.js'
+export { registerCapability, capabilityHelper, capabilityAction, hasCapability, clearCapabilities } from './capability-modules.js'

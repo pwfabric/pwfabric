@@ -54,7 +54,7 @@ describe('deriveAtoms', () => {
     expect(atoms.map((a) => `${a.kind}:${a.id}`)).toEqual([
       'auth-provider:auth',
       'block:panel.card',
-      'capability:platform/booking',
+      'capability:capability.booking',
       'connector:rest',
       'icon-set:icons',
       'pattern:hero-split',
@@ -109,7 +109,7 @@ describe('deriveManifest', () => {
       formatVersion: '1.1',
       name: 'Y',
       description: 'A pack.',
-      category: 'marketing',
+      category: 'patterns',
       tokens: ['--pw-color-primary-ink'],
     }
     const m = deriveManifest(packFromRecord({ 'pwpack.json': JSON.stringify(identity) }), { archive: new Uint8Array(0) })

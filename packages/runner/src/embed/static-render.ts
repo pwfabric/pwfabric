@@ -30,7 +30,8 @@
 import './embed-global.js'
 import * as React from 'react'
 import { renderToString } from 'react-dom/server'
-import { BlockModuleLoader, componentFromMount, inlineMountChildrenOf, isMountModule } from '@pwfabric/runtime'
+import { BlockModuleLoader, componentFromMount, inlineMountChildrenOf, isMountModule, registerCapability } from '@pwfabric/runtime'
+import type { CapabilityModule } from '@pwfabric/contracts'
 import type { BlockDefinition } from '@pwfabric/core'
 import type { RenderableSurface } from '@pwfabric/runtime'
 import { createSurfaceElement } from './render-core.js'
@@ -80,6 +81,17 @@ function recording(blockType: string, component: unknown): unknown {
   // What the renderer reads off the component (its declared sizing).
   Object.assign(wrapped, Component)
   return wrapped
+}
+
+/** Puts each capability module on the page (5.0), so the first frame's expressions can call its helpers. */
+export function registerCapabilities(list: readonly { readonly namespace: string; readonly module: Record<string, unknown> }[]): void {
+  for (const { namespace, module } of list) {
+    try {
+      registerCapability(namespace, module as CapabilityModule)
+    } catch {
+      // A namespace the build refused never reaches here.
+    }
+  }
 }
 
 /** Puts each block module in the block loader, as a browser that loaded it would. */

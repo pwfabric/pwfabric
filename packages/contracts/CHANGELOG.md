@@ -11,6 +11,8 @@
 
 ### Added
 
+- The capability module (`capability-module.ts`): a capability atom names a `namespace` and exports `helpers` (pure functions called as `{{<namespace>.<helper>(…)}}`) and `actions` (run by `{ "type": "capability", "capability", "action", "input", "resultKey", "loadingKey", "errorKey", "onSuccess" }`, a new surface action). `CapabilityModuleDescriptor` is what a build ships.
+- A capability atom's id is `capability.<name>` (it was `platform/<name>`).
 - `ExecutionProfile` gains `native` (the host's own realm, only with `mode: 'trusted'`); execution identities take real pack and atom names (`@pwpack/<publisher>/<name>`, `form.file-dropzone`) and prerelease versions. `DynamicBlockDescriptor.execution` carries the build's decision.
 - `InteractionRequest.key`: the idempotency key of a write.
 - The framework-neutral block module (`block-module.ts`): `BlockMount` (`mount(el, props, ctx)` returning `{ update?, unmount? }`), `BlockFirstFrame` (`html(props, ctx)`), `BlockMountContext` (`blockId`, `blockType`, `locale`, `interactive`, `word`, `emit`, `signal`, `placeChildren`). A block need not be a React component.

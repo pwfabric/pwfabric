@@ -13,6 +13,7 @@ Depends on the core with `^5.0.0`.
 
 ### Added
 
+- The build ships the capability modules the app uses (an expression calling `<namespace>.` or an action naming it, anywhere in `app/`) as `capabilities/<namespace>.<hash>.mjs` with `capabilities/manifest.json`, each with its integrity and execution decision; `CAPABILITY_NAMESPACE_INVALID`, `CAPABILITY_NAMESPACE_DUPLICATE`, `CAPABILITY_NOT_COMPILED`, `EXECUTION_BLOCKED`.
 - Each block's execution decision is made with the contract's `decideExecution` against exact pins on the block's identity (app, pack, version, atom, pack digest, module digest) and written into `blocks/manifest.json` as `execution`; a block the contract refuses is `EXECUTION_BLOCKED`.
 - Shared module files (`kind: 'module'` host imports): `pwf build` writes `shims/lit-html.mjs`, bundled from the `lit-html` this CLI pins (3.3.3), and its licence only when a block of the app imports it; it is never preloaded. The static first paint uses the package's server build.
 - Operator trust: `PWF_TRUSTED_PACKS` (digests) or `PWF_TRUSTED_PACKS_FILE` (a file of digests, a list or a JSON array) makes the build strict. Only listed packs run natively; a pack with a `view/1` rendering (`view.json`) for every block is drawn from that data only (`PACK_VIEW_ONLY`, info); any other is `PACK_NOT_APPROVED`. Unset, every pack that matches its pin is trusted. A malformed list is `TRUST_POLICY_INVALID`. A refused pack does not hide the other findings of the build.

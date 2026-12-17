@@ -86,6 +86,8 @@ export interface StaticPaintInput {
   readonly staticJs: string
   /** Every placed block's descriptor (`blocks/manifest.json`). */
   readonly blockManifest: readonly { readonly blockType: string; readonly moduleUrl: string }[]
+  /** The capability modules the app uses (`capabilities/manifest.json`). */
+  readonly capabilityManifest?: readonly { readonly namespace: string; readonly moduleUrl: string; readonly execution?: { readonly mode: string; readonly profile: string } }[]
   /** The served files: each block's module is read from here. */
   readonly files: ReadonlyMap<string, Uint8Array>
   /** The envelope files as served. */
@@ -144,6 +146,7 @@ function sandbox(): Record<string, unknown> {
 
 interface StaticRenderer {
   registerBlocks(blocks: readonly { blockType: string; module: Record<string, unknown> }[]): void
+  registerCapabilities?(list: readonly { namespace: string; module: Record<string, unknown> }[]): void
   renderStatic(
     surface: unknown,
     options: Record<string, unknown>
@@ -226,6 +229,23 @@ export async function paintPages(input: StaticPaintInput): Promise<StaticPaintRe
     }
   }
   renderer.registerBlocks(blocks)
+  // Capability modules (5.0): their helpers draw in the first frame too.
+  const capabilities: { namespace: string; module: Record<string, unknown> }[] = []
+  // Only modules the build decided are trusted native code are evaluated (fail closed).
+  for (const entry of (input.capabilityManifest ?? []).filter((e) => e.execution?.mode === 'trusted' && e.execution.profile === 'native')) {
+    const bytes = input.files.get(entry.moduleUrl)
+    if (!bytes) continue
+    try {
+      const body = await toCommonJs(decoder.decode(bytes))
+      const fn = vm.runInContext(`(function (require, module, exports) {\n${body}\n})`, context, { filename: entry.moduleUrl }) as (r: typeof requireIn, m: { exports: Record<string, unknown> }, e: Record<string, unknown>) => void
+      const module = { exports: {} as Record<string, unknown> }
+      fn(requireIn, module, module.exports)
+      capabilities.push({ namespace: entry.namespace, module: module.exports })
+    } catch (err) {
+      diagnostics.push({ severity: 'warning', code: 'STATIC_PAINT_CAPABILITY', message: `capability "${entry.namespace}" could not be loaded outside a browser (${err instanceof Error ? err.message : String(err)}); the browser calls it`, path: entry.moduleUrl })
+    }
+  }
+  renderer.registerCapabilities?.(capabilities)
 
   const project = input.project
   const auth = (input.auth ?? null) as Parameters<typeof ownApiBaseOf>[0]

@@ -32,6 +32,9 @@ export {
   grantsToDescriptors,
   loadBlocks,
 } from './index.js'
+// Capability modules (5.0): the runner loads them through this bundle, so
+// runner.js itself never imports the runtime before the page has it.
+export { loadCapabilities } from '@pwfabric/runtime'
 
 // ============================================================
 // SHARED-SINGLETON VENDOR GLOBAL

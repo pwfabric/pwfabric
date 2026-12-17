@@ -402,6 +402,7 @@ export function headersFile(
   add('/assets/*', '! Cache-Control', `Cache-Control: ${IMMUTABLE}`)
   add('/blocks/*.mjs', '! Cache-Control', `Cache-Control: ${IMMUTABLE}`)
   add('/engines/*.mjs', '! Cache-Control', `Cache-Control: ${IMMUTABLE}`)
+  add('/capabilities/*.mjs', '! Cache-Control', `Cache-Control: ${IMMUTABLE}`)
   add('/pwpack/media/*', '! Content-Security-Policy', `Content-Security-Policy: ${mediaPolicy}`, '! Cache-Control', `Cache-Control: ${MEDIA}`)
   const nameOf = (line: string): string | undefined => (line.startsWith('!') ? undefined : line.slice(0, line.indexOf(':')).toLowerCase())
   for (const r of extra) {
@@ -423,5 +424,5 @@ export function headersFile(
  */
 export function engineCachePaths(documents: readonly string[]): string[] {
   const pages = documents.flatMap((f) => (f === 'index.html' ? ['/', '/index.html'] : f.endsWith('/index.html') ? [`/${f.slice(0, -'index.html'.length)}`, `/${f}`] : [`/${f}`]))
-  return [...pages, '/assets/*', '/blocks/*.mjs', '/engines/*.mjs', '/blocks/manifest.json', '/engines/manifest.json', '/shims/*', '/pwpack/*']
+  return [...pages, '/assets/*', '/blocks/*.mjs', '/engines/*.mjs', '/blocks/manifest.json', '/engines/manifest.json', '/capabilities/*', '/shims/*', '/pwpack/*']
 }
