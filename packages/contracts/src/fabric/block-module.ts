@@ -21,8 +21,10 @@
  *   of the props).
  *
  * A `mount` block that takes child blocks (`definition.canHaveChildren`)
- * says where they go with `ctx.placeChildren(el)`: the engine draws them
- * into that element and keeps them there. The static first paint draws a
+ * says where they go with `ctx.placeChildren(el)` (all of them) or
+ * `ctx.placeChildren(el, i)` (child `i` alone): the engine draws them into
+ * that element and keeps them there. The block's own element is
+ * `display: contents`: it draws its own root inside it. The static first paint draws a
  * `mount` block's own `html()` only, not its children.
  *
  * @module @pwfabric/contracts/fabric/block-module
@@ -47,11 +49,13 @@ export interface BlockMountContext {
   /** The app's word for a `ui.*` message id, `{placeholders}` filled from `vars`; `''` when the app sets none. */
   word(id: string, vars?: Readonly<Record<string, string | number>>): string
   /**
-   * Sends an event under a 5.0 name to the page's behaviors. A payload that
-   * carries `action` (one surface action) runs it, as a React block's
-   * `context.onEvent` does.
+   * Sends an event under a 5.0 name through the page's event bus (where
+   * behaviors and form bindings listen). A payload that carries `action` (one
+   * surface action) runs it, as a React block's `context.onEvent` does.
+   * `options.part` names a part of the block: the event's block id is then
+   * `<blockId>-<part>` (a form's secondary button).
    */
-  emit(type: BlockEventName, payload?: unknown): void
+  emit(type: BlockEventName, payload?: unknown, options?: { readonly part?: string }): void
   /** Aborted when the block leaves the page: listeners, timers and requests should follow it. */
   readonly signal: AbortSignal
   /**
@@ -59,7 +63,19 @@ export interface BlockMountContext {
    * that the block keeps on the page (its library must not replace it or
    * rewrite its content). `null` takes them out. A leaf never calls it.
    */
-  placeChildren(el: BlockHostElement | null): void
+  placeChildren(el: BlockHostElement | null, index?: number): void
+  /**
+   * The placement's child blocks as placed (id, type, layout), in order, for
+   * a container that lays them out itself (a grid's spans, a tab per child).
+   * `placeChildren(el, i)` puts child `i` alone into `el`.
+   */
+  readonly children: readonly { readonly id: string; readonly type: string; readonly layout?: Readonly<Record<string, unknown>> }[]
+  /** The placement's own style (`block.style`), for the block to apply where it draws. */
+  readonly style: Readonly<Record<string, unknown>>
+  /** The app's own icons (name → SVG path data), as React blocks get them. */
+  readonly icons: Readonly<Record<string, readonly string[]>>
+  /** The current breakpoint (`xs`…`xl`); undefined when the renderer does not know it. */
+  readonly viewport: string | undefined
 }
 
 /** What `mount` may return: how the engine reaches the block afterwards. */

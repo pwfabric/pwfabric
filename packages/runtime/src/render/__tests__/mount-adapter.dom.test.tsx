@@ -201,3 +201,54 @@ describe('a mount container hydrating its first frame', () => {
     host.remove()
   })
 })
+
+describe('the mount context, complete (5.0)', () => {
+  it('sends an event once, through the page bus, and names a part', () => {
+    const onEvent = vi.fn()
+    let emit!: BlockMountContext['emit']
+    const mod = { mount: (_el: HTMLElement, _p: Readonly<Record<string, unknown>>, ctx: BlockMountContext) => { emit = ctx.emit } }
+    const components = { counter: componentFromMount(mod) } as Partial<BlockComponentRegistry>
+    render(<SurfaceRenderer surface={surface({})} components={components as BlockComponentRegistry} onEvent={onEvent} />)
+    act(() => emit('block:click', { n: 1 }))
+    act(() => emit('form:submit', { values: {} }, { part: 'secondary' }))
+    expect(onEvent).toHaveBeenCalledTimes(2)
+    expect(onEvent.mock.calls[0]?.[0]).toMatchObject({ type: 'block:click', blockId: 'c1', payload: { n: 1 } })
+    expect(onEvent.mock.calls[1]?.[0]).toMatchObject({ type: 'form:submit', blockId: 'c1-secondary' })
+  })
+
+  it('hands the block its children one by one, its style, the app icons and the viewport', () => {
+    let seen!: BlockMountContext
+    const tabs = componentFromMount({
+      mount: (el: HTMLElement, _p: Readonly<Record<string, unknown>>, ctx: BlockMountContext) => {
+        seen = ctx
+        el.innerHTML = '<div data-a></div><div data-b></div>'
+        ctx.placeChildren(el.querySelector('[data-a]'), 0)
+        ctx.placeChildren(el.querySelector('[data-b]'), 1)
+      },
+    })
+    const text = (({ props }: { props: Record<string, unknown> }) => <p data-child>{String(props['content'])}</p>) as never
+    const components = { tabs, text } as Partial<BlockComponentRegistry>
+    const { container } = render(
+      <SurfaceRenderer
+        surface={{ blocks: [{ id: 't', type: 'tabs', layout: DEFAULT_BLOCK_LAYOUT, props: {}, style: { color: 'red' }, children: [
+          { id: 'one', type: 'text', layout: { ...DEFAULT_BLOCK_LAYOUT, span: 6 }, props: { content: 'first' } },
+          { id: 'two', type: 'text', layout: DEFAULT_BLOCK_LAYOUT, props: { content: 'second' } },
+        ] }] } as never}
+        components={components as BlockComponentRegistry}
+        icons={{ star: ['M0 0'] }}
+      />
+    )
+    expect(container.querySelector('[data-a] [data-child]')?.textContent).toBe('first')
+    expect(container.querySelector('[data-b] [data-child]')?.textContent).toBe('second')
+    expect(seen.children.map((c) => [c.id, c.type])).toEqual([['one', 'text'], ['two', 'text']])
+    expect(seen.children[0]?.layout).toMatchObject({ span: 6 })
+    expect(seen.style).toMatchObject({ color: 'red' })
+    expect(seen.icons).toMatchObject({ star: ['M0 0'] })
+    expect(typeof seen.viewport === 'string' || seen.viewport === undefined).toBe(true)
+  })
+
+  it('makes the block element a contents box, so layout rules reach the block root', () => {
+    const { container } = render(draw({ start: 1 }, []))
+    expect(container.innerHTML).toContain('[data-pw-surface] [data-pw-mount]{display:contents}')
+  })
+})

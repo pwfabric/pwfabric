@@ -379,7 +379,7 @@ describe('shared5: the password field says which password the browser may fill',
  * to write its `statusKeys.loading` key (`capability:form-status`), which is
  * what this test watches for.
  */
-describe('engine gap: the form→entity bridge does not hear a mount form', () => {
+describe('the form→entity bridge hears a mount form (ctx.emit goes through the page bus)', () => {
   const surfaceWith = (components: Record<string, unknown>, onEvent: (e: Ev) => void) => (
     <AppMessagesContext.Provider value={TEST_APP_WORDS}>
       <BlockSurfaceRenderer
@@ -408,7 +408,7 @@ describe('engine gap: the form→entity bridge does not hear a mount form', () =
     expect(await bridgeHeard({ form: REACT['form'], input: REACT['input'] })).toEqual({ submitted: true, heard: true })
   })
 
-  it('foundation-lit: the submit reaches the page, NOT the bridge (gap documented, expected to change once the engine routes ctx.emit through the bus)', async () => {
-    expect(await bridgeHeard({ form: LIT['form'], input: LIT['input'] })).toEqual({ submitted: true, heard: false })
+  it('foundation-lit: the submit reaches the page AND the bridge, as the React form does', async () => {
+    expect(await bridgeHeard({ form: LIT['form'], input: LIT['input'] })).toEqual({ submitted: true, heard: true })
   })
 })

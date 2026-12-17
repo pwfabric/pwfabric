@@ -809,6 +809,9 @@ const SURFACE_BASE_CSS =
   '[data-pw-surface] *,' +
   '[data-pw-surface] *::before,' +
   '[data-pw-surface] *::after{box-sizing:border-box}' +
+  // A mount block's element is a contents box: the block draws its own root
+  // inside it, and the engine's layout rules reach that root (5.0).
+  '[data-pw-surface] [data-pw-mount]{display:contents}' +
   // Horizontal-overflow guard. Reference pages protect themselves with
   // body{overflow-x:hidden}; a surface must not rely on its host for that.
   // `clip` (not `hidden`) so no scroll container is created and position:sticky

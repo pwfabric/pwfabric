@@ -16,6 +16,8 @@ import type { BlockComponent, BlockSizingDeclaration } from './types.js'
 import { AppLocaleContext, useAppMessages } from './app-messages.js'
 import { messageOf } from './messages.js'
 import { isNamespacedEvent, warnLegacyEvent } from './event-names.js'
+import { SurfaceEventContext } from '../blocks/surface-event-context.js'
+import { SurfaceIdContext } from '../blocks/surface-id-context.js'
 
 /** The parts of a compiled block module a `mount` block is made of. */
 export interface MountModule {
@@ -101,18 +103,32 @@ export function inlineMountChildren(html: string, nonce: string): string {
   return out.split(`data-pw-for="${nonce}:`).join('data-pw-for="')
 }
 
+/** The child blocks drawn where the block placed them: all into one element, or each into its own. */
+function portalsOf(children: React.ReactNode, slots: ReadonlyMap<number | 'all', HTMLElement>): React.ReactNode {
+  const all = slots.get('all')
+  if (all) return createPortal(children, all)
+  const list = React.Children.toArray(children)
+  return list.map((child, i) => {
+    const el = slots.get(i)
+    return el ? createPortal(child, el, `pw-child-${i}`) : null
+  })
+}
+
 /** The renderer component that hosts one `mount` block. */
 export function componentFromMount(mod: MountModule): BlockComponent {
   const { mount, html } = mod
   const MountBlock: BlockComponent = ({ block, props, context, children }) => {
     const messages = useAppMessages()
-    // Where the block asked its child blocks to go (ctx.placeChildren).
-    const [slot, setSlot] = React.useState<HTMLElement | null>(null)
+    // Where the block asked its child blocks to go (ctx.placeChildren): all of
+    // them (key 'all') or child i alone (key i).
+    const [slots, setSlots] = React.useState<ReadonlyMap<number | 'all', HTMLElement>>(() => new Map())
+    const bus = React.useContext(SurfaceEventContext)
+    const surfaceId = React.useContext(SurfaceIdContext)
     const locale = React.useContext(AppLocaleContext)
     const ref = React.useRef<HTMLDivElement>(null)
     // What the block's callbacks read: always the latest render's values.
-    const latest = React.useRef({ props, context, messages, locale })
-    latest.current = { props, context, messages, locale }
+    const latest = React.useRef({ props, context, messages, locale, bus, surfaceId, block })
+    latest.current = { props, context, messages, locale, bus, surfaceId, block }
 
     const contextOf = React.useCallback(
       (signal: AbortSignal): BlockMountContext => ({
@@ -121,20 +137,44 @@ export function componentFromMount(mod: MountModule): BlockComponent {
         ...(latest.current.locale !== undefined ? { locale: latest.current.locale } : {}),
         interactive: latest.current.context.interactionMode !== 'inert',
         word: (id, vars) => messageOf(latest.current.messages, id, undefined, vars, latest.current.locale),
-        emit: (type, payload) => {
+        emit: (type, payload, options) => {
           if (!isNamespacedEvent(type)) {
             warnLegacyEvent(type, block.id)
             return
           }
-          latest.current.context.onEvent?.({ type, blockId: block.id, ...(payload !== undefined ? { payload } : {}) })
+          const part = options?.part
+          const blockId = typeof part === 'string' && /^[A-Za-z0-9_-]{1,64}$/.test(part) ? `${block.id}-${part}` : block.id
+          const { bus: liveBus, surfaceId: liveSurface, context: liveContext } = latest.current
+          // Through the page's bus, where behaviors and form bindings listen
+          // (it reaches the renderer's onEvent too); without one, onEvent.
+          if (liveBus) liveBus.emit({ type, surfaceId: liveSurface, blockId, ...(payload !== undefined ? { payload: payload as NonNullable<unknown> } : {}), timestamp: Date.now() })
+          else liveContext.onEvent?.({ type, blockId, ...(payload !== undefined ? { payload } : {}) })
         },
         signal,
-        placeChildren: (el) => {
+        placeChildren: (el, index) => {
           if (signal.aborted) return
           const target = el instanceof HTMLElement ? el : null
           // The first frame's copy of the children (static paint) gives way to the live ones.
           if (target?.localName === MOUNT_CHILDREN_TAG) target.replaceChildren()
-          setSlot(target)
+          const key: number | 'all' = typeof index === 'number' && Number.isInteger(index) && index >= 0 ? index : 'all'
+          setSlots((prev) => {
+            const next = new Map(prev)
+            if (target) next.set(key, target)
+            else next.delete(key)
+            return next
+          })
+        },
+        get children() {
+          return (latest.current.block.children ?? []).map((c) => ({ id: c.id, type: c.type, ...(c.layout ? { layout: c.layout as unknown as Readonly<Record<string, unknown>> } : {}) }))
+        },
+        get style() {
+          return (latest.current.block.style ?? {}) as Readonly<Record<string, unknown>>
+        },
+        get icons() {
+          return latest.current.context.icons ?? {}
+        },
+        get viewport() {
+          return latest.current.context.viewport
         },
       }),
       [block.id, block.type]
@@ -180,7 +220,7 @@ export function componentFromMount(mod: MountModule): BlockComponent {
       mounted.current = null
       if (!current) return
       current.controller.abort()
-      setSlot(null)
+      setSlots(new Map())
       try {
         current.handle?.unmount?.()
       } catch (err) {
@@ -224,7 +264,7 @@ export function componentFromMount(mod: MountModule): BlockComponent {
             <template data-pw-mount-end={`${nonce}:${block.id}`} />
           </>
         ) : null}
-        {slot && children ? createPortal(children, slot) : null}
+        {children ? portalsOf(children, slots) : null}
       </>
     )
   }
