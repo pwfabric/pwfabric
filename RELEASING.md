@@ -185,7 +185,7 @@ promote. The stable `v5.0.0` is cut from `main` after the branch is merged.
 ## After the engine release
 
 - **Packs:** the Licensor's first-party packs (foundation and widgets,
-  `@pwpack/foundation` and `@pwpack/widgets` on PhiWebs) are not in a public
+  `@pwpack/foundation` and `@pwpack/phiwebs/widgets` on PhiWebs) are not in a public
   repository; they are released by the Licensor, separately from the engine.
   A pack that has to follow an engine change gets its own release there.
 - **Documentation site:** pwfabric.com lives in its own repository,

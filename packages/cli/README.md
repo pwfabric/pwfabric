@@ -25,7 +25,7 @@ pwf add connection shop --origin https://api.example.com --auth bearer  # an out
 pwf run ./dist-app                             # serve a built pwapp
 pwf mcp                                        # MCP server for AI coding tools (stdio)
 pwf login                                      # sign in to PhiWebs (whoami, logout)
-pwf add @pwpack/widgets                        # a pack your licence covers
+pwf add @pwpack/phiwebs/widgets                        # a pack your licence covers
 pwf outdated                                   # pinned, newest, newest licensed
 pwf update                                     # move to the newest licensed versions
 pwf licence verify licence.json                # check a signed licence file

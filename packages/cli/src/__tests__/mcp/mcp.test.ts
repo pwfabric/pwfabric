@@ -60,7 +60,7 @@ describe('pwf mcp', () => {
     expect(SERVER_INSTRUCTIONS).not.toMatch(/open engine/i)
     expect(SERVER_INSTRUCTIONS).not.toMatch(/open packs/i)
     // Packs are separate works: the first-party ones are proprietary, never called BSL.
-    expect(SERVER_INSTRUCTIONS).toContain('the licensor\'s other first-party packs (such as @pwpack/widgets) come from the PhiWebs market under their own terms')
+    expect(SERVER_INSTRUCTIONS).toContain('the licensor\'s other first-party packs (such as @pwpack/phiwebs/widgets) come from the PhiWebs market under their own terms')
     expect(SERVER_INSTRUCTIONS).not.toMatch(/packs[^.]*are source-available/i)
     // The licence never stops the work; a commercial production use is told once what it needs.
     expect(SERVER_INSTRUCTIONS).toContain('the licence is never a reason to stop that work')

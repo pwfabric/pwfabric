@@ -1,7 +1,7 @@
 # appearance/ — the base theme
 
 Foundation carries ONE theme, `theme-base`. The three below that extend it
-(zinc, paper, ember) are in the separate themes pack (`@pwpack/themes`, which
+(zinc, paper, ember) are in the separate themes pack (`@pwpack/phiwebs/themes`, which
 requires foundation); they are described here because they are written over
 this base.
 

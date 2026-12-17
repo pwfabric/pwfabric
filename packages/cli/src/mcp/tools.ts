@@ -249,7 +249,7 @@ export function addPackTool(phiwebs?: AddPackDeps): ToolDefinition {
     name: ADD_PACK_TOOL,
     title: 'Add a pack to a project',
     description:
-      'Install a pack into an app or pack folder: its content is copied to .pwf/packs/<id>@<version>/, pinned in pwpack.json by content hash and required at ^<major>.0.0. The pack is a local .pwpack or pack folder, or the id @pwpack/[<handle>/]<name>[@<version>] of a pack of the PhiWebs market the signed-in organisation is licensed for (foundation and widgets are @pwpack/foundation and @pwpack/widgets) (needs `pwf login`): downloaded, checked against its sha256, and installed the same way.',
+      'Install a pack into an app or pack folder: its content is copied to .pwf/packs/<id>@<version>/, pinned in pwpack.json by content hash and required at ^<major>.0.0. The pack is a local .pwpack or pack folder, or the id @pwpack/[<handle>/]<name>[@<version>] of a pack of the PhiWebs market the signed-in organisation is licensed for (foundation and widgets are @pwpack/foundation and @pwpack/phiwebs/widgets) (needs `pwf login`): downloaded, checked against its sha256, and installed the same way.',
     inputSchema: {
       projectDir,
       pack: z

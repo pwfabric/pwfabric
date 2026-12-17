@@ -94,7 +94,7 @@ commercial licensees, from the Licensor's service, with a signed-in account
 (`pwf login`). Signed in to a [PhiWebs](https://phiwebs.com) workspace that
 has a subscription or a commercial licence,
 `pwf create my-app --foundation @pwpack/foundation` and
-`pwf add @pwpack/widgets` download them from it. They are not available
+`pwf add @pwpack/phiwebs/widgets` download them from it. They are not available
 anonymously or under the community grant (see
 [LICENCE.md](./LICENCE.md#packs)). The engine itself stays usable under the
 community grant: a foundation pack you wrote yourself works the same way.
