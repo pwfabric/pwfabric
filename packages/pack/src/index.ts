@@ -133,6 +133,7 @@ export {
   blockTypeFirstUses,
   checkBlockIds,
   checkBlockTypes,
+  pagesPlacing,
   definedBlockTypes,
   UNKNOWN_BLOCK_TYPE,
   unknownBlockTypeIssue,

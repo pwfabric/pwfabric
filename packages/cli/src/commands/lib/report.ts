@@ -77,7 +77,14 @@ export async function checkPins(root: string, identity: PackValidation['identity
       })
       continue
     }
-    const actual = hashPack(await readCachedPack(dir))
+    const cached = await readCachedPack(dir)
+    const actual = hashPack(cached)
+    // A cached pack this engine cannot read (an older format, a category it
+    // does not know): build refuses it, so validate says so, with each finding.
+    for (const i of validatePack(cached).issues) {
+      if (i.severity !== 'error') continue
+      issues.push({ ...i, path: `${rel}/${i.path ?? 'pwpack.json'}`, message: `${pin.id}@${pin.version}: ${i.message} (build refuses this pack; add a version made for this engine)` })
+    }
     if (actual !== pin.hash) {
       issues.push({
         severity: 'error',

@@ -45,7 +45,7 @@ describe('checkBlockTypes', () => {
     expect(blockTypeFirstUses(pages).map(([t, p]) => `${t}@${p.key}`)).toEqual(['alpha@about', 'text@home', 'zeta@home'])
     expect(checkBlockTypes(pages, (t) => t === 'text')).toEqual([
       { severity: 'error', code: UNKNOWN_BLOCK_TYPE, path: 'app/surfaces/about.receipt.json', message: 'page "about" places a block of type "alpha", which neither the app nor its pinned packs define' },
-      { severity: 'error', code: UNKNOWN_BLOCK_TYPE, path: 'app/surfaces/home.receipt.json', message: 'page "home" places a block of type "zeta", which neither the app nor its pinned packs define' },
+      { severity: 'error', code: UNKNOWN_BLOCK_TYPE, path: 'app/surfaces/home.receipt.json', message: 'page "home" places a block of type "zeta", which neither the app nor its pinned packs define (so do 1 other page: \"about\")' },
     ])
   })
 

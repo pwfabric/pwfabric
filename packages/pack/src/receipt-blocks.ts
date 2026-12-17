@@ -83,12 +83,13 @@ export function blockTypeFirstUses<P extends PageReceipt>(pages: readonly P[]): 
 }
 
 /** The `UNKNOWN_BLOCK_TYPE` finding for a type no source defines, at the first page that places it. */
-export function unknownBlockTypeIssue(type: string, page: Pick<PageReceipt, 'key' | 'path'>): PackIssue {
+export function unknownBlockTypeIssue(type: string, page: Pick<PageReceipt, 'key' | 'path'>, others: readonly string[] = []): PackIssue {
+  const more = others.length === 0 ? '' : ` (so do ${others.length} other page${others.length === 1 ? '' : 's'}: ${others.slice(0, 8).map((k) => `"${k}"`).join(', ')}${others.length > 8 ? ', …' : ''})`
   return {
     severity: 'error',
     code: UNKNOWN_BLOCK_TYPE,
     path: page.path,
-    message: `page "${page.key}" places a block of type "${type}", which neither the app nor its pinned packs define`,
+    message: `page "${page.key}" places a block of type "${type}", which neither the app nor its pinned packs define${more}`,
   }
 }
 
@@ -96,7 +97,20 @@ export function unknownBlockTypeIssue(type: string, page: Pick<PageReceipt, 'key
 export function checkBlockTypes(pages: readonly PageReceipt[], isKnown: (type: string) => boolean): PackIssue[] {
   return blockTypeFirstUses(pages)
     .filter(([type]) => !isKnown(type))
-    .map(([type, page]) => unknownBlockTypeIssue(type, page))
+    .map(([type, page]) => unknownBlockTypeIssue(type, page, pagesPlacing(pages, type).filter((k) => k !== page.key)))
+}
+
+/** The keys of the pages that place a block of `type`, in page order. */
+export function pagesPlacing(pages: readonly PageReceipt[], type: string): string[] {
+  const keys: string[] = []
+  for (const page of pages) {
+    let found = false
+    walkReceiptBlocks(page.receipt, (node) => {
+      if (node['type'] === type) found = true
+    })
+    if (found) keys.push(page.key)
+  }
+  return keys
 }
 
 /**

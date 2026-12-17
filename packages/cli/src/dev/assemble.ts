@@ -18,7 +18,7 @@ import { shipCapabilities } from './capabilities.js'
 import { moduleShims } from './module-shims.js'
 import { blockModuleShims } from '@pwfabric/core/host-imports'
 import { createHash as admissionHash } from 'node:crypto'
-import { appIconsOf, sanitizeIconSvg, ambiguousBlockTypeMessage, BLOCK_TYPE_AMBIGUOUS, blockPropDescriptors, blockTypeFirstUses, blockTypeNames, checkBlockIds, resolveBlockType, checkReceiptBlockProps, hashPack, publicReservedReason, publicScriptReason, unknownBlockTypeIssue } from '@pwfabric/pack'
+import { appIconsOf, sanitizeIconSvg, ambiguousBlockTypeMessage, BLOCK_TYPE_AMBIGUOUS, blockPropDescriptors, blockTypeFirstUses, blockTypeNames, checkBlockIds, resolveBlockType, checkReceiptBlockProps, hashPack, pagesPlacing, publicReservedReason, publicScriptReason, unknownBlockTypeIssue } from '@pwfabric/pack'
 import {
   addressTable,
   catalogueFor,
@@ -895,7 +895,8 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   const blockManifest: BlockManifestEntry[] = []
   let appDigest: string | undefined
   const modules = new Map<string, Uint8Array>()
-  for (const [type, page] of blockTypeFirstUses([...pages, ...localed.pages, ...(layoutPage ? [layoutPage] : [])])) {
+  const placingPages = [...pages, ...localed.pages, ...(layoutPage ? [layoutPage] : [])]
+  for (const [type, page] of blockTypeFirstUses(placingPages)) {
     // The layout's page slot is the format's, no block (receipt §4).
     if (type === PAGE_SLOT_TYPE) continue
     const hit = resolveBlockType(type, named)
@@ -907,7 +908,7 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
     const shadowed = hit ? hit.shadowed.map((b) => b.atom) : []
     if (!atom) {
       // The same finding, worded the same, as `pwf validate` (@pwfabric/pack checkBlockTypes).
-      const issue = unknownBlockTypeIssue(type, page)
+      const issue = unknownBlockTypeIssue(type, page, pagesPlacing(placingPages, type).filter((k) => k !== page.key))
       diagnostics.push({ severity: 'error', code: issue.code, message: issue.message, path: page.path })
       continue
     }
