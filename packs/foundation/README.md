@@ -70,6 +70,19 @@ Newest first.
   action, secondary call to action, social links, tagline) is the pattern
   `navbar-marketing` of the PhiWebs patterns pack (`@pwpack/phiwebs/patterns`):
   the navbar plus foundation buttons and links.
+- A call to action is a child: `control.button` and `control.link` carry the
+  new `nav-action` trait, which the navbar takes as children beside
+  `nav-utility`. New navbar prop `drawerChildren` (block ids): such a child sits
+  in the wide bar's right cluster and, in the narrow form, at the end of the
+  drawer, full width, a 44px target — what `narrowCta: "menu"` did. A child
+  named nowhere stays in the bar beside the menu button on a phone — what
+  `narrowCta: "bar"` did. Migration: `showCTA` + `ctaLabel` + `ctaHref` → a
+  child `{ "type": "button", "props": { "label", "href", "variant": "primary",
+  "size": "small" } }`; `narrowCta: "menu"` → its id in `drawerChildren`;
+  `secondaryCtaLabel`/`secondaryCtaHref` → a ghost button child named in
+  `menuChildren`; `socialLinks` → `link` children with `icon` and `ariaLabel`
+  named in `menuChildren` (the brand icons are the patterns pack's); `logoTagline`,
+  `secondaryLogoText`, `rightInfo` → no replacement (write the words in the page).
 - No patterns: the 22 frames (shell-*, layout-*, weave-notice, weave-pair) and
   their tests moved to the PhiWebs patterns pack (`@pwpack/phiwebs/patterns`),
   with every other composition PhiWebs ships.

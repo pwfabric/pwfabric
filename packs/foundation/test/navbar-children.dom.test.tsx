@@ -56,10 +56,11 @@ describe('navbar: children sit in the band', () => {
     expect(container.querySelector('[data-pw-nav-children]')).toBeNull()
   })
 
-  it('takes the language switch and the theme toggle as children, and nothing else', () => {
+  it('takes the language switch and the theme toggle (nav-utility), and a button or link (nav-action: a call to action, a social link) as children, and nothing else', () => {
     const nav = manifest('layout/navbar').definition
     expect(nav.canHaveChildren).toBe(true)
-    expect(nav.allowedChildTraits).toEqual(['nav-utility'])
+    expect(nav.allowedChildTraits).toEqual(['nav-utility', 'nav-action'])
+    expect(manifest('control/button').definition.traits).toContain('nav-action')
     expect(manifest('control/language-switch').definition.traits).toContain('nav-utility')
     expect(manifest('control/theme-toggle').definition.traits).toContain('nav-utility')
   })

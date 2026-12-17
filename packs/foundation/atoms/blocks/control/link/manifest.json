@@ -1,7 +1,7 @@
 {
   "id": "control.link",
   "kind": "block",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "category": "control",
   "name": "link",
   "state": "stable",
@@ -171,7 +171,8 @@
     "canHaveChildren": false,
     "icon": "🔗",
     "traits": [
-      "inline"
+      "inline",
+      "nav-action"
     ]
   },
   "tags": [

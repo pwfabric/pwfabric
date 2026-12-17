@@ -142,6 +142,15 @@ export interface NavbarProps {
    * they are. Unset: every child stays in the bar.
    */
   readonly menuChildren?: readonly string[]
+  /**
+   * Ids of the bar's children (a call-to-action button) that stay in the bar on
+   * a wide screen and, in the narrow form (below 768px, or when the links do
+   * not fit), leave the bar for the END of the drawer, full width, each a 44px
+   * target. Drawn once: in the bar, or in the drawer while it is open. A child
+   * named in neither list stays in the bar at every width, beside the menu
+   * button on a phone.
+   */
+  readonly drawerChildren?: readonly string[]
   /** Keep the bar's contents within this width, centred, while its background and line stay full width (the page's own width, e.g. 1440). */
   readonly contentMaxWidth?: number | string
   /** Height of the logo picture: a number is px, a string a CSS length ("2.5rem"). Unset: 28px. */
@@ -654,16 +663,19 @@ export const NavbarBlock: BlockComponent = ({ props, block, context, children })
    * children go to the bar as they always did, untouched.
    */
   const menuIds = new Set(listOf<unknown>(p.menuChildren).filter((x): x is string => typeof x === 'string' && x !== ''))
+  // drawerChildren: in the bar while wide, at the end of the drawer when narrow.
+  const drawerEndIds = new Set(listOf<unknown>(p.drawerChildren).filter((x): x is string => typeof x === 'string' && x !== '' && !menuIds.has(x)))
   const menuNodes: React.ReactNode[] = []
+  const drawerEndNodes: React.ReactNode[] = []
   const barNodes: React.ReactNode[] = []
-  if (menuIds.size > 0) {
+  if (menuIds.size > 0 || drawerEndIds.size > 0) {
     React.Children.forEach(children, (child) => {
       if (child === null || child === undefined || typeof child === 'boolean') return
       const id = React.isValidElement(child) && child.key !== null ? String(child.key) : undefined
-      ;(id !== undefined && menuIds.has(id) ? menuNodes : barNodes).push(child)
+      ;(id !== undefined && menuIds.has(id) ? menuNodes : id !== undefined && drawerEndIds.has(id) ? drawerEndNodes : barNodes).push(child)
     })
   }
-  const barChildren: React.ReactNode = menuIds.size > 0 ? barNodes : children
+  const barChildren: React.ReactNode = menuIds.size > 0 || drawerEndIds.size > 0 ? barNodes : children
   const activeHref = typeof props.activeHref === 'string' ? props.activeHref : undefined
   /** A link is active when it, or one of its dropdown entries, routes to activeHref. */
   //
@@ -933,7 +945,7 @@ export const NavbarBlock: BlockComponent = ({ props, block, context, children })
   // open, in the links row otherwise. An open drawer left behind when the bar
   // widens to its row form (the drawer is hidden there) is closed, so the child
   // comes back to the row instead of staying in a hidden drawer.
-  const hasMenuNodes = menuNodes.length > 0
+  const hasMenuNodes = menuNodes.length > 0 || drawerEndNodes.length > 0
   React.useEffect(() => {
     if (!mobileOpen || !hasMenuNodes || collapsed || typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
     const wide = window.matchMedia('(min-width: 768px)')
@@ -1207,7 +1219,7 @@ export const NavbarBlock: BlockComponent = ({ props, block, context, children })
   // links, no search, no menu children) draws no menu
   // button: a phone visitor met a hamburger that opened an empty panel. The
   // account control stays in the bar either way.
-  const hasDrawer = links.length > 0 || drawerLinks.length > 0 || showSearch || menuNodes.length > 0
+  const hasDrawer = links.length > 0 || drawerLinks.length > 0 || showSearch || menuNodes.length > 0 || drawerEndNodes.length > 0
 
   /**
    * The children that belong in the menu, in the drawer: after the links, under
@@ -1308,6 +1320,13 @@ export const NavbarBlock: BlockComponent = ({ props, block, context, children })
       {menuNodes.length > 0 && renderDrawerMenuChildren()}
       {/* The drawer carries the wide bar's search box, so a phone visitor reaches it too. */}
       {showSearch && renderSearch('-menu')}
+      {/* drawerChildren close the drawer: full width, each a 44px target (a call to action). */}
+      {drawerEndNodes.length > 0 && (
+        <div data-pw-nav-drawer-end="" style={{ display: 'flex', flexDirection: 'column', gap: '8px', marginTop: '8px' }}>
+          <style>{'[data-pw-nav-drawer-end] > * { width: 100%; } [data-pw-nav-drawer-end] :is(a, button) { width: 100%; min-height: 44px; box-sizing: border-box; justify-content: center; text-align: center; white-space: normal; overflow-wrap: anywhere; }'}</style>
+          {drawerEndNodes}
+        </div>
+      )}
     </div>
   )
 
@@ -1350,11 +1369,13 @@ export const NavbarBlock: BlockComponent = ({ props, block, context, children })
         </nav>
       )}
       {links.length === 0 && menuNodes.length > 0 && !mobileOpen && renderRowMenuChildren(true)}
-      {hasUtility && (
+      {(hasUtility || (drawerEndNodes.length > 0 && !mobileOpen)) && (
         // The cluster keeps to the right edge (an auto margin), whatever else sits in the bar: with no links
         // and a placed child, space-between put it in the middle.
         <div data-pw-nav-wide="" style={{ display: 'flex', alignItems: 'center', gap: '16px', flex: '0 0 auto', marginInlineStart: 'auto' }}>
           {showSearch && renderSearch('')}
+          {/* drawerChildren on a wide screen: here, after the search, before the account (drawn once: not while the drawer is open). */}
+          {drawerEndNodes.length > 0 && !mobileOpen && drawerEndNodes}
           {hasAvatar && renderAvatar(36)}
           {renderAccount(false)}
         </div>
