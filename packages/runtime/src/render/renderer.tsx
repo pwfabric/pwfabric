@@ -73,7 +73,7 @@ import { ShellSelectionProvider } from './shell-selection.js'
 import { SurfaceAddressContext } from './address.js'
 import { BlockModuleLoader } from './dynamic-block-loader.js'
 import type { FormEntityBridgeConfig } from '../forms/form-entity-bridge.js'
-import { isRepeatExpanded } from './resolve-expressions.js'
+import { isPendingBlock, isRepeatExpanded } from './resolve-expressions.js'
 import { useSurfaceLinkHref } from './surface-data-context.js'
 import { appHrefOf, type LinkHref } from './links.js'
 
@@ -670,6 +670,29 @@ function renderBlock(
     resolveWidthScope(block, (context.viewport ?? 'lg') as BreakpointName) === 'viewport'
       ? { 'data-pw-width-scope': 'viewport' }
       : {}
+
+  // A block that reads a source that has not answered (resolve-expressions.ts,
+  // UNKNOWN) is its wrapper only: its place in the layout, none of its content
+  // — neither branch of its condition, none of the text the source will fill.
+  // A height the block states itself is kept, so the page does not jump.
+  if (isPendingBlock(rawBlock)) {
+    const own = (block.style ?? {}) as Record<string, unknown>
+    const kept: Record<string, string | number> = {}
+    for (const key of ['height', 'minHeight']) {
+      const value = own[key]
+      if (typeof value === 'string' || typeof value === 'number') kept[key] = value
+    }
+    return emitBlockWrapper(
+      block,
+      {
+        ...baseWrapperProps({ id: block.id, style: rawBlock.style }, { ...layoutStyle, ...kept }, scopeAttr),
+        'data-pwf-pending': '',
+      },
+      null,
+      parentBlock,
+      renderBlockWrapper
+    )
+  }
 
   // Gate check — show placeholder for unentitled blocks
   // Dynamic blocks with descriptors are entitled (installed + built)

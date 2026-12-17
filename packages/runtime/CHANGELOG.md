@@ -27,6 +27,7 @@
 ### Fixed
 
 - **One `popstate` listener for every URL-syncing selection store**, held only while a store has a subscriber. Each page drawn made a store that added a `popstate` listener and never removed it.
+- The first frame and the loading state no longer show a branch that depends on a source that has not answered. A block whose `visibleWhen`/`if` or `repeat` reads a source still loading is drawn as its wrapper only, marked `data-pwf-pending`, so "No such project" or an empty-state text is no longer baked into `index.html` or flashed while the data loads. A text prop that reads such a source resolves to nothing instead of what an empty source would give (`{{length(items)}} items` is no longer "0 items"); the block keeps its other props. A source that answered with zero rows has answered: the empty state shows. A block that reads a `__` name (`__loading`, `__anyLoading`, `__idle`, `__errors`, …) guards itself and resolves as before.
 
 ## 4.4.0
 

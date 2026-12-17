@@ -30,6 +30,13 @@ export interface ExpressionContext {
   readonly helpers?: Record<string, (...args: unknown[]) => unknown>
   /** The app's locale (BCP 47) that dates and numbers are written in; absent: the visitor's. */
   readonly locale?: string
+  /**
+   * Called with the top-level name of every read the evaluation makes (a
+   * source id, `state`, `__loading` …) — the names actually reached, so a
+   * branch a short-circuit skipped reads nothing. Used to find which sources a
+   * block's expressions depend on (render/resolve-expressions.ts, UNKNOWN).
+   */
+  readonly onRead?: (name: string) => void
 }
 
 // ============================================================
@@ -110,7 +117,12 @@ export function evaluate(expression: string, context: ExpressionContext): Expres
     const value = evaluateWithScope(
       expression,
       {
-        lookup: (name) => data[name],
+        lookup: context.onRead
+          ? (name) => {
+              context.onRead?.(name)
+              return data[name]
+            }
+          : (name) => data[name],
         helper: (name) =>
           helpers && Object.prototype.hasOwnProperty.call(helpers, name) ? helpers[name] : undefined,
         ...(context.locale ? { locale: context.locale } : {}),
