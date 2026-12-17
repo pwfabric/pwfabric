@@ -1,0 +1,217 @@
+{
+  "id": "text.heading",
+  "kind": "block",
+  "version": "1.2.0",
+  "category": "text",
+  "name": "heading",
+  "state": "stable",
+  "knowledge": {
+    "purpose": "Semantic heading (h1–h6) that sets visual and outline hierarchy on a surface",
+    "useCases": [
+      "Section title in a marketing layout",
+      "Page hero h1",
+      "Card title in a list of cards"
+    ],
+    "composesWith": [
+      "layout.section",
+      "layout.container",
+      "container.card",
+      "text.text",
+      "control.link"
+    ],
+    "antiPatterns": [
+      "Body paragraph — use text.text",
+      "Pure visual emphasis without semantic outline — use text.text with style overrides",
+      "Caption beneath an image — use text.text"
+    ],
+    "implementation": "Further use cases:\n- Form section header\nLONG WORDS: a heading hyphenates long words in the document language (the app locale; `lang` for a heading in another language) before it breaks inside a word, and h1–h3 are fluid on a phone (h1 ≤ 1.25rem + 6vw): a theme display size stays on a desktop. A theme caps them its own way with --pw-font-size-h1-fluid / -h2-fluid / -h3-fluid.\nsrOnly: a visually hidden heading (still in the outline) — the page h1 of a design that shows no title."
+  },
+  "definition": {
+    "props": [
+      {
+        "name": "text",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": true,
+        "default": ""
+      },
+      {
+        "name": "level",
+        "type": "\"h1\" | \"h2\" | \"h3\" | \"h4\" | \"h5\" | \"h6\" | number",
+        "jsonSchema": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "h1",
+                "h2",
+                "h3",
+                "h4",
+                "h5",
+                "h6"
+              ]
+            },
+            {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 6
+            }
+          ]
+        },
+        "bindable": false,
+        "default": "h2"
+      },
+      {
+        "name": "color",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": false
+      },
+      {
+        "name": "textAlign",
+        "type": "\"left\" | \"center\" | \"right\"",
+        "jsonSchema": {
+          "type": "string",
+          "enum": [
+            "left",
+            "center",
+            "right"
+          ]
+        },
+        "bindable": false
+      },
+      {
+        "name": "gradient",
+        "type": "{ enabled: boolean, from: string, via: string, to: string, direction: \"to-r\" | \"to-l\" | \"to-t\" | \"to-b\" | \"to-tr\" | \"to-tl\" | \"to-br\" | \"to-bl\" }",
+        "jsonSchema": {
+          "type": "object",
+          "properties": {
+            "enabled": {
+              "default": false,
+              "type": "boolean"
+            },
+            "from": {
+              "default": "var(--pw-color-primary, #3b82f6)",
+              "type": "string"
+            },
+            "via": {
+              "type": "string"
+            },
+            "to": {
+              "default": "var(--pw-color-accent, #8b5cf6)",
+              "type": "string"
+            },
+            "direction": {
+              "default": "to-r",
+              "type": "string",
+              "enum": [
+                "to-r",
+                "to-l",
+                "to-t",
+                "to-b",
+                "to-tr",
+                "to-tl",
+                "to-br",
+                "to-bl"
+              ]
+            }
+          }
+        },
+        "bindable": false
+      },
+      {
+        "name": "accentBar",
+        "type": "boolean",
+        "jsonSchema": {
+          "type": "boolean",
+          "description": "Short accent bar to the left of the heading (theme accent token)."
+        },
+        "bindable": false,
+        "default": false
+      },
+      {
+        "name": "uppercase",
+        "type": "boolean",
+        "jsonSchema": {
+          "type": "boolean",
+          "description": "Uppercases the text with CSS (beware the Turkish İ/I innerText trap)."
+        },
+        "bindable": false,
+        "default": false
+      },
+      {
+        "name": "rich",
+        "type": "boolean",
+        "description": "Opt-in inline emphasis: when true, `text` may carry mini-markdown — **bold**, *italic*, ~~strike~~ (error-token underline), ==mark== (accent highlight with on-accent ink). No HTML is accepted; unknown syntax renders literally.",
+        "jsonSchema": {
+          "type": "boolean"
+        },
+        "bindable": false,
+        "default": false
+      },
+      {
+        "name": "focusOn",
+        "type": "string | number | boolean",
+        "jsonSchema": {
+          "type": [
+            "string",
+            "number",
+            "boolean"
+          ],
+          "description": "Move keyboard focus to this heading whenever this value changes after the first render — bind it to what the heading announces, e.g. {{state.step}} on a wizard's step heading, so a keyboard or screen-reader visitor lands on the new step's title. The first render never moves focus. Set, the heading is focusable by script (tabIndex -1), not a Tab stop."
+        },
+        "bindable": true
+      },
+      {
+        "name": "href",
+        "type": "string",
+        "description": "Puts a link inside the heading: an app path (\"/blog/launch\"), a URL or \"#anchor\". The heading text is the link.",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": true
+      },
+      {
+        "name": "lang",
+        "type": "string",
+        "description": "The language of the heading's text (BCP 47, e.g. \"en\") when it differs from the page's, written as the element's lang so uppercase follows that language's case rules.",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": false
+      },
+      {
+        "name": "srOnly",
+        "type": "boolean",
+        "jsonSchema": {
+          "type": "boolean",
+          "description": "Read by a screen reader, not drawn (visually hidden), like text srOnly — a page h1 when the design shows no title (a wordless cover, a slide deck), so the heading outline still starts with one. Never for a heading a sighted reader needs."
+        },
+        "bindable": true
+      }
+    ],
+    "events": [
+      {
+        "name": "block:click",
+        "description": "The visitor pressed the block or one of its items (a link, an action, a choice); the payload names which."
+      }
+    ],
+    "defaultProps": {
+      "text": "",
+      "level": "h2"
+    },
+    "canHaveChildren": false,
+    "icon": "H",
+    "traits": [
+      "form-content",
+      "modal-content"
+    ]
+  },
+  "tags": [
+    "tier:content"
+  ]
+}

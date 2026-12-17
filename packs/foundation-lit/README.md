@@ -1,0 +1,84 @@
+# Foundation (Lit)
+
+A slice of [foundation](../foundation)'s blocks drawn with Lit's templates
+(`lit-html`) instead of React: each block is a framework-neutral `mount`
+block (PWFabric 5.0, contracts `block-module.ts`). Same block names, props,
+defaults, words, events, look tokens and accessibility as foundation's, so a
+receipt written for foundation draws the same with these.
+
+| Area | Blocks |
+|---|---|
+| layout | container, grid, section |
+| container | card, tabs, accordion |
+| text | heading, text, alert |
+| control | button, link, badge |
+| media | image |
+| form | form, input, checkbox, select |
+| data | list, progress (bar and ring) |
+| overlay | modal |
+
+The pack carries blocks only. An app pins **foundation** too, for its theme,
+shells, capabilities and every other block.
+
+## Choosing the Lit blocks: pin order
+
+The blocks keep foundation's atom ids (`control.button`) and names (`button`).
+Two pinned packs defining the same exact name are not ambiguous
+(`BLOCK_TYPE_AMBIGUOUS` is only for two different blocks sharing a *short*
+name): the first pin wins and the other is reported as shadowed
+(`BLOCK_TYPE_SHADOWED`, info). So an app lists foundation-lit **before**
+foundation in `pwpack.json` (`packs` and `requires`):
+
+```json
+"packs": [
+  { "id": "@pwpack/foundation-lit", "version": "0.1.0", "hash": "sha256:…" },
+  { "id": "@pwpack/foundation", "version": "4.0.0", "hash": "sha256:…" }
+]
+```
+
+and every `button`, `control.button`, `card`… on its pages (and inside
+foundation's shells and patterns) draws with Lit. The engine has no
+pack-qualified block type (`@pwpack/foundation-lit/button`), so one page
+cannot mix the React and the Lit block of the same name.
+
+## How a block is written
+
+`atoms/lib/lit-kit.ts`: a block writes its view once, `view(k, props, ctx,
+state)`. `mount` draws it with Lit (`render`, updated in place); `html()` —
+the first frame, drawn with no DOM — writes the same view as escaped markup.
+Only `lit-html` and the allowed directives are imported (host-imports.ts).
+
+## What differs from foundation (engine gaps)
+
+A mount block sees only `BlockMountContext`; these React-side inputs have no
+equivalent yet, so the Lit blocks do the closest honest thing:
+
+- **No `block.style`** (layer-4 instance styles): a receipt's `style` (minus
+  the keys the engine hoists to the wrapper) does not reach the block.
+- **No `context.icons`**: the app's own icons are not drawn; the pack's set is.
+- **`ctx.emit` goes to `context.onEvent`, not the surface event bus**: the
+  page's actions and behaviours run, but bus listeners do not hear it — a
+  form wired by `platform/entities` `formBindings` writes nothing.
+- **`ctx.emit` always names the block's own id**: the form's secondary
+  control clicks as `<id>`, not `<id>-secondary`.
+- **One child slot**: tabs draw every panel and hide the inactive ones;
+  foundation draws only the active one.
+- **No `block.children` / authored props / `viewport`**: grid cannot see a
+  child's `layout.span`; a vertical tab strip reads the width itself.
+- **First frame without children**: the static first paint draws a mount
+  container's `html()` only, so its children appear when the blocks mount.
+- **The host element** (`<div data-pw-mount>`): the engine's
+  `[data-pw-fill] > :not(style)` and `[data-block-wrapper]:empty` rules reach
+  the host, not the block; `HOST_CSS` in lit-kit restates them for the block.
+
+## Tests
+
+`test/` renders the blocks through the engine's renderer
+(`SurfaceRenderer` + `componentFromMount`), never by calling `mount`
+directly. `parity-*.dom.test.tsx` draw each receipt with foundation's React
+block and with the Lit block and compare the accessible tree and the CSS
+variables they read.
+
+```
+cd packs && npx vitest run --project foundation-lit
+```
