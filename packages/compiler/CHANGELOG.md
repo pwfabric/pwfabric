@@ -3,7 +3,6 @@
 ## 5.0.0
 
 - A block that exports `mount` compiles to `mount`, `html` and `sizing` with `Component` null; a React block's `mount` is null. The wrapper's bytes changed, so every block module's hash does.
-No changes in this package; released with the rest of the engine at 5.0.0.
 
 ## 4.4.0
 
