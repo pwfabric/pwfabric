@@ -12,4 +12,3 @@ export { StaticConnector, createStaticConnector } from './static.js'
 export type { HttpAuthConfig, HttpRetryConfig, HttpConnectorConfig } from '../http-connector.js'
 export { HttpEntityConnector, createHttpConnector } from '../http-connector.js'
 
-// The PostgreSQL connector is a server's: `@pwfabric/runtime/entity/postgres`.

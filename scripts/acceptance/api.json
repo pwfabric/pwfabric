@@ -216,7 +216,7 @@
         "dist/fabric/app-locales.d.ts": "4242e2d114ff81aeef83130ec4c8b59709e8df04d930d3ea011adf8932ac8d40",
         "dist/fabric/appearance-cascade.d.ts": "3cb1ceaa91bb0f4e352fdbc554f629649449c3400a8a655b41eeec19690b924b",
         "dist/fabric/artifact.d.ts": "146a5d5c7a9d5c1197e86e50b1188147a83f0c2423d234b0d6376cac6b10bf44",
-        "dist/fabric/atom.d.ts": "71652c8a0169bd4747397057d18438f10b6c193a670848cdbfc9ac87cc2c7227",
+        "dist/fabric/atom.d.ts": "838acfbbc392dc2ddaa4e9b387a3f6b190363abca42a5e966becad9d98eede9d",
         "dist/fabric/atom.schema.d.ts": "e44ec2edf3fcfa6203d77c03c025bd1776eda6f2ed92661ac6f354b299d05abb",
         "dist/fabric/block-manifest-schema.d.ts": "1ee1798dd34299060bf65eb10a9c104d7f69471b9c06952eb62e18d05fb14a96",
         "dist/fabric/block-manifest-schema.schema.d.ts": "2cc07dc483de6de8a59527f6f27670a0a3c4e1343a3b6809c2eb96dda4df8ff4",
@@ -282,11 +282,6 @@
           "import": "./dist/index.js",
           "default": "./dist/index.js"
         },
-        "./monitoring": {
-          "types": "./dist/monitoring/index.d.ts",
-          "import": "./dist/monitoring/index.js",
-          "default": "./dist/monitoring/index.js"
-        },
         "./config-schema": {
           "types": "./dist/config-schema-builder.d.ts",
           "import": "./dist/config-schema-builder.js",
@@ -312,16 +307,13 @@
         "dist/capability-builder.d.ts": "d923ee5fc0f584c572b546fb6fe1b36242ced683dceac0b8a659565d8f383327",
         "dist/config-schema-builder.d.ts": "165960f1c62d5f777c4b420aa237555c5c8550b530703921587ca5232b59204b",
         "dist/contract-builder.d.ts": "860d875ecba2ca79229044a5fe38a89f9e15180190ee0cd046077c8b3da4b8f5",
-        "dist/contracts/passthrough.d.ts": "78da906155cdcfad890f2168663bab4c87ba208435f623195411def7063ae7a1",
+        "dist/contracts/passthrough.d.ts": "85f2f4f23b60ce845d26571a2370a25c4aaac6584164a16dadac24c16427b532",
         "dist/errors/AppError.d.ts": "f1769324d77b295ca6422303b273a626f8156d08ed1d5733420800a642d29d67",
         "dist/errors/ErrorCode.d.ts": "ccc005697bee32d95263bd38f2011b005fa5eb2d30e1b0d1ff32388966c44096",
         "dist/errors/index.d.ts": "29e524827ab81e4f1d6823305875bd421ba617d404cca32a3a1661f705f03c3d",
         "dist/errors.d.ts": "37433201ee125ba98be8403308cebb9af4f1cc764e76803f011e80cc345f1851",
-        "dist/index.d.ts": "892538bd6cd9780dd388d742e30c104ae0c993f26c116c4d020eca1d4a566535",
+        "dist/index.d.ts": "bb0b8d8481d588b948274cbcf6be1987220615fd1bd19ca3cd9fe53469b9b4ac",
         "dist/logger.d.ts": "d8797cbfe0af5ef365e04ccd47cd15aec6466e0a3b5b9d8ce290fba214083ad0",
-        "dist/monitoring/index.d.ts": "4567994cbc526259acb3c3511c5c80c625da97aeabf15381dd44ed381937f737",
-        "dist/monitoring/metrics.d.ts": "dc1aca17211d80181dda966710d4ef5e2c5e5e8fa92d67d99435b227b6db0d62",
-        "dist/monitoring/web-vitals.d.ts": "24a6749cfbed7344bd062072a6438313ad3297f337afa1fa817b1261db3124b8",
         "dist/observability/index.d.ts": "6a364c2ff51d4f9c0dd9ce418c4afa625e3bd6f86d0eff9bb87de7ac1015e194",
         "dist/observability/logger.d.ts": "abef2f2ef5179b9e58c5fb4c66803dda5b3185e9c90f235fa38883b47b936363",
         "dist/observability/tracer.d.ts": "22c7ceb5979f8281ec88c6ab0b7e0449bb0b49dae6872894393cecfa1d63e66f",
@@ -386,7 +378,7 @@
         "dist/appearance-ref.d.ts": "f9593176d73b8e3e2da23f9e863d1ddd38ccec514e685d5fd11cbf4392b0a5d2",
         "dist/apply-auth.d.ts": "4c04fba4e262476328f6f3851eeafbbd34759b7c88b3977b59f733594e94febd",
         "dist/auth-state.d.ts": "184533c7d4ef81c1fe7fa781d78606f8254e6f016e41f8d6f55fff642da30ca6",
-        "dist/auth.d.ts": "a27bfef9a7124e12b6c9a1080b7968a6c426695f97237ed9857a048efce493ff",
+        "dist/auth.d.ts": "d711b831edff1b9918abef2498241fa4696d06acd71e12499fbd82fa576883c1",
         "dist/block-registry.d.ts": "35392dab70600294f7b66086ddd43a5db22b7cd1294dd928d04cd41ad7c96734",
         "dist/boot-session.d.ts": "9200886f48617e63154a96cfb9717bd96d66a0a01c0d05710d56c9a49b03c6ee",
         "dist/color-scheme.d.ts": "6a75f31d982d97862e7319aeddc412bd93b29106c4f35d0fa8f6a6f5b47fffe1",
@@ -435,7 +427,7 @@
         "dist/shell-theme.d.ts": "2d206fa0f003a361ffb9b75c564be8dbdcf2cbf797a40045966307312697abb4",
         "dist/sign-in-gate.d.ts": "00bb448bf755976dc603ea38323723ee99cf868651db4108d585331ea4974ef1",
         "dist/theme-presets.d.ts": "ae877adaca7b4576142b8be3c957e9b8ed243bc76d6e1e72c1d8b09be72ffc83",
-        "dist/types.d.ts": "308be6f86e7f6147ad9c47e9e85c7e27ea626d99d52f6f83add3d31e9eea2476"
+        "dist/types.d.ts": "0107c88c86d0d6a5613e19f16ac877849c215ef940686b7443bc259a4dba3bea"
       }
     },
     "@pwfabric/runtime": {
@@ -475,31 +467,6 @@
           "import": "./dist/data/index.js",
           "default": "./dist/data/index.js"
         },
-        "./platform-capabilities": {
-          "types": "./dist/capability/platform-capabilities.d.ts",
-          "import": "./dist/capability/platform-capabilities.js",
-          "default": "./dist/capability/platform-capabilities.js"
-        },
-        "./seo": {
-          "types": "./dist/seo/index.d.ts",
-          "import": "./dist/seo/index.js",
-          "default": "./dist/seo/index.js"
-        },
-        "./analytics": {
-          "types": "./dist/analytics/index.d.ts",
-          "import": "./dist/analytics/index.js",
-          "default": "./dist/analytics/index.js"
-        },
-        "./perf": {
-          "types": "./dist/perf/index.d.ts",
-          "import": "./dist/perf/index.js",
-          "default": "./dist/perf/index.js"
-        },
-        "./entity/postgres": {
-          "types": "./dist/entity/postgres-connector.d.ts",
-          "import": "./dist/entity/postgres-connector.js",
-          "default": "./dist/entity/postgres-connector.js"
-        },
         "./schemas": {
           "types": "./dist/schemas.d.ts",
           "import": "./dist/schemas.js",
@@ -523,12 +490,8 @@
         "dist/a11y/index.d.ts": "371043b6e4536536122093fa99f6792d4743fd4a4340084c6301565ac33f3b98",
         "dist/a11y/keyboard.d.ts": "1bc37aa63cfdf681cd0f8df721092c12e83f9917394cda63ff54022fa795fe21",
         "dist/adapters/default-image.d.ts": "065ec67dd888c2dcb47e08672f99ad4248c287fc3fc0ec37d46d1bca2b764d8c",
-        "dist/adapters/index.d.ts": "b1206c1dcc05e8ce9d4de20678d2286fd9818cb4e79f7c95495ae0b599f2696b",
-        "dist/adapters/next-image.d.ts": "70a696604c9d2667cd4386605845aa4a909cc458923aea7ddbee63932d1565e7",
+        "dist/adapters/index.d.ts": "8f67d58777f0ea4338dfddae646f0fe179fe9c3eac4b3bc14271189eb237c486",
         "dist/adapters/types.d.ts": "995ca68494edb14413ded1e19070bbaa2f9a380f6a6719a2f9a751164630b971",
-        "dist/analytics/index.d.ts": "428f758f44ca61ec910635673aea2a4c0b1df041511d7694245f26e8f33d15bb",
-        "dist/analytics/tracker.d.ts": "5b724b3e25ed053173857c081bf0b54682a406ebb0c7c3b6354877c793b02445",
-        "dist/analytics/types.d.ts": "719cb97a1959bc797546849e1aa4af1309ff1659d62efd76d61d9ffbc4727c1f",
         "dist/auth/index.d.ts": "add14f6c6a08f5b233bb899e4634240a7da91c0cb532bd3c83ebe9b46bad4dc8",
         "dist/auth/provider.d.ts": "9ff67ca6a0a0b2572f7e5d6fede330022f17d71d8ac927e5bd08255e009a5f08",
         "dist/auth/types.d.ts": "5fe8d1a3082700cb83a8cd6156e6318a85509c32bb0ebe530e89e323cd68a33f",
@@ -553,9 +516,8 @@
         "dist/cache/index.d.ts": "8a4f98f535d110906d6b01586aaefee9ae8e93861a32c629c543f7618326e49b",
         "dist/cache/memory.d.ts": "ca0b6e28749175cff7185eb39dd0663179fcec8ff1f06d065e382a21e841dcda",
         "dist/cache/types.d.ts": "c529b28512936b0f19a7cb8ad3270a0b811dc39c667007c98292f8d0f77416aa",
-        "dist/capability/index.d.ts": "6eb5eb11391dbf131cb789342b39e8b77ffb54c8a6f84784128d33d8f6665b11",
+        "dist/capability/index.d.ts": "77ad25de6ad046a4e26d8d99226901394de82346ab755097cbf4911253e72b43",
         "dist/capability/kernel-capabilities.d.ts": "4f45adee3f24a02105f42af2cde201eae3f48df704200856a766dccb76efd228",
-        "dist/capability/platform-capabilities.d.ts": "a9f268f8bb07d5e217548e8b008318f39bce0a03cb81001cd0988ee0da2867db",
         "dist/capability/type-mapping.d.ts": "f8c4f2334edbcfb2a12550c0e599b33a9e5f9a64843e41cd9a5fac83bd9ebc15",
         "dist/capability/validation.d.ts": "6d99131d17572200db0b9447a6e8eb2cf7a34c791efebc2529399cdf4d403fa8",
         "dist/connectors/declared-connector.d.ts": "1bfd8063636a6f0069e84afb6e5c81c7b8f34c3e311afa7e0f16210e97622dfd",
@@ -583,7 +545,6 @@
         "dist/entity/facade.d.ts": "e4d64d94266135be9d8fabb5f76145544b6f7147fb28942b4b3feafe56efd8aa",
         "dist/entity/http-connector.d.ts": "9815714b266cee196e297117a937116efb4e0e798f776c10ea49b4ba75c79c02",
         "dist/entity/index.d.ts": "67ffc7ab83eb672cb9faffdbb1822b61f2d6d5579b005c98ab8e6bfeb099fb0a",
-        "dist/entity/postgres-connector.d.ts": "de1e9ffc7c6dd3c40b67cb8773d28f4110cd6e3c57a3d7c8036674448541f600",
         "dist/entity/registry.d.ts": "5208e34371066ee5ac3f0a1affd860e49ab0e69f52e09b8a0d151aa1f1da8cbd",
         "dist/entity/store.d.ts": "8a9ee9142a67832fad0fe66849fd56898abe356111833ed42c9745c59efc8658",
         "dist/entity/types.d.ts": "0100bd1c7596c9d694d983f94c78b242e7376f27377f8395dec9587679e1b1b0",
@@ -594,18 +555,12 @@
         "dist/forms/index.d.ts": "3ca24221d5367b05ee0d4d07e4738940f0dae420535917a00adad3bf8e9e44b5",
         "dist/forms/named-control-values.d.ts": "6c3782644e5c9c8660ac9df8f6fd6c9bd2300e249c66ee1db82d3b286b0218c4",
         "dist/headless.d.ts": "8f1e18ced5169bcb5c6551f5bdf2c2554887220b2f4828d3a57e514e41a2836d",
-        "dist/hooks/useInstalledAtoms.d.ts": "b5eb84e5317c599e23008c4410ab1630b578001587e35e93332172dcadf74a7b",
         "dist/i18n/icu.d.ts": "01fc94e3e60ef09964c954b05248b814f13c47042d5490fcc88f86185a316ca5",
         "dist/i18n/index.d.ts": "8600fc8a6b2c3f7fb876d04ac33daf222f653d2daa9b156d11ce3e3bb9c2518a",
         "dist/i18n/translator.d.ts": "fced578416bb7183e72af652364a03e4c860d600caae84e408fe8694d1672182",
         "dist/i18n/types.d.ts": "3e0b8a532564d66de325a26682481609936902745647213ad75babacba16890d",
-        "dist/index.d.ts": "a8d84246c16a3a5d242c5a1f1f8ae580024962aa896786239b1cc95df4071e13",
+        "dist/index.d.ts": "aa74a234a126dfc7c0591bc9ab1494fc93be3fa3be56130685c411ed829eadbc",
         "dist/kernel.d.ts": "e5acff2744ee138e07eeaf91d60fad079201fda72b96554a56616e391777bc4f",
-        "dist/perf/budget.d.ts": "8c8b93ddc0378a49b3fa738155bbaa5a4ba397d5aed970c57ab2d7be1dfb9f85",
-        "dist/perf/index.d.ts": "34e8dcb21793886466062808b6636711becc672f991d1de814d2a3e642fff139",
-        "dist/perf/render-timer.d.ts": "9e58479758485ae842ffd652472134b71d165b23ab0b737b3d7c64e5cea13f0b",
-        "dist/perf/reporter.d.ts": "fc8646daec728651f2355db73591a477c08f53fc428d92c826979709e6465a3a",
-        "dist/perf/web-vitals.d.ts": "6ce639fab0178980396ee4fc834ee6c0925ea2f78910782764f9565600a09277",
         "dist/registry.d.ts": "937d24db6d5f5e0b8dd0301441c30b6994d1ba561112ff6de60046333acaf7f7",
         "dist/render/action-executor.d.ts": "3c4bb6c24caedec6fb39c0ea5dd997ea4c6c8cd68044a717edfd20f0c108fcb1",
         "dist/render/address-sync.d.ts": "3e7753e0f4e6b06494d1d726be23d211e2dbc3d57867bf228ed6150e815839ec",
@@ -664,9 +619,6 @@
         "dist/routing/router.d.ts": "0f73efeea28282384dc3dde0e1c590b2803d39eecbd4122a1da128a78b2787ef",
         "dist/routing/types.d.ts": "31e36b403f7fb6dd592f6a3c323002ee8575a1199a7c1b1062dac6bf3cafe842",
         "dist/schemas.d.ts": "5f9221e5cd4004cd8ee830de58b687030d66b6574b144634302254746f5a5aa1",
-        "dist/seo/generator.d.ts": "3014295c525ad16501a6e2d7cd949f05c0dc1642d401b04376d77831385c6847",
-        "dist/seo/index.d.ts": "b255a7de54f27bbdf3249451c9e67ccc85e46d980c51f68a9f31aa5dfb6a0cde",
-        "dist/seo/types.d.ts": "1ee36ca46425d231018f24d5fa2dac6f4cd7893305f322d975cd49265c2d3003",
         "dist/state/index.d.ts": "b74cf44bdf918e5ca1d42c0034e209821aefb2bfaf88cf96516ebce70b9774ed",
         "dist/state/manager.d.ts": "2c25ca7560075aa022eec924a9bd6eee4bbce88b3d5fc9c56313fa194af1b0d6",
         "dist/state/store.d.ts": "a89bf0f728875a38a482e6cffea347681851c2991673dd36f477231c0773cf3c",

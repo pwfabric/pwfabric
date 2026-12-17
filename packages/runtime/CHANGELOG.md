@@ -4,6 +4,8 @@
 
 ### Breaking changes
 
+- The engine names no framework and no host product. Removed: `NextImageAdapter` (`@pwfabric/runtime/adapters`; a host with its own image pipeline implements `ImageAdapter`), `useInstalledAtoms` and its types (a host's per-tenant install list), `resolveCapability` / `listCapabilities` (per-tenant capability lookup), the subpaths `@pwfabric/runtime/entity/postgres` (a server's database connector), `@pwfabric/runtime/seo`, `@pwfabric/runtime/analytics`, `@pwfabric/runtime/perf` and `@pwfabric/runtime/platform-capabilities` (the capability declarations are foundation's atoms). None was used by a page, the engine or a current host.
+- `next` is no longer a development dependency.
 - The registry singletons are gone: `blockRegistry`, `getBlockRegistry`, `compositionRuleEngine`, `getCompositionRuleEngine`, `defaultBlockMetaProvider`. Use `createBlockRegistry()` per app and `registryMetaProvider(registry)`; `canInsertBlock`, `canMoveBlock` and `validateBlockTree` take the engine.
 - The root no longer exports the 4.x task executor and its context (`context.js`, `executor.js`).
 - Block events are `<namespace>:<name>` end to end: `SurfaceEvent.type` is the namespaced name, `canonicalType` is gone, and the dotted or bare 4.x names are not translated. Such an event reaches no behavior; the renderer says so once per name on the console.

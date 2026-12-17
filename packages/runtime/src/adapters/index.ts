@@ -1,26 +1,12 @@
 /**
  * Image Adapters
  *
- * Framework-specific image optimization adapters for SurfaceRenderer.
- * Enables Next.js Image, Astro Image, etc. while keeping surface
- * definitions framework-agnostic.
+ * How the renderer draws an image. The engine ships the plain `<img>`
+ * adapter; a host with its own image pipeline (a framework's image component,
+ * a CDN's resizer) implements `ImageAdapter` itself and passes it as
+ * `imageAdapter`. The engine names no framework (5.0).
  *
  * @module @pwfabric/runtime/adapters
- *
- * @example
- * ```tsx
- * import { SurfaceRenderer } from '@pwfabric/runtime'
- * import { NextImageAdapter } from '@pwfabric/runtime/adapters'
- *
- * function MyPage() {
- *   return (
- *     <SurfaceRenderer
- *       surface={mySurface}
- *       imageAdapter={NextImageAdapter}
- *     />
- *   )
- * }
- * ```
  */
 
 // Types
@@ -28,4 +14,3 @@ export type { ImageAdapter, ImageAdapterProps } from './types.js'
 
 // Adapters
 export { DefaultImageAdapter } from './default-image.js'
-export { NextImageAdapter } from './next-image.js'

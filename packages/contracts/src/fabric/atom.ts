@@ -924,7 +924,7 @@ export type BlockOriginsValidation =
  * `config` is the capability's build-derived config-schema
  * — present on capability atoms once `deriveCapabilityConfig` has run; absent
  * on blocks (which carry `definition`) and legacy capability manifests. The
- * host reads this in lieu of the runtime `platformCapabilities` registry.
+ * host reads this; the engine keeps no capability registry of its own.
  *
  * `theme` is the ui-appearance atom's PAYLOAD — the token
  * set itself. Appearance is a data atom: it ships no bundle, so the manifest is

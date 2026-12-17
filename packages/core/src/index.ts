@@ -4,7 +4,7 @@
  * Core functionality and utilities for the PWFabric platform.
  *
  * PHASE0-WS3: Core orchestration layer
- * Platform hardening (errors, monitoring, observability)
+ * Platform hardening (errors, observability)
  *
  * @module @pwfabric/core
  */
@@ -36,10 +36,6 @@ export {
   type ErrorContext,
   type SerializedError,
 } from './errors/index.js'
-
-// Monitoring (Web Vitals observers, metric budgets) is `@pwfabric/core/monitoring`:
-// no visitor's page runs it, and this root is what every page carries whole
-// (embed.js exposes it to blocks as `__pwfabric_core`).
 
 // Observability infrastructure
 export {

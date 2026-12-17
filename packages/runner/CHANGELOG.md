@@ -4,6 +4,7 @@
 
 ### Breaking changes
 
+- `auth.json` `redirectPath` is removed: the runner never used it as a redirect address, and a callback is recognised on any page. The embed build fails on an import of `next` instead of standing in for `next/image`.
 - `project.json` `surfaceReceiptFiles` is required; no receipt path is inferred. A page without an entry fails when it is requested.
 - The renderer bundle seeds no `@pwfabric/authoring` global (`__pwfabric_sdk`).
 - `@pwfabric/embed` is removed; import from `@pwfabric/runner/embed` (`embed.js`, `static.js` from `@pwfabric/runner/embed.js` and `@pwfabric/runner/static.js`).

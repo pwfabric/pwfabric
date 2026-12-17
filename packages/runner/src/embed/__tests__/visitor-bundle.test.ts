@@ -110,10 +110,9 @@ describe('embed.js, the visitor bundle', () => {
     expect(named).toEqual(thirdParty)
   })
 
-  it('does not carry next/image', () => {
-    // The stand-in that says why, not Next's image component.
-    expect(code.includes('next/image is not in embed.js')).toBe(true)
+  it('carries no Next.js code, not even a stand-in (5.0)', () => {
     expect(code.includes('data-nimg')).toBe(false)
+    expect(code.includes('NextImage')).toBe(false)
   })
 
   it('seeds every global a block imports, so the shell needs no seed script', () => {
@@ -124,25 +123,13 @@ describe('embed.js, the visitor bundle', () => {
 
   // Module → why a visitor's page has no use for it, and where it lives now.
   const NOT_ON_A_PAGE: Record<string, string> = {
-    'runtime/entity/postgres-connector': "a server's database connector (@pwfabric/runtime/entity/postgres)",
-    'runtime/seo/generator': 'SEO tags are written at build and by the runner (@pwfabric/runtime/seo)',
-    'runtime/analytics/tracker': 'no page draws it (@pwfabric/runtime/analytics)',
-    'runtime/perf/reporter': 'no page reports through it (@pwfabric/runtime/perf)',
-    'runtime/perf/web-vitals': 'no page reports through it (@pwfabric/runtime/perf)',
-    'runtime/capability/platform-capabilities': "a host registry's declarations (@pwfabric/runtime/platform-capabilities)",
-    'runtime/blocks/rule-engine': 'composition checks, reached only by defineFactory',
-    'runtime/blocks/composition-rules': 'composition checks, reached only by defineFactory',
+    'runtime/blocks/rule-engine': 'composition checks for an editor (@pwfabric/runtime/blocks)',
+    'runtime/blocks/composition-rules': 'composition checks for an editor (@pwfabric/runtime/blocks)',
     'core/config-schema-builder': 'builds declarations for tooling (@pwfabric/core/config-schema)',
-    'core/monitoring/web-vitals': 'no page reports through it (@pwfabric/core/monitoring)',
-    'core/monitoring/metrics': 'no page reports through it (@pwfabric/core/monitoring)',
     'core/blocks/host-imports': "the compiler's and a host's list (@pwfabric/core/host-imports)",
     'contracts/fabric/pack-requires': 'install-time (@pwfabric/contracts/pack)',
     'contracts/fabric/atom': 'reads pack files: compiler, pack tools, install (@pwfabric/contracts/pack)',
     'contracts/fabric/record-write': "a session server's (@pwfabric/contracts/record-write)",
-    'authoring/index': 'the whole authoring kit; a page seeds @pwfabric/authoring/block',
-    'authoring/define-factory': 'composes blocks in tooling',
-    'authoring/registry': 'registers blocks in tooling',
-    'authoring/validation': 'checks props in tooling',
   }
 
   it('carries no build-, install-, server- or tooling-only module', () => {
@@ -158,10 +145,10 @@ describe('embed.js, the visitor bundle', () => {
     const runtime = seeded['__pwfabric_runtime'] as Record<string, unknown>
     const core = seeded['__pwfabric_core'] as Record<string, unknown>
     expect(seeded['__pwfabric_sdk']).toBeUndefined()
-    for (const name of ['createPostgresConnector', 'createSeoCapability', 'createAnalyticsCapability', 'createPerformanceReporter', 'platformCapabilities', 'satisfiesSemverRange', 'resolveSiblingEntry', 'prepareRecordWrite']) {
+    for (const name of ['satisfiesSemverRange', 'resolveSiblingEntry', 'prepareRecordWrite']) {
       expect(runtime[name], name).toBeUndefined()
     }
-    for (const name of ['defineConfigSchema', 'observeLCP', 'BLOCK_HOST_IMPORTS']) {
+    for (const name of ['defineConfigSchema', 'BLOCK_HOST_IMPORTS']) {
       expect(core[name], name).toBeUndefined()
     }
     for (const name of ['defineFactory', 'createCustomBlockRegistry', 'validateProps']) {

@@ -22,11 +22,6 @@
       "import": "./dist/index.js",
       "default": "./dist/index.js"
     },
-    "./monitoring": {
-      "types": "./dist/monitoring/index.d.ts",
-      "import": "./dist/monitoring/index.js",
-      "default": "./dist/monitoring/index.js"
-    },
     "./config-schema": {
       "types": "./dist/config-schema-builder.d.ts",
       "import": "./dist/config-schema-builder.js",

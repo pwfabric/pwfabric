@@ -13,7 +13,8 @@
 import { describe, it, expect } from 'vitest'
 
 import { canonicalCapabilityId, isCapability } from '../type-mapping.js'
-import { CANONICAL_CAPABILITY_IDS } from '../platform-capabilities.js'
+/** The four capabilities the engine knows (foundation declares them). */
+const CANONICAL_CAPABILITY_IDS = ['platform/persistence', 'platform/entities', 'platform/navigation', 'platform/interaction'] as const
 
 describe('canonicalCapabilityId', () => {
   it('answers the same id for the short and the long spelling', () => {

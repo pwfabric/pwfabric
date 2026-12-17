@@ -9,10 +9,7 @@ export default mergeConfig(
         exclude: [
           // Infrastructure connectors requiring real network/DB — not unit-testable in isolation
           '**/entity/http-connector.ts',
-          '**/entity/postgres-connector.ts',
           '**/entity/connector.ts',
-          // Next.js-specific adapters (require Next.js environment)
-          '**/adapters/next-image.tsx',
           '**/adapters/default-image.tsx',
           '**/adapters/types.ts',
           // Type-only declaration files — no executable code, only interfaces/type aliases

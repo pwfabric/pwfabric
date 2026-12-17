@@ -12,9 +12,8 @@
  *   every page has its own pathname. The pending record's `returnTo`
  *   restores the page login started from. The PKCE verifier is persisted
  *   across the redirect (see pkce.ts) instead of living in an in-memory
- *   provider field. Backward compat: if the current URL equals
- *   `auth.redirectPath`, a `?code=&state=` callback is honored there too
- *   (the pending record stores whichever redirect_uri started the flow).
+ *   provider field. The pending record stores the redirect_uri that started
+ *   the flow.
  * - Token exchange / refresh are implemented directly against the issuer's
  *   token endpoint rather than through runtime's OAuth2PkceAuthProvider —
  *   the provider's `exchangeCode()` requires its own in-memory verifier
@@ -438,9 +437,8 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
     },
 
     async init(): Promise<void> {
-      // 1) Redirect callback? (`?code=&state=` on the shell URL — or, for
-      // backward compat, on auth.redirectPath: the check is URL-agnostic and
-      // the pending record carries whichever redirect_uri started the flow.)
+      // 1) Redirect callback? (`?code=&state=` on the shell URL; the pending
+      // record carries the redirect_uri that started the flow.)
       const params = new URLSearchParams(location.search)
       const code = params.get('code')
       const state = params.get('state')

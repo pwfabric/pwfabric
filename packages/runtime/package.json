@@ -52,31 +52,6 @@
       "import": "./dist/data/index.js",
       "default": "./dist/data/index.js"
     },
-    "./platform-capabilities": {
-      "types": "./dist/capability/platform-capabilities.d.ts",
-      "import": "./dist/capability/platform-capabilities.js",
-      "default": "./dist/capability/platform-capabilities.js"
-    },
-    "./seo": {
-      "types": "./dist/seo/index.d.ts",
-      "import": "./dist/seo/index.js",
-      "default": "./dist/seo/index.js"
-    },
-    "./analytics": {
-      "types": "./dist/analytics/index.d.ts",
-      "import": "./dist/analytics/index.js",
-      "default": "./dist/analytics/index.js"
-    },
-    "./perf": {
-      "types": "./dist/perf/index.d.ts",
-      "import": "./dist/perf/index.js",
-      "default": "./dist/perf/index.js"
-    },
-    "./entity/postgres": {
-      "types": "./dist/entity/postgres-connector.d.ts",
-      "import": "./dist/entity/postgres-connector.js",
-      "default": "./dist/entity/postgres-connector.js"
-    },
     "./schemas": {
       "types": "./dist/schemas.d.ts",
       "import": "./dist/schemas.js",
@@ -131,7 +106,6 @@
     "@types/react-dom": "~19.3.0",
     "@vitest/coverage-v8": "^5.1.2",
     "jsdom": "^26.0.0",
-    "next": "^16.5.1",
     "react": "~19.3.1",
     "react-dom": "~19.3.1",
     "typescript": "^5.4.0",

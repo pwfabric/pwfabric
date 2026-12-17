@@ -5,9 +5,8 @@
  * (persistence, navigation, interaction, entities) that accept any input
  * and produce any output with no schema validation.
  *
- * Moved from `@pwfabric/runtime/capability/platform-capabilities.ts` to
- * `@pwfabric/core/contracts/passthrough` so pwpack-authored capabilities
- * can import it without a runtime dependency.
+ * Here (`@pwfabric/core/contracts/passthrough`) so pwpack-authored
+ * capabilities can import it without a runtime dependency.
  *
  * @module @pwfabric/core/contracts/passthrough
  */

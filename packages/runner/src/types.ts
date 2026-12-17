@@ -265,13 +265,6 @@ export interface PwappAuth {
   /** The resource a host-supplied token (`window.__pwfabric_getToken`) is asked for when the caller names none. */
   readonly resource?: string
   /**
-   * Legacy server-callback path (e.g. '/auth/callback'). The runner does NOT
-   * use it as redirect_uri (the shell itself is the redirect target so the
-   * app works on any static host) — it is only honored for backward compat
-   * when the current URL already equals it during a callback.
-   */
-  readonly redirectPath?: string
-  /**
    * THE PLATFORM DOOR, as addresses.
    *
    * Present when the project signs people in HERE — email and password posted
