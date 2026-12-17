@@ -11,6 +11,11 @@ block either: repeating items (`repeat` on any block), conditions
 (`visibleWhen`), binding, state, events and behaviours, routing, sign-in and
 languages.
 
+**Source.** This folder is foundation's source of truth. A copy kept elsewhere
+(for tools that render with foundation) is generated from it and checked, never
+edited by hand: change the block here, then regenerate the copy. Changes are
+listed under *Changes* below (a pwpack folder holds no CHANGELOG file).
+
 ## Layout
 
 The canonical pwpack folder (see `tools/lib/pack-layout.mjs`):
@@ -52,3 +57,28 @@ every pack. The `.pwpack` archive is written by the engine's packer (`pwf pack`;
 
 `version` in `pwpack.json` is bumped by hand whenever the pack's content
 changes; consumers pin to it.
+
+## Changes
+
+Newest first.
+
+### 4.1.0
+
+- New `layout.spacer`: an empty block that holds space. `size` is a theme
+  spacing token (`xs`, `sm`, `md`, `lg`, `xl`, `xxl` → `--pw-space-*`, or
+  `base` → `--pw-spacing-base`), a number of pixels or a CSS length; `axis`
+  `vertical` (default) or `horizontal`. Both may be breakpoint maps. It is
+  `aria-hidden` and draws no word; sizing `fill` when vertical, `intrinsic`
+  when horizontal.
+- New `form.field`: a label, an optional hint and an error for a control that
+  has none of its own (a widget, another pack's block). It finds the first
+  `input, select, textarea` or form-control role inside its children, gives it
+  an id if it has none, and links it: `<label for>` (labelable elements) and
+  `aria-labelledby`, `aria-describedby` for the hint and the error (other
+  describers kept), `aria-invalid` while `error` is set, `aria-required` with
+  `required`. Words only from props (`label`, `hint`, `error`, copy props, no
+  defaults). Takes `form-field` children; is a `form-field` itself.
+
+### 4.0.0
+
+The first version for engine 5.0 (runtime contract 5).

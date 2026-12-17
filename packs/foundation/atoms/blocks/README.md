@@ -28,9 +28,9 @@ blocks live in `widgets`):
 |---|---|---|
 | `text` | reading | heading, text, prose, alert, code |
 | `media` | pictures and sound | image, video, audio (gallery, embed, carousel, interactive-map in widgets) |
-| `layout` | arrangement | container, grid, section, split-view, navbar, app-rail, bottom-bar, sidebar, table-of-contents |
+| `layout` | arrangement | container, grid, section, spacer, split-view, navbar, app-rail, bottom-bar, sidebar, table-of-contents |
 | `control` | one action | button, link, icon, badge, avatar, chip, breadcrumb, divider, dropdown, pagination, theme-toggle, language-switch (copy-button, like-button in widgets) |
-| `form` | input | form, input, textarea, select, checkbox, radio, toggle, slider, date-input, number-stepper, file-dropzone, segmented-control (combobox, otp-input, tag-input, rich-text-editor in widgets) |
+| `form` | input | form, field, input, textarea, select, checkbox, radio, toggle, slider, date-input, number-stepper, file-dropzone, segmented-control (combobox, otp-input, tag-input, rich-text-editor in widgets) |
 | `data` | data made visible | table, list, definition-list, progress (bar or ring), skeleton (repeater, money, chart, rating, calendar-month, world-clock in widgets) |
 | `feedback` | status | toast, spinner (consent-banner in widgets) |
 | `overlay` | above the page | modal, drawer, popover, tooltip, command-palette |
