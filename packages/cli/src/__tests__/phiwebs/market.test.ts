@@ -353,7 +353,7 @@ describe('pwf update', () => {
     const manifest = (id: string) => JSON.stringify({ id, definition: { props: [{ name: 'title' }] } })
     const packs = {
       [CARDS]: [
-        await version(CARDS, '1.0.0', '2026-01-01T00:00:00.000Z', {}, { 'atoms/blocks/content/card/manifest.json': manifest('content.card'), 'atoms/blocks/content/old/manifest.json': manifest('content.old') }),
+        await version(CARDS, '1.0.0', '2026-01-01T00:00:00.000Z', {}, { 'atoms/blocks/content/card/manifest.json': manifest('content.card'), 'atoms/blocks/content/old/manifest.json': manifest('content.old'), 'atoms/blocks/content/old/component.tsx': 'export default 1\n' }),
         await version(CARDS, '1.1.0', '2026-03-01T00:00:00.000Z', {}, { 'atoms/blocks/content/card/manifest.json': manifest('content.card') }),
       ],
     }

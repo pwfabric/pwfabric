@@ -160,8 +160,15 @@ export function shimsFor(embedJs: string): Promise<Map<string, string>> {
 }
 
 /** The import map: every host import → `./shims/<file>`. */
-export function importMap(): { readonly imports: Record<string, string> } {
-  return blockImportMap('./shims')
+/**
+ * The page's import map. `unused` names shared module shims (`lit-html.mjs`)
+ * no block of the app imports: their entries are left out, as their files are
+ * not written.
+ */
+export function importMap(unused: ReadonlySet<string> = new Set()): { readonly imports: Record<string, string> } {
+  const { imports } = blockImportMap('./shims')
+  if (unused.size === 0) return { imports }
+  return { imports: Object.fromEntries(Object.entries(imports).filter(([, url]) => !unused.has(url.slice(url.lastIndexOf('/') + 1)))) }
 }
 
 export function escapeHtml(s: string): string {
@@ -221,6 +228,8 @@ export const BOOT_FILES = [
 ] as const
 
 export interface ShellOptions {
+  /** The import map's text (`importMapText`), when the build leaves out shims no block imports; default: every entry. */
+  readonly importMapText?: string
   /** The document's `<title>`: the page's title composed with the app's (receipt §1), or the app's; empty when it states none. */
   readonly title: string
   /** `<meta name="description">`: the page's description, else the app's. */
@@ -579,8 +588,8 @@ export function firstImageOf(receipt: unknown): { readonly src: string; readonly
 }
 
 /** The exact text of the shell's inline import map (the CSP hashes this). */
-export function importMapText(): string {
-  return scriptJson(importMap())
+export function importMapText(unused?: ReadonlySet<string>): string {
+  return scriptJson(importMap(unused))
 }
 
 export interface BootOptions {
@@ -731,7 +740,7 @@ export function buildShellHtml(options: ShellOptions): string {
     <link rel="icon"${options.favicon && faviconTypeOf(options.favicon) ? ` type="${faviconTypeOf(options.favicon) as string}"` : ''} href="${options.favicon ? escapeHtml(servedHref(options.favicon)) : 'data:,'}" />${options.colorSchemeScript ? `
     <script>${options.colorSchemeScript}</script>` : ''}
     ${options.themeCss !== undefined ? `<style>${options.themeCss.replace(/<\//g, '<\\/')}</style>` : `<link rel="stylesheet" href="./${escapeHtml(assets.theme)}" />`}${frameCss}${layout}${fonts}
-    <script type="importmap">${importMapText()}</script>
+    <script type="importmap">${options.importMapText ?? importMapText()}</script>
     <link rel="modulepreload" href="${hint(assets.runner)}" />${renderer}${shims}${boot}${hints}
   </head>
   <body>

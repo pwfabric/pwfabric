@@ -1259,6 +1259,16 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
     : documentsIn(toHref)
   // One document per page under path routing, the one shell under hash
   // routing: each with its page's head and its page's first frame.
+  // The shared module shims (host import `kind: 'module'`, e.g. lit-html) no
+  // block of this app imports: neither their files nor their import map
+  // entries are written.
+  const moduleCode = [...modules.values()].map((bytes) => new TextDecoder().decode(bytes))
+  const unusedShims = new Set(
+    blockModuleShims()
+      .filter(({ packages }) => !packages.some((spec) => moduleCode.some((code) => code.includes(`"${spec}"`) || code.includes(`'${spec}'`))))
+      .map(({ shim }) => shim)
+  )
+  const mapText = importMapText(unusedShims)
   const shell = (doc: (typeof documents)[number], csp?: string): Uint8Array => {
     const edition = doc.locale !== undefined ? editions.get(doc.locale) : undefined
     const docPainted = edition ? edition.painted : painted
@@ -1285,6 +1295,7 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
     })
     return enc.encode(
       buildShellHtml({
+        importMapText: mapText,
         title: head.title,
         ...(head.description !== undefined ? { description: head.description } : {}),
         ...(head.canonical !== undefined ? { canonical: head.canonical } : {}),
@@ -1326,10 +1337,8 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   for (const [name, source] of await shimsFor(runtime.embedJs)) files.set(`shims/${name}`, enc.encode(source))
   // A shared module file (host import `kind: 'module'`, e.g. lit-html) is
   // written, with its licence, only when a block of this app imports it.
-  const moduleCode = [...modules.values()].map((bytes) => new TextDecoder().decode(bytes))
-  for (const { shim, packages } of blockModuleShims()) {
-    const imported = packages.some((spec) => moduleCode.some((code) => code.includes(`"${spec}"`) || code.includes(`'${spec}'`)))
-    if (!imported) continue
+  for (const { shim } of blockModuleShims()) {
+    if (unusedShims.has(shim)) continue
     const built = (await moduleShims()).get(shim)
     if (!built) continue
     files.set(`shims/${shim}`, enc.encode(built.browser))
@@ -1597,7 +1606,7 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   }
 
   const csp = deriveCsp({
-    importMapText: importMapText(),
+    importMapText: mapText,
     inlineScripts: [
       ...(Object.keys(hinted).length > 0 ? [locales ? PAGE_HINTS_SCRIPT_LOCALES : PAGE_HINTS_SCRIPT] : []),
       ...(firstPaintJson || [...editions.values()].some((e) => e.firstPaintJson) ? [locales ? FIRST_PAINT_SCRIPT_LOCALES : FIRST_PAINT_SCRIPT] : []),
