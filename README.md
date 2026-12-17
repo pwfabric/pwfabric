@@ -151,9 +151,9 @@ Clone the spec into `spec/` to run `pnpm spec:conformance`, the CLI smoke
 (`pnpm smoke:cli`) and the CLI's schema assertions; without it those are
 skipped or have nothing to read.
 
-## Design proposals
+## Trust and isolation
 
-The [third-party code isolation proposal](./design/isolation-v1/README.md) (Turkish) describes a proposed trust boundary and acceptance tests. The CLI checks dependency digests against PWF_TRUSTED_PACKS before compilation. Use a comma-separated list of independently reviewed hashPack digests in the build environment. The local application source and all approved dependencies execute as trusted code. Generated startup code locks the block and engine manifests. Hosts using mountApp directly must authorize dynamic modules explicitly. See [isolated placements](tools/isolated-block/README.md) for optional restricted Node profiles and remaining limitations.
+The [third-party code isolation design](./design/isolation-v1/README.md) (Turkish) describes the trust boundary and its acceptance tests. A build compiles a pinned pack only when its content matches its pin; a build operator narrows what runs natively with `PWF_TRUSTED_PACKS` or `PWF_TRUSTED_PACKS_FILE` (reviewed pack digests), and an unlisted pack is drawn from its `view/1` data only, or refused. The app's own source and the trusted packs run as trusted code. The generated boot script locks the block and engine manifests; `mountApp` and `runApp` load a module only with an integrity the renderer verifies, and a host may decide per module with `authorizeBlock`. See [isolated placements](tools/isolated-block/README.md) for the restricted Node profiles and their limits.
 
 ## Contributing
 

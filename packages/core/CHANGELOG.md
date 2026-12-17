@@ -1,5 +1,11 @@
 # @pwfabric/core
 
+## 5.0.0
+
+### Breaking changes
+
+- `BLOCK_HOST_IMPORTS` no longer lists `@pwfabric/authoring`: no page seeds `__pwfabric_sdk`. A block declares its props in `manifest.json`.
+
 ## 4.4.0
 
 Prereleases 4.4.0-next.1 and -next.2 were published to GitHub Packages.

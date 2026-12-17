@@ -1,5 +1,24 @@
 # @pwfabric/runner
 
+## 5.0.0
+
+### Breaking changes
+
+- `project.json` `surfaceReceiptFiles` is required; no receipt path is inferred. A page without an entry fails when it is requested.
+- The renderer bundle seeds no `@pwfabric/authoring` global (`__pwfabric_sdk`).
+- `@pwfabric/embed` is removed; import from `@pwfabric/runner/embed` (`embed.js`, `static.js` from `@pwfabric/runner/embed.js` and `@pwfabric/runner/static.js`).
+
+### Added
+
+- Block and engine trust: `authorizeBlock` and `authorizeEngine` on `runApp` and `mountApp`, and `authorizedBlocks(registry, authorize)`. Default (`defaultBlockDecision`): a module with an integrity, which the renderer verifies before evaluating it, is trusted; one without is blocked. A blocked block type or engine is said on the console, never dropped silently. Trusted modules are still fetched ahead (`warm`).
+- `manifestLocks` on `runApp` (written by `pwf build` into the boot script): the blocks and engines manifests must hash to the build's before the app mounts.
+- Interaction 1.0 (opt-in, `interaction` on `runApp`/`mountApp`): `AppInstance.interaction` (observe, invoke, subscribe), `registerInteraction` for the host, a `navigate_page` operation over allowed pages, trusted block publication (`pw:publish`), and `createMcpToolAdapter`, a transport-free tool projection. Deny by default; every write needs the host's confirmation.
+- `onInstance` on `runApp`: the mounted handle for the trusted boot caller.
+
+### Fixed
+
+- The routers detach their `hashchange`/`popstate` and click listeners on `stop()`; `unmount` releases the page's surface and runs every cleanup in reverse order even when one throws; a failed first route unmounts the instance.
+
 ## 4.4.0
 
 Prereleases 4.4.0-next.1 and -next.2 were published to GitHub Packages.

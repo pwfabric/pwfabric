@@ -1,5 +1,17 @@
 # @pwfabric/pack
 
+## 5.0.0
+
+### Breaking changes
+
+- The rootless layout is refused: `LAYOUT_ROOTLESS` and `LAYOUT_MIXED` are errors, and root atom-family folders are no longer pack content (`ROOTLESS_FAMILY_DIRS` is removed; the content hash covers `app/`, `atoms/`, `media/`, `public/` and the root documents).
+- `formatVersion` must be `1.3` or a later `1.x` (`FORMAT_VERSION_UNSUPPORTED`, an error, replaces the `FORMAT_VERSION_NEWER` warning), and `runtime` must fit the engine's contract (`RUNTIME_UNSUPPORTED`).
+- `LEGACY_PACKAGE_JSON` (info) is gone: a root `package.json` is tooling.
+
+### Added
+
+- `BLOCK_EVENT_INVALID` (error) and `blockEventProblems`: a block manifest's `definition.events` is a list of `{ name, description, payload? }` with unique `<namespace>:<name>` names.
+
 ## 4.4.0
 
 Prereleases 4.4.0-next.1 and -next.2 were published to GitHub Packages.

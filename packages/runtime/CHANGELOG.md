@@ -1,5 +1,24 @@
 # @pwfabric/runtime
 
+## 5.0.0
+
+### Breaking changes
+
+- The registry singletons are gone: `blockRegistry`, `getBlockRegistry`, `compositionRuleEngine`, `getCompositionRuleEngine`, `defaultBlockMetaProvider`. Use `createBlockRegistry()` per app and `registryMetaProvider(registry)`; `canInsertBlock`, `canMoveBlock` and `validateBlockTree` take the engine.
+- The root no longer exports the 4.x task executor and its context (`context.js`, `executor.js`).
+- Block events are `<namespace>:<name>` end to end: `SurfaceEvent.type` is the namespaced name, `canonicalType` is gone, and the dotted or bare 4.x names are not translated. Such an event reaches no behavior; the renderer says so once per name on the console.
+- A block module must export `Component`; the fallbacks `default`, `component` and `render` of a prebuilt module are gone (the compiler emits `Component` from a default export in source).
+- The form-children rule no longer lists the legacy names `switch` and `file-upload`.
+
+### Added
+
+- `@pwfabric/runtime/headless`: the state store, event buses, data sources, expressions, interaction rules, form write targeting and `executeSurfaceAction`, without React.
+- `executeSurfaceAction(effects, action, values?)`: the action dispatch of the renderer with its effects injected.
+
+### Fixed
+
+- The shell selection store subscribes to `popstate` only while it has listeners (no listener left behind by an abandoned render).
+
 ## 4.4.0
 
 Prereleases 4.4.0-next.1 and -next.2 were published to GitHub Packages.

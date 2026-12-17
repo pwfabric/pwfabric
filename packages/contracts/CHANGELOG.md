@@ -1,5 +1,19 @@
 # @pwfabric/contracts
 
+## 5.0.0
+
+### Breaking changes
+
+- `RUNTIME_CONTRACT` is `"5.0"`. A pack binds with `pwpack.json` `"runtime": "5"`; a pack of runtime 4 is refused (`RUNTIME_UNSUPPORTED`).
+- `classifyAtom` and `classifyPackPath` read the canonical layout only: atoms under `atoms/`, shared code under `atoms/lib/`. The rootless layout (`blocks/…`, root `lib/`) classifies as nothing.
+- A behavior's `event` is `<namespace>:<name>` only (`block:click`); the dotted 4.x form is refused by the schema.
+
+### Added
+
+- `definition.events` in a block manifest (`BlockEvent`: `name`, `description`, `payload?`): the events a block emits.
+- `AppInteraction` and its types (`app-interaction.ts`): the Interaction 1.0 contract an app instance offers an agent (observe, invoke at a revision, subscribe).
+- `decideExecution` and the execution types (`isolation.ts`): a host-owned, fail-closed decision (`trusted`, `isolated`, `blocked`) for executable pack content against exact host pins.
+
 ## 4.4.0
 
 Prereleases 4.4.0-next.1 and -next.2 were published to GitHub Packages.

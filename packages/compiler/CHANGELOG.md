@@ -1,5 +1,9 @@
 # @pwfabric/compiler
 
+## 5.0.0
+
+No changes in this package; released with the rest of the engine at 5.0.0.
+
 ## 4.4.0
 
 Prereleases 4.4.0-next.1 and -next.2 were published to GitHub Packages.

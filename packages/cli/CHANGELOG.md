@@ -1,5 +1,30 @@
 # @pwfabric/cli
 
+## 5.0.0
+
+Depends on the core with `^5.0.0`.
+
+### Breaking changes
+
+- Builds 5.0 folders only: `pwpack.json` needs `"formatVersion": "1.3"` (or a later 1.x) and `"runtime": "5"`, and the canonical layout. See MIGRATION-5.md.
+- A pinned pack is compiled only when its cached content matches the pin `pwf add` wrote: `PACK_PIN_UNHASHED` (a pin without a hash) and `PACK_PIN_MISMATCH` (the cache changed) are errors. Never edit `.pwf/packs/`.
+- `pwf page add --pattern` reads patterns from `atoms/patterns/` only.
+
+### Added
+
+- Operator trust: `PWF_TRUSTED_PACKS` (digests) or `PWF_TRUSTED_PACKS_FILE` (a file of digests, a list or a JSON array) makes the build strict. Only listed packs run natively; a pack with a `view/1` rendering (`view.json`) for every block is drawn from that data only (`PACK_VIEW_ONLY`, info); any other is `PACK_NOT_APPROVED`. Unset, every pack that matches its pin is trusted. A malformed list is `TRUST_POLICY_INVALID`. A refused pack does not hide the other findings of the build.
+- `pwf build` writes `manifestLocks` into the boot script, so the runner verifies the blocks and engines manifests before it mounts.
+- `SOURCE_DATE_EPOCH` sets `publish.json`'s `publishedAt` for a reproducible build.
+
+### Changed
+
+- The app is validated as read, before tooling is filtered, so a 4.x path is reported rather than silently dropped.
+- No licence text for `@pwfabric/authoring` or `@pwfabric/embed`: neither exists in 5.0.
+
+### Fixed
+
+- Inline styles that hold `url(` or `@import` are no longer moved into `assets/frame.css`, where a relative address would resolve against another base.
+
 ## 4.4.0
 
 Prereleases 4.4.0-next.1 and -next.2 were published to GitHub Packages.
