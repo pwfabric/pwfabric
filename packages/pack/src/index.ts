@@ -133,6 +133,7 @@ export {
   checkAmbiguousBlockTypes,
   blockTypeFirstUses,
   checkBlockIds,
+  BLOCK_REPEAT_INVALID,
   checkBlockTypes,
   pagesPlacing,
   definedBlockTypes,

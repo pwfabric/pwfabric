@@ -103,6 +103,15 @@ describe('validatePack — app', () => {
     expect(codes(app('home', ['home', 'home'], ['home']))).toEqual(['APP_SURFACE_DUPLICATE'])
   })
 
+  it('refuses a block folder whose entry is not component.tsx, naming the file it has', () => {
+    const identity = { id: 'x', version: '1' }
+    const manifest = JSON.stringify({ id: 'content.price', kind: 'block', definition: { props: [] } })
+    const v = withIdentity(identity, { 'atoms/blocks/content/price/manifest.json': manifest, 'atoms/blocks/content/price/component.ts': 'export default 1' })
+    expect(codes(v, 'error')).toEqual(['BLOCK_ENTRY_MISSING'])
+    expect(v.issues.find((i) => i.code === 'BLOCK_ENTRY_MISSING')?.message).toContain('it has component.ts')
+    expect(codes(withIdentity(identity, { 'atoms/blocks/content/price/manifest.json': manifest, 'atoms/blocks/content/price/component.tsx': 'export default 1' }), 'error')).toEqual([])
+  })
+
   it('refuses a behavior listening to a dotted 4.x event name, which never fires', () => {
     const identity = { id: 'x', version: '1', app: { entry: 'home', surfaceOrder: ['home'] } }
     const page = (event: string): PackValidation =>

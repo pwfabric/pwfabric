@@ -864,6 +864,22 @@ export function validatePack(pack: PackFolder): PackValidation {
       add('error', 'DUPLICATE_ATOM', `${key} comes from both ${seenDir} and ${dir}`, ref.relPath)
     }
   }
+  // A block folder with a manifest but no entry the engine reads
+  // (`component.tsx`, or a prebuilt `bundle.mjs`) defines no block: placing it
+  // fails later as an unknown type, with nothing naming the file.
+  for (const path of paths) {
+    if (!/^atoms\/blocks\/.+\/manifest\.json$/.test(path)) continue
+    const dir = path.slice(0, -'manifest.json'.length)
+    if (pack.files.has(`${dir}component.tsx`) || pack.files.has(`${dir}bundle.mjs`)) continue
+    const other = ['component.ts', 'component.jsx', 'component.js', 'index.tsx', 'index.ts'].find((name) => pack.files.has(`${dir}${name}`))
+    add(
+      'error',
+      'BLOCK_ENTRY_MISSING',
+      `${dir} has a manifest.json but no component.tsx${other ? ` (it has ${other}; rename it to component.tsx)` : ''}: the engine reads a block from component.tsx, or a prebuilt bundle.mjs`,
+      path
+    )
+  }
+
   // A block's declared origins go into every app's Content Security Policy
   // that places it; a malformed one would open the policy wider than meant,
   // or not at all.

@@ -17,6 +17,8 @@ import type { PackIssue } from './types.js'
 
 export const UNKNOWN_BLOCK_TYPE = 'UNKNOWN_BLOCK_TYPE'
 export const BLOCK_ID_DUPLICATE = 'BLOCK_ID_DUPLICATE'
+/** A block's `repeat` is not an expression string: the list was written in place of one. */
+export const BLOCK_REPEAT_INVALID = 'BLOCK_REPEAT_INVALID'
 
 /** One page of an app: its key, its receipt's path in the app folder, and the parsed receipt. */
 export interface PageReceipt {
@@ -122,6 +124,17 @@ export function checkBlockIds(page: Pick<PageReceipt, 'path' | 'receipt'>): Pack
   const issues: PackIssue[] = []
   const seen = new Map<string, string>()
   walkReceiptBlocks(page.receipt, (node, at) => {
+    // `repeat` names a list by an expression (`{{items}}`). A list written in
+    // its place (a pattern slot filled with JSON) draws the template once.
+    const repeat = node['repeat']
+    if (repeat !== undefined && typeof repeat !== 'string') {
+      issues.push({
+        severity: 'error',
+        code: BLOCK_REPEAT_INVALID,
+        path: page.path,
+        message: `${at}.repeat is ${Array.isArray(repeat) ? 'a list' : `a ${repeat === null ? 'null' : typeof repeat}`}, not an expression: write the list into the page's state or a source and repeat over it ("repeat": "{{state.items}}")`,
+      })
+    }
     const id = node['id']
     if (typeof id !== 'string' || id === '') return
     const first = seen.get(id)
