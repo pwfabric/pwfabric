@@ -22,3 +22,15 @@ The runtime contract (`5.0`), the pwpack format (`1.3`), the project envelope an
 
 - Under a `link:` install (pnpm overrides to an engine checkout), the CLI's real path is outside `node_modules`. A host that recognises engine files by `/@pwfabric/cli/` in their path should compare real paths, and a TypeScript runner such as tsx must not apply the project's `paths` to the engine's own files.
 - The static first paint loads the shared modules (lit-html) a block imports. A host that paints in a process that may not start programs builds them first with `paintModules()` (it runs esbuild) and passes the result to `paintPages` as `sharedModules`.
+
+## Foundation 4.1 (the open pack shipped with pwf)
+
+- **Frames and patterns** left foundation: `shell-*`, `layout-*` and `weave-*` and the brand icons (facebook, github, instagram, linkedin, twitter, youtube) are in the PhiWebs patterns pack (`@pwpack/phiwebs/patterns`). An app that uses them requires that pack, or adds its own icon file under `app/icons/` (`x` stays: it is the close icon). A pinned pack's own icon set reaches the blocks for the icons the app names.
+- **navbar** is a plain navigation block. Kept: `logoSrc`, `logoText`, `logoHref`, `logoHeight`, `logoCarriesName`, `links`, `drawerLinks`, `menuChildren`, `alignment`, `backgroundColor`, `contentMaxWidth`, `skipTo`, `showSearch`, `searchPlaceholder`. Removed, and what replaces each:
+  - `showCTA`, `ctaLabel`, `ctaHref`: a child `{ "type": "button", "props": { "label": …, "href": …, "variant": "primary", "size": "small" } }`.
+  - `narrowCta: "bar"`: nothing; a child no list names stays beside the menu button on a phone. `narrowCta: "menu"`: the child's id in the new `drawerChildren`.
+  - `secondaryCtaLabel` / `secondaryCtaHref`: a `variant: "ghost"` button child, its id in `menuChildren`. `socialLinks`: link children with `icon`, `href`, `ariaLabel`, in `menuChildren`.
+  - `logoTagline`, `secondaryLogoText`, `rightInfo`: no counterpart; write the words on the page.
+  - The `buttonRadius` look token: gone with the built-in button. A theme that set it gets `THEME_BLOCK_TOKEN_UNKNOWN`; set the radius on the button's own tokens or style.
+- **table** no longer sorts or filters rows: `sortStateKey` / `filterStateKey` receive the request, and the page binds `data` to `{{sortBy(...)}}` / `{{search(...)}}`. A money column is `type: "currency"`.
+- **repeater** is gone (see the note at the top), and so is `back-to-top` (a Link with an Icon to `#top`). `money`, `copy-button`, `otp-input` and `consent-banner` are in `@pwpack/phiwebs/widgets`.

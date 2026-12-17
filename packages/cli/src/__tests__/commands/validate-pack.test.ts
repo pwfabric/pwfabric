@@ -559,3 +559,15 @@ describe('pwf validate: the runtime contract', () => {
     expect((await issuesOf(root)).find((i) => i.code === 'IDENTITY_INVALID')?.message).toContain('runtime must be the runtime contract')
   })
 })
+
+describe('pwf pack --out a folder', () => {
+  it('writes <name>-<version>.pwpack into a folder that exists', async () => {
+    const cwd = await tempDir()
+    expect(await main(['create', 'demo', '--foundation', FIXTURE_FOUNDATION], capture(cwd).io)).toBe(0)
+    const out = join(cwd, 'archives')
+    await mkdir(out)
+    expect(await main(['pack', 'demo', '--out', out], capture(cwd).io)).toBe(0)
+    const pack = JSON.parse(await readFile(join(cwd, 'demo', 'pwpack.json'), 'utf8')) as { id: string; version: string }
+    expect(existsSync(join(out, archiveName(pack.id, pack.version)))).toBe(true)
+  })
+})

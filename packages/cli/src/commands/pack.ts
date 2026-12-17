@@ -1,6 +1,7 @@
 /**
  * `pwf pack [dir]` — the deterministic `.pwpack` archive of a valid folder.
  */
+import { statSync } from 'node:fs'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { hashPack, packContent, writePwpack, type PackIssue } from '@pwfabric/pack'
@@ -49,7 +50,9 @@ export async function packProject(root: string, out?: string): Promise<PackedPro
     })
   }
   const { id, version } = result.identity
-  const file = out ?? join(root, archiveName(id, version))
+  // --out may name a folder that exists: the archive goes into it under its usual name.
+  const intoFolder = out !== undefined && (() => { try { return statSync(out).isDirectory() } catch { return false } })()
+  const file = out === undefined ? join(root, archiveName(id, version)) : intoFolder ? join(out, archiveName(id, version)) : out
   // The archive carries the pack content only: an author's tooling never
   // ships, and the archive hashes the same as the folder it came from.
   const content = withoutProjectId(packContent(pack))
@@ -83,10 +86,11 @@ export async function runPack(args: ParsedArgs, io: CommandIO): Promise<number> 
 export const pack: Command = {
   name: 'pack',
   summary: 'Write the deterministic .pwpack archive of a folder',
-  usage: `pwf pack [dir] [--out <file>]
+  usage: `pwf pack [dir] [--out <file|folder>]
 
   dir           the pwpack folder (default: the current folder)
-  --out <file>  where to write (default <dir>/<name>-<version>.pwpack)
+  --out <file>  where to write (default <dir>/<name>-<version>.pwpack); a folder that
+                exists gets <name>-<version>.pwpack inside it
 
 Validates first and refuses on errors. The archive holds the pack content
 only — pwpack.json, LICENSE, NOTICE, README.md, app/, atoms/ and media/ —
