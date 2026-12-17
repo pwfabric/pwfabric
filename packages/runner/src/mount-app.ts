@@ -696,8 +696,36 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     document.getElementById(STATIC_LAYOUT_ID)?.remove()
   }
 
+  /**
+   * The reads of a receipt in flight, by file: a page warmed before its
+   * render (an app with locale addresses warms the current page) and the
+   * render itself share one request, so the boot script's preload is used
+   * and the file is not downloaded twice. Forgotten once settled, as before.
+   */
+  const receiptReads = new Map<string, Promise<SurfaceReceipt>>()
+  // A warmed page's read, handed once to the next read of the same file: the
+  // warm-up starts it early, the render that follows takes it rather than
+  // asking the network again (the preload a document carries is single-use).
+  const warmedReads = new Map<string, Promise<SurfaceReceipt>>()
+  function fetchReceipt(file: string): Promise<SurfaceReceipt> {
+    const warmedRead = warmedReads.get(file)
+    if (warmedRead) {
+      warmedReads.delete(file)
+      return warmedRead
+    }
+    const inFlight = receiptReads.get(file)
+    if (inFlight) return inFlight
+    const read = readReceipt(file)
+    receiptReads.set(file, read)
+    const forget = (): void => {
+      if (receiptReads.get(file) === read) receiptReads.delete(file)
+    }
+    read.then(forget, forget)
+    return read
+  }
+
   /** The receipt a page was fetched from, for the not-found page and every route. */
-  async function fetchReceipt(file: string): Promise<SurfaceReceipt> {
+  async function readReceipt(file: string): Promise<SurfaceReceipt> {
     // EITHER DOOR'S CREDENTIAL, because the gateway gates receipts behind
     // whichever door the app declared. A platform session is presented as
     // itself; an issuer's visitor presents the token minted for THIS app
@@ -1385,7 +1413,12 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     warmed.add(id)
     void (async () => {
       try {
-        const [receipt] = await Promise.all([fetchReceipt(file), appLayout(), localeDeclaration && lang !== undefined ? wordsOf(lang, key) : undefined])
+        const read = fetchReceipt(file)
+        warmedReads.set(file, read)
+        read.catch(() => {
+          if (warmedReads.get(file) === read) warmedReads.delete(file)
+        })
+        const [receipt] = await Promise.all([read, appLayout(), localeDeclaration && lang !== undefined ? wordsOf(lang, key) : undefined])
         registry.warm(receipt.blocks)
       } catch {
         warmed.delete(id)

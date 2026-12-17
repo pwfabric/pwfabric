@@ -413,6 +413,12 @@ describe('the app\'s words and languages', () => {
     return files
   }
 
+  it('an app with locale addresses reads the current page\'s receipt once on boot (the warm-up and the render share it)', async () => {
+    await boot(localeFiles())
+    await vi.waitFor(() => expect(draws.length).toBe(1))
+    expect(fetched.filter((f) => f === 'surfaces/home.json')).toHaveLength(1)
+  })
+
   it('draws in the language the address names, with its words, and every page in every language as alternates', async () => {
     const { address } = await boot(localeFiles())
     await vi.waitFor(() => expect(draws.length).toBe(1))
