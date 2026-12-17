@@ -467,7 +467,7 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
       }
       const storedRt = sessionStorage.getItem(rtKey)
       if (!storedRt) return
-      if (!restorePromise) restorePromise = refreshWith(storedRt)
+      if (!restorePromise) restorePromise = serially(() => refreshWith(storedRt))
       const ok = await restorePromise
       restorePromise = null
       if (!ok) sessionStorage.removeItem(rtKey) // stale/expired → back to the login button
@@ -542,10 +542,19 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
       if (resource !== undefined && resource !== auth.resource) return tokenForResource(resource)
       // 30s clock-skew guard before the hard expiry.
       if (token.expiresAt - 30_000 > Date.now()) return token.accessToken
-      if (token.refreshToken && (await serially(() => refreshWith(token.refreshToken as string)))) {
-        return session?.token?.accessToken
-      }
-      return undefined
+      if (!token.refreshToken) return undefined
+      // The renewal reads the session when its turn comes, not when it was
+      // asked for: a caller queued behind another renewal (or a resource or
+      // door redemption) finds the token already renewed, or the refresh token
+      // already rotated. Sending the retired one would be reuse, and an issuer
+      // that detects reuse revokes the whole session.
+      const renewed = await serially(async () => {
+        const now = session?.token
+        if (!now) return false
+        if (now.expiresAt - 30_000 > Date.now()) return true
+        return now.refreshToken ? refreshWith(now.refreshToken) : false
+      })
+      return renewed ? session?.token?.accessToken : undefined
     },
 
     subscribe(listener: () => void): () => void {
