@@ -1163,6 +1163,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     const kept = !staticRoot && !anotherRecord && inLayout.has(receipt) ? await keptLayoutMount() : null
     if (seq !== routeSeq) return
     if (!staticRoot && !kept) {
+      // The page being left is taken down, not just wiped from the document: its blocks' effects and listeners end with it.
       releaseSurface()
       dropStaticLayout()
       container.replaceChildren()
@@ -1520,6 +1521,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
       unmountGate()
       closeOnDemandGate?.()
       releaseSurface()
+      if (typeof opts.address !== 'function') opts.address.dispose?.()
       container.replaceChildren()
       container.removeAttribute(APP_ATTR)
       unregister()

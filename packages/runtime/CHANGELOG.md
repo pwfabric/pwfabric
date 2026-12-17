@@ -26,7 +26,7 @@
 
 ### Fixed
 
-- The shell selection store subscribes to `popstate` only while it has listeners (no listener left behind by an abandoned render).
+- **One `popstate` listener for every URL-syncing selection store**, held only while a store has a subscriber. Each page drawn made a store that added a `popstate` listener and never removed it.
 
 ## 4.4.0
 

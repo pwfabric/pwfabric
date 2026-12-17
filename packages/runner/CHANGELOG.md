@@ -23,6 +23,8 @@
 ### Fixed
 
 - The routers detach their `hashchange`/`popstate` and click listeners on `stop()`; `unmount` releases the page's surface and runs every cleanup in reverse order even when one throws; a failed first route unmounts the instance.
+- **A page that was navigated away from is unmounted.** `mountApp` drew the next page over the old one without unmounting it, so the old page's blocks kept their effects and window listeners (one `resize` listener per page left). The previous page's root is now unmounted before the next is drawn.
+- **`hashAddress` and `pathAddress` release their `window` listeners** (`hashchange`, `popstate`) when the last subscriber leaves, and have a `dispose()` that `mountApp` calls on unmount.
 
 ## 4.4.0
 
