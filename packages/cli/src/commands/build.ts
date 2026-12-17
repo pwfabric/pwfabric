@@ -14,6 +14,7 @@ import { ROUTER_MODES, type RouterMode } from '../dev/shell.js'
 import type { Command, CommandIO, ParsedArgs } from './types.js'
 import { CommandFailure } from './lib/failure.js'
 import { UsageError } from './lib/flags.js'
+import { checkEntities } from './lib/report.js'
 
 function shown(cwd: string, path: string): string {
   const rel = relative(cwd, path)
@@ -161,6 +162,14 @@ export async function runBuild(args: ParsedArgs, io: CommandIO): Promise<number>
     if (!(e instanceof UsageError)) throw e
     io.err(`pwf build: ${e.message}`)
     return 2
+  }
+  // A source whose connection the app does not declare would draw only its
+  // fallback, silently: validate refuses it, so build does too.
+  const unwired = checkEntities(root).filter((i) => i.code === 'CONNECTION_NOT_FOUND')
+  if (unwired.length > 0) {
+    for (const i of unwired) io.err(`error ${i.code} ${i.path}: ${i.message}`)
+    io.err('pwf build: errors; nothing written')
+    return 1
   }
   if (typeof appFlag === 'string') {
     const result = await assemblePwapp(root, { router: 'hash' })

@@ -229,7 +229,8 @@ pattern-format §4 says: every required slot needs a value (PATTERN_SLOT_MISSING
 lists each with its description — none is invented), an optional slot left
 out leaves out the prop or member it fills (the pattern's own default), and
 its wiring goes into the
-page's platform/persistence and platform/entities capabilities. Refused,
+page's data configuration: the receipt's persistence and entities entries,
+engine services, not atoms of a pack. Refused,
 writing nothing: a key that exists (PAGE_EXISTS), one named like a folder of
 the served app (PAGE_KEY_RESERVED), and addresses that break the rules of
 envelope §2.3 (APP_ADDRESS_CONFLICT: a path another page has, a locale

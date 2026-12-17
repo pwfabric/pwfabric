@@ -267,8 +267,8 @@ a query is refused, and no key, token or header value is written. --header
 (api-key only) is the header the key goes in; it is printed for the host that
 stores the key, not written to the app. --items is where the rows are in the
 answer (default data), --id the field that identifies a row (default id).
-With --page, --source and --path it also adds to that page's
-platform/persistence the source { id, kind: "entity", entityType: <path
+With --page, --source and --path it also adds to that page's data
+sources (its receipt's persistence entry, an engine service) the source { id, kind: "entity", entityType: <path
 without its slash>, connector: <name> }, bound as {{<id>}}. Running it again
 with the same connection only adds the source. A name declared in another
 shape, or a source id the page has, is refused.`,
