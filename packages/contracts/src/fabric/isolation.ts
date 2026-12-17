@@ -8,7 +8,13 @@
  * only when it has an adapter for the exact profile and its security limits.
  */
 export type ExecutionKind = 'block' | 'capability' | 'handler' | 'connector' | 'provider' | 'renderer'
-export type ExecutionProfile = 'view/1' | 'compute-js/1' | 'compute-wasm/1' | 'broker/1'
+/**
+ * How an artifact runs. `native`: in the host's own realm, as the host's code
+ * (only with `mode: 'trusted'`). The others are restricted profiles a host
+ * runs through an adapter (`view/1`: data the host draws; `compute-js/1`,
+ * `compute-wasm/1`: a sandboxed computation; `broker/1`: a host-owned read).
+ */
+export type ExecutionProfile = 'native' | 'view/1' | 'compute-js/1' | 'compute-wasm/1' | 'broker/1'
 export type ExecutionMode = 'trusted' | 'isolated' | 'blocked'
 
 export interface ExecutionIdentity {
@@ -46,14 +52,17 @@ export type ExecutionDecision =
   | { readonly mode: 'blocked'; readonly reason: 'unknown' | 'identity' | 'request' | 'grant' | 'profile' | 'policy' }
 
 const id = /^[a-z][a-z0-9_]{0,63}$/
-const pack = /^(?:@[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/
-const semver = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)$/
+/** An atom id as packs name them: `layout.container`, `file-dropzone`. */
+const atom = /^[a-z][a-z0-9_.-]{0,127}$/
+/** A pack or app id: `name`, `@scope/name` or `@pwpack/publisher/name`. */
+const pack = /^(?:@[a-z0-9][a-z0-9._-]*\/)?(?:[a-z0-9][a-z0-9._-]*\/)?[a-z0-9][a-z0-9._-]*$/
+const semver = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z.-]+)?$/
 const digest = /^sha256:[a-f0-9]{64}$/
 const grant = /^[a-z][a-z0-9_]{0,63}$/
 
 function validIdentity(value: ExecutionIdentity): boolean {
-  return id.test(value.appId) && pack.test(value.packId) && semver.test(value.packVersion) &&
-    id.test(value.atomId) && id.test(value.placementId) && digest.test(value.sourceDigest) &&
+  return pack.test(value.appId) && pack.test(value.packId) && semver.test(value.packVersion) &&
+    atom.test(value.atomId) && id.test(value.placementId) && digest.test(value.sourceDigest) &&
     digest.test(value.closureDigest) && digest.test(value.artifactDigest)
 }
 
@@ -85,13 +94,16 @@ export function decideExecution(
   if (matches.length !== 1) return { mode: 'blocked', reason: matches.length ? 'policy' : 'unknown' }
   const pin = matches[0]
   if (!pin) return { mode: 'blocked', reason: 'unknown' }
-  const kinds = pin.profile === 'view/1' ? ['block','renderer'] :
+  const kinds = pin.profile === 'native' ? ['block','capability','handler','connector','provider','renderer'] :
+    pin.profile === 'view/1' ? ['block','renderer'] :
     pin.profile === 'broker/1' ? ['connector','provider'] : ['block','handler','capability']
+  // Native execution is trust itself: never an isolated decision.
+  if (pin.profile === 'native' && pin.mode !== 'trusted') return { mode: 'blocked', reason: 'policy' }
   if (!kinds.includes(identity.kind) || !['isolated','trusted'].includes(pin.mode) || pin.policyEpoch !== currentPolicyEpoch || pin.profile !== request.profile ||
-    !['view/1', 'compute-js/1', 'compute-wasm/1', 'broker/1'].includes(pin.profile) ||
+    !['native', 'view/1', 'compute-js/1', 'compute-wasm/1', 'broker/1'].includes(pin.profile) ||
     !Array.isArray(pin.grants) || pin.grants.some(x => typeof x !== 'string' || !grant.test(x)) ||
     new Set(pin.grants).size !== pin.grants.length) {
-    return { mode: 'blocked', reason: pin.profile !== request.profile || !supportedProfiles.has(pin.profile) ? 'profile' : 'policy' }
+    return { mode: 'blocked', reason: pin.profile !== request.profile || (pin.mode === 'isolated' && !supportedProfiles.has(pin.profile)) ? 'profile' : 'policy' }
   }
   if (pin.grants.some(g => !request.requiredGrants.includes(g) && !request.optionalGrants?.includes(g)) ||
     request.requiredGrants.some(grant => !pin.grants.includes(grant))) {

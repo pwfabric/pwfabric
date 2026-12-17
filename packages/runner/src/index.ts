@@ -11,7 +11,7 @@
 export { runApp } from './run-app.js'
 export { mountApp } from './mount-app.js'
 export { createMcpToolAdapter } from './interaction/mcp-tools.js'
-export type { InteractionOptions, InteractionHandler, RegisterInteraction } from './interaction/controller.js'
+export type { InteractionCall, InteractionOptions, InteractionHandler, RegisterInteraction } from './interaction/controller.js'
 export type { AppSource, AppInstance, MountAppOptions, PageOwner, RouterFactory } from './host-types.js'
 export { hostOf, registerHost, APP_ATTR } from './host-registry.js'
 export type { HostEntry } from './host-registry.js'

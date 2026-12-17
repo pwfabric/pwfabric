@@ -41,3 +41,18 @@ describe('host-owned execution admission', () => {
     expect(decide(identity, request, [{ ...trusted, artifactDigest: `sha256:${'d'.repeat(64)}` }])).toEqual({ mode: 'blocked', reason: 'unknown' })
   })
 })
+
+describe('native execution and real pack names', () => {
+  const real: ExecutionIdentity = { ...identity, appId: '@pwpack/k/demo', packId: '@pwpack/foundation', packVersion: '4.1.0-next.1', atomId: 'form.file-dropzone' }
+  const nativeRequest: ExecutionRequest = { atomId: real.atomId, kind: 'block', profile: 'native', requiredGrants: [] }
+  const nativePin: ExecutionPin = { ...real, mode: 'trusted', profile: 'native', grants: [], policyEpoch: 1 }
+  it('trusts an exact native pin for the names packs really use', () => {
+    expect(decideExecution(real, nativeRequest, [nativePin], new Set(), 1)).toEqual({ mode: 'trusted', pin: nativePin })
+  })
+  it('never runs native code under an isolated decision', () => {
+    expect(decideExecution(real, nativeRequest, [{ ...nativePin, mode: 'isolated' }], new Set(['native' as const]), 1)).toEqual({ mode: 'blocked', reason: 'policy' })
+  })
+  it('still refuses a malformed id', () => {
+    expect(decideExecution({ ...real, atomId: 'Bad Id' }, { ...nativeRequest, atomId: 'Bad Id' }, [nativePin], new Set(), 1)).toEqual({ mode: 'blocked', reason: 'identity' })
+  })
+})

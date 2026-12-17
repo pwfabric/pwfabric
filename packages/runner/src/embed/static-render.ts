@@ -30,7 +30,7 @@
 import './embed-global.js'
 import * as React from 'react'
 import { renderToString } from 'react-dom/server'
-import { BlockModuleLoader, componentFromMount, isMountModule } from '@pwfabric/runtime'
+import { BlockModuleLoader, componentFromMount, inlineMountChildren, isMountModule } from '@pwfabric/runtime'
 import type { BlockDefinition } from '@pwfabric/core'
 import type { RenderableSurface } from '@pwfabric/runtime'
 import { createSurfaceElement } from './render-core.js'
@@ -111,7 +111,7 @@ export function renderStatic(surface: RenderableSurface, options: EmbedOptions):
   console.error = (): void => {}
   let html: string
   try {
-    html = renderToString(createSurfaceElement(fatCoreOptions(fatOptionsOf(surface, options))))
+    html = inlineMountChildren(renderToString(createSurfaceElement(fatCoreOptions(fatOptionsOf(surface, options)))))
   } finally {
     console.error = error
   }

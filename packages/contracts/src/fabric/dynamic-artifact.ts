@@ -10,6 +10,7 @@
  */
 
 import type { BlockPropDescriptor } from './block-prop.js'
+import type { ExecutionProfile } from './isolation.js'
 
 // ============================================================
 // BLOCK ARTIFACT TYPES (Code Loading)
@@ -70,6 +71,13 @@ export interface DynamicBlockDescriptor {
   readonly blockType: string
   readonly moduleUrl: string
   readonly integrity: string
+  /**
+   * How the build decided this module runs (5.0, `decideExecution` against
+   * the build's exact pins): `trusted` + `native` runs as the host's code;
+   * `isolated` + `view/1` is the host-generated display of a pack the build
+   * operator did not trust. A host reads it as its default decision.
+   */
+  readonly execution?: { readonly mode: 'trusted' | 'isolated'; readonly profile: ExecutionProfile }
   readonly publisher: string
   readonly publisherVerified: boolean
   readonly definition: DynamicBlockDefinition

@@ -29,14 +29,22 @@ export interface BlockRegistry {
 export type BlockLoadDecision = 'trusted' | 'isolated' | 'blocked'
 
 /**
- * The decision when the host states none: a block whose module the renderer
- * verifies against its `integrity` before evaluating it is trusted (the
- * manifest that names it is the build's, and `manifestLocks` can pin it); a
- * descriptor without an integrity is blocked. The same posture as 4.x, made
- * explicit.
+ * The decision when the host states none. A module needs an `integrity` (the
+ * renderer verifies its bytes before evaluating them). Then the build's own
+ * decision, written into the manifest (`execution`, contracts
+ * `decideExecution`), is followed: `trusted` + `native` loads; `isolated` +
+ * `view/1` loads too, because it is the display component the build
+ * generated from a pack's data, not the pack's code; any other isolated
+ * profile is blocked (no adapter in the page). A manifest without `execution`
+ * (a host that does not write it) loads by integrity alone, as 4.x did.
  */
 export function defaultBlockDecision(descriptor: DynamicBlockDescriptor): BlockLoadDecision {
-  return typeof descriptor.integrity === 'string' && descriptor.integrity.trim() !== '' ? 'trusted' : 'blocked'
+  if (typeof descriptor.integrity !== 'string' || descriptor.integrity.trim() === '') return 'blocked'
+  const execution = descriptor.execution
+  if (!execution) return 'trusted'
+  if (execution.mode === 'trusted' && execution.profile === 'native') return 'trusted'
+  if (execution.mode === 'isolated' && execution.profile === 'view/1') return 'trusted'
+  return 'blocked'
 }
 
 /**

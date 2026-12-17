@@ -126,7 +126,7 @@ export {
 
 // Block Error Boundary (crash isolation)
 export { BlockErrorBoundary } from './render/index.js'
-export { componentFromMount, isMountModule, type MountModule } from './render/index.js'
+export { componentFromMount, inlineMountChildren, isMountModule, MOUNT_CHILDREN_TAG, type MountModule } from './render/index.js'
 export { dataSourceCacheKey } from './render/index.js'
 export type { SurfaceDataCache, LinkHref } from './render/index.js'
 

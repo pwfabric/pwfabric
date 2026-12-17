@@ -22,6 +22,14 @@ export interface InteractionRequest {
   readonly id: string
   readonly revision: number
   readonly input: InteractionObject
+  /**
+   * Idempotency key of a write (1–128 of `A-Z a-z 0-9 _ - . :`). A write
+   * retried with the same key and input is not run again once it completed:
+   * the first result comes back. After `outcome_unknown` the retry runs, and
+   * the handler gets the same key to hand its backend, which deduplicates.
+   * The same key with another input is `invalid_input`.
+   */
+  readonly key?: string
 }
 export type InteractionResult =
   | { readonly ok: true; readonly value: InteractionValue }

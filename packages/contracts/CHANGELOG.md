@@ -10,6 +10,8 @@
 
 ### Added
 
+- `ExecutionProfile` gains `native` (the host's own realm, only with `mode: 'trusted'`); execution identities take real pack and atom names (`@pwpack/<publisher>/<name>`, `form.file-dropzone`) and prerelease versions. `DynamicBlockDescriptor.execution` carries the build's decision.
+- `InteractionRequest.key`: the idempotency key of a write.
 - The framework-neutral block module (`block-module.ts`): `BlockMount` (`mount(el, props, ctx)` returning `{ update?, unmount? }`), `BlockFirstFrame` (`html(props, ctx)`), `BlockMountContext` (`blockId`, `blockType`, `locale`, `interactive`, `word`, `emit`, `signal`, `placeChildren`). A block need not be a React component.
 - `definition.events` in a block manifest (`BlockEvent`: `name`, `description`, `payload?`): the events a block emits.
 - `AppInteraction` and its types (`app-interaction.ts`): the Interaction 1.0 contract an app instance offers an agent (observe, invoke at a revision, subscribe).

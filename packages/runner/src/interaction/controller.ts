@@ -14,7 +14,9 @@ export interface InteractionOptions {
   /** Required for every write. Implement using a trusted host UI, not app text. */
   readonly confirmWrite?: (action: InteractionDescriptor, input: InteractionObject) => boolean | Promise<boolean>
 }
-export type InteractionHandler = (input: InteractionObject, signal: AbortSignal, onCommit?: (publish: () => void) => void) => InteractionValue | Promise<InteractionValue>
+/** What a handler learns about the call besides its input: the write's idempotency key, to hand the backend. */
+export interface InteractionCall { readonly key?: string }
+export type InteractionHandler = (input: InteractionObject, signal: AbortSignal, onCommit?: (publish: () => void) => void, call?: InteractionCall) => InteractionValue | Promise<InteractionValue>
 export type RegisterInteraction = (descriptor: InteractionDescriptor, handler: InteractionHandler) => () => void
 export interface InteractionController extends AppInteraction {
   project(id: string, content: InteractionObject): () => void
@@ -26,6 +28,8 @@ export interface InteractionController extends AppInteraction {
 const forbidden = new Set(['__proto__', 'prototype', 'constructor'])
 const name = /^[a-z][a-z0-9_]{0,63}$/
 const fieldName = /^[a-zA-Z_][a-zA-Z0-9_-]{0,63}$/
+const KEY = /^[A-Za-z0-9_.:-]{1,128}$/
+const MAX_KEYS = 256
 const fail = (code: Extract<InteractionResult, {ok:false}>['code']): InteractionResult => ({ ok: false, code })
 function plain(value: unknown): value is Record<string, unknown> {
   return !!value && typeof value === 'object' && (Object.getPrototypeOf(value) === Object.prototype || Object.getPrototypeOf(value) === null)
@@ -112,6 +116,15 @@ export function createInteractionController(instanceId: string, options: Interac
   }
   const available = (): boolean => !disposed && context().available
   const discover = (d: InteractionDescriptor): boolean => { try { return options.discover(d) === true } catch { return false } }
+  // Completed keyed writes: action id + key → its input and result. Bounded; cleared on dispose.
+  const completed = new Map<string, { input: string; result: InteractionResult }>()
+  const remember = (keyed: string | undefined, input: string, result: InteractionResult): InteractionResult => {
+    if (!keyed) return result
+    completed.delete(keyed)
+    completed.set(keyed, { input, result })
+    if (completed.size > MAX_KEYS) completed.delete(completed.keys().next().value as string)
+    return result
+  }
   return {
     subscribe(listener) {
       if (!disposed) listeners.add(listener)
@@ -146,6 +159,18 @@ export function createInteractionController(instanceId: string, options: Interac
       if (!item || !discover(item.descriptor)) return fail('denied')
       let input: InteractionObject
       try { input = inputOf(item.descriptor.inputSchema, req.input) } catch { return fail('invalid_input') }
+      // Idempotency (writes): a completed write retried with its key returns its first result.
+      const key = req.key
+      if (key !== undefined && (typeof key !== 'string' || !KEY.test(key))) return fail('invalid_input')
+      const keyed = key !== undefined && item.descriptor.effect === 'write' ? `${item.descriptor.id}\u0000${key}` : undefined
+      const inputJson = JSON.stringify(input)
+      if (keyed) {
+        const prior = completed.get(keyed)
+        if (prior) {
+          if (prior.input !== inputJson) return fail('invalid_input')
+          if (prior.result.ok || prior.result.code === 'failed') return prior.result
+        }
+      }
       const current = revision
       const startedPage = context().page
       const ctl = new AbortController()
@@ -162,20 +187,20 @@ export function createInteractionController(instanceId: string, options: Interac
         const returned = item.handler(input,ctl.signal, callback => {
           if (publish || typeof callback !== 'function') throw Error('invalid commit')
           publish = callback
-        })
+        }, key !== undefined ? { key } : {})
         const value = returned && typeof returned === 'object' && 'then' in returned ? await returned : returned
         // A navigation can invalidate its own scope. Return an unknown outcome for side effects, never the prior page's result.
-        if (!fresh()) return fail(item.descriptor.effect === 'read' ? 'stale' : 'outcome_unknown')
+        if (!fresh()) return remember(keyed, inputJson, fail(item.descriptor.effect === 'read' ? 'stale' : 'outcome_unknown'))
         const result = copyJson(value)
         if (publish) {
-          if (!fresh()) return fail('outcome_unknown')
-          try { publish() } catch { return fail('outcome_unknown') }
+          if (!fresh()) return remember(keyed, inputJson, fail('outcome_unknown'))
+          try { publish() } catch { return remember(keyed, inputJson, fail('outcome_unknown')) }
         }
-        return { ok:true, value:result }
-      } catch { return fail('failed') }
+        return remember(keyed, inputJson, { ok:true, value:freezeJson(result) })
+      } catch { return remember(keyed, inputJson, fail('failed')) }
       finally { if (active === ctl) active = null }
     },
     invalidate,
-    dispose() { if (disposed) return; disposed = true; invalidate(); listeners.clear(); projections.clear(); actions.clear() },
+    dispose() { if (disposed) return; disposed = true; invalidate(); listeners.clear(); projections.clear(); actions.clear(); completed.clear() },
   }
 }

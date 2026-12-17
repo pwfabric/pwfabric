@@ -104,6 +104,15 @@ describe('defaultBlockDecision', () => {
     expect(defaultBlockDecision({ ...desc('a'), integrity: '' })).toBe('blocked')
     expect(defaultBlockDecision({ ...desc('a'), integrity: '  ' })).toBe('blocked')
   })
+  it("follows the build's execution decision", () => {
+    expect(defaultBlockDecision({ ...desc('a'), execution: { mode: 'trusted', profile: 'native' } })).toBe('trusted')
+    // The build's generated display of an untrusted pack's view/1 data.
+    expect(defaultBlockDecision({ ...desc('a'), execution: { mode: 'isolated', profile: 'view/1' } })).toBe('trusted')
+    // An isolated profile the page has no adapter for.
+    expect(defaultBlockDecision({ ...desc('a'), execution: { mode: 'isolated', profile: 'compute-js/1' } })).toBe('blocked')
+    expect(defaultBlockDecision({ ...desc('a'), execution: { mode: 'isolated', profile: 'native' } })).toBe('blocked')
+    expect(defaultBlockDecision({ ...desc('a'), integrity: '', execution: { mode: 'trusted', profile: 'native' } })).toBe('blocked')
+  })
 })
 
 describe('dynamicBlocks', () => {

@@ -33,6 +33,62 @@ export function isMountModule(mod: unknown): mod is MountModule {
 
 const useIsomorphicLayoutEffect = typeof window === 'undefined' ? React.useEffect : React.useLayoutEffect
 
+/** Where a `mount` container's `html()` puts its child blocks in the first frame. */
+export const MOUNT_CHILDREN_TAG = 'pw-children'
+
+/** An attribute value as React writes it, so the static paint finds what React wrote. */
+function attr(value: string): string {
+  return value.replace(/&/g, '&amp;').replace(/"/g, '&quot;').replace(/'/g, '&#x27;').replace(/</g, '&lt;').replace(/>/g, '&gt;')
+}
+
+/**
+ * The first frame of a page with `mount` containers, children in place.
+ *
+ * On the server a `mount` container cannot hand React its own markup with
+ * the children inside it: React writes the block's `html()` as one string. So
+ * the server writes the children beside it in a `<template data-pw-mount-children>`,
+ * and this moves each template's content into the container's
+ * `<pw-children data-pw-for>` (outermost first, so nested containers work),
+ * removing the template. In the browser the page hydrates against the moved
+ * markup: the container's element is the block's (React does not compare
+ * it), and its children are drawn live once the block calls `placeChildren`.
+ * A container whose `html()` names no place keeps no children in the first frame.
+ */
+export function inlineMountChildren(html: string): string {
+  const OPEN = '<template data-pw-mount-children="'
+  let out = html
+  for (let guard = 0; guard < 10_000; guard++) {
+    const start = out.indexOf(OPEN)
+    if (start === -1) return out
+    const idEnd = out.indexOf('"', start + OPEN.length)
+    const id = out.slice(start + OPEN.length, idEnd)
+    const contentStart = out.indexOf('>', idEnd) + 1
+    // The matching </template>: templates may nest (a container in a container).
+    let depth = 1
+    let at = contentStart
+    let contentEnd = -1
+    while (depth > 0) {
+      const nextOpen = out.indexOf('<template', at)
+      const nextClose = out.indexOf('</template>', at)
+      if (nextClose === -1) return out
+      if (nextOpen !== -1 && nextOpen < nextClose) {
+        depth++
+        at = nextOpen + 9
+      } else {
+        depth--
+        at = nextClose + 11
+        if (depth === 0) contentEnd = nextClose
+      }
+    }
+    const content = out.slice(contentStart, contentEnd)
+    out = out.slice(0, start) + out.slice(contentEnd + 11)
+    const place = `<${MOUNT_CHILDREN_TAG} data-pw-for="${id}"></${MOUNT_CHILDREN_TAG}>`
+    const i = out.indexOf(place)
+    if (i !== -1) out = out.slice(0, i) + `<${MOUNT_CHILDREN_TAG} data-pw-for="${id}">` + content + out.slice(i + place.length - `</${MOUNT_CHILDREN_TAG}>`.length)
+  }
+  return out
+}
+
 /** The renderer component that hosts one `mount` block. */
 export function componentFromMount(mod: MountModule): BlockComponent {
   const { mount, html } = mod
@@ -63,7 +119,10 @@ export function componentFromMount(mod: MountModule): BlockComponent {
         signal,
         placeChildren: (el) => {
           if (signal.aborted) return
-          setSlot(el instanceof HTMLElement ? el : null)
+          const target = el instanceof HTMLElement ? el : null
+          // The first frame's copy of the children (static paint) gives way to the live ones.
+          if (target?.localName === MOUNT_CHILDREN_TAG) target.replaceChildren()
+          setSlot(target)
         },
       }),
       [block.id, block.type]
@@ -77,12 +136,17 @@ export function componentFromMount(mod: MountModule): BlockComponent {
     const [first] = React.useState(() => {
       if (!html) return ''
       try {
-        return String(html(props as Readonly<Record<string, unknown>>, contextOf(new AbortController().signal)) ?? '')
+        const frame = String(html(props as Readonly<Record<string, unknown>>, contextOf(new AbortController().signal)) ?? '')
+        // Name the children's place with this placement, for the static paint (inlineMountChildren).
+        const empty = `<${MOUNT_CHILDREN_TAG}></${MOUNT_CHILDREN_TAG}>`
+        return frame.includes(empty) ? frame.replace(empty, `<${MOUNT_CHILDREN_TAG} data-pw-for="${attr(block.id)}"></${MOUNT_CHILDREN_TAG}>`) : frame
       } catch (err) {
         console.error(`[pwfabric] block "${block.type}" html() failed:`, err)
         return ''
       }
     })
+    // On the server: the children go beside the frame, for inlineMountChildren to move in.
+    const onServer = typeof document === 'undefined'
 
     const mounted = React.useRef<{ handle: MountedBlock | void; controller: AbortController } | null>(null)
     const start = React.useCallback(() => {
@@ -140,6 +204,7 @@ export function componentFromMount(mod: MountModule): BlockComponent {
     return (
       <>
         <div ref={ref} data-block-id={block.id} data-pw-mount="" dangerouslySetInnerHTML={{ __html: first }} />
+        {onServer && children && first.includes(`data-pw-for=`) ? <template data-pw-mount-children={block.id}>{children}</template> : null}
         {slot && children ? createPortal(children, slot) : null}
       </>
     )

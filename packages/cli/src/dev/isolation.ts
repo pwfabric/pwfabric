@@ -18,6 +18,7 @@
 import { readFileSync } from 'node:fs'
 import { posix } from 'node:path'
 import { hashPack } from '@pwfabric/pack'
+import { decideExecution, type ExecutionDecision, type ExecutionIdentity, type ExecutionPin, type ExecutionProfile } from '@pwfabric/contracts'
 import { isRecord, jsonOf, type SourcePack } from './sources.js'
 
 /** Who decides which packs run natively. */
@@ -120,4 +121,38 @@ export function admitDependency(pack: SourcePack, policy: TrustPolicy): Admissio
   const view = viewOnly(pack)
   if (view) return { ok: true, pack: view, as: 'view' }
   return { ok: false, code: 'PACK_NOT_APPROVED', message: `${name} (${digest}) is not on the operator's trust list (${policy.source}) and has no view/1 rendering for every block: review it and add its digest to the list` }
+}
+
+/**
+ * The execution decision for one compiled block, in the engine's one
+ * vocabulary (`decideExecution`, @pwfabric/contracts): the build's admission
+ * of the block's pack (`native` or `view`) becomes an exact pin on the
+ * block's identity — app, pack, version, atom, pack digest, module digest —
+ * and the contract decides. What it answers goes into `blocks/manifest.json`
+ * (`execution`), which the runner reads as its default.
+ */
+export function blockExecution(block: {
+  readonly appId: string
+  readonly packId: string
+  readonly packVersion: string
+  readonly packDigest: string
+  readonly atomId: string
+  readonly moduleHex: string
+  readonly as: 'native' | 'view'
+}): ExecutionDecision {
+  const identity: ExecutionIdentity = {
+    appId: block.appId,
+    packId: block.packId,
+    packVersion: block.packVersion,
+    atomId: block.atomId,
+    kind: 'block',
+    sourceDigest: block.packDigest as `sha256:${string}`,
+    closureDigest: block.packDigest as `sha256:${string}`,
+    artifactDigest: `sha256:${block.moduleHex}`,
+    placementId: 'app',
+  }
+  const profile: ExecutionProfile = block.as === 'native' ? 'native' : 'view/1'
+  const pin: ExecutionPin = { ...identity, mode: block.as === 'native' ? 'trusted' : 'isolated', profile, grants: [], policyEpoch: 1 }
+  // The build realizes view/1 itself (a generated display component).
+  return decideExecution(identity, { atomId: block.atomId, kind: 'block', profile, requiredGrants: [] }, [pin], new Set<ExecutionProfile>(['view/1']), 1)
 }

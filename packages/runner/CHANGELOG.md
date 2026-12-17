@@ -11,6 +11,8 @@
 
 ### Added
 
+- `defaultBlockDecision` follows the build's `execution` decision: `trusted`/`native` and `isolated`/`view/1` load, any other isolated profile is blocked.
+- Interaction writes take an idempotency key: a completed write retried with its key returns its first result without running again; after `outcome_unknown` the retry runs and the handler receives the key (`InteractionCall`) for its backend; the same key with another input is `invalid_input`.
 - The static first paint draws a `mount` block's `html()`.
 - Block and engine trust: `authorizeBlock` and `authorizeEngine` on `runApp` and `mountApp`, and `authorizedBlocks(registry, authorize)`. Default (`defaultBlockDecision`): a module with an integrity, which the renderer verifies before evaluating it, is trusted; one without is blocked. A blocked block type or engine is said on the console, never dropped silently. Trusted modules are still fetched ahead (`warm`).
 - `manifestLocks` on `runApp` (written by `pwf build` into the boot script): the blocks and engines manifests must hash to the build's before the app mounts.

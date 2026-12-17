@@ -163,3 +163,41 @@ describe('a mount block that takes child blocks', () => {
     expect(container.querySelector('[data-pw-mount] [data-slot] [data-child]')?.textContent).toBe('second')
   })
 })
+
+describe('a mount container hydrating its first frame', () => {
+  it('takes over the static markup without a mismatch, and its live children replace the static copy', async () => {
+    const { hydrateRoot } = await import('react-dom/client')
+    const panelHtml = (props: Readonly<Record<string, unknown>>) => `<section><h2>${String(props['title'])}</h2><pw-children></pw-children></section>`
+    const panel = componentFromMount({
+      html: panelHtml,
+      mount: (el: HTMLElement, _props: Readonly<Record<string, unknown>>, ctx: BlockMountContext) => {
+        // Take over the first frame as it is, and name its place for the children.
+        ctx.placeChildren(el.querySelector('pw-children'))
+      },
+    })
+    const text = (({ props }: { props: Record<string, unknown> }) => <p data-child>{String(props['content'] ?? '')}</p>) as never
+    const components = { panel, text } as Partial<BlockComponentRegistry>
+    const tree = (
+      <SurfaceRenderer
+        surface={{ blocks: [{ id: 'p', type: 'panel', layout: DEFAULT_BLOCK_LAYOUT, props: { title: 'T' }, children: [{ id: 't', type: 'text', layout: DEFAULT_BLOCK_LAYOUT, props: { content: 'live' } }] }] }}
+        components={components as BlockComponentRegistry}
+      />
+    )
+    // What the static paint writes (the server tree, children moved into place):
+    // the client's own render of the tree, with the static children inside the block's element.
+    const host = document.createElement('div')
+    document.body.appendChild(host)
+    const { renderToString } = await import('react-dom/server')
+    host.innerHTML = renderToString(tree).replace('<pw-children data-pw-for="p"></pw-children>', '<pw-children data-pw-for="p"><p data-child="">live</p></pw-children>')
+    expect(host.querySelectorAll('[data-child]')).toHaveLength(1)
+    const recoverable = vi.fn()
+    let root!: ReturnType<typeof hydrateRoot>
+    await act(async () => { root = hydrateRoot(host, tree, { onRecoverableError: recoverable }) })
+    expect(recoverable).not.toHaveBeenCalled()
+    const children = host.querySelectorAll('[data-pw-mount] pw-children [data-child]')
+    expect(children).toHaveLength(1)
+    expect(children[0]?.textContent).toBe('live')
+    act(() => root.unmount())
+    host.remove()
+  })
+})

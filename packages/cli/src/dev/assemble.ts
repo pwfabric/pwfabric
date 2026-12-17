@@ -13,7 +13,7 @@
  */
 import { join } from 'node:path'
 import { checkDarkPalette, checkThemeBlocks, checkThemeReach } from '@pwfabric/pack'
-import { admitDependency, trustPolicyFromEnv, type TrustPolicy } from './isolation.js'
+import { admitDependency, blockExecution, trustPolicyFromEnv, type TrustPolicy } from './isolation.js'
 import { moduleShims } from './module-shims.js'
 import { blockModuleShims } from '@pwfabric/core/host-imports'
 import { createHash as admissionHash } from 'node:crypto'
@@ -796,10 +796,14 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   }
   // A refused pack is left out of the build; the build goes on so every
   // other finding is reported with it, and fails on the refusal.
+  // How each admitted source runs, by its SourcePack (the one compiled): the
+  // app and trusted packs natively, the rest from their view/1 data.
+  const admittedAs = new Map<SourcePack, 'native' | 'view'>([[app, 'native']])
   for (const dependency of sources.packs) {
     const admission = admitDependency(dependency, policy)
     if (admission.ok) {
       all.push(admission.pack)
+      admittedAs.set(admission.pack, admission.as)
       if (admission.as === 'view') diagnostics.push({ severity: 'info', code: 'PACK_VIEW_ONLY', message: `${dependency.id}@${dependency.version} is not on the trust list: its blocks are drawn from their view.json only`, path: 'pwpack.json' })
     } else {
       diagnostics.push({ severity: 'error', code: admission.code, message: admission.message, path: 'pwpack.json' })
@@ -888,6 +892,7 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   const used = new Set<CompiledAtom>()
   const placedBlocks: { atomId: string; origins?: BlockOrigins }[] = []
   const blockManifest: BlockManifestEntry[] = []
+  let appDigest: string | undefined
   const modules = new Map<string, Uint8Array>()
   for (const [type, page] of blockTypeFirstUses([...pages, ...localed.pages, ...(layoutPage ? [layoutPage] : [])])) {
     // The layout's page slot is the format's, no block (receipt §4).
@@ -924,6 +929,22 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
       })
       continue
     }
+    // The engine's one execution decision (contracts decideExecution), written
+    // into the manifest for the runner to read.
+    const source = atom.source
+    const decision = blockExecution({
+      appId: app.id,
+      packId: source.id,
+      packVersion: source.version,
+      packDigest: source.origin === 'app' ? (appDigest ??= hashPack(app.folder)) : (source.pinnedHash ?? hashPack(source.folder)),
+      atomId: atom.id,
+      moduleHex: hexOf(atom.hash),
+      as: admittedAs.get(source) ?? 'native',
+    })
+    if (decision.mode === 'blocked') {
+      diagnostics.push({ severity: 'error', code: 'EXECUTION_BLOCKED', message: `block type "${type}" (${atomLabel(atom)}) cannot run: ${decision.reason} (its pack id, version or atom id is not one the execution contract takes)`, path: page.path })
+      continue
+    }
     const file = `blocks/${moduleFileName(type, hexOf(atom.hash))}`
     modules.set(file, enc.encode(atom.code))
     const props = manifestProps(atom.manifest)
@@ -931,6 +952,7 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
       blockType: type,
       moduleUrl: file,
       integrity: hexOf(atom.hash),
+      execution: { mode: decision.mode, profile: decision.pin.profile },
       publisher: publisherOf(atom.source.id),
       publisherVerified: false,
       definition: props ? { name: type, props } : { name: type },

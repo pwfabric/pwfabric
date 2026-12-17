@@ -149,3 +149,63 @@ describe('ResourceScope', () => {
     expect(late).toHaveBeenCalledTimes(1)
   })
 })
+
+describe('idempotent writes (key)', () => {
+  const save: InteractionDescriptor = {
+    id: 'save_order',
+    description: 'Save the order',
+    effect: 'write',
+    inputSchema: { type: 'object', properties: { qty: { type: 'integer' } }, required: ['qty'], additionalProperties: false },
+  }
+
+  it('a completed write retried with its key is not run again: the first result comes back', async () => {
+    const { c } = setup({ confirmWrite: () => true })
+    let runs = 0
+    c.register(save, () => ({ order: ++runs }))
+    const revision = c.observe().revision
+    const first = await c.invoke({ id: 'save_order', revision, input: { qty: 2 }, key: 'k-1' })
+    const again = await c.invoke({ id: 'save_order', revision, input: { qty: 2 }, key: 'k-1' })
+    expect(first).toEqual({ ok: true, value: { order: 1 } })
+    expect(again).toEqual(first)
+    expect(runs).toBe(1)
+    // Another key is another write.
+    expect(await c.invoke({ id: 'save_order', revision, input: { qty: 2 }, key: 'k-2' })).toEqual({ ok: true, value: { order: 2 } })
+  })
+
+  it('the same key with another input is refused', async () => {
+    const { c } = setup({ confirmWrite: () => true })
+    c.register(save, () => true)
+    const revision = c.observe().revision
+    await c.invoke({ id: 'save_order', revision, input: { qty: 2 }, key: 'k' })
+    expect(await c.invoke({ id: 'save_order', revision, input: { qty: 3 }, key: 'k' })).toEqual({ ok: false, code: 'invalid_input' })
+  })
+
+  it('after outcome_unknown the retry runs, and the handler gets the same key for its backend', async () => {
+    const { c, state } = setup({ confirmWrite: () => true })
+    const keys: (string | undefined)[] = []
+    let lose = true
+    c.register(save, (_input, _signal, _commit, call) => {
+      keys.push(call?.key)
+      if (lose) { lose = false; state.page = 'elsewhere' }
+      return true
+    })
+    const first = await c.invoke({ id: 'save_order', revision: c.observe().revision, input: { qty: 1 }, key: 'retry-me' })
+    expect(first).toEqual({ ok: false, code: 'outcome_unknown' })
+    state.page = 'home'
+    const second = await c.invoke({ id: 'save_order', revision: c.observe().revision, input: { qty: 1 }, key: 'retry-me' })
+    expect(second).toEqual({ ok: true, value: true })
+    expect(keys).toEqual(['retry-me', 'retry-me'])
+  })
+
+  it('refuses a malformed key, and ignores keys on reads', async () => {
+    const { c } = setup({ confirmWrite: () => true })
+    c.register(save, () => true)
+    let reads = 0
+    c.register(read, () => ++reads)
+    const revision = c.observe().revision
+    expect(await c.invoke({ id: 'save_order', revision, input: { qty: 1 }, key: 'has space' })).toEqual({ ok: false, code: 'invalid_input' })
+    await c.invoke({ id: 'count_items', revision, input: {}, key: 'r' })
+    await c.invoke({ id: 'count_items', revision, input: {}, key: 'r' })
+    expect(reads).toBe(2)
+  })
+})
