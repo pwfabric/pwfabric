@@ -84,5 +84,8 @@
   },
   "publishConfig": {
     "access": "public"
+  },
+  "optionalDependencies": {
+    "isolated-vm": "6.2.0"
   }
 }

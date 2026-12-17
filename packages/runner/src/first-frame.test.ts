@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import {
   anchorPageOf,
+  FIRST_FRAME_SESSION_UNKNOWN,
   FIRST_FRAME_USER,
   firstFrameAuthState,
   firstFrameDoorOf,
@@ -69,6 +70,20 @@ describe('the first frame (pwapp-format §2.5)', () => {
     // An app with no way in has nobody to wait for.
     expect(firstFrameAuthState({ door: false, methods: [], registration: 'closed' })).not.toHaveProperty('pending')
     expect(FIRST_FRAME_USER).toBeNull()
+  })
+
+  it('draws the account control as unknown: not signed out, not a visitor, no words (the first frame never shows "Sign in")', () => {
+    const nav = { navbar: { links: [] }, account: { placement: 'navbar' as const } }
+    const accountOf = (over: Record<string, unknown>): unknown => {
+      const blocks = pageBlocksOf(receipt.blocks, 'home', { ...ctx(), navigation: nav, door: true, ...over })
+      return (blocks.find((b) => b.type === 'navbar')?.props as { account?: unknown } | undefined)?.account
+    }
+    expect(FIRST_FRAME_SESSION_UNKNOWN).toBe(true)
+    expect(accountOf({ accountUnknown: FIRST_FRAME_SESSION_UNKNOWN })).toEqual({ state: 'unknown' })
+    // The visit that knows the session draws it.
+    expect(accountOf({})).toMatchObject({ state: 'signed-out', signInLabel: expect.any(String) })
+    // No door: the slot stays empty either way.
+    expect(accountOf({ door: false, accountUnknown: true })).toBeUndefined()
   })
 
   it('the door is the app’s declaration (project.json identity), never the deployment’s auth.json', () => {

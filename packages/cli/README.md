@@ -347,6 +347,19 @@ asks who it belongs to).
 Serves the build as `pwf run` does and writes a full-page PNG per page, width
 and colour scheme (default `<app>/.pwf/shots/`). Needs Playwright.
 
+## The first paint
+
+`pwf build` writes each page's first frame as HTML. It renders the pages in an isolated JavaScript sandbox
+([isolated-vm](https://github.com/laverdet/isolated-vm), an optional dependency with prebuilt binaries for
+Linux, Windows x64 and macOS on Apple silicon): block code gets no Node APIs, every call has a time limit and the
+sandbox a memory limit (`PWF_SANDBOX_TIMEOUT_MS`, default 5000; `PWF_SANDBOX_MEMORY_MB`, default 128).
+
+- The frame does not draw the signed-out state: what depends on who is signed in (the account control) is
+  left empty and filled in by the browser once the session is known.
+- Where isolated-vm cannot be loaded (no prebuilt binary: Intel macOS, Windows on ARM, Node 25), the first frame
+  is skipped and the pages render in the browser; the build prints one warning. Set `PWF_REQUIRE_SANDBOX=1`
+  to make that an error, for a CI that must ship a first frame.
+
 ## Programmatic use
 
 The commands are plain objects (`COMMANDS` from the package entry) that write

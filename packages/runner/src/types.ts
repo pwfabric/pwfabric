@@ -204,7 +204,12 @@ export interface PwappNavigation {
  * already in the active router's form; labels in the app's content locale.
  */
 export interface AccountProp {
-  readonly state: 'signed-in' | 'signed-out'
+  /**
+   * `unknown`: the page is drawn before the session is known (the static first
+   * frame and the render that adopts it). The prop then carries nothing else: a
+   * block draws no sign-in and no visitor, and may keep the control's space.
+   */
+  readonly state: 'signed-in' | 'signed-out' | 'unknown'
   readonly name?: string
   readonly email?: string
   readonly avatarSrc?: string

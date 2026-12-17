@@ -63,7 +63,7 @@ import { deriveCsp, engineCachePaths, headersFile } from './csp.js'
 import { documentHead, isRecordPage, pageDocuments, wordedText, publicOriginOf, robotsTxt, SERVED_FOLDERS, sitemapXml, sitemapXmlLocales, type PageDocument } from './documents.js'
 import { CHROME_TRAIT, chromeOf, llmsFullTxt, llmsFullTxtLocales, llmsTxt, llmsTxtLocales, type LlmsPage } from './llms.js'
 import { planHeadersOf, planRedirectsOf, planScriptOrigins, planScriptsOf, redirectsFile } from './plan-site.js'
-import { firstPaintData, framePreloadsAgainstBase, onPageFragmentLinks, paintPages, shareFrameStyles, staticPageFile, staticPageFragment, staticRootHtml, type PaintedPage } from './static-paint.js'
+import { PaintSession, firstPaintData, framePreloadsAgainstBase, onPageFragmentLinks, paintPages, shareFrameStyles, staticPageFile, staticPageFragment, staticRootHtml, type PaintedPage } from './static-paint.js'
 import { assemblePage, RENDERER_MESSAGE_IDS, RUNNER_MESSAGE_IDS, canonicalOf, colorSchemeScript, hashHref, isTitleTemplate, pathHref, pluralProblems } from '@pwfabric/runner'
 import {
   BOOT_FILES,
@@ -1506,6 +1506,8 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
     const project = served('pwpack/project.json')
     const paintable = [...routes, ...(notFoundPage ? [notFoundPage] : [])]
     /** The pages of one locale (the app's, in a single-language app), painted as the runner draws them there. */
+    // One sandbox for the whole build, every locale: warm, and ended below.
+    const paint = new PaintSession()
     const paintIn = async (lang: string | undefined): Promise<{ pages: readonly PaintedPage[]; diagnostics: readonly AssembleDiagnostic[] }> => {
       if (!isRecord(project)) return { pages: [], diagnostics: [] }
       const own = lang !== undefined ? localed.receipts.get(lang) : undefined
@@ -1529,11 +1531,15 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
             : {}),
         })),
         toHref: href,
-      })
+      }, paint)
     }
     const langs: (string | undefined)[] = locales ? drawnLocales : [undefined]
     const results = []
-    for (const lang of langs) results.push({ lang, result: await paintIn(lang) })
+    try {
+      for (const lang of langs) results.push({ lang, result: await paintIn(lang) })
+    } finally {
+      paint.dispose()
+    }
     for (const r of results) diagnostics.push(...r.result.diagnostics)
     // A <style> text two or more pages write, sent once — across every locale.
     const shared = shareFrameStyles(results.flatMap((r) => r.result.pages))

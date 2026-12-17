@@ -38,6 +38,7 @@ import { loadRenderer } from './renderer.js'
 import { applyCanonical, applyDescription, applyNoindex, canonicalOf } from './description.js'
 import { type ToHref, composeTitle, doorHeaders, queryStateSeed, receiptFilesOf, rewriteHrefs, seedStateFromQuery } from './helpers.js'
 import {
+  FIRST_FRAME_SESSION_UNKNOWN,
   FIRST_FRAME_USER,
   PAGE_ATTR,
   STATIC_LAYOUT_ID,
@@ -1336,7 +1337,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     // The first frame is the same for every visitor: no address, no session —
     // the session's seed arrives in the update after it, like the address's.
     const { session: _session, ...firstContext } = pageContext(FIRST_FRAME_USER)
-    const first = pageSurfaceOf(receipt, key, new URLSearchParams(), { ...firstContext, door: firstDoor.door })
+    const first = pageSurfaceOf(receipt, key, new URLSearchParams(), { ...firstContext, door: firstDoor.door, accountUnknown: FIRST_FRAME_SESSION_UNKNOWN })
     const identity = authHost()
     // Strip `address` and `dataCache` from the hydrating render: the former would
     // trigger a premature not-found report (see block comment above); the latter

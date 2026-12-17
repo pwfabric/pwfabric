@@ -25,6 +25,7 @@
 - The routers detach their `hashchange`/`popstate` and click listeners on `stop()`; `unmount` releases the page's surface and runs every cleanup in reverse order even when one throws; a failed first route unmounts the instance.
 - **A page that was navigated away from is unmounted.** `mountApp` drew the next page over the old one without unmounting it, so the old page's blocks kept their effects and window listeners (one `resize` listener per page left). The previous page's root is now unmounted before the next is drawn.
 - **`hashAddress` and `pathAddress` release their `window` listeners** (`hashchange`, `popstate`) when the last subscriber leaves, and have a `dispose()` that `mountApp` calls on unmount.
+- The first frame no longer draws the signed-out state. Who is signed in is not known to the build, so the account control (`navigation.account`) is drawn as `{ state: 'unknown' }` in the static first frame and in the render that hydrates it; the client fills it in once the session is known. `AccountProp.state` gains `'unknown'` (the prop then carries nothing else; a block that does not know the state draws no account); `PageContext` gains `accountUnknown`, and `FIRST_FRAME_SESSION_UNKNOWN` names it.
 
 ## 4.4.0
 

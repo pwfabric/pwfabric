@@ -10,3 +10,9 @@ the foundation pack (packs/foundation, @pwpack/foundation), are licensed
 under the Apache License, Version 2.0. The packages @pwfabric/core,
 @pwfabric/runtime, @pwfabric/runner and @pwfabric/compiler are licensed
 under the Business Source License 1.1; see LICENCE.md.
+
+Third-party software that @pwfabric/cli can load at build time:
+isolated-vm (https://github.com/laverdet/isolated-vm), an optional
+dependency, licensed under the ISC License, Copyright 2017 Marcel Laverdet.
+It runs the build's first paint in an isolated JavaScript sandbox; it is
+not part of a built app.

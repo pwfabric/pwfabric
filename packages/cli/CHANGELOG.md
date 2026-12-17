@@ -19,6 +19,8 @@ Depends on the core with `^5.0.0`.
 - Operator trust: `PWF_TRUSTED_PACKS` (digests) or `PWF_TRUSTED_PACKS_FILE` (a file of digests, a list or a JSON array) makes the build strict. Only listed packs run natively; a pack with a `view/1` rendering (`view.json`) for every block is drawn from that data only (`PACK_VIEW_ONLY`, info); any other is `PACK_NOT_APPROVED`. Unset, every pack that matches its pin is trusted. A malformed list is `TRUST_POLICY_INVALID`. A refused pack does not hide the other findings of the build.
 - `pwf build` writes `manifestLocks` into the boot script, so the runner verifies the blocks and engines manifests before it mounts.
 - `SOURCE_DATE_EPOCH` sets `publish.json`'s `publishedAt` for a reproducible build.
+- The static first paint runs in an isolated sandbox (`isolated-vm`, an optional dependency pinned to 6.2.0): block, shared-module and capability code gets no Node APIs, every call has a time limit (5 s per page, 20 s per load step) and the isolate a memory limit (128 MB); page data goes in as text and the HTML comes out as text. One isolate serves a whole build. `PWF_SANDBOX_MEMORY_MB` and `PWF_SANDBOX_TIMEOUT_MS` change the limits; the in-process `node:vm` path is gone. Random bytes (the mount-children nonce) come from the host through one callback.
+- Where `isolated-vm` cannot be loaded (no prebuilt binary for the platform or Node version) the first frame is skipped with one warning per build (`STATIC_PAINT_SANDBOX_UNAVAILABLE`) and pages render in the browser; `PWF_REQUIRE_SANDBOX=1` makes that an error (`STATIC_PAINT_SANDBOX_REQUIRED`), for a CI that must ship a first frame.
 
 ### Changed
 
@@ -29,6 +31,7 @@ Depends on the core with `^5.0.0`.
 
 - `pwf validate` of a pack folder no longer reports `THEME_BLOCK_UNKNOWN` for a block of a pack it requires but does not pin (a theme pack styling foundation's blocks); unknown names are judged when every required pack is read.
 - Inline styles that hold `url(` or `@import` are no longer moved into `assets/frame.css`, where a relative address would resolve against another base.
+- The first frame no longer draws the signed-out state: the account control is left unknown and the client fills it once the session is known (see `@pwfabric/runner`).
 
 ## 4.4.0
 
