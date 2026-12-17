@@ -50,9 +50,12 @@ describe('validatePack — identity', () => {
     expect(v.issues.some((i) => i.message.includes('requires'))).toBe(true)
   })
 
-  it('rejects unrecognized format versions', () => {
+  it('rejects a newer major or a malformed format version, and reads any later 1.x', () => {
     expect(codes(withIdentity({ id: 'x', version: '1', formatVersion: '2.0' }))).toEqual(['FORMAT_VERSION_UNSUPPORTED'])
-    expect(codes(withIdentity({ id: 'x', version: '1', formatVersion: '1.7' }))).toEqual(['FORMAT_VERSION_UNSUPPORTED'])
+    expect(codes(withIdentity({ id: 'x', version: '1', formatVersion: '1.03' }))).toEqual(['FORMAT_VERSION_UNSUPPORTED'])
+    // A 1.x minor only adds: a 5.x reader takes 1.4 and later.
+    expect(codes(withIdentity({ id: 'x', version: '1', formatVersion: '1.7' }))).not.toContain('FORMAT_VERSION_UNSUPPORTED')
+    expect(codes(withIdentity({ id: 'x', version: '1', formatVersion: '1.3' }))).not.toContain('FORMAT_VERSION_UNSUPPORTED')
   })
 
   it('parses listing fields but rejects older formats', () => {

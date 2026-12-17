@@ -13,7 +13,7 @@
  */
 import { join } from 'node:path'
 import { checkDarkPalette, checkThemeBlocks, checkThemeReach } from '@pwfabric/pack'
-import { admitDependency } from './isolation.js'
+import { admitDependency, trustPolicyFromEnv, type TrustPolicy } from './isolation.js'
 import { createHash as admissionHash } from 'node:crypto'
 import { appIconsOf, ambiguousBlockTypeMessage, BLOCK_TYPE_AMBIGUOUS, blockPropDescriptors, blockTypeFirstUses, blockTypeNames, checkBlockIds, resolveBlockType, checkReceiptBlockProps, hashPack, publicReservedReason, publicScriptReason, unknownBlockTypeIssue } from '@pwfabric/pack'
 import {
@@ -127,6 +127,8 @@ export interface AssembleOptions {
   readonly router?: RouterMode
   /** The app's base path under path routing; default `/`. */
   readonly base?: string
+  /** Which pinned packs run natively (isolation.ts); default: the operator's policy from the environment. */
+  readonly trust?: TrustPolicy
 }
 
 export interface AssembleStats {
@@ -781,17 +783,24 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
 
   // ── compile ──────────────────────────────────────────────────────
   const all: SourcePack[] = [app]
-  // Dependency trust comes from the build operator, outside the app tree.
-  const approved = new Set((process.env.PWF_TRUSTED_PACKS ?? '').split(','))
+  // Which pinned packs are compiled, and how: the pin, then the build
+  // operator's policy (outside the app tree). See isolation.ts.
+  let policy: TrustPolicy
+  try {
+    policy = options.trust ?? trustPolicyFromEnv()
+  } catch (e) {
+    diagnostics.push({ severity: 'error', code: 'TRUST_POLICY_INVALID', message: (e as Error).message })
+    return done(EMPTY_STATS)
+  }
+  // A refused pack is left out of the build; the build goes on so every
+  // other finding is reported with it, and fails on the refusal.
   for (const dependency of sources.packs) {
-    const digest = hashPack(dependency.folder)
-    const safe = admitDependency(dependency, approved)
-    if (safe) all.push(safe)
-    else {
-      diagnostics.push({ severity: 'error', code: 'PACK_NOT_APPROVED',
-        message: 'Review dependency and pin its content in PWF_TRUSTED_PACKS before building: ' + dependency.id + ' ' + digest,
-        path: 'pwpack.json' })
-      return done(EMPTY_STATS)
+    const admission = admitDependency(dependency, policy)
+    if (admission.ok) {
+      all.push(admission.pack)
+      if (admission.as === 'view') diagnostics.push({ severity: 'info', code: 'PACK_VIEW_ONLY', message: `${dependency.id}@${dependency.version} is not on the trust list: its blocks are drawn from their view.json only`, path: 'pwpack.json' })
+    } else {
+      diagnostics.push({ severity: 'error', code: admission.code, message: admission.message, path: 'pwpack.json' })
     }
   }
   const cache = options.cache ?? createCompileCache(options.cacheDir === undefined ? join(root, PWF_DIR, 'build-cache') : options.cacheDir)

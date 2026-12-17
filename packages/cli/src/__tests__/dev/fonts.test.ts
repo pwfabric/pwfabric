@@ -12,7 +12,7 @@ import { assemblePwapp } from '../../dev/assemble.js'
 import { main } from '../../index.js'
 import { capture } from '../commands/helpers.js'
 import { fallbackFaceOf, isWoff2, woff2Metrics } from '../../dev/font-file.js'
-import { makeApp, PACK_REL, parse, text } from './helpers.js'
+import { assembleRepinned, makeApp, PACK_REL, parse, text } from './helpers.js'
 
 vi.setConfig({ testTimeout: 90_000 })
 
@@ -123,7 +123,7 @@ describe('an app’s own fonts in a build', () => {
     const root = await withFont()
     // WOFF2 by its signature, but no tables to read.
     await writeFile(join(root, 'media', 'fonts', 'caligraphic.woff2'), new Uint8Array([0x77, 0x4f, 0x46, 0x32, ...new Array(60).fill(0)]))
-    const r = await assemblePwapp(root, { cacheDir: null })
+    const r = await assembleRepinned(root, { cacheDir: null })
     const warning = r.diagnostics.find((d) => d.code === 'FONT_METRICS_UNREADABLE')
     expect(warning?.severity).toBe('warning')
     expect(warning?.message).toContain('the text may move')
@@ -153,7 +153,7 @@ describe('FONT_FILES_MISSING of the theme the app wears', () => {
   const missing = (r: { diagnostics: readonly { code: string; message: string; path?: string }[] }) => r.diagnostics.filter((d) => d.code === 'FONT_FILES_MISSING')
 
   it('names each family a pack’s theme names without files, once', async () => {
-    const r = await assemblePwapp(await sand({ headingFontFamily: 'Fraunces, serif' }), { cacheDir: null })
+    const r = await assembleRepinned(await sand({ headingFontFamily: 'Fraunces, serif' }), { cacheDir: null })
     const found = missing(r).map((f) => /"([^"]+)" \((\w+)\)/.exec(f.message)?.slice(1).join(' '))
     // The kit's theme names Inter for the body too, and ships no file for either.
     expect(found.sort()).toEqual(['Fraunces headingFontFamily', 'Inter fontFamily'])
@@ -176,6 +176,6 @@ describe('FONT_FILES_MISSING of the theme the app wears', () => {
     await writeFile(join(root, 'media', 'fonts', 'caligraphic.woff2'), await readFile(FONT))
     doc['theme'] = { ...(doc['theme'] as Record<string, unknown>), typography: { headingFontFamily: 'Caligraphic, serif' }, fonts: [{ family: 'Caligraphic', files: [{ src: 'media/fonts/caligraphic.woff2', weight: 400 }] }] }
     await writeFile(path, JSON.stringify(doc))
-    expect(missing(await assemblePwapp(root, { cacheDir: null })).map((f) => f.message.match(/"([^"]+)"/)?.[1])).toEqual(['Inter'])
+    expect(missing(await assembleRepinned(root, { cacheDir: null })).map((f) => f.message.match(/"([^"]+)"/)?.[1])).toEqual(['Inter'])
   })
 })

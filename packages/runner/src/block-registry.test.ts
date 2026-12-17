@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { authorizedBlocks, dynamicBlocks, staticBlocks } from './block-registry.js'
+import { authorizedBlocks, defaultBlockDecision, dynamicBlocks, staticBlocks } from './block-registry.js'
 
 const desc = (blockType: string) => ({
   blockType,
@@ -69,11 +69,40 @@ describe('authorizedBlocks', () => {
     }
     const registry = authorizedBlocks(base, descriptor => descriptor.blockType === 'trusted' ? 'trusted' : descriptor.blockType === 'isolated' ? 'isolated' : 'blocked')
     expect((await registry.descriptors()).map(x => x.blockType)).toEqual(['trusted'])
-    registry.warm([{ type: 'unknown' }])
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    // Only trusted modules are fetched ahead.
+    registry.warm([{ type: 'unknown' }, { type: 'trusted' }])
+    expect(base.warm).toHaveBeenCalledWith([{ type: 'trusted' }])
     await registry.prepare([{ type: 'trusted' }, { type: 'unknown' }, { type: 'isolated' }], {} as never)
-    expect(base.warm).not.toHaveBeenCalled()
     expect(prepare).toHaveBeenCalledWith([{ type: 'trusted' }], expect.anything())
     expect(registry.types()).toEqual(['trusted'])
+    // A dropped type is said once, never silently.
+    expect(warn.mock.calls.map((c) => String(c[0])).filter((m) => m.includes('"unknown"'))).toHaveLength(1)
+    expect(warn.mock.calls.some((c) => String(c[0]).includes('"isolated"'))).toBe(true)
+    warn.mockRestore()
+  })
+
+  it('warms nothing executable before the decisions are in', () => {
+    const base = { kind: 'dynamic' as const, descriptors: async () => [desc('a')], types: () => ['a'], warm: vi.fn(), prepare: vi.fn() }
+    authorizedBlocks(base, () => 'trusted').warm([{ type: 'a' }])
+    expect(base.warm).not.toHaveBeenCalled()
+  })
+
+  it('asks the host once per registry, not once per page', async () => {
+    const authorize = vi.fn(() => 'trusted' as const)
+    const base = { kind: 'dynamic' as const, descriptors: async () => [desc('a'), desc('b')], types: () => ['a', 'b'], warm: vi.fn(), prepare: vi.fn() }
+    const registry = authorizedBlocks(base, authorize)
+    await registry.prepare([{ type: 'a' }], {} as never)
+    await registry.prepare([{ type: 'b' }], {} as never)
+    expect(authorize).toHaveBeenCalledTimes(2)
+  })
+})
+
+describe('defaultBlockDecision', () => {
+  it('trusts a module the renderer verifies, and blocks one without an integrity', () => {
+    expect(defaultBlockDecision(desc('a'))).toBe('trusted')
+    expect(defaultBlockDecision({ ...desc('a'), integrity: '' })).toBe('blocked')
+    expect(defaultBlockDecision({ ...desc('a'), integrity: '  ' })).toBe('blocked')
   })
 })
 

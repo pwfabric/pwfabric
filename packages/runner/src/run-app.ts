@@ -53,8 +53,7 @@ export async function runApp(opts: RunAppOptions = {}): Promise<void> {
     ...(opts.interaction ? { interaction: opts.interaction } : {}),
     source: { read: <T,>(file: string, headers?: Record<string, string>) => fetchJson<T>(withVersion(`${source}/${file}`, opts.version), headers) },
     blocks: dynamicBlocks(blocksBase, document.baseURI, url => checked(url, 'blocks')),
-    authorizeBlock: opts.authorizeBlock ?? (() => locks ? 'trusted' : 'blocked'),
-    authorizeEngine: () => !!locks,
+    ...(opts.authorizeBlock ? { authorizeBlock: opts.authorizeBlock } : {}),
     engines: () => verifiedEngines
       ? Promise.resolve(withAbsoluteModuleUrls(verifiedEngines, new URL(engineManifestAt, document.baseURI).href))
       : checked<PwappEngineManifest>(engineManifestAt, 'engines').then(

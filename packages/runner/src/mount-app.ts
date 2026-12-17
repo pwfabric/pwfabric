@@ -29,7 +29,7 @@ import type { AppInstance, AppLinks, MountAppOptions } from './host-types.js'
 import { createInteractionController, type InteractionController } from './interaction/controller.js'
 import { bindSurface } from './interaction/surface.js'
 import { ResourceScope } from './interaction/resource-scope.js'
-import { authorizedBlocks } from './block-registry.js'
+import { authorizedBlocks, defaultBlockDecision } from './block-registry.js'
 import { APP_ATTR, nextInstanceId, registerHost } from './host-registry.js'
 import { createHostedRouter } from './hosted-router.js'
 import type { AddressAdapter } from './address-adapters.js'
@@ -102,8 +102,10 @@ const NAVIGATING_ATTR = 'data-pw-navigating'
 
 export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
   const src = opts.source
+  // A static registry is the host's own code; a fetched module is trusted
+  // when the renderer will verify it against its integrity (block-registry.ts).
   const registry = authorizedBlocks(opts.blocks, opts.authorizeBlock ??
-    (() => opts.blocks.kind === 'static' ? 'trusted' : 'blocked'))
+    ((descriptor) => opts.blocks.kind === 'static' ? 'trusted' : defaultBlockDecision(descriptor)))
   /** Present only when this app owns the page (`runApp`): the document it may write. */
   const page = opts.page
   const doc = page?.document
@@ -121,8 +123,14 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
   const { project, navigation, appearance, auth, connections, blockManifest, engineManifest, editPolicy } = await loadEnvelopeFrom(
     <T,>(file: string) => src.read<T>(file),
     registry.descriptors(),
-    opts.engines().then(entries => entries?.filter(e => !e.moduleUrl ||
-      (Boolean(e.integrity) && opts.authorizeEngine?.(e) === true)) ?? null)
+    // An engine module runs only with an integrity, and only when the host
+    // (default: yes) lets it; one left out is said, never dropped silently.
+    opts.engines().then(entries => entries?.filter(e => {
+      if (!e.moduleUrl) return true
+      const ok = Boolean(e.integrity) && (opts.authorizeEngine ? opts.authorizeEngine(e) === true : true)
+      if (!ok) console.warn(`[pwapp] engine module of connection "${e.connection}" is not loaded: ${e.integrity ? 'the host did not trust it' : 'it has no integrity'}`)
+      return ok
+    }) ?? null)
   )
   container.setAttribute(APP_ATTR, instanceId)
 

@@ -472,9 +472,11 @@ export type RouterMode = 'hash' | 'path' | 'auto'
 export interface RunAppOptions {
   readonly manifestLocks?: { readonly blocks: string; readonly engines: string }
   /**
-   * Host-owned exact trust decision for each fetched executable block.
-   * Unconfigured blocks are blocked. This enables direct execution only for
-   * host-trusted modules; isolated profiles currently remain unavailable.
+   * Host-owned trust decision for each fetched executable block. Default
+   * (`defaultBlockDecision`): a module with an integrity is trusted (the
+   * renderer verifies the bytes before evaluating them), one without is
+   * blocked. `isolated` is treated as blocked until an isolation adapter is
+   * integrated. With `manifestLocks`, the manifest itself is verified first.
    */
   readonly authorizeBlock?: (descriptor: import('@pwfabric/contracts').DynamicBlockDescriptor) => import('./block-registry.js').BlockLoadDecision | Promise<import('./block-registry.js').BlockLoadDecision>
   readonly interaction?: import('./interaction/controller.js').InteractionOptions

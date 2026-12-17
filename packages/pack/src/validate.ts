@@ -34,8 +34,10 @@ import { svgUnsafeReason } from './svg.js'
 import { blockPropDescriptors } from './block-props.js'
 import { MEDIA_PROVENANCE_FILE as MEDIA_PROVENANCE, mediaDeclarations, readMediaProvenance } from './media.js'
 
-/** Major component of the supported 1.3 format. */
+/** The pwpack format this reader understands: 1.3 and every later 1.x. */
 export const SUPPORTED_FORMAT_MAJOR = 1
+/** The oldest 1.x minor this reader accepts. */
+export const SUPPORTED_FORMAT_MINOR = 3
 
 /**
  * Atom families as directory names: under `atoms/` in the canonical folder,
@@ -412,8 +414,15 @@ export function validatePack(pack: PackFolder): PackValidation {
       }
     }
   }
-  if (identity && identity.formatVersion !== '1.3') {
-    add('error', 'FORMAT_VERSION_UNSUPPORTED', 'PWFabric 5 requires formatVersion "1.3"', IDENTITY_FILE)
+  if (identity) {
+    // 5.x reads format 1.3 and any later 1.x (a minor only adds); an older
+    // 1.x, a newer major or a malformed version is refused.
+    const m = /^(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(identity.formatVersion ?? '')
+    const major = m ? Number(m[1]) : NaN
+    const minor = m ? Number(m[2]) : NaN
+    if (major !== SUPPORTED_FORMAT_MAJOR || minor < SUPPORTED_FORMAT_MINOR) {
+      add('error', 'FORMAT_VERSION_UNSUPPORTED', `pwpack.json formatVersion ${JSON.stringify(identity.formatVersion ?? null)} is not read by PWFabric 5: write "${SUPPORTED_FORMAT_MAJOR}.${SUPPORTED_FORMAT_MINOR}" (or a later ${SUPPORTED_FORMAT_MAJOR}.x)`, IDENTITY_FILE)
+    }
   }
   if (identity && !isRuntimeCompatible(identity.runtime ?? '')) {
     add('error', 'RUNTIME_UNSUPPORTED', `Specify runtime compatible with ${RUNTIME_CONTRACT}`, IDENTITY_FILE)

@@ -29,37 +29,64 @@ export interface BlockRegistry {
 export type BlockLoadDecision = 'trusted' | 'isolated' | 'blocked'
 
 /**
- * Put a host-owned gate in front of a block registry. Only explicitly trusted
- * modules may enter the page's JavaScript realm. Isolated modules remain
- * unavailable until a renderer-backed isolation adapter is integrated.
+ * The decision when the host states none: a block whose module the renderer
+ * verifies against its `integrity` before evaluating it is trusted (the
+ * manifest that names it is the build's, and `manifestLocks` can pin it); a
+ * descriptor without an integrity is blocked. The same posture as 4.x, made
+ * explicit.
+ */
+export function defaultBlockDecision(descriptor: DynamicBlockDescriptor): BlockLoadDecision {
+  return typeof descriptor.integrity === 'string' && descriptor.integrity.trim() !== '' ? 'trusted' : 'blocked'
+}
+
+/**
+ * Put a host-owned gate in front of a block registry. Only trusted modules
+ * enter the page's JavaScript realm. `isolated` is treated as blocked until a
+ * renderer-backed isolation adapter is integrated. A blocked type is taken
+ * out of the page's tree, and said once on the console with its type, so a
+ * page that lost a block is never silent about it.
  */
 export function authorizedBlocks(registry: BlockRegistry, authorize: (descriptor: DynamicBlockDescriptor) => BlockLoadDecision | Promise<BlockLoadDecision>): BlockRegistry {
-  let allowed = new Set<string>()
-  const descriptors = async (): Promise<BlockManifest> => {
-    const all = await registry.descriptors()
-    if (new Set(all.map(d => d.blockType)).size !== all.length) throw Error('duplicate block descriptor')
-    const decisions = await Promise.all(all.map(async descriptor => [descriptor.blockType, await authorize(descriptor)] as const))
-    allowed = new Set(decisions.filter(([, decision]) => decision === 'trusted').map(([type]) => type))
-    return all.filter(descriptor => allowed.has(descriptor.blockType))
+  let allowed: ReadonlySet<string> | null = null
+  let decided: Promise<BlockManifest> | null = null
+  const warned = new Set<string>()
+  const descriptors = (): Promise<BlockManifest> => {
+    decided ??= (async () => {
+      const all = await registry.descriptors()
+      if (new Set(all.map(d => d.blockType)).size !== all.length) throw Error('duplicate block descriptor')
+      const decisions = await Promise.all(all.map(async descriptor => [descriptor.blockType, await authorize(descriptor)] as const))
+      allowed = new Set(decisions.filter(([, decision]) => decision === 'trusted').map(([type]) => type))
+      return all.filter(descriptor => allowed?.has(descriptor.blockType))
+    })()
+    decided.catch(() => { decided = null })
+    return decided
   }
+  /** The tree without the blocks of a type the host did not trust. */
+  const filter = (nodes: unknown): unknown => Array.isArray(nodes) ? nodes.flatMap((node: unknown) => {
+    if (!node || typeof node !== 'object') return []
+    const item = node as { type?: unknown; children?: unknown }
+    if (typeof item.type === 'string' && registry.types().includes(item.type) && !allowed?.has(item.type)) {
+      if (!warned.has(item.type)) {
+        warned.add(item.type)
+        console.warn(`[pwapp] block type "${item.type}" is not drawn: the host did not trust its module`)
+      }
+      return []
+    }
+    return [{ ...item, ...(Array.isArray(item.children) ? { children: filter(item.children) } : {}) }]
+  }) : nodes
   const prepare = async (blocks: unknown, fabric: PWFabricGlobal): Promise<void> => {
     await descriptors()
-    const filter = (nodes: unknown): unknown => Array.isArray(nodes) ? nodes.flatMap((node: unknown) => {
-      if (!node || typeof node !== 'object') return []
-      const item = node as { type?: unknown; children?: unknown }
-      if (typeof item.type === 'string' && registry.types().includes(item.type) && !allowed.has(item.type)) return []
-      return [{ ...item, ...(Array.isArray(item.children) ? { children: filter(item.children) } : {}) }]
-    }) : nodes
     await registry.prepare(filter(blocks), fabric)
   }
   return {
     kind: registry.kind,
     descriptors,
-    types: () => registry.types().filter(type => allowed.has(type)),
+    types: () => registry.types().filter(type => allowed?.has(type) ?? false),
     warm: blocks => {
-      // Never speculate on executable modules. A registry with no modules
-      // can still prefetch the host's page data.
-      if (registry.kind === 'static' && registry.types().length === 0) registry.warm(blocks)
+      // Only trusted modules are fetched ahead; before the decisions are in,
+      // nothing executable is.
+      if (allowed) registry.warm(filter(blocks))
+      else if (registry.kind === 'static' && registry.types().length === 0) registry.warm(blocks)
     },
     prepare,
   }
