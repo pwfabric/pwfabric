@@ -1,7 +1,6 @@
 /**
  * Findings from measured app builds:
- *   F1 the navbar's call to action stays in the bar on a phone, beside the menu
- *      button (it was only inside the closed menu);
+ *   F1 a navbar with nothing to put in its menu draws no menu button;
  *   F2 a grid that asks for stretched cells passes the height on to its blocks;
  *   F7 the theme toggle's segments are icons on a phone; the select reads at
  *      body-small size; the block has no words of its own;
@@ -34,21 +33,15 @@ function tree(C: unknown, type: string, props: Record<string, unknown>, children
   return words ? <AppMessagesContext.Provider value={words}>{t}</AppMessagesContext.Provider> : t
 }
 
-describe('F1 navbar call to action on a phone', () => {
-  it('is drawn in the narrow bar, beside the menu button, and not again in the menu', () => {
-    const { container } = render(tree(NavbarBlock, 'navbar', { logoText: 'Shop', links: [{ label: 'Coffee', href: '/coffee' }], showCTA: true, ctaLabel: 'Cart', ctaHref: '/cart' }))
+describe('F1 navbar menu button', () => {
+  it('a bar with links draws the menu button in its narrow form', () => {
+    const { container } = render(tree(NavbarBlock, 'navbar', { logoText: 'Shop', links: [{ label: 'Coffee', href: '/coffee' }] }))
     const narrow = container.querySelector('div[data-pw-nav-narrow]')!
-    const cta = narrow.querySelector('[data-pw-nav-cta-narrow]') as HTMLAnchorElement
-    expect(cta.textContent).toBe('Cart')
-    expect(cta.getAttribute('href')).toBe('/cart')
-    expect(cta.style.minHeight).toBe('44px')
-    // The menu button comes after it.
     expect(narrow.querySelector('button[aria-expanded]')).not.toBeNull()
   })
 
-  it('a bar whose only extra is the CTA draws no menu button (nothing left to put in it)', () => {
-    const { container } = render(tree(NavbarBlock, 'navbar', { logoText: 'Shop', showCTA: true, ctaLabel: 'Cart', ctaHref: '/cart' }))
-    expect(container.querySelector('[data-pw-nav-cta-narrow]')).not.toBeNull()
+  it('a bar with nothing to put in the menu draws no menu button', () => {
+    const { container } = render(tree(NavbarBlock, 'navbar', { logoText: 'Shop' }))
     expect(container.querySelector('button[aria-expanded]')).toBeNull()
   })
 })

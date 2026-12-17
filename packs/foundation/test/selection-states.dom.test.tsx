@@ -14,7 +14,7 @@
  */
 import { describe, it, expect, afterEach } from 'vitest'
 import * as React from 'react'
-import { readFileSync, readdirSync } from 'node:fs'
+import { readFileSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { render, cleanup, fireEvent, act, screen } from '@testing-library/react'
@@ -305,71 +305,6 @@ describe('the motion tokens reach the blocks', () => {
   it('segmented: the selection moves at normal', () => {
     const { container } = mount(el(SegmentedControlBlock, 's', 'segmented-control', { options: [{ label: 'A', value: 'a' }] , allowNone: false }))
     expect(pills(container)[0]!.style.transition).toContain('var(--pw-duration-normal')
-  })
-})
-
-// ── shells ──────────────────────────────────────────────────────────────
-
-const PATTERNS = join(dirname(fileURLToPath(import.meta.url)), '..', 'atoms', 'patterns')
-type Node = { id: string; type: string; props?: Record<string, unknown>; layout?: Record<string, unknown>; style?: Record<string, unknown>; children?: Node[] }
-const shells = readdirSync(PATTERNS)
-  .filter((f) => /^shell-(topbar|bottombar|none)-.*.json$/.test(f)) // rail and composite: shells-rail.test.ts
-  .map((f) => ({ f, atom: JSON.parse(readFileSync(join(PATTERNS, f), 'utf8')) as { snippet: Node; chrome: string } }))
-
-/** The slot the pattern expander fills: the first node whose `children` is an empty array. */
-function findSlot(n: Node): Node | null {
-  if (Array.isArray(n.children) && n.children.length === 0) return n
-  for (const c of n.children ?? []) {
-    const hit = findSlot(c)
-    if (hit) return hit
-  }
-  return null
-}
-function pathTo(n: Node, target: Node, trail: Node[] = []): Node[] | null {
-  if (n === target) return [...trail, n]
-  for (const c of n.children ?? []) {
-    const hit = pathTo(c, target, [...trail, n])
-    if (hit) return hit
-  }
-  return null
-}
-const CHROME_TYPES = ['navbar', 'bottom-bar']
-
-describe('shells: the frame escapes the measure box, content is measured and guttered', () => {
-  it('there are 8 foundation shells', () => {
-    expect(shells).toHaveLength(8)
-  })
-  it.each(shells)('$f: the shell root is viewport-scoped at every width (navbar top = 0, full width)', ({ atom }) => {
-    // The runtime lifts only TOP-LEVEL blocks whose widthScope is viewport
-    // out of the padded 1280px box (renderer chunkByWidthScope); the shell is
-    // the top-level block, so the scope must sit on its root.
-    expect((atom.snippet.layout?.widthScope as Record<string, string>)?.xs).toBe('viewport')
-  })
-  it.each(shells)('$f: chrome sits on the root; the slot sits in a measured, guttered container', ({ atom }) => {
-    const root = atom.snippet
-    const all = (n: Node): Node[] => [n, ...(n.children ?? []).flatMap(all)]
-    const chrome = all(root).filter((c) => CHROME_TYPES.includes(c.type))
-    // Every navbar / bottom-bar is a DIRECT child of the root: full width.
-    for (const c of chrome) expect(root.children).toContain(c)
-    // The page slot is {{ID}}-main; a shell may carry further regions (a lead
-    // above it, bands after it) — each sits in the same measured container.
-    const slot = all(root).find((n) => n.id === '{{ID}}-main')!
-    expect(slot).toBeDefined()
-    expect(findSlot(root)).not.toBeNull()
-    const trail = pathTo(root, slot)!
-    const measured = trail.find((n) => typeof n.style?.paddingInline === 'string')
-    expect(measured, 'a container between the root and the slot carries the gutter').toBeDefined()
-    // ≥ 16px on a phone, the theme layout padding on desktop.
-    expect(measured!.style!.paddingInline).toBe('max(16px, var(--pw-layout-surface-padding, 24px))')
-    expect(measured!.style!.maxWidth).toBe('var(--pw-layout-container-max-width, 1280px)')
-    expect(measured!.style!.marginInline).toBe('auto')
-    expect(measured!.style!.width).toBe('100%')
-    // No chrome inside the measured box.
-    const inside = (n: Node): Node[] => [n, ...(n.children ?? []).flatMap(inside)]
-    expect(inside(measured!).some((n) => CHROME_TYPES.includes(n.type))).toBe(false)
-    for (const region of all(root).filter((n) => Array.isArray(n.children) && n.children.length === 0)) {
-      expect(inside(measured!)).toContain(region)
-    }
   })
 })
 

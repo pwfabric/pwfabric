@@ -391,9 +391,9 @@ describe('navbar', () => {
     expect(change?.payload?.action).toEqual({ type: 'setState', key: 'q', value: 'pilates' })
   })
 
-  it('no "Brand" and no "Get Started": unset brand is empty, a CTA without a label is not drawn', () => {
-    mount(el(NavbarBlock, 'nav', 'navbar', { showCTA: true }))
-    expect(document.body.textContent).not.toMatch(/Brand|Get Started/)
+  it('no "Brand": an unset brand is empty and links nowhere', () => {
+    mount(el(NavbarBlock, 'nav', 'navbar', {}))
+    expect(document.body.textContent).not.toMatch(/Brand/)
     expect(document.querySelector('a[href="#"]')).toBeNull()
   })
 
@@ -419,7 +419,7 @@ describe('navbar', () => {
   })
 
   it('one frame for every width: both forms are drawn, CSS picks one, viewport is not read', () => {
-    const props = { logoText: 'Balance', links, showCTA: true, ctaLabel: 'Join', account: { state: 'signed-in', name: 'Ada' } }
+    const props = { logoText: 'Balance', links, showSearch: true, searchPlaceholder: 'Find', account: { state: 'signed-in', name: 'Ada' } }
     const phone = mount(el(NavbarBlock, 'nav', 'navbar', props, undefined, PHONE)).container.innerHTML
     cleanup()
     const desk = mount(el(NavbarBlock, 'nav', 'navbar', props, undefined, { interactionMode: 'live', viewport: 'xl' })).container.innerHTML
@@ -434,7 +434,7 @@ describe('navbar', () => {
     // The wide row: links + the utility cluster; the narrow form: the menu button + drawer.
     const wide = [...document.querySelectorAll('[data-pw-nav-wide]')]
     expect(wide.some((n) => n.tagName === 'NAV' && n.textContent?.includes('About us'))).toBe(true)
-    expect(wide.some((n) => n.textContent?.includes('Join'))).toBe(true)
+    expect(wide.some((n) => n.querySelector('input[placeholder="Find"]'))).toBe(true)
     const narrow = [...document.querySelectorAll('[data-pw-nav-narrow]')]
     expect(narrow.some((n) => n.querySelector('button[aria-controls="nav-menu"]'))).toBe(true)
     expect(narrow.some((n) => n.id === 'nav-menu')).toBe(true)

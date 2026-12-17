@@ -1,10 +1,7 @@
 /**
- * Three defects. Each describe block fails against a build without its fix.
+ * Two defects. Each describe block fails against a build without its fix.
+ * (The brand-slot checks moved with the shells to the PhiWebs patterns pack.)
  *
- * Brand slot — `shell-none-flow` had an image-only brand: an app without a
- *   logo drew a dashed "⊟ Image" box where its name belonged.
- *   The bottom-bar shells had no brand at all; the only wordmark on screen came
- *   from a navbar the platform wrongly injected.
  * split-view — the detail body scrolled alone and the action area sat
  *   below it in an `overflow: hidden` box: 2713px of app in a 619px window
  *   (topbar-split-doc). On a phone only the list was shown, and with an
@@ -16,20 +13,13 @@
  */
 import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
 import * as React from 'react'
-import { readFileSync } from 'node:fs'
-import { join, dirname } from 'node:path'
-import { fileURLToPath } from 'node:url'
 import { render, screen, cleanup, fireEvent, act } from '@testing-library/react'
-import { BehaviorSurfaceProvider, resolveBlockExpressions } from '@pwfabric/runtime'
-import type { Block } from '@pwfabric/core'
+import { BehaviorSurfaceProvider } from '@pwfabric/runtime'
 import { FormBlock } from '../atoms/blocks/form/form/component.js'
 import { SegmentedControlBlock } from '../atoms/blocks/form/segmented-control/component.js'
 import { SplitViewBlock } from '../atoms/blocks/layout/split-view/component.js'
-import { ImageBlock } from '../atoms/blocks/media/image/component.js'
-import { NavbarBlock } from '../atoms/blocks/layout/navbar/component.js'
 import { applied } from '../../test-support/applied-props.js'
 
-const here = dirname(fileURLToPath(import.meta.url))
 
 afterEach(() => {
   cleanup()
@@ -62,159 +52,6 @@ function mount(tree: React.ReactNode): { events: Ev[]; rerender: (t: React.React
   const r = render(wrapIn(tree))
   return { events, rerender: (t) => r.rerender(wrapIn(t)) }
 }
-
-// ── brand slot ────────────────────────────────────────────────────────────────
-
-/**
- * Slot filling as a pattern expander does it (`fillTemplate`): a whole-value
- * token takes a non-string value as it is, every other token is text.
- */
-function fillTemplate(node: unknown, fill: Record<string, unknown>): unknown {
-  if (Array.isArray(node)) return node.map((n) => fillTemplate(n, fill))
-  if (typeof node === 'string') {
-    const whole = node.match(/^\{\{([A-Z0-9_]+)\}\}$/)
-    if (whole && whole[1] !== 'ID' && whole[1]! in fill && typeof fill[whole[1]!] !== 'string') return fill[whole[1]!]
-    return node.replace(/\{\{([A-Z0-9_]+)\}\}/g, (m, k: string) => (k === 'ID' ? 'shell' : k in fill ? String(fill[k]) : m))
-  }
-  if (!node || typeof node !== 'object') return node
-  return Object.fromEntries(Object.entries(node).map(([k, v]) => [k, fillTemplate(v, fill)]))
-}
-
-function walk(block: Block, out: Block[] = []): Block[] {
-  out.push(block)
-  for (const c of (block.children ?? []) as Block[]) walk(c, out)
-  return out
-}
-
-/** The shell as a visitor gets it: slots filled, then the runtime's visibility pass. */
-function shellAsRendered(name: string, fill: Record<string, unknown>): Block[] {
-  const atom = JSON.parse(readFileSync(join(here, '..', 'atoms', 'patterns', `${name}.json`), 'utf8'))
-  const filled = fillTemplate(atom.snippet, {
-    BAR_ITEMS: [{ label: 'Home', href: '/', icon: 'home' }],
-    ACTIVE: '/',
-    CRUMBS: [{ label: 'Home' }],
-    LEGAL: '© 2026',
-    ...fill,
-  }) as Block
-  return resolveBlockExpressions([filled], {}).flatMap((b) => walk(b))
-}
-
-const SHELLS = ['shell-none-flow', 'shell-bottombar-flow', 'shell-bottombar-grid', 'shell-bottombar-dense']
-
-describe('brand slot — every chrome-less and bottom-bar shell names the app in text', () => {
-  for (const shell of SHELLS) {
-    it(`${shell}: without a logo the name is text and no empty image box is drawn`, () => {
-      const blocks = shellAsRendered(shell, { BRAND: 'Balance Pilates', LOGO: '' })
-      const texts = blocks.filter((b) => b.type === 'text').map((b) => (b.props as { content?: string }).content)
-      expect(texts).toContain('Balance Pilates')
-      // The logo image stays in the tree (the nested-slot visibleWhen
-      // `{{length('{{LOGO}}') > 0}}` broke on a URL with a quote)
-      // and the image block itself draws NOTHING for an empty src when live.
-      for (const img of blocks.filter((b) => b.type === 'image')) {
-        const { container } = render(el(ImageBlock, img.id, 'image', img.props as Record<string, unknown>, undefined, { interactionMode: 'live' }))
-        expect(container.innerHTML).toBe('')
-      }
-    })
-
-    it(`${shell}: a logo, when given, is drawn beside the name`, () => {
-      const blocks = shellAsRendered(shell, { BRAND: 'Balance Pilates', LOGO: 'https://cdn.example.com/logo.png' })
-      const images = blocks.filter((b) => b.type === 'image')
-      expect(images).toHaveLength(1)
-      expect((images[0]!.props as { src?: string }).src).toBe('https://cdn.example.com/logo.png')
-      const texts = blocks.filter((b) => b.type === 'text').map((b) => (b.props as { content?: string }).content)
-      expect(texts).toContain('Balance Pilates')
-    })
-  }
-})
-
-// ── bottom-bar shells on a wide screen ────────────────────────────────────────
-
-/**
- * On a desktop the bottom-bar shells kept the bar: four tabs pinned to the
- * bottom of a 1440px window, the app had no top navigation and the sign-in
- * sat at the bottom edge. From md up the bar now hides and a navbar with the
- * same destinations takes the brand row; below md nothing changes.
- */
-const WIDE = ['md', 'lg', 'xl', '2xl']
-const BOTTOMBAR_SHELLS = ['shell-bottombar-flow', 'shell-bottombar-grid', 'shell-bottombar-dense']
-
-describe('bottom-bar shells: a bar on a phone, a top navbar from md up', () => {
-  for (const shell of BOTTOMBAR_SHELLS) {
-    const atom = JSON.parse(readFileSync(join(here, '..', 'atoms', 'patterns', `${shell}.json`), 'utf8'))
-    const ITEMS = [
-      { label: 'Home', href: '/', icon: 'home' },
-      { label: 'Menu', href: '/menu', icon: 'list' },
-    ]
-    const blocks = () => shellAsRendered(shell, { BRAND: 'Corner Cafe', LOGO: '', BAR_ITEMS: ITEMS, ACTIVE: '/menu' })
-
-    it(`${shell}: the bar hides from md up`, () => {
-      const bar = blocks().find((b) => b.type === 'bottom-bar')!
-      expect(bar.layout?.hideOn).toEqual(WIDE)
-    })
-
-    it(`${shell}: the brand row hides from md up and a navbar shows there with the same items`, () => {
-      const all = blocks()
-      const brand = all.find((b) => b.id === 'shell-brand')!
-      expect(brand.layout?.hideOn).toEqual(WIDE)
-      const navs = all.filter((b) => b.type === 'navbar')
-      expect(navs).toHaveLength(1)
-      const nav = navs[0]!
-      expect(nav.layout?.showOn).toEqual(WIDE)
-      expect(nav.props).toMatchObject({
-        logoText: 'Corner Cafe',
-        logoSrc: '',
-        links: ITEMS,
-        activeHref: '/menu',
-        contentMaxWidth: 'var(--pw-layout-container-max-width, 1280px)',
-      })
-      // its contents line up with the page column: the same width and the same inset
-      const content = all.find((b) => b.id === 'shell-content')!
-      expect((nav.style as Record<string, unknown>)['--pw-navbar-padding-inline']).toBe((content.style as Record<string, unknown>)['paddingInline'])
-      expect(nav.props).toMatchObject({ contentMaxWidth: (content.style as Record<string, unknown>)['maxWidth'] })
-      // a sibling of the brand row in the shell's column, above the page
-      const top = (all[0]!.children ?? []) as Block[]
-      const at = (id: string) => top.findIndex((b) => b.id === id)
-      expect(at(nav.id)).toBeGreaterThanOrEqual(0)
-      expect(at(nav.id)).toBeLessThan(at('shell-content'))
-    })
-
-    it(`${shell}: from md up the brand is the logo OR the name, never both (a logo carries the name)`, () => {
-      const navOf = (fill: Record<string, unknown>) => {
-        const all = shellAsRendered(shell, { BRAND: 'Corner Cafe', BAR_ITEMS: ITEMS, ACTIVE: '/menu', ...fill })
-        const nav = all.find((b) => b.type === 'navbar')!
-        expect((nav.props as Record<string, unknown>)['logoCarriesName']).toBe(true)
-        return render(el(NavbarBlock, nav.id, 'navbar', nav.props as Record<string, unknown>, undefined, { interactionMode: 'live' })).container
-      }
-      const withLogo = navOf({ LOGO: 'https://cdn.example.com/wordmark.svg' })
-      const img = withLogo.querySelector('img[src="https://cdn.example.com/wordmark.svg"]')!
-      expect(img.getAttribute('alt')).toBe('Corner Cafe')
-      expect(withLogo.textContent).not.toContain('Corner Cafe')
-      cleanup()
-      const noLogo = navOf({ LOGO: '' })
-      expect(noLogo.querySelector('img')).toBeNull()
-      expect(noLogo.textContent).toContain('Corner Cafe')
-    })
-
-    it(`${shell}: the bar's items are links the navbar declares (no key it does not read)`, () => {
-      const schema = (path: string, prop: string) =>
-        (JSON.parse(readFileSync(join(here, '..', 'atoms', 'blocks', path, 'manifest.json'), 'utf8')).definition.props as { name: string; jsonSchema: { items: { properties: Record<string, unknown> } } }[]).find((x) => x.name === prop)!.jsonSchema.items.properties
-      const linkKeys = Object.keys(schema('layout/navbar', 'links'))
-      for (const key of Object.keys(schema('layout/bottom-bar', 'items'))) expect(linkKeys).toContain(key)
-    })
-
-    it(`${shell}: lists navbar in usesBlocks and tells the app to place the account in both`, () => {
-      expect(atom.usesBlocks).toContain('navbar')
-      const said = JSON.stringify(atom.knowledge)
-      expect(said).toContain('\\"placement\\": [\\"bottom-bar\\", \\"navbar\\"]')
-      expect(said).not.toContain('Adding a top bar too')
-    })
-
-    it(`${shell}: mobileCollapse says the bar becomes a top bar from md up`, () => {
-      expect(atom.mobileCollapse).toMatch(/768px/)
-      expect(atom.mobileCollapse).not.toMatch(/on desktop the bar stays put/)
-    })
-  }
-})
 
 // ── split-view on a phone and with scroll ─────────────────────────────────────
 

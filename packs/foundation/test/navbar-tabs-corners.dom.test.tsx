@@ -1,10 +1,10 @@
 /**
- * The navbar's buttons and search box, and the tabs, have corners of their own.
+ * The navbar's search box and the tabs have corners of their own.
  *
  * They read the theme's general corner (`--pw-border-radius`), so a theme
- * could not give the navbar pill buttons, or the tabs square pills, without
+ * could not give the navbar a pill search box, or the tabs square pills, without
  * changing every card and input. Each now reads a declared look token first
- * (`blocks.navbar.buttonRadius` / `searchRadius`, `blocks.tabs.radius` /
+ * (`blocks.navbar.searchRadius`, `blocks.tabs.radius` /
  * `verticalRadius`) and falls back to the corner it read before, so a theme
  * that sets none draws exactly as before.
  */
@@ -48,14 +48,10 @@ const declared = (dir: string, name: string): string => {
 }
 
 describe('navbar corners', () => {
-  const props = { logoText: 'Acme', logoHref: '/', showCTA: true, ctaLabel: 'Start', ctaHref: '/start', secondaryCtaLabel: 'Sign in', secondaryCtaHref: '/in', showSearch: true, searchPlaceholder: 'Search' }
+  const props = { logoText: 'Acme', logoHref: '/', showSearch: true, searchPlaceholder: 'Search' }
 
-  it('both call-to-action buttons read buttonRadius, then the theme corner', () => {
-    expect(declared('layout/navbar', 'buttonRadius')).toBe('var(--pw-border-radius)')
-    const c = mount(NavbarBlock, 'navbar', props)
-    const ctas = [...c.querySelectorAll('a')].filter((a) => a.textContent === 'Start' || a.textContent === 'Sign in')
-    expect(ctas.length).toBeGreaterThanOrEqual(2)
-    for (const a of ctas) expect(a.style.borderRadius).toBe('var(--pw-navbar-button-radius, var(--pw-border-radius))')
+  it('declares no button corner: the bar draws no buttons of its own', () => {
+    expect(tokensOf('layout/navbar').some((t) => t.name === 'buttonRadius')).toBe(false)
   })
 
   it('the search box reads searchRadius, then the theme corner', () => {

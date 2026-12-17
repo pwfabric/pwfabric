@@ -1,7 +1,7 @@
 /**
  * Foundation 3.7.2: in the narrow form (below 768px, or collapsed at any
  * width) the bar ends with one group: the children placed in the bar (those not
- * in menuChildren), the call to action and the menu button sit together at the
+ * in menuChildren), the account and the menu button sit together at the
  * inline end.
  *
  * With the bar's space-between alone, a children slot between the brand and
@@ -27,7 +27,7 @@ afterEach(() => {
 
 type AnyBlock = React.FC<Record<string, unknown>>
 const links = ['Features', 'Pricing', 'Documentation'].map((label) => ({ label, href: `/${label.toLowerCase()}` }))
-const cta = { showCTA: true, ctaLabel: 'Get a quote', ctaHref: '/quote' }
+const account = { account: { state: 'signed-in', name: 'Ada' } }
 
 /** The bar with a child it keeps (two account buttons) and, optionally, a child in the menu. */
 function tree(extra: Record<string, unknown>, withChild: boolean): React.ReactElement {
@@ -75,8 +75,8 @@ describe('navbar narrow form: one trailing group at the inline end', () => {
 
   const cases = [
     { name: 'bar children only', extra: {}, child: true },
-    { name: 'bar children and a call to action', extra: cta, child: true },
-    { name: 'a call to action only (the 3.7.1 case)', extra: cta, child: false },
+    { name: 'bar children and the account', extra: account, child: true },
+    { name: 'the account only', extra: account, child: false },
   ]
   for (const c of cases) {
     it(`collapsed with ${c.name}: the trailing items are adjacent and nothing that draws a box follows them`, () => {
@@ -101,7 +101,7 @@ describe('navbar narrow form: one trailing group at the inline end', () => {
       const after = items.slice(items.indexOf(group) + 1)
       expect(after.map((n) => `${n.tagName}:${n.hasAttribute('data-pw-nav-narrow')}:${n.hasAttribute('data-pw-nav-open')}`)).toEqual(['NAV:true:false'])
       expect(group.querySelector('button[aria-controls="nav-menu"]')).not.toBeNull()
-      expect(group.querySelector('[data-pw-nav-cta-narrow]') !== null).toBe('showCTA' in c.extra)
+      expect(group.querySelector('button[aria-haspopup]') !== null).toBe('account' in c.extra)
     })
   }
 })

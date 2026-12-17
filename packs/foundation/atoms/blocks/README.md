@@ -31,7 +31,7 @@ blocks live in `widgets`):
 | `layout` | arrangement | container, grid, section, spacer, split-view, navbar, app-rail, bottom-bar, sidebar, table-of-contents |
 | `control` | one action | button, link, icon, badge, avatar, chip, breadcrumb, divider, dropdown, pagination, theme-toggle, language-switch (copy-button, like-button in widgets) |
 | `form` | input | form, field, input, textarea, select, checkbox, radio, toggle, slider, date-input, number-stepper, file-dropzone, segmented-control (combobox, otp-input, tag-input, rich-text-editor in widgets) |
-| `data` | data made visible | table, list, definition-list, progress (bar or ring), skeleton (repeater, money, chart, rating, calendar-month, world-clock in widgets) |
+| `data` | data made visible | table, list, definition-list, progress (bar or ring), skeleton (money, chart, rating, calendar-month, world-clock in widgets) |
 | `feedback` | status | toast, spinner (consent-banner in widgets) |
 | `overlay` | above the page | modal, drawer, popover, tooltip, command-palette |
 | `container` | holds children with a grammar | card, accordion, tabs, tree-view |
@@ -100,8 +100,10 @@ gate requires it.
 A thing is a **block** only if it has runtime behaviour, render logic JSON
 cannot express (array→N, cell types, a chart, a ticking clock), or an
 a11y/theme contract that must live in one place. Pure
-arrangement is a **pattern** (`../patterns/`). The catalogue carries 70
-blocks: 55 in foundation and 19 in widgets (`pack-map.json`).
+arrangement is a **pattern**: from engine 5.0 the patterns are the PhiWebs
+patterns pack's (`@pwpack/phiwebs/patterns`), not foundation's. A list is any
+block with `repeat` (with `repeatEmpty` and `repeatLoading`); widgets has no
+repeater from 5.0.
 
 ## Label weight follows the theme voice
 
@@ -155,8 +157,6 @@ holds); `hideWhenEmpty` removes the slot in every case.
 - **split-view** reads records through `idKey` / `titleKey` / `metaKey`
   / `excerptKey` / `bodyKey` / `entriesKey`; `autoSelect` (off when an
   `emptyLabel` is given) stops it forcing the first row.
-- **repeater** `layout: "inline"` wraps items (or repeated template
-  children) as chips.
 
 ## Narrow-viewport text
 

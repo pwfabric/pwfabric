@@ -1,7 +1,7 @@
 import * as React from 'react'
 import type { BlockDefinition } from '@pwfabric/core'
 import type { BlockComponent } from '../../../lib/component-types.js'
-import { HIT_AREA_CSS, ICON_PATHS, iconOf, NAV_LINK_CSS, PRESS_CSS, SKIP_LINK_CSS, langOf, safeHref, listOf, skipTargetOf, textOf } from '../../../lib/_shared-utils.js'
+import { HIT_AREA_CSS, ICON_PATHS, iconOf, NAV_LINK_CSS, SKIP_LINK_CSS, langOf, safeHref, listOf, skipTargetOf, textOf } from '../../../lib/_shared-utils.js'
 import { SURFACE_EVENTS } from '@pwfabric/contracts'
 import { useSurfaceEvents, useSurfaceId } from '../../../lib/hooks.js'
 import { createSkipLink, useAppMessage } from '@pwfabric/runtime'
@@ -27,7 +27,7 @@ const NAV_BRAND_TOUCH_CSS = '@media (max-width: 640px), (pointer: coarse) { [dat
   ':root:has([data-pw-position] > [data-pw-navbar]) { scroll-padding-top: var(--pw-sticky-top-offset, 64px); }' +
   SKIP_LINK_CSS
 
-/** The narrow bar's trailing group (children placed in the bar, then the CTA and menu button), held at the inline end. */
+/** The narrow bar's trailing group (children placed in the bar, then the account and menu button), held at the inline end. */
 function narrowTrailCss(bar: string): string {
   return (
     ` ${bar} > [data-pw-nav-children], ${bar} > div[data-pw-nav-narrow] { margin-inline-start: auto !important; }` +
@@ -53,12 +53,12 @@ const NAV_FORM_CSS =
   '[data-pw-navbar][data-pw-nav-collapsed] { flex-wrap: wrap; } [data-pw-navbar][data-pw-nav-collapsed] [data-pw-nav-wide] { display: none !important; }' +
   // The menu's <nav> is a box only while the drawer is open (a full-width row under the bar).
   // Closed it draws no box, as on a phone: a closed but displayed nav was an empty third
-  // flex item at the bar's end, and space-between put the call to action and the menu
-  // button in the middle of a collapsed bar wider than 768px.
+  // flex item at the bar's end, and space-between put the menu button in the middle of a
+  // collapsed bar wider than 768px.
   ' [data-pw-navbar][data-pw-nav-collapsed] div[data-pw-nav-narrow] { display: flex !important; } [data-pw-navbar][data-pw-nav-collapsed] nav[data-pw-nav-narrow] { display: contents !important; }' +
   ' [data-pw-navbar][data-pw-nav-collapsed] nav[data-pw-nav-narrow][data-pw-nav-open] { display: block !important; }' +
   // THE NARROW BAR ENDS WITH ONE GROUP: what the app placed in the bar (children not in
-  // menuChildren), the call to action and the menu button sit together at the inline end.
+  // menuChildren), the account and the menu button sit together at the inline end.
   // The first of them takes the free space (an auto margin), the next keeps the group's 12px.
   // With space-between alone, children placed in the bar floated mid-bar (174px from the menu
   // button at 700px, 185px on a collapsed bar at 768px).
@@ -120,12 +120,6 @@ export interface NavbarProps {
    * narrow form for every look.
    */
   readonly look?: 'bar' | 'stacked' | 'centered'
-  readonly showCTA: boolean
-  readonly ctaLabel: string
-  readonly ctaHref?: string
-  /** Secondary (ghost) CTA before the primary one; renders only when its label is set. */
-  readonly secondaryCtaLabel?: string
-  readonly secondaryCtaHref?: string
   readonly backgroundColor?: string
   readonly avatarName?: string
   readonly avatarSrc?: string
@@ -134,10 +128,6 @@ export interface NavbarProps {
   readonly searchPlaceholder?: string
   /** State key the submitted search query is written to (`{{state.<key>}}` in a source filter). */
   readonly searchStateKey?: string
-  readonly socialLinks: readonly NavSocialLink[]
-  readonly secondaryLogoText?: string
-  /** A short word beside the logo text, quieter than it, inside the same link ("PWFabric engine"). */
-  readonly logoTagline?: string
   /** The id of the page's main content: a "Skip to content" link, the first keyboard stop, shown only when focused. */
   readonly skipTo?: string
   /** The skip link's word. Unset: the app's ui.skipToContent. */
@@ -152,19 +142,10 @@ export interface NavbarProps {
    * they are. Unset: every child stays in the bar.
    */
   readonly menuChildren?: readonly string[]
-  /**
-   * Where the call to action goes in the narrow form (below 768px, or when the
-   * links do not fit). `bar` (default): beside the menu button. `menu`: out of
-   * the bar, at the end of the drawer as a full-width button. A wide screen
-   * keeps it in the bar either way.
-   */
-  readonly narrowCta?: 'bar' | 'menu'
   /** Keep the bar's contents within this width, centred, while its background and line stay full width (the page's own width, e.g. 1440). */
   readonly contentMaxWidth?: number | string
   /** Height of the logo picture: a number is px, a string a CSS length ("2.5rem"). Unset: 28px. */
   readonly logoHeight?: number | string
-  /** Small, muted, non-interactive status nodes at the front of the right cluster ("24°C İstanbul"). */
-  readonly rightInfo: readonly NavInfoSlot[]
   /**
    * The visitor of a published app, injected by the runner: an account menu
    * or a "Sign in" button. Wins over `avatarName`/`avatarSrc`. Read through `readAccount`.
@@ -173,8 +154,6 @@ export interface NavbarProps {
 }
 
 export type NavLink = NavLinkData
-export type NavSocialLink = NavSocialLinkData
-export type NavInfoSlot = NavInfoSlotData
 
 // ============================================================
 // DEFINITION
@@ -189,13 +168,8 @@ export const navbarDefinition: BlockDefinition = {
     logoText: '',
     links: [],
     alignment: 'right',
-    showCTA: false,
-    ctaLabel: '',
-    ctaHref: '#',
     showSearch: false,
     searchPlaceholder: 'Search…',
-    socialLinks: [],
-    rightInfo: [],
   },
   defaultLayout: { span: { xs: 4, sm: 8, md: 8, lg: 12 } },
   canHaveChildren: false,
@@ -239,19 +213,6 @@ interface NavLinkData {
   items?: NavSubLinkData[]
   megaColumns?: NavMegaColumnData[]
   feature?: NavFeatureTileData
-}
-
-interface NavSocialLinkData {
-  icon: string
-  href?: string
-  /** The link's name for a screen reader and its tooltip ("GitHub"). Unset: the icon's name. */
-  label?: string
-}
-
-interface NavInfoSlotData {
-  label?: string
-  value: string
-  icon?: string
 }
 
 /** What a nav link takes from the bar: its current state and style, and the bar's handlers. */
@@ -615,40 +576,6 @@ const NavLinkItem: React.FC<{ link: NavLinkData; kit: NavLinkKit }> = ({ link, k
   )
 }
 
-/**
- * The ghost CTA: a transparent text button with a subtle hover tint. Driven by
- * hover state because inline styles can't express `:hover`. In inert
- * (editor/preview) mode `handleNavClick` suppresses real navigation and emits a
- * `navigate` event — same posture as the primary CTA and the links. Module
- * scope, like NavLinkItem: a component made in render is redrawn every render.
- */
-const GhostCta: React.FC<{
-  href: string
-  label: string | undefined
-  baseStyle: React.CSSProperties
-  onNavClick: (href: string) => (e: React.MouseEvent<HTMLAnchorElement>) => void
-  extra?: React.CSSProperties
-}> = ({ href, label, baseStyle, onNavClick, extra }) => {
-  const [hover, setHover] = React.useState(false)
-  return (
-    <a
-      href={safeHref(href)}
-      onClick={onNavClick(href)}
-      onMouseEnter={() => setHover(true)}
-      onMouseLeave={() => setHover(false)}
-      style={{
-        ...baseStyle,
-        // currentColor-based tint: visible on light AND primary-dark navbars
-        // (the old rgba(0,0,0,.05) vanished on a dark bar).
-        backgroundColor: hover ? 'color-mix(in srgb, currentColor 12%, transparent)' : 'transparent',
-        ...extra,
-      }}
-    >
-      {label}
-    </a>
-  )
-}
-
 const WIDTH_UNITS = 'px|rem|em|ch|ex|vmin|vmax|dvw|dvh|svw|svh|lvw|lvh|vw|vh|%'
 const WIDTH_NUMBER = new RegExp(`(?:\\d*\\.)?\\d+(?:${WIDTH_UNITS})?(?![a-z0-9])`, 'gi')
 
@@ -685,7 +612,7 @@ export const NavbarBlock: BlockComponent = ({ props, block, context, children })
   const userWord = useAppMessage('ui.avatar.user', '')
   const { emit } = useSurfaceEvents()
   const surfaceId = useSurfaceId()
-  // Unset means no text: "Brand" and "Get Started" reached visitors.
+  // Unset means no text: a stock "Brand" reached visitors.
   const p = props as unknown as NavbarProps
   const logoText = textOf(p.logoText)
   const logoSrc = props.logoSrc as string | undefined
@@ -759,15 +686,6 @@ export const NavbarBlock: BlockComponent = ({ props, block, context, children })
   const lang = langOf(props.lang)
   const alignment = p.alignment
   const look = p.look === 'stacked' || p.look === 'centered' ? p.look : undefined
-  const ctaLabel = textOf(p.ctaLabel).trim()
-  // showCTA with no label draws nothing — never a button reading "Get Started".
-  const showCTA = p.showCTA && ctaLabel !== ''
-  // The call to action in the drawer instead of the narrow bar (narrowCta: "menu").
-  const ctaInMenu = showCTA && p.narrowCta === 'menu'
-  const ctaHref = (props.ctaHref as string | undefined) ?? ''
-  const secondaryCtaLabel = textOf(p.secondaryCtaLabel) || undefined
-  const secondaryCtaHref = (props.secondaryCtaHref as string | undefined) ?? ''
-  const hasSecondaryCta = Boolean(secondaryCtaLabel)
   const backgroundColor = (props.backgroundColor as string) ?? 'var(--pw-color-card)'
   const avatarName = textOf(p.avatarName) || undefined
   const avatarSrc = props.avatarSrc as string | undefined
@@ -777,22 +695,10 @@ export const NavbarBlock: BlockComponent = ({ props, block, context, children })
 
   const showSearch = p.showSearch
   const searchPlaceholder = p.searchPlaceholder ?? 'Search…'
-  const socialLinks = listOf<NavSocialLinkData>(p.socialLinks)
-  const secondaryLogoText = textOf(p.secondaryLogoText) || undefined
-  const logoTagline = textOf(p.logoTagline) || undefined
   const skipTo = skipTargetOf(p.skipTo)
   const skipWord = useAppMessage('ui.skipToContent', '')
   const skipLabel = textOf(p.skipLinkLabel) || skipWord
-  const rightInfo = listOf<NavInfoSlotData>(p.rightInfo)
-  const hasUtility =
-    showCTA ||
-    hasSecondaryCta ||
-    hasAvatar ||
-    Boolean(account) ||
-    showSearch ||
-    socialLinks.length > 0 ||
-    Boolean(secondaryLogoText) ||
-    rightInfo.length > 0
+  const hasUtility = hasAvatar || Boolean(account) || showSearch
 
   const avatarInitials = (avatarName ?? '')
     .split(' ')
@@ -835,20 +741,6 @@ export const NavbarBlock: BlockComponent = ({ props, block, context, children })
   )
 
   const isInert = context?.interactionMode === 'inert'
-
-  const renderSecondaryLogo = (): React.ReactElement => (
-    <span
-      style={{
-        fontWeight: 700,
-        fontSize: 'var(--pw-font-size-base)',
-        color: 'var(--pw-color-text)',
-        whiteSpace: 'nowrap',
-        flex: '0 0 auto',
-      }}
-    >
-      {secondaryLogoText}
-    </span>
-  )
 
   // The search box answers Enter: it emits a `search` click event
   // carrying the query, and writes `searchStateKey` when one is given, so a data
@@ -936,50 +828,8 @@ export const NavbarBlock: BlockComponent = ({ props, block, context, children })
     </form>
   )
 
-  const renderSocial = (item: NavSocialLinkData, i: number): React.ReactElement => {
-    const paths = iconOf(item.icon, context.icons) ?? ICON_PATHS.circle ?? []
-    const icon = (
-      <svg
-        width={18}
-        height={18}
-        viewBox="0 0 24 24"
-        fill="none"
-        stroke="currentColor"
-        strokeWidth={2}
-        strokeLinecap="round"
-        strokeLinejoin="round"
-        aria-hidden="true"
-        dangerouslySetInnerHTML={{ __html: paths.join('') }}
-      />
-    )
-    const iconStyle: React.CSSProperties = {
-      display: 'inline-flex',
-      alignItems: 'center',
-      justifyContent: 'center',
-      width: '32px',
-      height: '32px',
-      borderRadius: 'var(--pw-border-radius)',
-      color: 'var(--pw-color-text-muted)',
-      flex: '0 0 auto',
-      textDecoration: 'none',
-    }
-    const href = safeHref(item.href) ?? '#'
-    return (
-      <a
-        key={i}
-        href={href}
-        onClick={handleNavClick(href)}
-        aria-label={item.label || item.icon}
-        title={item.label || item.icon}
-        style={iconStyle}
-      >
-        {icon}
-      </a>
-    )
-  }
-
-  // A tiny inline icon used by info-slots and mega-menu rows. Falls back to the
-  // `circle` glyph for unknown names, exactly like renderSocial.
+  // A tiny inline icon used by mega-menu rows. Falls back to the `circle` glyph
+  // for unknown names.
   const renderInlineIcon = (name: string, dim: number): React.ReactElement => {
     const paths = iconOf(name, context.icons) ?? ICON_PATHS.circle ?? []
     return (
@@ -998,28 +848,6 @@ export const NavbarBlock: BlockComponent = ({ props, block, context, children })
       />
     )
   }
-
-  // Free info-slot node: muted, non-interactive status text (optional icon +
-  // optional label + value). Plain — no border, no hover, no link.
-  const renderInfoSlot = (item: NavInfoSlotData, i: number): React.ReactElement => (
-    <span
-      key={i}
-      style={{
-        display: 'inline-flex',
-        alignItems: 'center',
-        gap: '5px',
-        flex: '0 0 auto',
-        fontSize: 'var(--pw-font-size-sm)',
-        color: 'var(--pw-color-text-muted)',
-        whiteSpace: 'nowrap',
-        lineHeight: 1,
-      }}
-    >
-      {item.icon && renderInlineIcon(item.icon, 14)}
-      {item.label && <span style={{ fontWeight: 500 }}>{item.label}</span>}
-      <span style={{ color: 'var(--pw-color-text)', fontWeight: 600 }}>{item.value}</span>
-    </span>
-  )
 
   const [mobileOpen, setMobileOpen] = React.useState(false)
   const menuButtonRef = React.useRef<HTMLButtonElement | null>(null)
@@ -1069,7 +897,7 @@ export const NavbarBlock: BlockComponent = ({ props, block, context, children })
     }
   }, [sticky])
   // TOO MANY LINKS FOR THE ROW: THE MENU, NOT A SECOND LINE. On a wide screen
-  // the links wrapped under each other (six links at 1440 with a CTA) and the
+  // the links wrapped under each other (six long links at 1440) and the
   // bar grew a ragged second row. When the links break onto a second line, or
   // the bar runs past its own width, the bar draws its narrow form (the menu
   // button and the drawer) at that width; it returns to the row once the bar is
@@ -1105,7 +933,7 @@ export const NavbarBlock: BlockComponent = ({ props, block, context, children })
   // open, in the links row otherwise. An open drawer left behind when the bar
   // widens to its row form (the drawer is hidden there) is closed, so the child
   // comes back to the row instead of staying in a hidden drawer.
-  const hasMenuNodes = menuNodes.length > 0 || ctaInMenu
+  const hasMenuNodes = menuNodes.length > 0
   React.useEffect(() => {
     if (!mobileOpen || !hasMenuNodes || collapsed || typeof window === 'undefined' || typeof window.matchMedia !== 'function') return
     const wide = window.matchMedia('(min-width: 768px)')
@@ -1118,7 +946,7 @@ export const NavbarBlock: BlockComponent = ({ props, block, context, children })
   }, [mobileOpen, hasMenuNodes, collapsed])
   const stickyOffsetCss = (
     <style>
-      {(sticky ? 'html{scroll-padding-top:var(--pw-sticky-top-offset,64px)}' : '') + HIT_AREA_CSS + PRESS_CSS + NAV_LINK_CSS + NAV_BRAND_TOUCH_CSS + NAV_FORM_CSS}
+      {(sticky ? 'html{scroll-padding-top:var(--pw-sticky-top-offset,64px)}' : '') + HIT_AREA_CSS + NAV_LINK_CSS + NAV_BRAND_TOUCH_CSS + NAV_FORM_CSS}
     </style>
   )
   /** A drawer link closes the drawer on the way out. */
@@ -1154,7 +982,6 @@ export const NavbarBlock: BlockComponent = ({ props, block, context, children })
           <img src={logoSrc} alt={nameInLogo ? logoText : ''} height={logoHeightPx} loading="eager" decoding="async" style={{ height: logoHeight, width: 'auto', objectFit: 'contain' }} />
         )}
         {nameInLogo ? null : logoText}
-        {logoTagline && <span data-pw-nav-tagline="" style={taglineStyle}>{logoTagline}</span>}
       </>
     )
     if (!logoHref) return <span style={logoStyle} data-pw-nav-brand="">{inner}</span>
@@ -1224,20 +1051,9 @@ export const NavbarBlock: BlockComponent = ({ props, block, context, children })
     color: 'var(--pw-navbar-logo-ink, var(--pw-color-text))',
     letterSpacing: 'var(--pw-navbar-logo-letter-spacing, 0px)',
     display: 'flex',
-    alignItems: logoTagline ? 'baseline' : 'center',
-    gap: logoTagline ? '0.4rem' : '8px',
+    alignItems: 'center',
+    gap: '8px',
     textDecoration: 'none',
-  }
-
-  /** The tagline: smaller, lighter and fainter than the name it follows. */
-  // Fainter by the bar's own muted ink, not by opacity: 55% of the text read
-  // 3.73–4.43:1 on the stock light themes (zinc 4.41 measured); the muted
-  // token is held at 4.5:1 or more against the bar it paints on.
-  const taglineStyle: React.CSSProperties = {
-    fontSize: '0.85em',
-    fontWeight: 500,
-    letterSpacing: 'normal',
-    color: 'var(--pw-color-text-muted)',
   }
 
   const linksStyle: React.CSSProperties = {
@@ -1253,34 +1069,6 @@ export const NavbarBlock: BlockComponent = ({ props, block, context, children })
       alignment === 'center' ? 'center' : alignment === 'left' ? 'flex-start' : 'flex-end',
     flex: 1,
     margin: '0 24px',
-  }
-
-  const ctaStyle: React.CSSProperties = {
-    backgroundColor: 'var(--pw-color-primary)',
-    color: 'var(--pw-color-text-on-primary)',
-    padding: '8px 16px',
-    borderRadius: 'var(--pw-navbar-button-radius, var(--pw-border-radius))',
-    border: 'none',
-    cursor: 'pointer',
-    fontWeight: 500,
-    fontSize: 'var(--pw-font-size-sm)',
-    textDecoration: 'none',
-    display: 'inline-block',
-  }
-
-  // Ghost / text CTA — transparent background, no solid fill, theme text colour.
-  // Distinct from the primary (filled) CTA so the two read as a hierarchy.
-  const ghostCtaStyle: React.CSSProperties = {
-    backgroundColor: 'transparent',
-    color: 'var(--pw-color-text)',
-    padding: '8px 16px',
-    borderRadius: 'var(--pw-navbar-button-radius, var(--pw-border-radius))',
-    border: 'none',
-    cursor: 'pointer',
-    fontWeight: 500,
-    fontSize: 'var(--pw-font-size-sm)',
-    textDecoration: 'none',
-    display: 'inline-block',
   }
 
   const linkTextStyle: React.CSSProperties = {
@@ -1416,19 +1204,10 @@ export const NavbarBlock: BlockComponent = ({ props, block, context, children })
   }
 
   // NO DRAWER WITHOUT CONTENT. A bar with nothing to put in the drawer (no
-  // links, no search, social, info, second wordmark or CTA) draws no menu
+  // links, no search, no menu children) draws no menu
   // button: a phone visitor met a hamburger that opened an empty panel. The
   // account control stays in the bar either way.
-  const hasDrawer =
-    links.length > 0 ||
-    drawerLinks.length > 0 ||
-    Boolean(secondaryLogoText) ||
-    showSearch ||
-    socialLinks.length > 0 ||
-    rightInfo.length > 0 ||
-    hasSecondaryCta ||
-    menuNodes.length > 0 ||
-    ctaInMenu
+  const hasDrawer = links.length > 0 || drawerLinks.length > 0 || showSearch || menuNodes.length > 0
 
   /**
    * The children that belong in the menu, in the drawer: after the links, under
@@ -1527,42 +1306,8 @@ export const NavbarBlock: BlockComponent = ({ props, block, context, children })
         )
       })}
       {menuNodes.length > 0 && renderDrawerMenuChildren()}
-      {/* The drawer carries what the wide bar carries: the second wordmark,
-          the search box and the social icons, so a phone visitor reaches
-          them too. */}
-      {secondaryLogoText && renderSecondaryLogo()}
+      {/* The drawer carries the wide bar's search box, so a phone visitor reaches it too. */}
       {showSearch && renderSearch('-menu')}
-      {socialLinks.length > 0 && (
-        <div style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: '4px' }}>
-          {socialLinks.map((item, i) => renderSocial(item, i))}
-        </div>
-      )}
-      {rightInfo.length > 0 && (
-        <div
-          style={{
-            display: 'flex',
-            flexWrap: 'wrap',
-            alignItems: 'center',
-            gap: '14px',
-            paddingTop: '4px',
-          }}
-        >
-          {rightInfo.map((item, i) => renderInfoSlot(item, i))}
-        </div>
-      )}
-      {hasSecondaryCta && <GhostCta href={secondaryCtaHref} label={secondaryCtaLabel} baseStyle={ghostCtaStyle} onNavClick={handleNavClick} extra={{ textAlign: 'center' }} />}
-      {/* narrowCta "menu": the call to action closes the drawer, full width, a 44px target. */}
-      {ctaInMenu && (
-        <a
-          href={safeHref(ctaHref)}
-          data-pw-nav-cta-menu=""
-          data-pw-press=""
-          onClick={handleDrawerClick(ctaHref)}
-          style={{ ...ctaStyle, display: 'flex', alignItems: 'center', justifyContent: 'center', textAlign: 'center', minHeight: '44px', boxSizing: 'border-box', whiteSpace: 'normal', overflowWrap: 'anywhere', marginTop: '8px' }}
-        >
-          {ctaLabel}
-        </a>
-      )}
     </div>
   )
 
@@ -1609,24 +1354,7 @@ export const NavbarBlock: BlockComponent = ({ props, block, context, children })
         // The cluster keeps to the right edge (an auto margin), whatever else sits in the bar: with no links
         // and a placed child, space-between put it in the middle.
         <div data-pw-nav-wide="" style={{ display: 'flex', alignItems: 'center', gap: '16px', flex: '0 0 auto', marginInlineStart: 'auto' }}>
-          {secondaryLogoText && renderSecondaryLogo()}
-          {rightInfo.length > 0 && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '14px', flex: '0 0 auto' }}>
-              {rightInfo.map((item, i) => renderInfoSlot(item, i))}
-            </div>
-          )}
           {showSearch && renderSearch('')}
-          {socialLinks.length > 0 && (
-            <div style={{ display: 'flex', alignItems: 'center', gap: '4px', flex: '0 0 auto' }}>
-              {socialLinks.map((item, i) => renderSocial(item, i))}
-            </div>
-          )}
-          {hasSecondaryCta && <GhostCta href={secondaryCtaHref} label={secondaryCtaLabel} baseStyle={ghostCtaStyle} onNavClick={handleNavClick} />}
-          {showCTA && (
-            <a href={safeHref(ctaHref)} style={ctaStyle} onClick={handleNavClick(ctaHref)} data-pw-press="">
-              {ctaLabel}
-            </a>
-          )}
           {hasAvatar && renderAvatar(36)}
           {renderAccount(false)}
         </div>
@@ -1642,16 +1370,6 @@ export const NavbarBlock: BlockComponent = ({ props, block, context, children })
         </div>
       )}
       <div data-pw-nav-narrow="" style={{ display: 'flex', alignItems: 'center', gap: '12px', minWidth: 0 }}>
-        {/* THE CALL TO ACTION STAYS IN THE BAR ON A PHONE, beside the menu
-            button: behind the menu a phone visitor never saw it (a shop's
-            cart, a "Book" button). Compact, on one line. */}
-        {showCTA && !ctaInMenu && (
-          // A label longer than the room wraps (a long Turkish word breaks
-          // anywhere) and the button grows taller; it never runs off the bar.
-          <a href={safeHref(ctaHref)} data-pw-nav-cta-narrow="" data-pw-press="" style={{ ...ctaStyle, padding: '8px 12px', whiteSpace: 'normal', overflowWrap: 'anywhere', textAlign: 'center', maxWidth: '45vw', flexShrink: 0, minHeight: '44px', boxSizing: 'border-box', display: 'inline-flex', alignItems: 'center' }} onClick={handleNavClick(ctaHref)}>
-            {ctaLabel}
-          </a>
-        )}
         {hasAvatar && renderAvatar(32)}
         {renderAccount(true)}
         {hasDrawer && (

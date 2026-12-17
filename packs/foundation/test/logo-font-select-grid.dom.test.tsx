@@ -1,8 +1,7 @@
 /**
- * Foundation blocks: logo slot, button font, select options, grid,
+ * Foundation blocks: button font, select options, grid,
  * form reset, segmented-control seed, repeater manifest.
  *
- *   an empty logo slot in a shell brand row draws nothing (no "⊟ <brand> logo")
  *   button text uses the theme font, not the UA font (Arial)
  *   select options: {label} alone, labelKey/valueKey, raw rows
  *   grid has a phone column count (columnsXs)
@@ -17,7 +16,6 @@ import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { render, cleanup, fireEvent, act } from '@testing-library/react'
 import { BehaviorSurfaceProvider } from '@pwfabric/runtime'
-import { ImageBlock } from '../atoms/blocks/media/image/component.js'
 import { ButtonBlock } from '../atoms/blocks/control/button/component.js'
 import { SelectBlock, normaliseOptions } from '../atoms/blocks/form/select/component.js'
 import { GridBlock } from '../atoms/blocks/layout/grid/component.js'
@@ -35,7 +33,6 @@ afterEach(() => cleanup())
 type Ev = { type: string; blockId?: string; payload?: Record<string, unknown> }
 type AnyBlock = React.FC<Record<string, unknown>>
 const LIVE = { interactionMode: 'live' }
-const INERT = { interactionMode: 'inert' }
 
 function el(
   C: unknown,
@@ -61,47 +58,6 @@ function withBus(tree: React.ReactNode, events: Ev[]) {
     </BehaviorSurfaceProvider>
   )
 }
-
-type Node = { id?: string; type?: string; props?: Record<string, unknown>; children?: Node[] }
-const walk = (n: Node, out: Node[] = []): Node[] => {
-  out.push(n)
-  for (const c of n.children ?? []) walk(c, out)
-  return out
-}
-
-
-describe('an empty logo slot in a shell brand row draws nothing', () => {
-  const shells = ['shell-bottombar-flow', 'shell-bottombar-dense', 'shell-bottombar-grid', 'shell-none-flow']
-  for (const name of shells) {
-    it(`${name}: the logo node renders nothing without a src, in the editor too; the text brand stays`, () => {
-      const p = readJson(`patterns/${name}.json`) as { snippet: Node }
-      const nodes = walk(p.snippet)
-      const logo = nodes.find((n) => String(n.id).endsWith('-brand-logo'))
-      expect(logo?.type).toBe('image')
-      expect(logo?.props?.hideWhenEmpty).toBe(true)
-      expect(nodes.some((n) => n.type === 'text' && n.props?.content === '{{BRAND}}')).toBe(true)
-      // The pattern as a model fills it with no logo.
-      const props = { ...logo!.props, src: '', alt: 'Example Co. logo' }
-      for (const ctx of [LIVE, INERT]) {
-        const { container, unmount } = render(el(ImageBlock, 'l', 'image', props, undefined, ctx))
-        expect(container.textContent).toBe('')
-        expect(container.querySelector('[data-image-placeholder]')).toBeNull()
-        unmount()
-      }
-    })
-  }
-
-  it('a plain image slot still shows its editor placeholder (the affordance is opt-out, not gone)', () => {
-    const { container } = render(el(ImageBlock, 'l', 'image', { src: '', alt: 'Hero' }, undefined, INERT))
-    expect(container.querySelector('[data-image-placeholder]')).not.toBeNull()
-  })
-
-  it('a logo with a src is drawn', () => {
-    const { container } = render(el(ImageBlock, 'l', 'image', { src: 'https://x.test/l.png', alt: 'Example Co. logo', hideWhenEmpty: true }))
-    expect(container.querySelector('img')?.getAttribute('src')).toBe('https://x.test/l.png')
-  })
-})
-
 
 describe('a button speaks the theme font', () => {
   it('sets font-family: inherit (a <button> does not inherit it by default)', () => {

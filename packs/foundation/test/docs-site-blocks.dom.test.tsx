@@ -62,7 +62,7 @@ describe('link: display', () => {
   })
 
   it('with an icon, a block link is a flex row', () => {
-    expect(renderToString(el(LinkBlock, 'link', { text: 'A', href: '/a', icon: 'github', display: 'block' }))).toMatch(/display:flex/)
+    expect(renderToString(el(LinkBlock, 'link', { text: 'A', href: '/a', icon: 'globe', display: 'block' }))).toMatch(/display:flex/)
   })
 })
 
@@ -107,7 +107,7 @@ describe('navbar: the right-hand cluster', () => {
     const html = renderToString(
       <BehaviorSurfaceProvider surfaceId="t" onEvent={() => {}}>
         {React.createElement(NavbarBlock as unknown as AnyBlock, {
-          props: applied('navbar', { logoText: 'A', socialLinks: [{ icon: 'github', href: 'https://example.com' }] }),
+          props: applied('navbar', { logoText: 'A', showSearch: true, searchPlaceholder: 'Search' }),
           block: { id: 'b', type: 'navbar', props: {}, layout: {} },
           context: { interactionMode: 'live' },
           children: <span>placed</span>,
@@ -118,7 +118,7 @@ describe('navbar: the right-hand cluster', () => {
   })
 })
 
-describe('navbar: anchors, skip link, social names', () => {
+describe('navbar: anchors, skip link', () => {
   const nav = (props: Record<string, unknown>, style?: Record<string, unknown>, words?: Record<string, string>): string => {
     const tree = (
       <BehaviorSurfaceProvider surfaceId="t" onEvent={() => {}}>
@@ -148,11 +148,5 @@ describe('navbar: anchors, skip link, social names', () => {
     expect(link.textContent).toBe('Skip to Content')
     expect(host.querySelector('header')?.querySelector('a')).toBe(link)
     expect(nav({ logoText: 'A', skipTo: 'bad id"' }, undefined, { 'ui.skipToContent': 'Skip' })).not.toMatch(/<a[^>]*data-pw-skip-link/)
-  })
-
-  it('a social link is named by its label, else its icon', () => {
-    const html = nav({ logoText: 'A', socialLinks: [{ icon: 'github', href: 'https://github.com/x', label: 'GitHub' }, { icon: 'globe', href: 'https://x.test' }] })
-    expect(html).toContain('aria-label="GitHub"')
-    expect(html).toContain('aria-label="globe"')
   })
 })

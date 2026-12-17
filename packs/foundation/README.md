@@ -29,7 +29,6 @@ foundation/
 └── atoms/
     ├── blocks/        the core block vocabulary (manifest.json + component.tsx)
     ├── appearance/    the base theme (theme-base, with its dark mode)
-    ├── patterns/      block arrangements (pure JSON, no code)
     ├── icons/         the icon dictionary (icons.json)
     ├── connectors/    the REST connector
     └── lib/           shared code: _shared-*, hooks, component-types and the
@@ -60,6 +59,27 @@ changes; consumers pin to it.
 ## Changes
 
 Newest first.
+
+### Unreleased (5.0)
+
+- `layout.navbar` 3.0.0 is a plain navigation block. Removed props:
+  `showCTA`, `ctaLabel`, `ctaHref`, `narrowCta`, `secondaryCtaLabel`,
+  `secondaryCtaHref`, `socialLinks`, `secondaryLogoText`, `logoTagline` and
+  `rightInfo`, with the `buttonRadius` token (`--pw-navbar-button-radius`)
+  that styled only the call-to-action buttons. A marketing header (call to
+  action, secondary call to action, social links, tagline) is the pattern
+  `navbar-marketing` of the PhiWebs patterns pack (`@pwpack/phiwebs/patterns`):
+  the navbar plus foundation buttons and links.
+- No patterns: the 22 frames (shell-*, layout-*, weave-notice, weave-pair) and
+  their tests moved to the PhiWebs patterns pack (`@pwpack/phiwebs/patterns`),
+  with every other composition PhiWebs ships.
+- The brand icons (facebook, github, instagram, linkedin, twitter, youtube)
+  left the icon set (`icons.json`, the generated `ICON_PATHS`) for the patterns
+  pack, with their attribution and the brand-marks notice; `NOTICE` keeps the
+  Lucide (ISC) and Feather (MIT) attribution of the rest. `x` stays: it is the
+  close icon. A block given a brand icon name now draws no icon unless the app
+  carries it (`app/icons/<name>.svg`).
+- The pack version is left to the engine owner (this section is 5.0's).
 
 ### 4.1.0
 

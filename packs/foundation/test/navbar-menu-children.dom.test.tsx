@@ -54,9 +54,7 @@ const base = {
     { label: 'Home', href: '/' },
     { label: 'About', href: '/about' },
   ],
-  showCTA: true,
-  ctaLabel: 'Book',
-  ctaHref: '/book',
+  account: { state: 'signed-in', name: 'Ada' },
 }
 
 function tree(props: Record<string, unknown>, children: React.ReactNode = kids()): React.ReactElement {
@@ -107,11 +105,11 @@ describe('navbar menuChildren: wide screen', () => {
     expect(last.style.display).toBe('flex')
     expect(last.style.alignItems).toBe('center')
     expect(last.style.gap).toBe('24px')
-    // Per child: the theme toggle and the call to action are where they were.
+    // Per child: the theme toggle and the account are where they were.
     const bar = container.querySelector('[data-pw-nav-children]') as HTMLElement
     expect(bar.querySelector('[data-testid="theme"]')).not.toBeNull()
     expect(langSwitches(bar)).toHaveLength(0)
-    expect(container.querySelector('[data-pw-nav-cta-narrow]')).not.toBeNull()
+    expect(container.querySelector('div[data-pw-nav-narrow] button[aria-haspopup]')).not.toBeNull()
   })
 
   it('every child named: no bar slot is drawn', () => {
@@ -262,71 +260,29 @@ describe('navbar menuChildren: manifest', () => {
   })
 })
 
-/**
- * narrowCta: "menu" — the navbar's own call to action leaves the narrow bar
- * and is drawn at the end of the drawer; a wide screen keeps it in the bar.
- */
-describe('navbar narrowCta', () => {
-  const docs = { logoText: 'Lumen', logoTagline: 'Docs', logoHref: '/', links: base.links, showCTA: true, ctaLabel: 'Open the studio', ctaHref: '/studio' }
-  const ctas = (root: ParentNode) => Array.from(root.querySelectorAll('a')).filter((a) => a.textContent === 'Open the studio')
+/** The marketing props left the navbar (5.0): a marketing header is a composition (pattern navbar-marketing). */
+describe('navbar: a plain navigation block', () => {
+  const REMOVED = ['showCTA', 'ctaLabel', 'ctaHref', 'narrowCta', 'secondaryCtaLabel', 'secondaryCtaHref', 'socialLinks', 'secondaryLogoText', 'logoTagline', 'rightInfo']
 
-  it('default (bar): the call to action stays beside the menu button and is not in the drawer', () => {
-    const { container } = render(tree(docs, null))
-    expect(container.querySelector('[data-pw-nav-cta-narrow]')).not.toBeNull()
-    fireEvent.click(menuButton(container))
-    expect(container.querySelector('[data-pw-nav-cta-menu]')).toBeNull()
-  })
-
-  it('unset and "bar" draw the same markup', () => {
-    expect(renderToString(tree({ ...docs, narrowCta: 'bar' }, null))).toBe(renderToString(tree(docs, null)))
-  })
-
-  it('menu: not in the narrow bar; the wide bar keeps it', () => {
-    const { container } = render(tree({ ...docs, narrowCta: 'menu' }, null))
-    expect(container.querySelector('[data-pw-nav-cta-narrow]')).toBeNull()
-    const wide = ctas(container)
-    expect(wide).toHaveLength(1)
-    expect(wide[0]!.closest('[data-pw-nav-wide]')).not.toBeNull()
-  })
-
-  it('menu: the open drawer ends with it, full width, a 44px target, after the links and the menu children', () => {
-    const { container } = render(tree({ ...docs, narrowCta: 'menu', menuChildren: ['lang'] }))
-    fireEvent.click(menuButton(container))
-    const drawer = container.querySelector('#nav-menu > div') as HTMLElement
-    const cta = drawer.querySelector('[data-pw-nav-cta-menu]') as HTMLAnchorElement
-    expect(cta).not.toBeNull()
-    expect(drawer.lastElementChild).toBe(cta)
-    expect(cta.getAttribute('href')).toBe('/studio')
-    expect(cta.style.minHeight).toBe('44px')
-    expect(cta.style.display).toBe('flex')
-    const slot = drawer.querySelector('[data-pw-nav-menu-place="drawer"]') as HTMLElement
-    expect(slot.compareDocumentPosition(cta) & Node.DOCUMENT_POSITION_FOLLOWING).toBeTruthy()
-    // One in the drawer, one in the hidden wide cluster, none in the narrow bar.
-    expect(container.querySelectorAll('[data-pw-nav-narrow] a[data-pw-nav-cta-narrow]')).toHaveLength(0)
-  })
-
-  it('menu: a bar with only a call to action still gets a menu button', () => {
-    const { container } = render(tree({ logoText: 'X', showCTA: true, ctaLabel: 'Go', ctaHref: '/go', narrowCta: 'menu' }, null))
-    expect(menuButton(container)).not.toBeNull()
-  })
-
-  it('menu: clicking it in the drawer closes the drawer', () => {
-    const { container } = render(tree({ ...docs, narrowCta: 'menu' }, null))
-    // jsdom does not navigate: the default action is cancelled, the drawer still closes.
-    const stop = (e: Event): void => e.preventDefault()
-    document.addEventListener('click', stop)
-    fireEvent.click(menuButton(container))
-    fireEvent.click(container.querySelector('[data-pw-nav-cta-menu]') as HTMLElement)
-    document.removeEventListener('click', stop)
-    expect(container.querySelector('[data-pw-nav-cta-menu]')).toBeNull()
-  })
-
-  it('the manifest declares narrowCta', () => {
+  it('the manifest declares none of the marketing props and points at the pattern', () => {
     const m = JSON.parse(readFileSync(join(HERE, '..', 'atoms', 'blocks', 'layout', 'navbar', 'manifest.json'), 'utf8')) as {
-      definition: { props: { name: string; jsonSchema?: unknown; default?: unknown }[] }
+      knowledge: { purpose: string }
+      definition: { props: { name: string }[]; defaultProps: Record<string, unknown> }
     }
-    const prop = m.definition.props.find((x) => x.name === 'narrowCta')
-    expect(prop?.jsonSchema).toEqual({ type: 'string', enum: ['bar', 'menu'] })
-    expect(prop?.default).toBe('bar')
+    const names = m.definition.props.map((x) => x.name)
+    for (const r of REMOVED) {
+      expect(names, r).not.toContain(r)
+      expect(Object.keys(m.definition.defaultProps), r).not.toContain(r)
+    }
+    expect(m.knowledge.purpose).toContain('navbar-marketing')
+  })
+
+  it('a receipt that still sets them draws none of them', () => {
+    const old = { logoText: 'X', showCTA: true, ctaLabel: 'Go', ctaHref: '/go', secondaryCtaLabel: 'Log in', logoTagline: 'Docs', secondaryLogoText: 'Co', socialLinks: [{ icon: 'globe', href: '/g' }], rightInfo: [{ value: '24°C' }], narrowCta: 'menu' }
+    const html = renderToString(tree(old, null))
+    for (const word of ['Go', 'Log in', 'Docs', 'Co', '24°C']) expect(html).not.toContain(`>${word}<`)
+    expect(html).not.toContain('href="/g"')
+    // Nothing for the drawer: no menu button.
+    expect(html).not.toContain('aria-controls="nav-menu"')
   })
 })

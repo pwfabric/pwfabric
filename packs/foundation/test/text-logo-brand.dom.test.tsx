@@ -12,8 +12,6 @@
  */
 import { describe, it, expect, afterEach } from 'vitest'
 import * as React from 'react'
-import { readFileSync, readdirSync } from 'node:fs'
-import { join } from 'node:path'
 import { render, cleanup } from '@testing-library/react'
 import { BehaviorSurfaceProvider } from '@pwfabric/runtime'
 import { TextBlock } from '../atoms/blocks/text/text/component.js'
@@ -64,41 +62,5 @@ describe('logo sized by height', () => {
     expect(img.style.height).toBe('28px')
     expect(img.style.width).toBe('auto')
     expect(img.style.objectFit).toBe('contain')
-  })
-})
-
-describe('shell brand rows', () => {
-  const dir = join(__dirname, '..', 'atoms', 'patterns')
-  const shells = readdirSync(dir).filter((f) => f.startsWith('shell-') && f.endsWith('.json'))
-  const withBrandRow: string[] = []
-
-  type Node = { id?: string; props?: Record<string, unknown>; style?: Record<string, unknown>; children?: Node[] }
-  const find = (n: Node, id: string): Node | undefined =>
-    n.id === id ? n : (n.children ?? []).map((c) => find(c, id)).find(Boolean)
-
-  for (const f of shells) {
-    const pattern = JSON.parse(readFileSync(join(dir, f), 'utf8')) as { snippet: Node }
-    const logo = find(pattern.snippet, '{{ID}}-brand-logo')
-    if (!logo) continue
-    withBrandRow.push(f)
-    it(`${f}: the logo has a height, no fixed width, and keeps its own width in the row`, () => {
-      expect(logo.props?.height).toBe(28)
-      expect(typeof logo.props?.width).not.toBe('number')
-      expect(logo.style?.flex).toBe('0 0 auto')
-    })
-    it(`${f}: the name is drawn only without a logo`, () => {
-      const name = find(pattern.snippet, '{{ID}}-brand-name')
-      expect(name?.props?.hideWhenSet).toBe('{{LOGO}}')
-    })
-  }
-
-
-  it('every shell with a logo slot was measured (positive control)', () => {
-    expect(withBrandRow.sort()).toEqual([
-      'shell-bottombar-dense.json',
-      'shell-bottombar-flow.json',
-      'shell-bottombar-grid.json',
-      'shell-none-flow.json',
-    ])
   })
 })

@@ -1,19 +1,18 @@
 {
   "id": "layout.navbar",
   "kind": "block",
-  "version": "2.1.0",
+  "version": "3.0.0",
   "category": "layout",
   "name": "navbar",
   "state": "stable",
   "knowledge": {
-    "purpose": "Top-of-page navigation bar: logo, link list, and an optional right-aligned utility cluster. The persistent top chrome of a surface.",
+    "purpose": "Top-of-page navigation bar: the brand (logo and name), the link list, and an optional right-aligned utility cluster (search box, account). The persistent top chrome of a surface. A marketing header (a call to action, a secondary call to action, social links, a tagline beside the brand) is a composition, not navbar props: the pattern navbar-marketing of the PhiWebs patterns pack (@pwpack/phiwebs/patterns), made of this navbar plus foundation buttons and links.",
     "useCases": [
-      "Primary site header on a marketing surface",
-      "App shell top bar with main nav links",
-      "Logged-in dashboard header with profile CTA",
+      "Primary site header: the brand and the main destinations",
+      "App shell top bar with main nav links and the visitor's account menu",
       "A header with presence (look stacked or centered): the brand on its own row, larger, the links under it — for an editorial site, a shop or a venue where the name carries the page",
-      "A bilingual site whose bar is full on a phone: name the language switch in menuChildren so it goes in the menu (after the links on a wide screen, in the drawer on a phone) while the call to action stays in the bar",
-      "A documentation or product site whose brand carries a tagline: narrowCta \"menu\" keeps the phone bar to the brand and the menu button, with the call to action at the end of the drawer"
+      "A bilingual site whose bar is full on a phone: name the language switch in menuChildren so it goes in the menu (after the links on a wide screen, in the drawer on a phone)",
+      "A documentation site whose phone drawer lists the page tree (drawerLinks) that the wide bar leaves to its sidebar"
     ],
     "composesWith": [
       "layout.section",
@@ -27,9 +26,10 @@
       "Multiple navbars on the same surface",
       "Authoring `account` in a receipt or pattern — the runner injects the real visitor; a hand-written one is a fake session",
       "Rebuilding a stacked or centered header by hand from a heading and a row of links over a bare navbar — set look instead; the hand-built one loses the phone drawer, the skip link and the current-page mark",
-      "Faking a language switch as drawerLinks to get it into the phone menu — the links lose each page's other-language address (the switch reads it per page); place the switch as a child and name its id in menuChildren"
+      "Faking a language switch as drawerLinks to get it into the phone menu — the links lose each page's other-language address (the switch reads it per page); place the switch as a child and name its id in menuChildren",
+      "Faking a call to action as one of the links — it reads as a destination, not an action; compose the marketing header (pattern navbar-marketing of @pwpack/phiwebs/patterns) instead"
     ],
-    "implementation": "Top-of-page navigation bar with logo, link list, and an optional right-aligned utility cluster (search box, social icons, an optional ghost/text secondary CTA followed by the primary CTA, avatar) plus a second co-brand wordmark — sticky-capable: to keep it at the top while the page scrolls, give the block `style: {position: \"sticky\", top: \"0\", zIndex: \"var(--pw-z-sticky, var(--pw-z-nav))\"}` (the engine places these on the block’s wrapper, the element that can stick; the bar then publishes its height so in-page anchors land below it). One painted frame is right at every width: CSS shows the wide row from 768px and the menu button with its drawer below it. Each link may carry EITHER a flat dropdown submenu (items: [{label, href}]) OR a multi-column mega-panel (megaColumns: [{heading?, items: [{label, href?, icon?, description?}]}] plus an optional trailing feature tile {title, description?, href?, icon?}). The cluster can also lead with a free info-slot (rightInfo: [{label?, value, icon?}]) of small muted non-interactive status text (e.g. weather '24°C London', currency 'USDTRY 27.01'), rendered before search/CTA. The secondary CTA pairs a ghost 'Log In' with a primary 'Get Started'.\n\nFurther use cases:\n- Sticky navbar that follows on scroll for long pages\n- Corporate intranet / portal top bar with search, social icons, and a co-branded second wordmark\n- Product/solutions mega-menu: a top-level link opening a wide multi-column panel of grouped destinations plus a highlighted feature tile\n- Portal header with a free info-slot showing live status (weather, exchange rate, server time) before the search box\n\nAccount control: when the runner injects `account`, the decorative avatar is replaced by the shared account menu (blocks/_shared-account-menu.tsx) — a WAI-ARIA menu button (aria-haspopup/expanded, arrow keys, Escape returns focus, outside press closes) opening a card with name + email, Profile (profileHref), `links`, a divider and Sign out. Signed out it renders a \"Sign in\" button. Sign in/out are emitted as block:click with payload.action {type: \"auth:signIn\" | \"auth:signOut\"}; the runner handles them (inert renders report the click without the action). `avatarName`/`avatarSrc` still work for static mock-ups without an account.\n\nChildren: a block that carries the nav-utility trait (control.language-switch, control.theme-toggle) placed as a child of the bar draws inside the band, after the bar's own controls, at every width — place the language switch there, not as a row beside the bar, where it draws as a band of its own under it. MENU CHILDREN: name a child's block id in menuChildren (menuChildren: [\"lang\"]) and it belongs to the menu instead: on a wide screen it is drawn in the links row, right after the links; in the narrow form (below 768px, or when the links do not fit one row) it leaves the bar and is drawn in the drawer after the links, under a rule, as 44px touch targets. Use it when the bar runs out of room on a phone (logo + language switch + call to action + menu button wraps to two rows at 320–375px): move the language switch or the theme toggle to the menu and keep the call to action in the bar. Each child is drawn once, in one place at a time. Children not named stay in the bar; unset, every child does.\nSKIP LINK: in every frame, set skipTo to the main landmark's id (\"landmark\": \"main\" on the box holding the page): the link is the first keyboard stop. One per page — when an app rail follows the navbar, only the navbar carries skipTo.\nON A PHONE the call to action (showCTA, ctaLabel, ctaHref) stays in the bar beside the menu button, compact and on one line — keep ctaLabel short (one or two words: \"Sepet\", \"Book\"). When even a short label does not fit (a long brand with a tagline, a 320–390px phone, the bar wrapping to two rows), set narrowCta: \"menu\": in the narrow form the call to action leaves the bar and is drawn at the end of the drawer as a full-width button; a wide screen keeps it in the bar. The secondary CTA, search and social links go into the menu. TOO MANY LINKS: when the links do not fit on one row at the width drawn (six long links beside a CTA at 1440), the bar draws its menu form at that width instead of wrapping onto a second line; it returns to the row when there is room. Fewer, shorter links keep the row."
+    "implementation": "Top-of-page navigation bar with the brand (logo picture and/or name, a link home when logoHref is set), the link list and an optional right-aligned utility cluster (search box, avatar or account) — sticky-capable: to keep it at the top while the page scrolls, give the block `style: {position: \"sticky\", top: \"0\", zIndex: \"var(--pw-z-sticky, var(--pw-z-nav))\"}` (the engine places these on the block’s wrapper, the element that can stick; the bar then publishes its height so in-page anchors land below it). One painted frame is right at every width: CSS shows the wide row from 768px and the menu button with its drawer below it. Each link may carry EITHER a flat dropdown submenu (items: [{label, href}]) OR a multi-column mega-panel (megaColumns: [{heading?, items: [{label, href?, icon?, description?}]}] plus an optional trailing feature tile {title, description?, href?, icon?}).\n\nFurther use cases:\n- Sticky navbar that follows on scroll for long pages\n- Corporate intranet / portal top bar with search and the account menu\n- Product/solutions mega-menu: a top-level link opening a wide multi-column panel of grouped destinations plus a highlighted feature tile\n\nAccount control: when the runner injects `account`, the decorative avatar is replaced by the shared account menu (blocks/_shared-account-menu.tsx) — a WAI-ARIA menu button (aria-haspopup/expanded, arrow keys, Escape returns focus, outside press closes) opening a card with name + email, Profile (profileHref), `links`, a divider and Sign out. Signed out it renders a \"Sign in\" button. Sign in/out are emitted as block:click with payload.action {type: \"auth:signIn\" | \"auth:signOut\"}; the runner handles them (inert renders report the click without the action). `avatarName`/`avatarSrc` still work for static mock-ups without an account.\n\nChildren: a block that carries the nav-utility trait (control.language-switch, control.theme-toggle) placed as a child of the bar draws inside the band, after the bar's own controls, at every width — place the language switch there, not as a row beside the bar, where it draws as a band of its own under it. MENU CHILDREN: name a child's block id in menuChildren (menuChildren: [\"lang\"]) and it belongs to the menu instead: on a wide screen it is drawn in the links row, right after the links; in the narrow form (below 768px, or when the links do not fit one row) it leaves the bar and is drawn in the drawer after the links, under a rule, as 44px touch targets. Use it when the bar runs out of room on a phone (logo + language switch + theme toggle + menu button wraps to two rows at 320–375px): move the language switch or the theme toggle to the menu. Each child is drawn once, in one place at a time. Children not named stay in the bar; unset, every child does.\nSKIP LINK: in every frame, set skipTo to the main landmark's id (\"landmark\": \"main\" on the box holding the page): the link is the first keyboard stop. One per page — when an app rail follows the navbar, only the navbar carries skipTo.\nON A PHONE the bar keeps the brand, the children placed in it, the account and the menu button; the links, drawerLinks, the search box and the menu children go into the drawer. TOO MANY LINKS: when the links do not fit on one row at the width drawn (six long links at 1440), the bar draws its menu form at that width instead of wrapping onto a second line; it returns to the row when there is room. Fewer, shorter links keep the row."
   },
   "definition": {
     "props": [
@@ -236,48 +236,6 @@
         "default": "bar"
       },
       {
-        "name": "showCTA",
-        "type": "boolean",
-        "jsonSchema": {
-          "type": "boolean"
-        },
-        "bindable": false,
-        "default": false
-      },
-      {
-        "name": "ctaLabel",
-        "type": "string",
-        "jsonSchema": {
-          "type": "string"
-        },
-        "bindable": true,
-        "default": ""
-      },
-      {
-        "name": "ctaHref",
-        "type": "string",
-        "jsonSchema": {
-          "type": "string"
-        },
-        "bindable": true
-      },
-      {
-        "name": "secondaryCtaLabel",
-        "type": "string",
-        "jsonSchema": {
-          "type": "string"
-        },
-        "bindable": true
-      },
-      {
-        "name": "secondaryCtaHref",
-        "type": "string",
-        "jsonSchema": {
-          "type": "string"
-        },
-        "bindable": true
-      },
-      {
         "name": "backgroundColor",
         "type": "string",
         "jsonSchema": {
@@ -326,51 +284,6 @@
           "description": "State key the search query is written to when the visitor presses Enter — a data source filtering on {{state.<key>}} re-queries. The submit also emits a block:click event with payload {action:\"search\", value}."
         },
         "bindable": false
-      },
-      {
-        "name": "socialLinks",
-        "type": "[{icon, href, label?}]",
-        "jsonSchema": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "icon": {
-                "type": "string"
-              },
-              "href": {
-                "type": "string"
-              },
-              "label": {
-                "type": "string",
-                "description": "The link's name for a screen reader and its tooltip (\"GitHub\"). Unset: the icon's name."
-              }
-            },
-            "required": [
-              "icon"
-            ]
-          }
-        },
-        "bindable": true,
-        "default": []
-      },
-      {
-        "name": "secondaryLogoText",
-        "type": "string",
-        "jsonSchema": {
-          "type": "string"
-        },
-        "bindable": true
-      },
-      {
-        "name": "logoTagline",
-        "type": "string",
-        "copy": true,
-        "description": "A short word drawn beside the logo text, smaller and fainter, inside the same link: \"PWFabric engine\". Write it in the app's language. Unlike secondaryLogoText (a second wordmark at the far right), it reads as part of the brand.",
-        "jsonSchema": {
-          "type": "string"
-        },
-        "bindable": true
       },
       {
         "name": "skipTo",
@@ -436,7 +349,7 @@
       {
         "name": "menuChildren",
         "type": "string[]",
-        "description": "Block ids of the bar's children (a language switch, a theme toggle) that belong in the menu rather than the bar. On a wide screen each is drawn in the links row, right after the links; in the narrow form (below 768px, or when the links do not fit one row) it leaves the bar and is drawn in the drawer after the links, under a rule. Children not named stay in the bar. Unset: every child stays in the bar. Use it to keep a phone bar on one row: move the language switch to the menu and keep the call to action in the bar.",
+        "description": "Block ids of the bar's children (a language switch, a theme toggle) that belong in the menu rather than the bar. On a wide screen each is drawn in the links row, right after the links; in the narrow form (below 768px, or when the links do not fit one row) it leaves the bar and is drawn in the drawer after the links, under a rule. Children not named stay in the bar. Unset: every child stays in the bar. Use it to keep a phone bar on one row: move the language switch to the menu.",
         "jsonSchema": {
           "type": "array",
           "items": {
@@ -445,20 +358,6 @@
         },
         "bindable": false,
         "default": []
-      },
-      {
-        "name": "narrowCta",
-        "type": "\"bar\" | \"menu\"",
-        "description": "Where the call to action (showCTA) goes in the narrow form (below 768px, or when the links do not fit one row). bar (default): beside the menu button. menu: out of the bar, at the end of the drawer as a full-width button. A wide screen keeps it in the bar either way. Set menu when the brand, a tagline and the call to action do not fit one phone row beside the menu button (the bar wraps to two rows).",
-        "jsonSchema": {
-          "type": "string",
-          "enum": [
-            "bar",
-            "menu"
-          ]
-        },
-        "bindable": false,
-        "default": "bar"
       },
       {
         "name": "contentMaxWidth",
@@ -471,32 +370,6 @@
           ]
         },
         "bindable": false
-      },
-      {
-        "name": "rightInfo",
-        "type": "[{label?, value, icon?}]",
-        "jsonSchema": {
-          "type": "array",
-          "items": {
-            "type": "object",
-            "properties": {
-              "label": {
-                "type": "string"
-              },
-              "value": {
-                "type": "string"
-              },
-              "icon": {
-                "type": "string"
-              }
-            },
-            "required": [
-              "value"
-            ]
-          }
-        },
-        "bindable": true,
-        "default": []
       },
       {
         "name": "logoHref",
@@ -582,12 +455,8 @@
       "logoText": "",
       "links": [],
       "alignment": "right",
-      "showCTA": false,
-      "ctaLabel": "",
       "showSearch": false,
-      "searchPlaceholder": "Search…",
-      "socialLinks": [],
-      "rightInfo": []
+      "searchPlaceholder": "Search…"
     },
     "canHaveChildren": true,
     "icon": "☰",
@@ -659,12 +528,6 @@
         "type": "length",
         "default": "0px",
         "description": "Letter spacing of the brand’s name."
-      },
-      {
-        "name": "buttonRadius",
-        "type": "length",
-        "default": "var(--pw-border-radius)",
-        "description": "Corner radius of the bar’s call-to-action buttons; a theme sets 9999px for pill buttons."
       },
       {
         "name": "searchRadius",

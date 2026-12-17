@@ -64,11 +64,6 @@ describe('A19 hover and A4 24px: text links that navigate', () => {
     expect(out).toMatch(/<a[^>]*data-pw-nav-link=""[^>]*data-pw-nav-brand=""/)
     expect((out.match(/<a [^>]*data-pw-nav-link=""/g) ?? []).length).toBeGreaterThanOrEqual(3)
   })
-  it('navbar CTA tints on hover', () => {
-    const out = html(NavbarBlock, 'navbar', { logoText: 'V', showCTA: true, ctaLabel: 'Ücretsiz dene', ctaHref: '/try' })
-    expect(out).toContain(PRESS_CSS)
-    expect((out.match(/<a [^>]*data-pw-press=""[^>]*>Ücretsiz dene/g) ?? []).length).toBe(2)
-  })
   it('language switch and breadcrumb links', () => {
     const lang = html(LanguageSwitchBlock, 'language-switch', {}, { locale: 'tr', locales: ['tr', 'en'], alternates: { tr: '/', en: '/en/' } })
     expect(lang).toContain(NAV_LINK_CSS)
@@ -123,10 +118,6 @@ describe('A15 long words', () => {
     const menu = container.querySelector('button[aria-controls]') as HTMLButtonElement
     expect(menu.textContent).toBe('')
     expect(menu.querySelector('svg[aria-hidden="true"]')).not.toBeNull()
-  })
-  it('the phone CTA beside the menu wraps a long label rather than run off the bar', () => {
-    const out = html(NavbarBlock, 'navbar', { logoText: 'K', showCTA: true, ctaLabel: 'Bir görüşme planlayın', ctaHref: '/c' })
-    expect(out).toMatch(/data-pw-nav-cta-narrow=""[^>]*white-space:normal;overflow-wrap:anywhere/)
   })
 })
 

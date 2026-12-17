@@ -47,7 +47,6 @@ function dom(C: unknown, type: string, props: Record<string, unknown>, context: 
   return render(wrap(node(C, type, props, context, 'b', children))).container
 }
 export const MANIFEST = (rel: string) => JSON.parse(readFileSync(join(__dirname, '..', 'atoms', 'blocks', rel, 'manifest.json'), 'utf8'))
-export const PATTERN = (name: string) => JSON.parse(readFileSync(join(__dirname, '..', 'atoms', 'patterns', `${name}.json`), 'utf8'))
 export { html, dom }
 
 describe('1 table on touch (SIDE EFFECT ×8: sort or search removed to pass touch44)', () => {
@@ -281,27 +280,6 @@ describe('7 grid spans, bento and a wide footer (e2d, b2: style.gridColumn by ha
     ))
     expect(out).toContain('nth-child(1 of [data-block-wrapper]){grid-column:span 2;grid-row:span 2}')
     expect(MANIFEST('layout/grid').definition.props.some((p: { name: string }) => p.name === 'spans')).toBe(true)
-  })
-})
-
-describe('11 pattern bugs', () => {
-  it('layout-docs: the content row stacks on a phone and stretches the main column (e1f)', () => {
-    const docs = PATTERN('layout-docs')
-    const content = docs.snippet.children.find((c: { id: string }) => c.id === '{{ID}}-content')
-    // A row stacks into a column on a phone (the row stacking law; no keepRow),
-    // and stretch makes that column's children, the main column included, as
-    // wide as the screen: align start shrank it to its content and clipped code.
-    expect(content.props.direction).toBe('row')
-    expect(content.props.keepRow).toBeUndefined()
-    expect(content.props.align).toBe('stretch')
-    // The sidebar keeps its own top alignment beside the page (sticky).
-    expect(content.children[0].style.alignSelf).toEqual({ xs: 'stretch', md: 'start' })
-  })
-  it('shell-none-flow has its empty main node (MAIN is filled by shape, like every shell)', () => {
-    const shell = PATTERN('shell-none-flow')
-    const main = shell.snippet.children.find((c: { id: string }) => c.id === '{{ID}}-content').children[0]
-    expect(main.id).toBe('{{ID}}-main')
-    expect(main.children).toEqual([])
   })
 })
 

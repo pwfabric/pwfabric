@@ -65,7 +65,7 @@ const CASES: [string, string, unknown, Record<string, unknown>][] = [
     },
   ],
   ['control/breadcrumb', 'breadcrumb', BreadcrumbBlock, { items: [{ label: 'Guides', href: '/guides' }, { label: 'A' }] }],
-  ['layout/navbar', 'navbar', NavbarBlock, { logoText: 'Acme', logoHref: '/', showCTA: true, ctaLabel: 'Start', ctaHref: '/start', secondaryCtaLabel: 'Sign in', secondaryCtaHref: '/in', showSearch: true, searchPlaceholder: 'Search' }],
+  ['layout/navbar', 'navbar', NavbarBlock, { logoText: 'Acme', logoHref: '/', showSearch: true, searchPlaceholder: 'Search' }],
   ['layout/table-of-contents', 'table-of-contents', TableOfContentsBlock, { title: 'On this page', items: [{ label: 'A', href: '#a', level: 2 }, { label: 'B', href: '#b', level: 3 }] }],
   ['control/button', 'button', ButtonBlock, { label: 'Go', variant: 'primary' }],
 ]
@@ -127,16 +127,13 @@ describe('the general looks stay theme tokens', () => {
 })
 
 describe('navbar: the brand', () => {
-  it('logoTagline is a quieter word inside the same brand link', () => {
+  it('the brand is one link home holding the name', () => {
     const host = document.createElement('div')
-    host.innerHTML = html(NavbarBlock, 'navbar', { logoText: 'PWFabric', logoTagline: 'engine', logoHref: '/' })
+    host.innerHTML = html(NavbarBlock, 'navbar', { logoText: 'Acme', logoHref: '/' })
     const brand = host.querySelector('[data-pw-nav-brand]') as HTMLAnchorElement
-    expect(brand.textContent).toBe('PWFabricengine')
-    const tag = brand.querySelector('[data-pw-nav-tagline]') as HTMLElement
-    expect(tag.textContent).toBe('engine')
-    expect(tag.style.opacity).toBe('')
-    expect(tag.style.color).toBe('var(--pw-color-text-muted)')
-    expect(html(NavbarBlock, 'navbar', { logoText: 'Acme', logoHref: '/' })).not.toContain('data-pw-nav-tagline')
+    expect(brand.tagName).toBe('A')
+    expect(brand.getAttribute('href')).toBe('/')
+    expect(brand.textContent).toBe('Acme')
   })
 })
 

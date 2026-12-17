@@ -1,6 +1,6 @@
 /**
  * Foundation 3.7.1: a bar collapsed on a wide screen (the links do not fit one
- * row, at 768px or more) keeps its call to action and menu button at its end.
+ * row, at 768px or more) keeps its menu button group at its end.
  *
  * The closed menu's <nav> was forced to `display: block` in the collapsed
  * form, so it was an empty third flex item at the bar's end and the bar's
@@ -27,9 +27,6 @@ const props = {
   logoText: 'Studio',
   logoHref: '/',
   links: ['Services', 'Work', 'About', 'Journal', 'Events', 'Contact'].map((label) => ({ label, href: `/${label.toLowerCase()}` })),
-  showCTA: true,
-  ctaLabel: 'Get a quote',
-  ctaHref: '/quote',
 }
 
 function tree(): React.ReactElement {
@@ -50,7 +47,7 @@ function collapsedAt840(): void {
 }
 
 describe('navbar collapsed on a wide screen: the button group ends the bar', () => {
-  it('closed, the menu nav draws no box: the CTA and menu-button group is the last flex item', () => {
+  it('closed, the menu nav draws no box: the menu-button group is the last flex item', () => {
     collapsedAt840()
     const { container } = render(tree())
     const header = container.querySelector('header[data-pw-navbar]') as HTMLElement
@@ -62,7 +59,6 @@ describe('navbar collapsed on a wide screen: the button group ends the bar', () 
     const boxes = Array.from(header.children).filter((n) => !['STYLE'].includes(n.tagName) && getComputedStyle(n).display !== 'none' && getComputedStyle(n).display !== 'contents')
     const group = header.querySelector('div[data-pw-nav-narrow]') as HTMLElement
     expect(boxes[boxes.length - 1]).toBe(group)
-    expect(group.querySelector('[data-pw-nav-cta-narrow]')).not.toBeNull()
     expect(group.querySelector('button[aria-controls="nav-menu"]')).not.toBeNull()
   })
 

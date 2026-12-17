@@ -102,14 +102,3 @@ describe('no block writes a corner or a shadow a theme cannot reach', () => {
     expect(fixed).toEqual([])
   })
 })
-
-describe('no pattern writes a corner or a shadow a theme cannot reach', () => {
-  const dir = join(__dirname, '..', 'atoms', 'patterns')
-  it.each(readdirSync(dir).filter((f) => f.endsWith('.json')))('%s', (f) => {
-    const src = readFileSync(join(dir, f), 'utf8')
-    const fixed = [...src.matchAll(/"(borderRadius|boxShadow)"\s*:\s*(?:"([^"]*)"|(\d+(?:\.\d+)?))/g)]
-      .map((m) => (m[2] ?? m[3])!.trim())
-      .filter((v) => !/var\(|^0(px)?$|^none$|^50%$|^inherit$/.test(v))
-    expect(fixed).toEqual([])
-  })
-})

@@ -21,8 +21,6 @@ const props = {
     { label: 'Services', href: '/services', items: [{ label: 'Design', href: '/services/design' }] },
     { label: 'About', href: '/about' },
   ],
-  secondaryCtaLabel: 'Log in',
-  secondaryCtaHref: '/login',
 }
 
 function bar(activeHref: string): React.ReactElement {
@@ -96,9 +94,9 @@ describe('navbar: no drawer to open, no menu button', () => {
     }
   })
 
-  it('the CTA alone is in the bar on a phone, so it brings no menu button', () => {
-    only({ logoText: 'Studio', showCTA: true, ctaLabel: 'Book', ctaHref: '/book' })
+  it('a decorative avatar alone stays in the bar on a phone, so it brings no menu button', () => {
+    only({ logoText: 'Studio', avatarName: 'Ada Lovelace' })
     expect(document.querySelector('button[aria-controls="nav-menu"]')).toBeNull()
-    expect(document.querySelector('[data-pw-nav-cta-narrow]')?.textContent).toBe('Book')
+    expect(document.querySelector('div[data-pw-nav-narrow] [aria-label="Ada Lovelace"]')?.textContent).toBe('AL')
   })
 })
