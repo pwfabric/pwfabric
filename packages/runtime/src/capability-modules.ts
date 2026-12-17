@@ -18,7 +18,7 @@ import {
   type CapabilityModule,
   type CapabilityModuleDescriptor,
 } from '@pwfabric/contracts'
-import { verifyIntegrity } from './render/dynamic-block-loader.js'
+import { verifyIntegrity } from './render/integrity.js'
 
 interface Registered {
   readonly helpers: ReadonlyMap<string, CapabilityHelper>

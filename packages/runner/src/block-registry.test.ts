@@ -98,6 +98,37 @@ describe('authorizedBlocks', () => {
   })
 })
 
+describe('authorizedBlocks, edge cases', () => {
+  it('refuses a duplicate descriptor, and asks again after that failure', async () => {
+    let dup = true
+    const base = { kind: 'dynamic' as const, descriptors: async () => (dup ? [desc('a'), desc('a')] : [desc('a')]), types: () => ['a'], warm: vi.fn(), prepare: vi.fn() }
+    const registry = authorizedBlocks(base, () => 'trusted')
+    await expect(registry.descriptors()).rejects.toThrow(/duplicate/)
+    dup = false
+    expect((await registry.descriptors()).map((d) => d.blockType)).toEqual(['a'])
+  })
+
+  it('drops non-object nodes, keeps unregistered types, and filters children', async () => {
+    const prepare = vi.fn()
+    const base = { kind: 'dynamic' as const, descriptors: async () => [desc('ok'), desc('no')], types: () => ['ok', 'no'], warm: vi.fn(), prepare }
+    const registry = authorizedBlocks(base, (d) => (d.blockType === 'ok' ? 'trusted' : 'blocked'))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    await registry.prepare([null, 'text', { type: 'ok', children: [{ type: 'no' }, { type: 'grid' }] }, { type: 'grid' }, { children: 'x' }], {} as never)
+    expect(prepare).toHaveBeenCalledWith([{ type: 'ok', children: [{ type: 'grid' }] }, { type: 'grid' }, { children: 'x' }], expect.anything())
+    await registry.prepare('not a list', {} as never)
+    expect(prepare).toHaveBeenLastCalledWith('not a list', expect.anything())
+    warn.mockRestore()
+  })
+
+  it('a static registry with no block types warms before the decisions; types are empty until then', () => {
+    const base = { kind: 'static' as const, descriptors: async () => [], types: () => [] as string[], warm: vi.fn(), prepare: vi.fn() }
+    const registry = authorizedBlocks(base, () => 'trusted')
+    expect(registry.types()).toEqual([])
+    registry.warm([{ type: 'x' }])
+    expect(base.warm).toHaveBeenCalledWith([{ type: 'x' }])
+  })
+})
+
 describe('defaultBlockDecision', () => {
   it('trusts a module the renderer verifies, and blocks one without an integrity', () => {
     expect(defaultBlockDecision(desc('a'))).toBe('trusted')

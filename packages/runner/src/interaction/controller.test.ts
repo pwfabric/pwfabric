@@ -209,3 +209,113 @@ describe('idempotent writes (key)', () => {
     expect(reads).toBe(2)
   })
 })
+
+describe('the controller refuses what is not plain, bounded JSON', () => {
+  const base = { id: 'act', description: 'Do it', effect: 'read' as const }
+  const schema = (properties: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+    ({ type: 'object', properties, additionalProperties: false, ...extra }) as unknown as InteractionDescriptor['inputSchema']
+
+  it('refuses each malformed descriptor', () => {
+    const { c } = setup()
+    const bad: unknown[] = [
+      { ...base, extra: 1, inputSchema: schema({}) },
+      { ...base, id: '__proto__', inputSchema: schema({}) },
+      { ...base, description: '  ', inputSchema: schema({}) },
+      { ...base, effect: 'delete', inputSchema: schema({}) },
+      { ...base, inputSchema: { type: 'object', properties: {}, additionalProperties: true } },
+      { ...base, inputSchema: schema({}, { minProperties: 1 }) },
+      { ...base, inputSchema: schema({ 'bad name': { type: 'string' } }) },
+      { ...base, inputSchema: schema({ a: { type: 'object' } }) },
+      { ...base, inputSchema: schema({ a: { type: 'string', pattern: 'x' } }) },
+      { ...base, inputSchema: schema({ a: { type: 'string', description: 3 } }) },
+      { ...base, inputSchema: schema({ a: { type: 'string', enum: [] } }) },
+      { ...base, inputSchema: schema({ a: { type: 'number', enum: ['x'] } }) },
+      { ...base, inputSchema: schema({ a: { type: 'string' } }, { required: ['b'] }) },
+      { ...base, inputSchema: schema({ a: { type: 'string' } }, { required: ['a', 'a'] }) },
+      { ...base, inputSchema: schema({}), description: 'x'.repeat(4001) },
+    ]
+    for (const d of bad) expect(() => c.register(d as InteractionDescriptor, () => null), JSON.stringify(d).slice(0, 80)).toThrow()
+  })
+
+  it('checks each input field: type, enum, required and unknown names', async () => {
+    const { c } = setup()
+    c.register({ ...base, inputSchema: schema({ n: { type: 'number' }, b: { type: 'boolean' }, s: { type: 'string', enum: ['a', 'b'] } }, { required: ['n'] }) }, () => 'ok')
+    const revision = c.observe().revision
+    const call = (input: unknown) => c.invoke({ id: 'act', revision, input: input as never })
+    expect(await call({ n: 1, b: true, s: 'a' })).toEqual({ ok: true, value: 'ok' })
+    for (const input of [{ b: true }, { n: Infinity }, { n: 1, b: 'yes' }, { n: 1, s: 'c' }, { n: 1, z: 1 }, [1], null, { n: 1, ['__proto__']: 1 }]) {
+      expect(await call(input), JSON.stringify(input)).toEqual({ ok: false, code: 'invalid_input' })
+    }
+  })
+
+  it('refuses a too-deep or too-long input, and an unsafe key in a result', async () => {
+    const { c } = setup()
+    c.register({ ...base, inputSchema: schema({ s: { type: 'string' } }) }, () => JSON.parse('{"__proto__":1}'))
+    const revision = c.observe().revision
+    expect(await c.invoke({ id: 'act', revision, input: { s: 'x'.repeat(140000) } })).toEqual({ ok: false, code: 'invalid_input' })
+    let deep: unknown = 1
+    for (let i = 0; i < 20; i++) deep = { s: deep }
+    expect(await c.invoke({ id: 'act', revision, input: deep as never })).toEqual({ ok: false, code: 'invalid_input' })
+    expect(await c.invoke({ id: 'act', revision, input: {} })).toEqual({ ok: false, code: 'failed' })
+  })
+
+  it('a projection is plain and unique, and none is taken after dispose', () => {
+    const { c } = setup()
+    const off = c.project('basket', { items: 2 })
+    expect(() => c.project('basket', { items: 3 })).toThrow()
+    expect(() => c.project('__proto__', {})).toThrow()
+    expect(c.observe().content).toEqual({ basket: { items: 2 } })
+    off()
+    off()
+    expect(c.observe().content).toEqual({})
+    c.dispose()
+    c.dispose()
+    expect(() => c.project('later', {})).toThrow()
+    expect(() => c.register(read, () => null)).toThrow()
+  })
+
+  it('a listener that throws is dropped; others still hear each change', async () => {
+    const { c } = setup()
+    const heard: number[] = []
+    c.subscribe(() => { throw new Error('boom') })
+    c.subscribe((r) => heard.push(r))
+    c.invalidate()
+    await Promise.resolve()
+    c.invalidate()
+    await Promise.resolve()
+    expect(heard.length).toBe(2)
+  })
+
+  it('a discover rule that throws hides the action', async () => {
+    const { c } = setup({ discover: () => { throw new Error('x') } })
+    c.register(read, () => 1)
+    expect(c.observe().actions).toEqual([])
+    expect(await c.invoke({ id: 'count_items', revision: c.observe().revision, input: {} })).toEqual({ ok: false, code: 'denied' })
+  })
+
+  it('a write whose second authorization fails, or that commits twice, is not run to a result', async () => {
+    let n = 0
+    const { c } = setup({ confirmWrite: () => true, authorize: () => ++n === 1 })
+    c.register(write, () => 1)
+    expect(await c.invoke({ id: 'set_quantity', revision: c.observe().revision, input: { quantity: 50 } })).toEqual({ ok: false, code: 'stale' })
+    const two = setup({ confirmWrite: () => true })
+    two.c.register(write, (_i, _s, commit) => { commit(() => {}); commit(() => {}); return 1 })
+    expect(await two.c.invoke({ id: 'set_quantity', revision: two.c.observe().revision, input: { quantity: 50 } })).toEqual({ ok: false, code: 'failed' })
+    const throwing = setup({ confirmWrite: () => true })
+    throwing.c.register(write, (_i, _s, commit) => { commit(() => { throw new Error('x') }); return 1 })
+    expect(await throwing.c.invoke({ id: 'set_quantity', revision: throwing.c.observe().revision, input: { quantity: 50 } })).toEqual({ ok: false, code: 'outcome_unknown' })
+  })
+
+  it('keeps at most 256 completed keys: the oldest is forgotten', async () => {
+    const { c } = setup({ confirmWrite: () => true })
+    let runs = 0
+    c.register(write, () => ++runs)
+    const revision = c.observe().revision
+    for (let i = 0; i <= 256; i++) await c.invoke({ id: 'set_quantity', revision, input: { quantity: 50 }, key: `k${i}` })
+    expect(runs).toBe(257)
+    await c.invoke({ id: 'set_quantity', revision, input: { quantity: 50 }, key: 'k256' })
+    expect(runs).toBe(257)
+    await c.invoke({ id: 'set_quantity', revision, input: { quantity: 50 }, key: 'k0' })
+    expect(runs).toBe(258)
+  })
+})

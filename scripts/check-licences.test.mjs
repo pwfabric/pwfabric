@@ -18,7 +18,7 @@ function check(packageVersion, licensedVersion, args = []) {
     for (const f of ['check-licences.mjs', 'release-set.mjs']) cpSync(join(REPO, 'scripts', f), join(root, 'scripts', f))
     mkdirSync(join(root, 'packages', 'core'), { recursive: true })
     writeFileSync(join(root, 'packages', 'core', 'package.json'), JSON.stringify({ name: '@pwfabric/core', version: packageVersion }))
-    writeFileSync(join(root, 'packages', 'core', 'LICENSE'), LICENSE.replace(/^Licensed Work:.*$/m, `Licensed Work:        @pwfabric/core ${licensedVersion}`))
+    writeFileSync(join(root, 'packages', 'core', 'LICENSE'), LICENSE.replace(/^Licensed Work:.*$/m, `Licensed Work:        @pwfabric/core ${licensedVersion}`).replace(/^Change Date:.*$/m, 'Change Date:          2030-12-14'))
     const r = spawnSync(process.execPath, [join(root, 'scripts', 'check-licences.mjs'), ...args], { encoding: 'utf8' })
     return { status: r.status, out: `${r.stdout}${r.stderr}` }
   } finally {
