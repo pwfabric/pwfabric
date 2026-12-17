@@ -30,8 +30,11 @@ describe('progress', () => {
     const fill = root.querySelector('[role="progressbar"] > div') as HTMLElement
     expect(fill.style.width).toBe('40%')
   })
-  it('declares fill sizing, so the renderer wrapper takes the line', () => {
-    expect((ProgressBlock as unknown as { sizing?: string }).sizing).toBe('fill')
+  it('declares fill sizing for a bar, so the renderer wrapper takes the line, and intrinsic for a ring', () => {
+    const sizing = (ProgressBlock as unknown as { sizing: (props: Record<string, unknown>) => string }).sizing
+    expect(sizing({})).toBe('fill')
+    expect(sizing({ shape: 'bar' })).toBe('fill')
+    expect(sizing({ shape: 'ring' })).toBe('intrinsic')
   })
   it('a page style still wins', () => {
     const root = mount({ value: 40 }, { width: '50%' })

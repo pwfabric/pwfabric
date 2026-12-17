@@ -434,3 +434,31 @@ describe('component-declared fill sizing', () => {
     expect(wrapperStyle(html, 'b2')).not.toContain('width:100%')
   })
 })
+
+describe('sizing declared as a function of the props', () => {
+  // A progress draws a bar (fills the line) or a ring (keeps its content width).
+  const Meter: BlockComponent = () => <span data-meter>m</span>
+  Meter.sizing = (props) => (props['shape'] === 'ring' ? 'intrinsic' : 'fill')
+  const Broken: BlockComponent = () => <span data-broken>b</span>
+  Broken.sizing = () => { throw new Error('no') }
+  const withMeter = { ...components, meter: Meter, broken: Broken }
+  const draw = (blocks: unknown[]): string =>
+    renderToStaticMarkup(<SurfaceRenderer surface={{ id: 's1', blocks } as never} components={withMeter as never} />)
+
+  it('reads the declaration per instance', () => {
+    const html = draw([
+      {
+        id: 'r', type: 'container', props: { direction: 'row' },
+        children: [{ id: 'ring', type: 'meter', props: { shape: 'ring' } }, { id: 't', type: 'echo', props: {} }],
+      },
+      { id: 'col', type: 'container', props: { direction: 'column', align: 'center' }, children: [{ id: 'bar', type: 'meter', props: { shape: 'bar' } }] },
+    ])
+    expect(wrapperStyle(html, 'ring')).toContain('flex-grow:0')
+    expect(wrapperStyle(html, 'bar')).toContain('width:100%')
+  })
+
+  it('a declaration that throws counts as none', () => {
+    const html = draw([{ id: 'col', type: 'container', props: { direction: 'column' }, children: [{ id: 'x', type: 'broken', props: {} }] }])
+    expect(wrapperStyle(html, 'x')).not.toContain('width')
+  })
+})

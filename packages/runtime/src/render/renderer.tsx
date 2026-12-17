@@ -374,7 +374,7 @@ function applyRowStacking(
   if (!ROW_DIRECTIONS.has(String(props.direction))) return block
   if (props.keepRow === true || props.wrap === true) return block
   const children = block.children ?? []
-  const fluid = children.filter((c) => sizingOf(c.type, components) !== 'intrinsic').length
+  const fluid = children.filter((c) => sizingOf(c.type, components, c.props) !== 'intrinsic').length
   if (fluid < 2) return block
   return { ...block, props: { ...props, direction: 'column', stackedFromRow: true } }
 }
@@ -384,8 +384,22 @@ function applyRowStacking(
  * a component handed to the renderer, or an installed block's module once it
  * has loaded (SurfaceRenderer draws again when one that declares it arrives).
  */
-function sizingOf(type: string, components: BlockComponentRegistry): BlockSizing | undefined {
-  return components[type]?.sizing ?? BlockModuleLoader.getSync(type)?.sizing
+function sizingOf(type: string, components: BlockComponentRegistry, props?: unknown): BlockSizing | undefined {
+  const declared = components[type]?.sizing ?? BlockModuleLoader.getSync(type)?.sizing
+  return resolveSizing(declared, props)
+}
+
+/** A sizing declaration read for one instance (types.ts `BlockSizingDeclaration`). */
+export function resolveSizing(declared: unknown, props: unknown): BlockSizing | undefined {
+  let word: unknown = declared
+  if (typeof declared === 'function') {
+    try {
+      word = (declared as (p: Readonly<Record<string, unknown>>) => unknown)((props ?? {}) as Readonly<Record<string, unknown>>)
+    } catch {
+      return undefined
+    }
+  }
+  return word === 'intrinsic' || word === 'fill' ? word : undefined
 }
 
 const FIXED_PX_WIDTH = /^\s*\d+(?:\.\d+)?\s*px\s*$/i
@@ -646,7 +660,7 @@ function renderBlock(
     block,
     parentBlock,
     (context.viewport ?? 'lg') as BreakpointName,
-    sizingOf(block.type, components)
+    sizingOf(block.type, components, block.props)
   )
 
   // Scope stamp. A viewport audit needs to see the declaration in the DOM to

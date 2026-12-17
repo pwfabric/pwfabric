@@ -984,6 +984,12 @@ export async function validateProject(root: string, pack: PackFolder): Promise<P
   const pinIssues = await checkPins(root, result.identity)
   const loaded = result.identity ? await loadSources(root) : null
   const sources = loaded ? blockSourcesOf(loaded) : []
+  // A block a theme names may belong to a pack the folder requires but does
+  // not pin here (a theme pack styling foundation's blocks): unknown names are
+  // judged only when every required pack is read.
+  const pinnedIds = new Set((loaded?.packs ?? []).map((p) => p.id))
+  const requiredIds = (result.identity?.requires ?? []).map((r) => (typeof r === 'string' ? r : r.id))
+  const themeNamesJudged = requiredIds.every((id) => pinnedIds.has(id))
   const fieldIssues = checkRowFields(pack, connectionFieldSets(pack, sources))
   const engineIssues: PackIssue[] = loaded
     ? engineRangeDiagnostics(loaded, engineVersion()).map((d) => ({ severity: d.severity, code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }))
@@ -997,7 +1003,7 @@ export async function validateProject(root: string, pack: PackFolder): Promise<P
       message: `pwpack.json declares engines.pwfabric "${result.identity.engines.pwfabric}" and no runtime; add "runtime": "${RUNTIME_CONTRACT.split('.')[0]}" (the runtime contract the ${result.identity.app ? 'app' : 'pack'} is made for) and remove engines`,
     })
   }
-  const issues = [...result.issues, ...pinIssues, ...checkRequiresAgainstPins(result.identity), ...checkCompanionImports(pack, result.atoms), ...engineIssues, ...checkSeeds(root), ...checkEntities(root), ...checkAccess(root), ...checkSignIn(root), ...checkSignedOutSources(root), ...checkMessages(root, placedBlockWords(sources, injectedProps(root))), ...checkTitleTemplate(root), ...checkPlanScripts(root), ...checkFavicon(root, pack), ...checkFontMetrics(root, pack), ...checkReservedSources(root), ...checkSourceLimits(root), ...checkStatusKeys(root), ...(loaded ? checkPages(loaded) : []), ...propIssues(sources), ...(loaded ? checkThemeBlocks(pack, sources) : []), ...(loaded ? checkDarkPalette(pack, sources) : []), ...checkThemeReach(pack), ...(loaded ? checkConnectionPaths(pack, sources) : []), ...(loaded ? checkThemeNames(loaded) : []), ...(loaded ? wornThemeFontIssues(loaded).map((d) => ({ severity: d.severity, code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }) as PackIssue) : []), ...fieldIssues, ...(loaded ? checkLook(loaded) : [])]
+  const issues = [...result.issues, ...pinIssues, ...checkRequiresAgainstPins(result.identity), ...checkCompanionImports(pack, result.atoms), ...engineIssues, ...checkSeeds(root), ...checkEntities(root), ...checkAccess(root), ...checkSignIn(root), ...checkSignedOutSources(root), ...checkMessages(root, placedBlockWords(sources, injectedProps(root))), ...checkTitleTemplate(root), ...checkPlanScripts(root), ...checkFavicon(root, pack), ...checkFontMetrics(root, pack), ...checkReservedSources(root), ...checkSourceLimits(root), ...checkStatusKeys(root), ...(loaded ? checkPages(loaded) : []), ...propIssues(sources), ...(loaded ? checkThemeBlocks(pack, sources, { judgeNames: themeNamesJudged }) : []), ...(loaded ? checkDarkPalette(pack, sources) : []), ...checkThemeReach(pack), ...(loaded ? checkConnectionPaths(pack, sources) : []), ...(loaded ? checkThemeNames(loaded) : []), ...(loaded ? wornThemeFontIssues(loaded).map((d) => ({ severity: d.severity, code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }) as PackIssue) : []), ...fieldIssues, ...(loaded ? checkLook(loaded) : [])]
   return { ...result, issues, ok: !issues.some((i) => i.severity === 'error') }
 }
 

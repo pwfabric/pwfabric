@@ -150,8 +150,15 @@ export function checkDarkPalette(app: PackFolder, sources: readonly BlockSource[
 /**
  * The findings for the app's theme `blocks` groups. `sources` are the app and its
  * pinned packs in resolution order (as `pwf validate` loads them).
+ *
+ * `judgeNames: false` when the folder requires packs that are not among
+ * `sources` (a pack folder validated on its own, a theme pack that styles
+ * another pack's blocks): a block name may belong to one of those, so an
+ * unknown name is not reported. The tokens of a block it does know are still
+ * checked.
  */
-export function checkThemeBlocks(app: PackFolder, sources: readonly BlockSource[]): PackIssue[] {
+export function checkThemeBlocks(app: PackFolder, sources: readonly BlockSource[], options: { readonly judgeNames?: boolean } = {}): PackIssue[] {
+  const judgeNames = options.judgeNames ?? true
   const catalog = blockTokensCatalog(sources)
   const issues: PackIssue[] = []
   const dark = mayBeDark(app, sources)
@@ -171,6 +178,7 @@ export function checkThemeBlocks(app: PackFolder, sources: readonly BlockSource[
       for (const [block, tokens] of Object.entries(blocks)) {
         const declared = catalog.get(block)
         if (!declared) {
+          if (!judgeNames) continue
           const near = nearestName(block, [...catalog.keys()])
           issues.push({ severity: 'warning', code: THEME_BLOCK_UNKNOWN, path, message: `${at}.${block}: no block the app or its packs carry is named "${block}"${near ? `; did you mean "${near}"?` : ''}` })
           continue

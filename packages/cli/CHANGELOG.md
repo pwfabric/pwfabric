@@ -23,6 +23,7 @@ Depends on the core with `^5.0.0`.
 
 ### Fixed
 
+- `pwf validate` of a pack folder no longer reports `THEME_BLOCK_UNKNOWN` for a block of a pack it requires but does not pin (a theme pack styling foundation's blocks); unknown names are judged when every required pack is read.
 - Inline styles that hold `url(` or `@import` are no longer moved into `assets/frame.css`, where a relative address would resolve against another base.
 
 ## 4.4.0

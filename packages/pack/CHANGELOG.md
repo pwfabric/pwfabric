@@ -10,6 +10,7 @@
 
 ### Added
 
+- `checkThemeBlocks(app, sources, { judgeNames })`: with `judgeNames: false` an unknown block name is not reported (its pack is not read); the tokens of known blocks are still checked.
 - `BLOCK_EVENT_INVALID` (error) and `blockEventProblems`: a block manifest's `definition.events` is a list of `{ name, description, payload? }` with unique `<namespace>:<name>` names.
 
 ## 4.4.0

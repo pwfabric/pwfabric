@@ -207,7 +207,9 @@ export const ProgressBlock: BlockComponent = ({ props, block }) => {
 }
 
 // A bar has no content width of its own: the renderer's wrapper fills the
-// line (engine 2.2 block sizing), so a centred column cannot collapse it.
-// `sizing` is per block type, so a ring shares it: the ring keeps its own
-// size inside the wrapper (flex: 0 0 auto); in a row give it a style width.
-Object.assign(ProgressBlock, { sizing: 'fill' as const })
+// line (engine block sizing), so a centred column cannot collapse it. A ring
+// has its own size: it keeps its content width, also in a row (engine 5.0
+// reads sizing per instance).
+Object.assign(ProgressBlock, {
+  sizing: (props: Readonly<Record<string, unknown>>) => (props['shape'] === 'ring' ? 'intrinsic' : 'fill'),
+})
