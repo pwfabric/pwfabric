@@ -45,7 +45,7 @@ describe('classifyAtom — every declared kind is reachable', () => {
   it.each(ATOM_KINDS)('%s has a path the classifier recognises', (kind) => {
     // THE POINT OF THIS TEST. A kind added to ATOM_KIND_META with no classifier
     // rule fails here, in the same package, the moment the kind is added.
-    const result = classifyAtom(SAMPLE_PATH[kind])
+    const result = classifyAtom("atoms/" + SAMPLE_PATH[kind])
     expect(result, `no sample path classifies as '${kind}'`).not.toBeNull()
     expect(result?.kind).toBe(kind)
   })
@@ -65,7 +65,7 @@ describe('classifyAtom — every declared kind is reachable', () => {
 
 describe('classifyAtom — id derivation', () => {
   it('nests a block id from its directory path', () => {
-    expect(classifyAtom('blocks/marketing/hero/component.tsx')).toEqual({
+    expect(classifyAtom('atoms/blocks/marketing/hero/component.tsx')).toEqual({
       kind: 'block',
       id: 'marketing.hero',
     })
@@ -74,20 +74,20 @@ describe('classifyAtom — id derivation', () => {
   it('gives a precompiled block THE SAME id as its source form', () => {
     // A re-hosted block arrives as an already-bundled ESM module with no source.
     // A different id here would install the same block twice under two names.
-    const fromSource = classifyAtom('blocks/marketing/hero/component.tsx')
-    const fromBundle = classifyAtom('blocks/marketing/hero/bundle.mjs')
+    const fromSource = classifyAtom('atoms/blocks/marketing/hero/component.tsx')
+    const fromBundle = classifyAtom('atoms/blocks/marketing/hero/bundle.mjs')
     expect(fromBundle).toEqual(fromSource)
   })
 
   it('folds a surface receipt path and its leaf into one dotted id', () => {
-    expect(classifyAtom('surfaces/marketing/landing.receipt.json')).toEqual({
+    expect(classifyAtom('atoms/surfaces/marketing/landing.receipt.json')).toEqual({
       kind: 'surface',
       id: 'marketing.landing',
     })
   })
 
   it('namespaces a capability under platform/', () => {
-    expect(classifyAtom('capabilities/persistence/handler.ts')).toEqual({
+    expect(classifyAtom('atoms/capabilities/persistence/handler.ts')).toEqual({
       kind: 'capability',
       id: 'platform/persistence',
     })
@@ -96,7 +96,7 @@ describe('classifyAtom — id derivation', () => {
   it('derives a provider id from vendor AND entity', () => {
     // Two vendors may ship an entity of the same name; the vendor prefix is
     // what keeps them from colliding into one row.
-    expect(classifyAtom('providers/acme/entities/mail.knowledge.json')).toEqual({
+    expect(classifyAtom('atoms/providers/acme/entities/mail.knowledge.json')).toEqual({
       kind: 'provider',
       id: 'acme.mail',
     })
@@ -105,11 +105,11 @@ describe('classifyAtom — id derivation', () => {
   it('gives both auth-provider forms the same id', () => {
     // The knowledge file and the source file are ONE atom. Different ids would
     // make a pack that ships both install it twice.
-    expect(classifyAtom('auth/AuthProvider.knowledge.json')).toEqual({
+    expect(classifyAtom('atoms/auth/AuthProvider.knowledge.json')).toEqual({
       kind: 'auth-provider',
       id: 'auth',
     })
-    expect(classifyAtom('auth/AuthProvider.tsx')).toEqual({ kind: 'auth-provider', id: 'auth' })
+    expect(classifyAtom('atoms/auth/AuthProvider.tsx')).toEqual({ kind: 'auth-provider', id: 'auth' })
   })
 
   it('sorts the auth knowledge file BEFORE the source file', () => {
@@ -130,7 +130,7 @@ describe('classifyAtom — one auth-provider atom per identity method', () => {
     (method) => {
       // Every method in the closed list is reachable — a method added to
       // IDENTITY_METHODS becomes shippable as an atom with no change here.
-      expect(classifyAtom(`auth/${method}.knowledge.json`)).toEqual({
+      expect(classifyAtom(`atoms/auth/${method}.knowledge.json`)).toEqual({
         kind: 'auth-provider',
         id: `auth.${method}`,
       })
@@ -140,26 +140,26 @@ describe('classifyAtom — one auth-provider atom per identity method', () => {
   it('a method the platform does not implement is inert cargo, not a door', () => {
     // A row called `auth.bogus` would be offered to an app builder as a way in
     // that nobody can open.
-    expect(classifyAtom('auth/bogus.knowledge.json')).toBeNull()
+    expect(classifyAtom('atoms/auth/bogus.knowledge.json')).toBeNull()
     // Case is part of the name: the list is lower-case values, not labels.
-    expect(classifyAtom('auth/Password.knowledge.json')).toBeNull()
+    expect(classifyAtom('atoms/auth/Password.knowledge.json')).toBeNull()
   })
 
   it('only the knowledge file is the method atom — its source is not a second one', () => {
-    expect(classifyAtom('auth/password.tsx')).toBeNull()
-    expect(classifyAtom('auth/alpha.ts')).toBeNull()
+    expect(classifyAtom('atoms/auth/password.tsx')).toBeNull()
+    expect(classifyAtom('atoms/auth/alpha.ts')).toBeNull()
   })
 
   it('a method file must sit directly under auth/', () => {
-    expect(classifyAtom('auth/methods/password.knowledge.json')).toBeNull()
+    expect(classifyAtom('atoms/auth/methods/password.knowledge.json')).toBeNull()
   })
 
   it('the runtime keeps its id — the method rule does not swallow AuthProvider', () => {
-    expect(classifyAtom('auth/AuthProvider.knowledge.json')).toEqual({
+    expect(classifyAtom('atoms/auth/AuthProvider.knowledge.json')).toEqual({
       kind: 'auth-provider',
       id: 'auth',
     })
-    expect(classifyAtom('auth/AuthProvider.tsx')).toEqual({ kind: 'auth-provider', id: 'auth' })
+    expect(classifyAtom('atoms/auth/AuthProvider.tsx')).toEqual({ kind: 'auth-provider', id: 'auth' })
   })
 
   it('the documented convention names both forms', () => {
@@ -190,7 +190,7 @@ describe('identityMethodOfAtomId — the inverse of the method rule', () => {
     // The pair is the point: whatever id the classifier writes, the reader
     // must map back to the method the file was named after.
     for (const method of IDENTITY_METHODS) {
-      const c = classifyAtom(`auth/${method}.knowledge.json`)
+      const c = classifyAtom(`atoms/auth/${method}.knowledge.json`)
       expect(c && identityMethodOfAtomId(c.id)).toBe(method)
     }
   })
@@ -212,7 +212,7 @@ describe('classifyAtom — what is NOT an atom', () => {
     // Measured, not assumed: the rule is `parts.length >= 3`, so one directory
     // is enough and the id carries no namespace. Written down because it reads
     // like an edge case and is in fact the supported flat form.
-    expect(classifyAtom('blocks/hero/component.tsx')).toEqual({ kind: 'block', id: 'hero' })
+    expect(classifyAtom('atoms/blocks/hero/component.tsx')).toEqual({ kind: 'block', id: 'hero' })
   })
 
   it('MEASURED QUIRK: any depth under icons/ classifies, and always as the same id', () => {
@@ -226,9 +226,9 @@ describe('classifyAtom — what is NOT an atom', () => {
     // corpus nobody has re-measured yet. It is asserted rather than left
     // undiscovered — making exactly this kind of thing visible from the packs
     // side is why the function moved. Fixing it is a separate decision.
-    expect(classifyAtom('icons/icons.json')).toEqual({ kind: 'icon-set', id: 'icons' })
-    expect(classifyAtom('icons/set-a/icons.json')).toEqual({ kind: 'icon-set', id: 'icons' })
-    expect(classifyAtom('icons/set-b/icons.json')).toEqual({ kind: 'icon-set', id: 'icons' })
+    expect(classifyAtom('atoms/icons/icons.json')).toEqual({ kind: 'icon-set', id: 'icons' })
+    expect(classifyAtom('atoms/icons/set-a/icons.json')).toEqual({ kind: 'icon-set', id: 'icons' })
+    expect(classifyAtom('atoms/icons/set-b/icons.json')).toEqual({ kind: 'icon-set', id: 'icons' })
   })
 
   it('returns null rather than throwing on junk', () => {

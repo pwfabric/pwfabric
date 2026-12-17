@@ -7,7 +7,7 @@ const codes = (v: PackValidation, severity?: string): string[] =>
   v.issues.filter((i) => !severity || i.severity === severity).map((i) => i.code)
 
 const withIdentity = (identity: unknown, extra: Record<string, string> = {}): PackValidation =>
-  validatePack(packFromRecord({ 'pwpack.json': JSON.stringify(identity), ...extra }))
+  validatePack(packFromRecord({ 'pwpack.json': JSON.stringify(identity && typeof identity === 'object' && !Array.isArray(identity) ? {runtime:'5',formatVersion:'1.3',...identity} : identity), ...extra }))
 
 describe('validatePack — valid folders', () => {
   it('accepts the canonical app with no issues', () => {
@@ -50,16 +50,16 @@ describe('validatePack — identity', () => {
     expect(v.issues.some((i) => i.message.includes('requires'))).toBe(true)
   })
 
-  it('warns on a newer formatVersion and accepts the current one', () => {
-    expect(codes(withIdentity({ id: 'x', version: '1', formatVersion: '2.0' }))).toEqual(['FORMAT_VERSION_NEWER'])
-    expect(codes(withIdentity({ id: 'x', version: '1', formatVersion: '1.7' }))).toEqual([])
+  it('rejects unrecognized format versions', () => {
+    expect(codes(withIdentity({ id: 'x', version: '1', formatVersion: '2.0' }))).toEqual(['FORMAT_VERSION_UNSUPPORTED'])
+    expect(codes(withIdentity({ id: 'x', version: '1', formatVersion: '1.7' }))).toEqual(['FORMAT_VERSION_UNSUPPORTED'])
   })
 
-  it('accepts the listing members and tokens (format 1.1), under 1.1 and 1.0 alike', () => {
+  it('parses listing fields but rejects older formats', () => {
     const listed = { name: 'Shop', description: 'Blocks for a shop.', category: 'ecommerce', tokens: ['--pw-color-primary-ink'] }
     for (const formatVersion of ['1.1', '1.0']) {
       const v = withIdentity({ id: 'x', version: '1', formatVersion, ...listed })
-      expect(v.issues, formatVersion).toEqual([])
+      expect(codes(v,'error'), formatVersion).toEqual(['FORMAT_VERSION_UNSUPPORTED'])
       expect(v.identity).toMatchObject(listed)
     }
   })
@@ -74,10 +74,10 @@ describe('validatePack — identity', () => {
     ])
   })
 
-  it('notes a legacy package.json', () => {
+  it('ignores tooling package.json', () => {
     const v = withIdentity({ id: 'x', version: '1' }, { 'package.json': '{}' })
     expect(v.ok).toBe(true)
-    expect(codes(v, 'info')).toEqual(['LEGACY_PACKAGE_JSON'])
+    expect(codes(v, 'info')).toEqual([])
   })
 })
 
@@ -539,20 +539,20 @@ describe('validatePack — layout and paths', () => {
     const rootless = withIdentity({ id: 'x', version: '1' }, { 'blocks/a/b/component.tsx': 'x', 'lib/u.ts': 'x', 'surfaces/home.receipt.json': '{}' })
     expect(rootless.layout).toBe('rootless')
     expect(codes(rootless)).toEqual(['LAYOUT_ROOTLESS'])
-    expect(rootless.ok).toBe(true)
+    expect(rootless.ok).toBe(false)
     const mixed = withIdentity({ id: 'x', version: '1' }, { 'blocks/a/b/manifest.json': '{}', 'atoms/icons/icons.json': '{}' })
     expect(mixed.layout).toBe('mixed')
     expect(codes(mixed)).toEqual(['LAYOUT_MIXED'])
   })
 
-  it('treats root lib/ and test/ as neutral in either layout', () => {
+  it('rejects root lib/ alongside canonical content', () => {
     const v = validatePack(packFromRecord({ ...CANONICAL_PACK, 'test/pack.test.ts': 'x', 'lib/old.ts': 'x' }))
-    expect(v.layout).toBe('canonical')
-    expect(v.issues).toEqual([])
+    expect(v.layout).toBe('mixed')
+    expect(codes(v,'error')).toEqual(['LAYOUT_MIXED'])
   })
 
   it('reports unsafe paths in a hand-built folder', () => {
-    const pack: PackFolder = { files: new Map([['../x', new Uint8Array(0)], ['pwpack.json', new TextEncoder().encode('{"id":"x","version":"1"}')]]) }
+    const pack: PackFolder = { files: new Map([['../x', new Uint8Array(0)], ['pwpack.json', new TextEncoder().encode('{"id":"x","version":"1","runtime":"5","formatVersion":"1.3"}')]]) }
     expect(codes(validatePack(pack), 'error')).toEqual(['UNSAFE_PATH'])
   })
 })
@@ -561,7 +561,7 @@ describe('validatePack — atoms', () => {
   it('errors when two atom directories yield the same kind:id', () => {
     const v = withIdentity(
       { id: 'x', version: '1' },
-      { 'atoms/blocks/a/b/component.tsx': 'x', 'blocks/a/b/component.tsx': 'y', 'atoms/surfaces/m/l.receipt.json': '{}', 'atoms/surfaces/m.l.receipt.json': '{}' }
+      { 'atoms/blocks/a/b/component.tsx': 'x', 'atoms/blocks/a.b/component.tsx': 'y', 'atoms/surfaces/m/l.receipt.json': '{}', 'atoms/surfaces/m.l.receipt.json': '{}' }
     )
     expect(codes(v, 'error')).toEqual(['DUPLICATE_ATOM', 'DUPLICATE_ATOM'])
   })
@@ -674,7 +674,7 @@ describe('validatePack — media', () => {
 
   it('errors on provenance that is not JSON or not valid', () => {
     const bad = (text: string): string[] =>
-      codes(validatePack(packFromRecord({ 'pwpack.json': '{"id":"x","version":"1"}', 'media/provenance.json': text })), 'error')
+      codes(validatePack(packFromRecord({ 'pwpack.json': '{"id":"x","version":"1","runtime":"5","formatVersion":"1.3"}', 'media/provenance.json': text })), 'error')
     expect(bad('{')).toEqual(['MEDIA_PROVENANCE_INVALID'])
     expect(bad('{"items":[{"path":"media/a"}]}')).toContain('MEDIA_PROVENANCE_INVALID')
   })

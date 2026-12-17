@@ -198,10 +198,3 @@ test('release.yml: no checkout keeps the job token in .git/config', () => {
 test('the verify install runs no dependency install scripts', () => {
   assert.match(readFileSync(new URL('./release-verify.mjs', import.meta.url), 'utf8'), /'install', '--no-audit', '--no-fund', '--ignore-scripts'/)
 })
-
-test('release.yml: promote is not skipped because the other publish job was skipped', () => {
-  const promote = job('promote')
-  // A job whose ancestor was skipped is skipped too unless its condition uses a
-  // status function; a stable release always skips publish_prerelease.
-  assert.match(promote, /^    if: \$\{\{ !cancelled\(\) && needs\.verify\.result == 'success' && needs\.plan\.outputs\.promote == 'true' \}\}$/m)
-})

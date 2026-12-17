@@ -19,9 +19,10 @@ describe('packContent', () => {
     }
   })
 
-  it('keeps the rootless atom families and shared code, not root test/', () => {
+  it('excludes the rootless atom families and shared code, not root test/', () => {
     for (const p of ['blocks/a/b/manifest.json', 'lib/x.ts', 'auth/AuthProvider.tsx', 'surfaces/g/x.receipt.json']) {
-      expect(isPackContentPath(p)).toBe(true)
+      expect(isPackContentPath(p)).toBe(false)
+      expect(isPackContentPath("atoms/"+p)).toBe(true)
     }
     expect(isPackContentPath('test/x.test.ts')).toBe(false)
   })

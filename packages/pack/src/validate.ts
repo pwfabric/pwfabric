@@ -5,6 +5,8 @@
  * @module @pwfabric/pack/validate
  */
 import {
+  isRuntimeCompatible,
+  RUNTIME_CONTRACT,
   addressTable,
   checkPropValue,
   FONT_FALLBACKS,
@@ -32,12 +34,12 @@ import { svgUnsafeReason } from './svg.js'
 import { blockPropDescriptors } from './block-props.js'
 import { MEDIA_PROVENANCE_FILE as MEDIA_PROVENANCE, mediaDeclarations, readMediaProvenance } from './media.js'
 
-/** The `formatVersion` major this reader understands. A newer one gets a warning. */
+/** Major component of the supported 1.3 format. */
 export const SUPPORTED_FORMAT_MAJOR = 1
 
 /**
  * Atom families as directory names: under `atoms/` in the canonical folder,
- * at the root in the legacy rootless layout. `lib` holds shared code and
+ * with root-level families rejected. `lib` holds shared code and
  * `test` the pack's own tests; neither is an atom, both are expected.
  */
 export const ATOM_FAMILIES: ReadonlySet<string> = new Set([
@@ -55,7 +57,7 @@ export const ATOM_FAMILIES: ReadonlySet<string> = new Set([
 ])
 
 /** Family directories that may sit at the root of either layout. */
-const NEUTRAL_ROOT_DIRS: ReadonlySet<string> = new Set(['lib', 'test'])
+const NEUTRAL_ROOT_DIRS: ReadonlySet<string> = new Set(['test'])
 
 /** Which layout the folder's paths use. */
 export type PackLayout =
@@ -356,7 +358,6 @@ export function validatePack(pack: PackFolder): PackValidation {
       continue
     }
     if (path === 'package.json') {
-      add('info', 'LEGACY_PACKAGE_JSON', 'package.json at the root is legacy identity; pwpack.json is read instead', path)
       continue
     }
     if (PACK_DOC_FILES.has(path)) continue
@@ -375,9 +376,6 @@ export function validatePack(pack: PackFolder): PackValidation {
     }
     if (parts.length > 1 && ATOM_FAMILIES.has(top)) {
       if (isDocFile(parts, 2)) add('info', 'DOC_FILE', `${path} is documentation, not an atom`, path)
-      // Atom families at the root are the rootless layout. Root `lib/` and
-      // `test/` are expected in both layouts (shared code on the legacy wire,
-      // a source folder's own tests), so they do not decide the layout.
       if (!NEUTRAL_ROOT_DIRS.has(top)) rootless = true
       continue
     }
@@ -391,9 +389,9 @@ export function validatePack(pack: PackFolder): PackValidation {
   }
   const layout: PackLayout = canonical && rootless ? 'mixed' : canonical ? 'canonical' : rootless ? 'rootless' : 'empty'
   if (layout === 'mixed') {
-    add('warning', 'LAYOUT_MIXED', 'the folder mixes atoms/ with atom families at the root')
+    add('error', 'LAYOUT_MIXED', 'the folder mixes atoms/ with atom families at the root')
   } else if (layout === 'rootless') {
-    add('warning', 'LAYOUT_ROOTLESS', 'atom families sit at the root; the canonical folder keeps them under atoms/')
+    add('error', 'LAYOUT_ROOTLESS', 'atom families sit at the root; the canonical folder keeps them under atoms/')
   }
 
   // ---- identity ----
@@ -414,16 +412,11 @@ export function validatePack(pack: PackFolder): PackValidation {
       }
     }
   }
-  if (identity?.formatVersion !== undefined) {
-    const major = Number(identity.formatVersion.split('.')[0])
-    if (major > SUPPORTED_FORMAT_MAJOR) {
-      add(
-        'warning',
-        'FORMAT_VERSION_NEWER',
-        `pwpack.json formatVersion ${identity.formatVersion} is newer than this reader (${SUPPORTED_FORMAT_MAJOR}.x); parts of it may be ignored`,
-        IDENTITY_FILE
-      )
-    }
+  if (identity && identity.formatVersion !== '1.3') {
+    add('error', 'FORMAT_VERSION_UNSUPPORTED', 'PWFabric 5 requires formatVersion "1.3"', IDENTITY_FILE)
+  }
+  if (identity && !isRuntimeCompatible(identity.runtime ?? '')) {
+    add('error', 'RUNTIME_UNSUPPORTED', `Specify runtime compatible with ${RUNTIME_CONTRACT}`, IDENTITY_FILE)
   }
 
   // ---- app ----

@@ -26,6 +26,10 @@ import type {
 } from '@pwfabric/runtime'
 import type { SurfaceReceipt } from './types.js'
 import type { AppInstance, AppLinks, MountAppOptions } from './host-types.js'
+import { createInteractionController, type InteractionController } from './interaction/controller.js'
+import { bindSurface } from './interaction/surface.js'
+import { ResourceScope } from './interaction/resource-scope.js'
+import { authorizedBlocks } from './block-registry.js'
 import { APP_ATTR, nextInstanceId, registerHost } from './host-registry.js'
 import { createHostedRouter } from './hosted-router.js'
 import type { AddressAdapter } from './address-adapters.js'
@@ -98,22 +102,29 @@ const NAVIGATING_ATTR = 'data-pw-navigating'
 
 export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
   const src = opts.source
-  const registry = opts.blocks
+  const registry = authorizedBlocks(opts.blocks, opts.authorizeBlock ??
+    (() => opts.blocks.kind === 'static' ? 'trusted' : 'blocked'))
   /** Present only when this app owns the page (`runApp`): the document it may write. */
   const page = opts.page
   const doc = page?.document
   const rendererUrl = opts.renderer
   const instanceId = nextInstanceId()
-  const cleanups: Array<() => void> = []
+  const cleanups = new ResourceScope()
+  let interaction: InteractionController | undefined
+  let publications: ReturnType<typeof bindSurface> | undefined
+  let interactionPending = true
+  let interactionGeneration = 0
   /** Set by `unmount`: nothing the app is still working on reaches the host after it. */
   let unmounted = false
   const container: HTMLElement = opts.target
-  container.setAttribute(APP_ATTR, instanceId)
+
   const { project, navigation, appearance, auth, connections, blockManifest, engineManifest, editPolicy } = await loadEnvelopeFrom(
     <T,>(file: string) => src.read<T>(file),
     registry.descriptors(),
-    opts.engines()
+    opts.engines().then(entries => entries?.filter(e => !e.moduleUrl ||
+      (Boolean(e.integrity) && opts.authorizeEngine?.(e) === true)) ?? null)
   )
+  container.setAttribute(APP_ATTR, instanceId)
 
   // THE APP'S OWN SESSION, read before the first receipt is fetched.
   //
@@ -583,6 +594,13 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
   })
 
   /** The page on screen, kept so an identity change that is not a sign-in can reach it in place. */
+  function releaseSurface(): void {
+    const handle = current?.handle as { unmount?: () => void } | Promise<{ unmount?: () => void } | undefined> | undefined
+    current = null
+    void Promise.resolve(handle).then(h => h?.unmount?.()).catch(() => {
+      console.warn('[pwapp] surface cleanup failed')
+    })
+  }
   let current: { seq: number; surface: unknown; options: Record<string, unknown>; handle: unknown; layout?: boolean } | null = null
   /**
    * THE PAGE READS A NEW `__auth` WITHOUT BEING DRAWN AGAIN. A refused
@@ -773,6 +791,20 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
   }
 
   async function route(change?: RouteChange): Promise<void> {
+    if (!opts.interaction) return routeInternal(change)
+    const generation = ++interactionGeneration
+    interactionPending = true
+    interaction?.invalidate()
+    try { await routeInternal(change) }
+    finally {
+      if (generation === interactionGeneration) {
+        interactionPending = false
+        interaction?.invalidate()
+      }
+    }
+  }
+
+  async function routeInternal(change?: RouteChange): Promise<void> {
     if (unmounted) return
     // The locale the address names (envelope §3), and its words, before any
     // word is drawn — the gate's and the sign-in screen's included.
@@ -837,6 +869,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
       router.applyScroll()
       return
     }
+    if (shown?.key !== key) publications?.clear()
     shown = { key, seed: seedSig }
     await renderPage(seq, key, receipt, params, false)
   }
@@ -849,6 +882,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
    * page is drawn.
    */
   async function showNotFound(seq: number): Promise<void> {
+    publications?.clear()
     shown = null
     const own = project.notFoundSurfaceId
     const file = own ? receiptFileOf(own) : undefined
@@ -872,6 +906,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
    * own dialog stands in — a visitor must always have a way in.
    */
   async function showSignIn(seq: number): Promise<void> {
+    publications?.clear()
     shown = null
     const key = ownSignIn as string
     try {
@@ -889,6 +924,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
   }
 
   function showRunnerNotFound(): void {
+    publications?.clear()
     shown = null
     container.removeAttribute(NAVIGATING_ATTR)
     preview?.cleared()
@@ -1084,6 +1120,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     const kept = !staticRoot && !anotherRecord && inLayout.has(receipt) ? await keptLayoutMount() : null
     if (seq !== routeSeq) return
     if (!staticRoot && !kept) {
+      releaseSurface()
       dropStaticLayout()
       container.replaceChildren()
       const mount = document.createElement('div')
@@ -1351,7 +1388,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     container.addEventListener('pointerover', intent, { passive: true })
     container.addEventListener('focusin', intent)
     container.addEventListener('touchstart', intent, { passive: true })
-    cleanups.push(() => {
+    cleanups.add(() => {
       container.removeEventListener('pointerover', intent)
       container.removeEventListener('focusin', intent)
       container.removeEventListener('touchstart', intent)
@@ -1380,7 +1417,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
       if (connectionsValue?.engines) connectionsValue.engines.configure(engineBindings)
       void route() // re-run the current route under the new login state
     })
-    cleanups.push(unsubscribe)
+    cleanups.add(unsubscribe)
   }
 
   // The pill is the FALLBACK for apps whose shell declares no account slot.
@@ -1404,29 +1441,50 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
   })
 
   const unregister = registerHost({ id: instanceId, services: opts.services ?? {}, appFiles: appFilesIo, session: bridge ?? undefined })
-  try {
-    await route()
-  } catch (err) {
-    opts.onError?.(err)
-    throw err
+  if (opts.interaction) {
+    interaction = createInteractionController(instanceId, opts.interaction, () => ({
+      page: shown?.key ?? null,
+      available: !unmounted && !interactionPending && current !== null && current.seq === routeSeq &&
+        shown !== null && (router.isCurrent?.(shown.key) ?? (shown.key === router.current())) &&
+        !isGated(project, bridge, Boolean(appSession)) && signInMode === null,
+    }))
+    if (opts.interaction.allowBlock) {
+      publications = bindSurface(container, interaction, opts.interaction.allowBlock)
+      cleanups.add(publications.close)
+    }
+    const allowed = [...new Set(opts.interaction.pages ?? [])].filter(key => pages.includes(key))
+    if (allowed.length) interaction.register({
+      id: 'navigate_page', description: 'Navigate to an allowed page of this app', effect: 'ui',
+      inputSchema: { type: 'object', properties: { page: { type: 'string', enum: allowed } }, required: ['page'], additionalProperties: false },
+    }, input => ({ accepted: router.follow(router.toHref(String(input['page']))) }))
   }
-  consent.start()
-  return {
+  const instance: AppInstance = {
     id: instanceId,
+    ...(interaction ? { interaction: { subscribe: interaction.subscribe, observe: interaction.observe, invoke: interaction.invoke }, registerInteraction: interaction.register } : {}),
     unmount() {
       if (unmounted) return
       unmounted = true
       routeSeq += 1_000_000 // a page still on its way is dropped
-      for (const c of cleanups) c()
+      interaction?.dispose()
+      const cleanupFailures = cleanups.close()
+      if (cleanupFailures.length) console.warn('[pwapp] one or more registered cleanups failed')
       router.stop?.()
       unmountGate()
       closeOnDemandGate?.()
-      const handle = current?.handle as Promise<{ unmount?: () => void } | undefined> | { unmount?: () => void } | undefined
-      void Promise.resolve(handle).then((h) => h?.unmount?.())
+      releaseSurface()
       container.replaceChildren()
       container.removeAttribute(APP_ATTR)
       unregister()
     },
+  }
+  try {
+    await route()
+    consent.start()
+    return instance
+  } catch (err) {
+    instance.unmount()
+    opts.onError?.(err)
+    throw err
   }
 }
 

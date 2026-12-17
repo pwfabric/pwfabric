@@ -613,7 +613,7 @@ describe('assemblePwapp', () => {
 describe('ENGINE_RANGE_EXCLUDED (E8)', () => {
   const setEngines = async (file: string, range: string): Promise<void> => {
     const json = JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>
-    await writeFile(file, JSON.stringify({ ...json, engines: { pwfabric: range } }))
+    await writeFile(file, JSON.stringify({ ...json, runtime: undefined, engines: { pwfabric: range } }))
   }
 
   it('refuses an app whose engines range excludes the running engine, naming the fix', async () => {

@@ -17,9 +17,7 @@ import type { PreviewBridgeOptions } from './preview-bridge.js'
 // ============================================================
 
 /**
- * `project.json` — ideal form carries `surfaceReceiptFiles`; legacy envelopes
- * omit it (the runner falls back to `surfaces/<key>.receipt.json`, see
- * `receiptFilesOf`).
+ * Explicit surface receipt locations are required in every published app.
  */
 export interface PwappProject {
   readonly schemaVersion?: string | number
@@ -101,7 +99,7 @@ export interface PwappProject {
   readonly publicFiles?: readonly string[]
   readonly entrySurfaceId: string
   readonly surfaceOrder: readonly string[]
-  readonly surfaceReceiptFiles?: Readonly<Record<string, string>>
+  readonly surfaceReceiptFiles: Readonly<Record<string, string>>
   /**
    * Key of the app's own not-found page — its receipt is in
    * `surfaceReceiptFiles`, and it is not in `surfaceOrder` (not a route).
@@ -472,6 +470,16 @@ declare global {
 export type RouterMode = 'hash' | 'path' | 'auto'
 
 export interface RunAppOptions {
+  readonly manifestLocks?: { readonly blocks: string; readonly engines: string }
+  /**
+   * Host-owned exact trust decision for each fetched executable block.
+   * Unconfigured blocks are blocked. This enables direct execution only for
+   * host-trusted modules; isolated profiles currently remain unavailable.
+   */
+  readonly authorizeBlock?: (descriptor: import('@pwfabric/contracts').DynamicBlockDescriptor) => import('./block-registry.js').BlockLoadDecision | Promise<import('./block-registry.js').BlockLoadDecision>
+  readonly interaction?: import('./interaction/controller.js').InteractionOptions
+  /** Trusted boot caller receives the mounted handle, not a global. */
+  readonly onInstance?: (instance: import('./host-types.js').AppInstance) => void
   /** pwpack folder path OR absolute URL. Default `'./pwpack'`. */
   readonly source?: string
   /**

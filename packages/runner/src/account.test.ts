@@ -261,7 +261,7 @@ function fakeBridge(session?: AuthSession): AuthBridge {
   } as unknown as AuthBridge
 }
 
-const PROJECT: PwappProject = { entrySurfaceId: 'home', surfaceOrder: ['home'] }
+const PROJECT: PwappProject = { entrySurfaceId: 'home', surfaceReceiptFiles: {home:'surfaces/home.receipt.json'}, surfaceOrder: ['home'] }
 
 describe('createAccountController — sign-out', () => {
   it('clears the platform session, the bridge and the data cache, then re-gates and re-renders', async () => {

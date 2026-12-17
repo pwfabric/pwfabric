@@ -27,7 +27,7 @@ const manifest = (id: string, name: string): string =>
   })
 
 function source(files: Record<string, string>, label = '.pwf/packs/@pwpack/t/t@1.0.0'): SourcePack {
-  const folder = packFromRecord({ 'pwpack.json': JSON.stringify({ id: '@pwpack/t/t', version: '1.0.0' }), ...files })
+  const folder = packFromRecord({ 'pwpack.json': JSON.stringify({ id: '@pwpack/t/t', version: '1.0.0',runtime:'5',formatVersion:'1.3' }), ...files })
   return { origin: 'pack', id: '@pwpack/t/t', version: '1.0.0', dir: '/x', label, folder, validation: validatePack(folder) }
 }
 
@@ -132,11 +132,11 @@ describe('compileSources', () => {
       [
         source(
           {
-            'connectors/Echo.knowledge.json': JSON.stringify({ name: 'Echo', kind: 'connector', connection: 'echo' }),
-            'connectors/Echo.ts': `export default class Echo { async query() { return [] } }\n`,
-            'connectors/Still.knowledge.json': JSON.stringify({ name: 'Still', kind: 'connector', connection: 'still', engine: { v: 1 } }),
-            'blocks/x/pre/bundle.mjs': `export const Component = () => null\n`,
-            'blocks/x/pre/manifest.json': manifest('x.pre', 'pre'),
+            'atoms/connectors/Echo.knowledge.json': JSON.stringify({ name: 'Echo', kind: 'connector', connection: 'echo' }),
+            'atoms/connectors/Echo.ts': `export default class Echo { async query() { return [] } }\n`,
+            'atoms/connectors/Still.knowledge.json': JSON.stringify({ name: 'Still', kind: 'connector', connection: 'still', engine: { v: 1 } }),
+            'atoms/blocks/x/pre/bundle.mjs': `export const Component = () => null\n`,
+            'atoms/blocks/x/pre/manifest.json': manifest('x.pre', 'pre'),
           },
           ''
         ),
@@ -160,8 +160,8 @@ describe('compile helpers', () => {
     expect(atomRootOf(canonical)).toBe('atoms/')
     expect(Object.keys(compileTreeOf(canonical))).toEqual(['lib/x.ts'])
     const rootless = source({ 'lib/x.ts': 'x', 'app/plan.json': '{}' })
-    expect(atomRootOf(rootless)).toBe('')
-    expect(Object.keys(compileTreeOf(rootless))).toEqual(['lib/x.ts'])
+    expect(atomRootOf(rootless)).toBe('atoms/')
+    expect(Object.keys(compileTreeOf(rootless))).toEqual([])
   })
   it('keeps order under a concurrency limit', async () => {
     let inFlight = 0

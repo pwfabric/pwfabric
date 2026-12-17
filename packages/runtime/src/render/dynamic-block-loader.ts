@@ -203,8 +203,7 @@ class BlockModuleLoaderImpl {
     const mod = await Promise.race([loadPromise, timeoutPromise])
 
     // wrapper convention emits `Component` + `definition`.
-    // Fall back to legacy export names so older bundles keep working.
-    const component = mod.Component ?? mod.default ?? mod.component ?? mod.render
+    const component = mod.Component
     if (!component || typeof component !== 'function') {
       throw new Error(`Module at ${descriptor.moduleUrl} does not export a valid block component`)
     }

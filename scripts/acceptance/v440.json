@@ -1,0 +1,20 @@
+{
+  "format": 1,
+  "files": {
+    "packages/runner/dist/embed.js": {
+      "raw": 544320,
+      "gzip": 171236,
+      "brotli": 144719
+    },
+    "packages/runner/dist/runner.js": {
+      "raw": 170672,
+      "gzip": 50942,
+      "brotli": 43704
+    },
+    "packages/runner/dist/static.js": {
+      "raw": 643673,
+      "gzip": 200466,
+      "brotli": 165816
+    }
+  }
+}

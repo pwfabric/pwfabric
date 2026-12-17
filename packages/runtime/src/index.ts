@@ -44,10 +44,6 @@ export {
   type CreateExecutionContextOptions,
 } from './execution-context.js'
 
-// Legacy exports (for backward compatibility)
-export * from './context.js'
-export * from './executor.js'
-
 // Surface rendering pipeline
 export * from './surface/index.js'
 

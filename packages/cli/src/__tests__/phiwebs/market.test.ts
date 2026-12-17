@@ -35,7 +35,7 @@ const update = (a: ParsedArgs, io: CommandIO, d?: PacksDeps) => guard('update', 
 async function version(id: string, v: string, releasedAt: string, extra: Record<string, unknown> = {}, files: Record<string, string> = {}): Promise<FakeVersion & { hash: string }> {
   const listed = (extra['engines'] as { pwfabric?: string } | undefined)?.pwfabric
   const pack = packFromRecord({
-    'pwpack.json': JSON.stringify({ id, version: v, ...extra }),
+    'pwpack.json': JSON.stringify({ id, version: v, runtime:'5',formatVersion:'1.3', ...extra }),
     'atoms/blocks/content/card/component.tsx': 'export default 1\n',
     ...files,
   })

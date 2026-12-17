@@ -117,7 +117,7 @@ describe('embed.js, the visitor bundle', () => {
   })
 
   it('seeds every global a block imports, so the shell needs no seed script', () => {
-    for (const g of ['__pwfabric_react', '__pwfabric_jsx_runtime', '__pwfabric_react_dom', '__pwfabric_core', '__pwfabric_sdk', '__pwfabric_runtime', '__pwfabric_contracts']) {
+    for (const g of ['__pwfabric_react', '__pwfabric_jsx_runtime', '__pwfabric_react_dom', '__pwfabric_core', '__pwfabric_runtime', '__pwfabric_contracts']) {
       expect(seeded[g], g).toBeTruthy()
     }
   })
@@ -148,7 +148,7 @@ describe('embed.js, the visitor bundle', () => {
   it('carries no build-, install-, server- or tooling-only module', () => {
     // Positive control: the path parsing sees the modules that ARE there.
     expect(bundled).toContain('runtime/render/renderer')
-    expect(bundled).toContain('authoring/define-block')
+    expect(bundled).not.toContain('authoring/define-block')
     expect(bundled).toContain('contracts/fabric/appearance-cascade')
     const present = Object.keys(NOT_ON_A_PAGE).filter((m) => bundled.includes(m))
     expect(present.map((m) => `${m}: ${NOT_ON_A_PAGE[m]}`)).toEqual([])
@@ -157,7 +157,7 @@ describe('embed.js, the visitor bundle', () => {
   it('exposes none of them to blocks, and still everything a block calls', () => {
     const runtime = seeded['__pwfabric_runtime'] as Record<string, unknown>
     const core = seeded['__pwfabric_core'] as Record<string, unknown>
-    const sdk = seeded['__pwfabric_sdk'] as Record<string, unknown>
+    expect(seeded['__pwfabric_sdk']).toBeUndefined()
     for (const name of ['createPostgresConnector', 'createSeoCapability', 'createAnalyticsCapability', 'createPerformanceReporter', 'platformCapabilities', 'satisfiesSemverRange', 'resolveSiblingEntry', 'prepareRecordWrite']) {
       expect(runtime[name], name).toBeUndefined()
     }
@@ -165,11 +165,10 @@ describe('embed.js, the visitor bundle', () => {
       expect(core[name], name).toBeUndefined()
     }
     for (const name of ['defineFactory', 'createCustomBlockRegistry', 'validateProps']) {
-      expect(sdk[name], name).toBeUndefined()
+      expect(runtime[name], name).toBeUndefined()
     }
-    // What blocks import today: the authoring global is the runtime plus defineBlock.
-    expect(typeof sdk['defineBlock']).toBe('function')
-    expect(sdk['BehaviorSurfaceProvider']).toBe(runtime['BehaviorSurfaceProvider'])
+    expect(runtime['defineBlock']).toBeUndefined()
+    expect(typeof runtime['BehaviorSurfaceProvider']).toBe('function')
     expect(typeof runtime['DataBoundSurfaceRenderer']).toBe('function')
     expect(typeof runtime['createDataService']).toBe('function')
     expect(typeof core['defineCapability']).toBe('function')

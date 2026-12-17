@@ -15,22 +15,18 @@ import {
   canMoveBlock,
   validateBlockTree,
   createCompositionRuleEngine,
-  getCompositionRuleEngine,
-  compositionRuleEngine,
-  blockRegistry,
+  createBlockRegistry,
+  registryMetaProvider,
 } from '../index.js'
 import { populateTestBlocks } from '../__test-fixtures__/block-fixtures.js'
 import { MAX_NESTING_DEPTH, DEFAULT_BLOCK_LAYOUT, type BlockLayout } from '@pwfabric/core'
 import type { Block } from '@pwfabric/core'
 
-// blockRegistry no longer auto-populates. The composition
-// rule engine in this suite needs the legacy first-party set, so we opt
-// back in through the bootstrap helper. Production code does NOT call
-// this — install state arrives via `getBlockRegistryForWorld` (browser)
-// or `installedBlocksOverride` (server) per world.
+const blockRegistry = createBlockRegistry()
+const scopedEngine = createCompositionRuleEngine(undefined, registryMetaProvider(blockRegistry))
 beforeAll(() => {
   blockRegistry.clear()
-  populateTestBlocks()
+  populateTestBlocks(blockRegistry)
 })
 
 afterAll(() => {
@@ -57,7 +53,7 @@ describe('CompositionRuleEngine', () => {
   let engine: CompositionRuleEngine
 
   beforeEach(() => {
-    engine = new CompositionRuleEngine()
+    engine = new CompositionRuleEngine(undefined, registryMetaProvider(blockRegistry))
   })
 
   describe('canInsert', () => {
@@ -380,13 +376,13 @@ describe('CompositionErrorCode', () => {
 
 describe('canInsertBlock (convenience function)', () => {
   it('should allow root-level insertion using the default engine', () => {
-    const result = canInsertBlock(null, 'container')
+    const result = canInsertBlock(null, 'container', 0, scopedEngine)
 
     expect(result.valid).toBe(true)
   })
 
   it('should reject unknown types using the default engine', () => {
-    const result = canInsertBlock(null, 'completely-unknown')
+    const result = canInsertBlock(null, 'completely-unknown', 0, scopedEngine)
 
     expect(result.valid).toBe(false)
     expect(result.errors[0]?.code).toBe(CompositionErrorCode.UNKNOWN_BLOCK_TYPE)
@@ -397,7 +393,7 @@ describe('canMoveBlock (convenience function)', () => {
   it('should allow moving a block to root using the default engine', () => {
     const block = makeBlock('b1', 'text')
 
-    const result = canMoveBlock(block, null)
+    const result = canMoveBlock(block, null, 0, scopedEngine)
 
     expect(result.valid).toBe(true)
   })
@@ -405,7 +401,7 @@ describe('canMoveBlock (convenience function)', () => {
   it('should reject self-nesting using the default engine', () => {
     const block = makeBlock('b1', 'container')
 
-    const result = canMoveBlock(block, block)
+    const result = canMoveBlock(block, block, 0, scopedEngine)
 
     expect(result.valid).toBe(false)
     expect(result.errors[0]?.code).toBe(CompositionErrorCode.SELF_NESTING)
@@ -414,13 +410,13 @@ describe('canMoveBlock (convenience function)', () => {
 
 describe('validateBlockTree (convenience function)', () => {
   it('should return valid for an empty tree using the default engine', () => {
-    const result = validateBlockTree([])
+    const result = validateBlockTree([], scopedEngine)
 
     expect(result.valid).toBe(true)
   })
 
   it('should detect errors using the default engine', () => {
-    const result = validateBlockTree([makeBlock('b1', 'does-not-exist')])
+    const result = validateBlockTree([makeBlock('b1', 'does-not-exist')], scopedEngine)
 
     expect(result.valid).toBe(false)
   })
@@ -445,14 +441,14 @@ describe('createCompositionRuleEngine', () => {
   })
 })
 
-describe('getCompositionRuleEngine', () => {
-  it('should return the compositionRuleEngine singleton', () => {
-    const engine = getCompositionRuleEngine()
+describe('composition engine isolation', () => {
+  it('should return a separate engine', () => {
+    const engine = createCompositionRuleEngine()
 
-    expect(engine).toBe(compositionRuleEngine)
+    expect(engine).not.toBe(scopedEngine)
   })
 
-  it('should return the same instance on repeated calls', () => {
-    expect(getCompositionRuleEngine()).toBe(getCompositionRuleEngine())
+  it('returns independent engines on repeated calls', () => {
+    expect(createCompositionRuleEngine()).not.toBe(createCompositionRuleEngine())
   })
 })

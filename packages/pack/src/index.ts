@@ -32,7 +32,7 @@ export {
   isSafePackPath,
   unsafePathReason,
 } from './paths.js'
-export { isPackContentPath, PACK_DOC_FILES, PACK_ROOT_DIRS, packContent, ROOTLESS_FAMILY_DIRS } from './content.js'
+export { isPackContentPath, PACK_DOC_FILES, PACK_ROOT_DIRS, packContent } from './content.js'
 export { DEFAULT_IGNORED_NAMES, packFromRecord, readFolder, type ReadFolderOptions } from './folder.js'
 export {
   DEFAULT_LIMITS,

@@ -56,9 +56,6 @@ export const formChildrenRule: CompositionRule = {
       'rich-text-editor',
       'segmented-control',
       'tag-input',
-      // legacy names kept so older documents keep validating
-      'switch',
-      'file-upload',
       // Structural / content blocks valid inside forms
       'button',
       'text',

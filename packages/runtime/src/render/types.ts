@@ -277,7 +277,7 @@ export interface BlockContext {
 /**
  * Surface event types
  */
-export type SurfaceEventType = 'click' | 'submit' | 'change' | 'navigate' | 'custom'
+export type SurfaceEventType = `${string}:${string}`
 
 /**
  * Surface event
@@ -291,8 +291,6 @@ export interface SurfaceEvent {
   readonly payload?: unknown
   /** Original DOM event (if applicable) */
   readonly originalEvent?: Event
-  /** Canonical bus event name (e.g. 'block:click', 'form:submit') — set by the renderer bridge */
-  readonly canonicalType?: string
 }
 
 // ============================================================

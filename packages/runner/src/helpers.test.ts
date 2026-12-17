@@ -427,11 +427,11 @@ describe('receiptFilesOf', () => {
     ).toBe(map)
   })
 
-  it('builds the legacy fallback map key → surfaces/<key>.receipt.json', () => {
-    expect(receiptFilesOf({ entrySurfaceId: 'home', surfaceOrder: ['home', 'gallery'] })).toEqual({
-      home: 'surfaces/home.receipt.json',
-      gallery: 'surfaces/gallery.receipt.json',
-    })
+  it('rejects absent maps and malformed file names', () => {
+    const base = { entrySurfaceId: 'home', surfaceOrder: ['home', 'gallery'] }
+    // @ts-expect-error malformed external document
+    expect(() => receiptFilesOf(base)).toThrow('surfaceReceiptFiles')
+    expect(() => receiptFilesOf({ ...base, surfaceReceiptFiles: {home:'home.json',gallery:' '} })).toThrow('gallery')
   })
 })
 

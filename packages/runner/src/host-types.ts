@@ -4,6 +4,8 @@
  *
  * @module @pwfabric/runner/host-types
  */
+import type { AppInteraction } from '@pwfabric/contracts'
+import type { InteractionOptions, RegisterInteraction } from './interaction/controller.js'
 import type { PreviewBridgeOptions } from './preview-bridge.js'
 import type { AuthBridge } from './auth.js'
 import type { BlockRegistry } from './block-registry.js'
@@ -44,6 +46,10 @@ export interface AppLinks {
 }
 
 export interface MountAppOptions {
+  readonly authorizeBlock?: import('./types.js').RunAppOptions['authorizeBlock']
+  readonly authorizeEngine?: (entry: PwappEngineManifest[number]) => boolean
+  /** Opt-in interaction API. Omit for unchanged behavior. */
+  readonly interaction?: InteractionOptions
   /** The element the app draws into. Its theme, page attributes and chrome live inside it. */
   readonly target: HTMLElement
   readonly source: AppSource
@@ -73,6 +79,9 @@ export interface MountAppOptions {
 }
 
 export interface AppInstance {
+  readonly interaction?: AppInteraction
+  /** Trusted host-only registration; not an agent tool. */
+  readonly registerInteraction?: RegisterInteraction
   /** A unique id of this instance (`data-pw-app` on the target). */
   readonly id: string
   /** Takes the app off the page: listeners, timers, host registry entry; empties the target. */

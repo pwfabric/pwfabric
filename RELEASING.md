@@ -52,20 +52,14 @@ GitHub Packages stay as they are. See [Registries](#registries).
 
 | | packages | version | tag |
 |---|---|---|---|
-| **core** | `contracts`, `core`, `runtime`, `runner`, `compiler`, `pack`, `embed` (a deprecated shim) | one version for all seven | `v<version>` |
+| **core** | `contracts`, `core`, `runtime`, `runner`, `compiler`, `pack` | one version for all six | `v<version>` |
 | **CLI** | `cli` | its own | `cli@<version>` |
 
-Two packages are transitional and go in 5.0 (ADR-231). `@pwfabric/embed` moved
-into `@pwfabric/runner` (`@pwfabric/runner/embed`, `embed.js`, `static.js`) and
-stays as a thin shim that re-exports it; it is part of the core release and
-keeps the core version. `@pwfabric/authoring` is **frozen**: last published
-4.3.0 (its source carries 4.3.1, which was never published): its source stays in `packages/authoring`, it is listed as frozen in
-`scripts/release-set.mjs` (`FROZEN`), and no tag publishes it, checks its
-version or counts it in the lockstep or the CLI floor. Do not bump it.
+The embed entry belongs to the runner. The authoring workspace is retained for tooling tests and excluded from publication. Version 5 ships no browser SDK shim.
 
 The core is released in lockstep. The CLI depends on the core with caret
-ranges inside one major: `"workspace:^4.2.0"` in `packages/cli/package.json`,
-which `pnpm publish` writes as `^4.2.0`. That version is the **floor**, the
+ranges inside one major: `"workspace:^5.0.0"` in `packages/cli/package.json`,
+which `pnpm publish` writes as `^5.0.0`. That version is the **floor**, the
 oldest core the CLI is built and tested against. Raise it by hand, in the same
 change, when the CLI starts to need something a newer core brought. A core
 release therefore does not force a CLI release, and a CLI release works with
@@ -98,7 +92,7 @@ range (`^5.0.0`) picks it up.
    released version under terms that version was not released with.
 2. Create a GitHub Release on that commit and publish it. The tag decides
    what is published (`node scripts/release-set.mjs --tag <tag>` shows it):
-   - `v4.4.0` publishes the seven core packages, all at `4.4.0`;
+   - `v4.4.0` publishes the six core packages, all at `4.4.0`;
    - `cli@4.4.1` publishes `@pwfabric/cli` alone, at `4.4.1`;
    - tick **Pre-release** for `X.Y.Z-next.N` and only then: the workflow
      refuses a mismatch either way.

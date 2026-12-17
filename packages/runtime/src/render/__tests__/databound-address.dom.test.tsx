@@ -56,8 +56,7 @@ const Setter = ({ props, context }: { props: Record<string, unknown>; context: {
     data-testid={String(props.testId)}
     onClick={() =>
       context.onEvent?.({
-        type: 'click',
-        canonicalType: 'block:click',
+        type: 'block:click',
         surfaceId: 's',
         blockId: String(props.testId),
         timestamp: Date.now(),
@@ -69,7 +68,7 @@ const Setter = ({ props, context }: { props: Record<string, unknown>; context: {
   </button>
 )
 const Act = ({ props, context }: { props: Record<string, unknown>; context: { onEvent?: (e: unknown) => void } }) => (
-  <button data-testid={String(props.testId)} onClick={() => context.onEvent?.({ type: 'click', canonicalType: 'block:click', surfaceId: 's', blockId: String(props.testId), timestamp: Date.now(), payload: { action: props.action } })}>act</button>
+  <button data-testid={String(props.testId)} onClick={() => context.onEvent?.({ type: 'block:click', surfaceId: 's', blockId: String(props.testId), timestamp: Date.now(), payload: { action: props.action } })}>act</button>
 )
 const Text = ({ props }: { props: Record<string, unknown> }) => <div data-testid="text">{String(props.content ?? '')}</div>
 const components: Partial<BlockComponentRegistry> = { setter: Setter as never, act: Act as never, text: Text as never }

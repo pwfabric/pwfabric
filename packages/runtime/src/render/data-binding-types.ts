@@ -286,7 +286,7 @@ export type BlockActionProp = SurfaceAction | readonly SurfaceAction[]
 
 /**
  * A behavior stored on a published surface — maps an event trigger to one or more actions.
- * The `event` field accepts canonical colon form (`block:click`) or legacy dot form
+ * The `event` field accepts canonical colon form (`block:click`) only
  * (`surface.load`) — normalized at match time by `canonicalizeEventType`.
  */
 export interface RuntimeBehavior {

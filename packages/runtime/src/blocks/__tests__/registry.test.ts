@@ -9,9 +9,7 @@
 import { describe, it, expect, beforeEach } from 'vitest'
 import {
   BlockRegistry,
-  blockRegistry,
   createBlockRegistry,
-  getBlockRegistry,
 } from '../index.js'
 import { TEST_BLOCK_DEFINITIONS } from '../__test-fixtures__/block-fixtures.js'
 import type { BlockCategory, BlockDefinition } from '@pwfabric/core'
@@ -319,11 +317,11 @@ describe('createBlockRegistry', () => {
     expect(registry.list()).toHaveLength(0)
   })
 
-  it('createBlockRegistry(true) returns the (now empty) default', () => {
+  it('createBlockRegistry() returns the (now empty) default', () => {
     // The factory still flips the populate flag through the same code
     // path, but the default registry is empty post-. Block content
     // is supplied per-world via the dynamic install pipeline.
-    const registry = createBlockRegistry(true)
+    const registry = createBlockRegistry()
     expect(registry.list()).toHaveLength(0)
   })
 
@@ -336,18 +334,16 @@ describe('createBlockRegistry', () => {
 })
 
 // ============================================================
-// blockRegistry singleton and getBlockRegistry
-// ============================================================
-
-describe('getBlockRegistry', () => {
-  it('should return the blockRegistry singleton', () => {
-    const registry = getBlockRegistry()
-
-    expect(registry).toBe(blockRegistry)
+// Registry ownership is per caller.
+const blockRegistry = createBlockRegistry()
+describe('registry isolation', () => {
+  it('does not leak registrations', () => {
+    const registry = createBlockRegistry()
+    registry.register(containerDefinition)
+    expect(blockRegistry.has('container')).toBe(false)
   })
-
-  it('should consistently return the same instance', () => {
-    expect(getBlockRegistry()).toBe(getBlockRegistry())
+  it('provides a fresh registry on every call', () => {
+    expect(createBlockRegistry()).not.toBe(createBlockRegistry())
   })
 })
 

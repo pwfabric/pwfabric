@@ -34,7 +34,7 @@ const TR = runnerMessages({
   'provider.alpha': 'Alpha ile devam edin',
 })
 
-const OPEN: PwappProject = { entrySurfaceId: 'home', surfaceOrder: ['home'] }
+const OPEN: PwappProject = { entrySurfaceId: 'home', surfaceReceiptFiles: {home:'surfaces/home.receipt.json'}, surfaceOrder: ['home'] }
 const GATED: PwappProject = { ...OPEN, title: 'Manav', identity: { required: true } }
 
 function fakeBridge(overrides?: Partial<AuthBridge>): AuthBridge {

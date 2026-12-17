@@ -10,7 +10,7 @@
  */
 
 import '../../__tests__/dom-test-setup.js'
-import { describe, it, expect, beforeEach, afterEach } from 'vitest'
+import { describe, it, expect, beforeEach, afterEach, vi } from 'vitest'
 import * as React from 'react'
 import { render, cleanup, act } from '@testing-library/react'
 import {
@@ -250,4 +250,23 @@ describe('useShellSelection — the page address', () => {
     expect(getByTestId('value').textContent).toBe('none')
     expect(seen.at(-1)).toBeNull()
   })
+})
+
+it('keeps a single popstate listener only while a URL selection store has subscribers', () => {
+  const add = vi.spyOn(window, 'addEventListener')
+  const remove = vi.spyOn(window, 'removeEventListener')
+  try {
+    const store = createShellSelectionStore(true)
+    expect(add).not.toHaveBeenCalled()
+    const first = store.subscribe(() => {})
+    const last = store.subscribe(() => {})
+    expect(add).toHaveBeenCalledTimes(1)
+    first()
+    expect(remove).not.toHaveBeenCalled()
+    last()
+    expect(remove).toHaveBeenCalledWith('popstate', add.mock.calls[0]?.[1])
+  } finally {
+    add.mockRestore()
+    remove.mockRestore()
+  }
 })

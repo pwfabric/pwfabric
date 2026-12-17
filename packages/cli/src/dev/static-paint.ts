@@ -397,7 +397,9 @@ export function shareFrameStyles(pages: readonly PaintedPage[]): { pages: Painte
   const seen = new Map<string, number>()
   for (const page of pages) {
     for (const text of new Set([...page.html.matchAll(STYLE)].map((m) => m[2] as string))) {
-      if (text !== '') seen.set(text, (seen.get(text) ?? 0) + 1)
+      // Relative URLs in inline CSS resolve against the document. Moving
+      // those rules to assets/frame.css silently changes their base.
+      if (text !== '' && !/\burl\s*\(|@import\b/i.test(text)) seen.set(text, (seen.get(text) ?? 0) + 1)
     }
   }
   const shared = new Map<string, number>()

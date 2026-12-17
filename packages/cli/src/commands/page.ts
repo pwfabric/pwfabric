@@ -30,8 +30,7 @@ export interface FoundPattern {
 /**
  * The pattern `ref` names: `<name>`, or `<pack id>/<name>` for one pack's.
  * Looked up in the folder's own `atoms/patterns/` first, then in each pinned
- * pack's cached build (`atoms/patterns/<name>.json`, or rootless
- * `patterns/<name>.json`). A name two packs ship is ambiguous.
+ * pack's cached build (`atoms/patterns/<name>.json`). A name two packs ship is ambiguous.
  */
 export async function findPattern(root: string, pins: readonly PackPin[], ref: string): Promise<FoundPattern> {
   const slash = ref.lastIndexOf('/')
@@ -51,12 +50,10 @@ export async function findPattern(root: string, pins: readonly PackPin[], ref: s
     } catch {
       continue
     }
-    for (const rel of [`atoms/patterns/${name}.json`, `patterns/${name}.json`]) {
-      if (!existsSync(inFolder(dir, rel))) continue
-      const pattern = await readJsonObject(dir, rel)
-      if (pattern) found.push({ pattern, from: `${pin.id}@${pin.version}` })
-      break
-    }
+    const rel = `atoms/patterns/${name}.json`
+    if (!existsSync(inFolder(dir, rel))) continue
+    const pattern = await readJsonObject(dir, rel)
+    if (pattern) found.push({ pattern, from: `${pin.id}@${pin.version}` })
   }
   if (found.length === 0) {
     throw new CommandFailure('PATTERN_NOT_FOUND', `no pattern "${name}" in atoms/patterns/ or in a pinned pack${packId ? ` named ${packId}` : ''} (is the pack added? pwf add <pack>)`)

@@ -10,8 +10,8 @@ export const CANONICAL_APP: Record<string, string> = {
   'pwpack.json': json({
     id: '@pwpack/example/clinic',
     version: '1.2.0',
-    formatVersion: '1.0',
-    engines: { pwfabric: '>=4.17 <5' },
+    formatVersion: '1.3',
+    runtime: '5',
     license: { fork: true, redistribute: false },
     app: { entry: 'home', surfaceOrder: ['home', 'book'] },
     packs: [{ id: '@pwpack/example/base', version: '2.0.0', hash: 'sha256:abc' }],
@@ -40,7 +40,7 @@ export const CANONICAL_APP: Record<string, string> = {
 
 /** A plain pack (no app) in the canonical layout. */
 export const CANONICAL_PACK: Record<string, string> = {
-  'pwpack.json': json({ id: '@pwpack/example/widgets', version: '0.3.0', requires: [] }),
+  'pwpack.json': json({ runtime: '5', formatVersion: '1.3', id: '@pwpack/example/widgets', version: '0.3.0', requires: [] }),
   'atoms/blocks/control/button/component.tsx': 'export default function Button() { return null }\n',
   'atoms/blocks/control/button/manifest.json': json({ id: 'control.button' }),
   'atoms/lib/_shared-theme.ts': 'export const t = 1\n',
@@ -56,7 +56,7 @@ export const CRLF_PACK: Record<string, string> = {
 /** A media export: files under media/ with their provenance. */
 export function mediaPack(heroBytes: string, heroHash: string): Record<string, string> {
   return {
-    'pwpack.json': json({ id: '@pwpack/example/export', version: '1.0.0' }),
+    'pwpack.json': json({ runtime: '5', formatVersion: '1.3', id: '@pwpack/example/export', version: '1.0.0' }),
     'media/hero.webp': heroBytes,
     'media/provenance.json': json({
       formatVersion: '1.0',

@@ -1,0 +1,40 @@
+<svg xmlns="http://www.w3.org/2000/svg" width="1000" height="505" viewBox="0 0 1000 505" role="img" aria-labelledby="t d">
+<title id="t">PWFabric yürütme sınırları</title>
+<desc id="d">Paket ve bağımlılıklar politika denetiminden geçer. Kullanıcı ve MCP aynı host denetçisine gelir. Misafir yalnızca kısıtlı veri alıp sonuç döndürür. Backend ayrı yetki denetler.</desc>
+<defs>
+<marker id="arr" markerWidth="8" markerHeight="8" refX="7" refY="4" orient="auto-start-reverse"><path d="M0 1 L7 4 L0 7Z" fill="#0069ed"/></marker>
+<style>
+text{font:500 18px 'DejaVu Sans',sans-serif;fill:#334766;text-anchor:middle}
+.head{font-size:20px;font-weight:700;fill:#0a1b5d}
+.tag{font-size:15px;font-weight:700;letter-spacing:1.3px;fill:#1251b8}
+.box{fill:white;stroke:#bacde6;stroke-width:1.5}
+.arrow{fill:none;stroke:#0069ed;stroke-width:2.5;marker-end:url(#arr)}
+</style></defs>
+<rect width="1000" height="505" rx="22" fill="#f4f7fd"/>
+<rect x="21" y="21" width="267" height="83" rx="15" class="box"/>
+<text x="155" y="55" class="head">pwpack</text><text x="155" y="82">Kod + bağımlılıklar</text>
+<rect x="356" y="21" width="288" height="83" rx="15" class="box"/>
+<text x="500" y="55" class="head">Politika çözücü</text><text x="500" y="82">Kimlik · özet · profil</text>
+<rect x="712" y="21" width="267" height="83" rx="15" fill="#fff0ed" stroke="#f6c1ad"/>
+<text x="845" y="55" class="head" style="fill:#9a3412">Engelle</text><text x="845" y="82">Yürütme yok</text>
+<path d="M288 62H353 M644 62H709" class="arrow"/>
+<rect x="21" y="143" width="958" height="187" rx="20" fill="#e4efff" stroke="#a5c4ee"/>
+<text x="155" y="174" class="tag">HOST · INSTANCE</text>
+<rect x="43" y="193" width="237" height="108" rx="13" class="box"/>
+<text x="161" y="236" class="head">İnsan · MCP</text><text x="161" y="265">Aynı interaction</text>
+<rect x="356" y="193" width="288" height="108" rx="13" fill="#0a1b5d"/>
+<text x="500" y="236" class="head" style="fill:white">İzin denetçisi</text><text x="500" y="265" style="fill:#caddff">Yetki · revizyon · onay</text>
+<rect x="721" y="193" width="236" height="108" rx="13" class="box"/>
+<text x="839" y="236" class="head">Yürütücü</text><text x="839" y="265">Action · connector</text>
+<path class="arrow" d="M500 104V190 M280 247H353 M644 247H718"/>
+<text x="591" y="136" class="tag">KİLİTLİ PLAN</text>
+<rect x="21" y="379" width="623" height="103" rx="17" fill="#e0f6f5" stroke="#087f8c" stroke-width="1.8" stroke-dasharray="7 5"/>
+<text x="173" y="422" class="head" style="fill:#006368">İzole hesaplama</text><text x="173" y="450">Yeni VM · sınırlı süre</text>
+<path d="M334 398V464" stroke="#add5d7" stroke-width="2"/>
+<text x="489" y="422" class="head" style="fill:#006368">Yalnızca veri</text><text x="489" y="450">DOM ve ağ erişimi yok</text>
+<path d="M453 301V376 M547 379V304" class="arrow"/>
+<text x="405" y="360" class="tag">GİRDİ</text><text x="600" y="360" class="tag">SONUÇ</text>
+<rect x="711" y="379" width="268" height="103" rx="17" class="box"/>
+<text x="845" y="422" class="head">Backend</text><text x="845" y="450">Kayıt düzeyinde izin</text>
+<path d="M839 301V376" class="arrow"/>
+</svg>

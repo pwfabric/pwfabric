@@ -118,21 +118,16 @@ export function checkRequiresAgainstPins(identity: PackValidation['identity']): 
 
 /**
  * A block's value import the compiler refuses (`NOT_A_COMPANION`): the entry
- * may reach shared code only in `atoms/lib/` (`lib/` rootless) or a
+ * may reach shared code only in `atoms/lib/` or a
  * `_shared-*` file. `pwf dev` reports it as a SCREEN warning and the build
  * fails on it; here it is an error before either (`BLOCK_IMPORT_NOT_COMPANION`),
  * with the same words as the compiler's screen.
  */
 export function checkCompanionImports(pack: PackFolder, atoms: PackValidation['atoms']): PackIssue[] {
-  const files = [...pack.files.keys()]
-  const root = files.some((p) => p.startsWith('atoms/')) ? 'atoms/' : ''
+  const root = 'atoms/'
   const tree: Record<string, Uint8Array> = {}
   for (const [path, bytes] of pack.files) {
-    if (root) {
-      if (path.startsWith(root)) tree[path.slice(root.length)] = bytes
-    } else if (path !== 'pwpack.json' && !path.startsWith('app/')) {
-      tree[path] = bytes
-    }
+    if (path.startsWith(root)) tree[path.slice(root.length)] = bytes
   }
   const issues: PackIssue[] = []
   for (const ref of atoms) {

@@ -13,6 +13,7 @@ async function foundationAt(dir: string, version: string, engines?: string): Pro
   await cp(FIXTURE_FOUNDATION, to, { recursive: true })
   const id = await json(join(to, 'pwpack.json'))
   id['version'] = version
+  if (engines) delete id['runtime']
   if (engines) id['engines'] = { pwfabric: engines }
   await writeFile(join(to, 'pwpack.json'), JSON.stringify(id))
   const manifest = join(to, 'atoms', 'blocks', 'text', 'heading', 'manifest.json')

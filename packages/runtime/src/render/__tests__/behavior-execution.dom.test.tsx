@@ -105,7 +105,7 @@ const LegacyOnEventButton = ({
     type="button"
     data-testid={String(props.testId ?? 'legacy-btn')}
     onClick={() => {
-      context.onEvent?.({ type: (props.eventType as string) ?? 'click', blockId: block.id })
+      context.onEvent?.({ type: (props.eventType as string) ?? 'block:click', blockId: block.id })
     }}
   >
     legacy event
@@ -175,8 +175,8 @@ describe('canonicalizeEventType', () => {
     expect(canonicalizeEventType('block:click')).toBe('block:click')
   })
 
-  it("converts 'surface.load' to 'surface:load'", () => {
-    expect(canonicalizeEventType('surface.load')).toBe('surface:load')
+  it("does not translate obsolete dotted events", () => {
+    expect(canonicalizeEventType('surface.load')).toBe('surface.load')
   })
 
   it("lowercases 'CLICK' to 'click'", () => {
@@ -191,8 +191,8 @@ describe('canonicalizeEventType', () => {
     expect(canonicalizeEventType('FORM:SUBMIT')).toBe('form:submit')
   })
 
-  it('converts only the first dot', () => {
-    expect(canonicalizeEventType('a.b.c')).toBe('a:b.c')
+  it('does not synthesize a namespace', () => {
+    expect(canonicalizeEventType('a.b.c')).toBe('a.b.c')
   })
 })
 
@@ -402,11 +402,11 @@ describe('behaviors with no dataSources (fast-path guard)', () => {
 })
 
 // ============================================================
-// 7. block:click behavior — matches a canonicalType-less legacy click event
+// 7. block:click behavior — matches a direct block:click event
 //    (connected preview click-through)
 // ============================================================
 
-describe('behavior block:click with a canonicalType-less legacy click event', () => {
+describe('behavior block:click with a direct block:click event', () => {
   it('still runs the action when the block calls context.onEvent directly (no bus, no canonicalType)', async () => {
     const legacyBlock: Block = {
       id: 'btn-legacy',
@@ -442,12 +442,12 @@ describe('behavior block:click with a canonicalType-less legacy click event', ()
     })
   })
 
-  it('does not misfire a block:click behavior for a canonicalType-less non-click event', async () => {
+  it('does not misfire a block:click behavior for a direct non-click event', async () => {
     const legacyBlock: Block = {
       id: 'btn-legacy-change',
       type: 'legacybtn',
       layout: L,
-      props: { testId: 'btn-legacy-change', eventType: 'change' },
+      props: { testId: 'btn-legacy-change', eventType: 'input:change' },
     }
     const behaviors: RuntimeBehavior[] = [
       {

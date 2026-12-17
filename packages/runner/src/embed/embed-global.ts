@@ -62,7 +62,6 @@ import * as ReactDomClient from 'react-dom/client'
 import * as Runtime from '@pwfabric/runtime'
 import * as Contracts from '@pwfabric/contracts'
 import * as Core from '@pwfabric/core'
-import { AuthoringCompat } from './authoring-compat.js'
 import { blockJsxRuntime, blockReact } from './stable-html.js'
 
 /**
@@ -73,13 +72,6 @@ import { blockJsxRuntime, blockReact } from './stable-html.js'
  */
 const BlockReact = blockReact(React)
 const BlockJsxRuntime = blockJsxRuntime(ReactJsxRuntime)
-
-/**
- * What a block imports from `@pwfabric/authoring` on a visitor's page, one
- * object so the vendor table and the import-map global hand blocks the same
- * instance (authoring-compat.ts).
- */
-const Authoring = AuthoringCompat
 
 declare global {
   var __PW_VENDOR__: Record<string, unknown> | undefined
@@ -93,12 +85,8 @@ if (typeof globalThis !== 'undefined') {
     'react-dom/client': ReactDomClient,
     '@pwfabric/runtime': Runtime,
     '@pwfabric/contracts': Contracts,
-    // `@pwfabric/core` is here so a host shell can seed `__pwfabric_core`
-    // from THIS bundle's instance — the pwf CLI's standalone shell does. The
-    // runtime already bundles core, so it costs little. The authoring kit (the
-    // `sdk@v1` shim's package) is also seeded below as `__pwfabric_sdk`.
+    // Core values are shared with the renderer.
     '@pwfabric/core': Core,
-    '@pwfabric/authoring': Authoring,
   }
 }
 
@@ -131,13 +119,6 @@ if (typeof globalThis !== 'undefined') {
   // own). Both are in this bundle already.
   g.__pwfabric_react_dom = ReactDom
   g.__pwfabric_core = Core
-  // The authoring kit: a block written the documented way imports
-  // `defineBlock` from `@pwfabric/authoring` and calls it when its bundle
-  // loads, so a page that renders shipped blocks must seed it — every
-  // published app and every `pwf build` export is such a page, and this
-  // bundle is the only thing on it that can. It is the runtime plus
-  // `@pwfabric/authoring/block` (see `Authoring` above), not the whole kit.
-  g.__pwfabric_sdk = Authoring
   // Mirrors a host's providers module: @pwfabric/runtime re-exports the public
   // contracts surface, so the SAME module namespace backs both globals.
   g.__pwfabric_contracts = Runtime

@@ -28,7 +28,7 @@
 import type { ZodSchema } from 'zod'
 import type { Block } from '@pwfabric/core'
 import { DEFAULT_BLOCK_LAYOUT } from '@pwfabric/core'
-import { blockRegistry } from '@pwfabric/runtime/blocks'
+import type { BlockRegistry } from '@pwfabric/runtime/blocks'
 import type {
   FactoryOptions,
   FactoryDefinition,
@@ -124,18 +124,18 @@ function validateConfig<TConfig extends FactoryConfig>(
 /**
  * Convert a BlockSpec (without id) to a Block (with id)
  */
-function specToBlock(spec: BlockSpec): Block {
+function specToBlock(spec: BlockSpec, registry?: BlockRegistry): Block {
   const block: Block = {
     id: generateBlockId(spec.type),
     type: spec.type,
     props: spec.props,
-    layout: blockRegistry.get(spec.type)?.defaultLayout ?? DEFAULT_BLOCK_LAYOUT,
+    layout: registry?.get(spec.type)?.defaultLayout ?? DEFAULT_BLOCK_LAYOUT,
   }
 
   if (spec.children && spec.children.length > 0) {
     return {
       ...block,
-      children: spec.children.map(specToBlock),
+      children: spec.children.map(child => specToBlock(child, registry)),
     }
   }
 
@@ -208,7 +208,7 @@ function specToBlock(spec: BlockSpec): Block {
  * ```
  */
 export function defineFactory<TConfig extends FactoryConfig = FactoryConfig>(
-  options: FactoryOptions<TConfig>
+  options: FactoryOptions<TConfig>, registry?: BlockRegistry
 ): FactoryDefinition<TConfig> {
   // Validate required fields
   validateFactoryId(options.id)
@@ -220,7 +220,7 @@ export function defineFactory<TConfig extends FactoryConfig = FactoryConfig>(
   // Create the build wrapper that converts specs to blocks
   const buildWithIds = (config: TConfig): readonly Block[] => {
     const specs = options.build(config)
-    return specs.map(specToBlock)
+    return specs.map(child => specToBlock(child, registry))
   }
 
   // Create the validation function
@@ -283,7 +283,7 @@ export function composeFactoryOutputs(
  */
 export function wrapInContainer(
   blocks: readonly Block[],
-  containerProps: Record<string, unknown> = {}
+  containerProps: Record<string, unknown> = {}, registry?: BlockRegistry
 ): Block {
   return {
     id: generateBlockId('container'),
@@ -293,7 +293,7 @@ export function wrapInContainer(
       gap: 24,
       ...containerProps,
     },
-    layout: blockRegistry.get('container')?.defaultLayout ?? DEFAULT_BLOCK_LAYOUT,
+    layout: registry?.get('container')?.defaultLayout ?? DEFAULT_BLOCK_LAYOUT,
     children: [...blocks],
   }
 }

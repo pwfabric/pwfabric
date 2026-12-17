@@ -24,15 +24,7 @@ is not the same as open source for every package; see [Licence](#licence).
 | `@pwfabric/pack` | Reads, validates, hashes and writes `pwpack` folders and archives | Apache-2.0 |
 | `@pwfabric/cli` | `pwf` — create, validate, pack, build and run apps from the command line | Apache-2.0 |
 
-Two more packages remain for a while, and both go in 5.0:
-
-| Package | Status |
-|---|---|
-| `@pwfabric/embed` | Deprecated shim. Since 4.4.0 its code is `@pwfabric/runner/embed`; the shim re-exports it, and its `embed.js` and `static.js` are copies of the runner's. Released with the core. |
-| `@pwfabric/authoring` | Frozen; last published 4.3.0. A block declares its props in `manifest.json`; the renderer still resolves `import { defineBlock } from '@pwfabric/authoring'` for blocks written that way. The source stays in `packages/authoring` and no release publishes it. |
-
-The core (contracts, core, runtime, runner, compiler, pack and the embed shim)
-is released as one version; the CLI has its own line.
+Version 5 uses six core packages and a separately versioned CLI. See [the 5.0 migration guide](MIGRATION-5.md) before rebuilding older apps.
 
 ## Licence
 
@@ -43,7 +35,7 @@ PWFabric is licensed in two parts.
 be free to do so without asking.
 
 **The engine is source-available (Business Source License 1.1), not open
-source**: `core`, `runtime`, `runner`, `compiler` (and the `embed` shim).
+source**: `core`, `runtime`, `runner`, `compiler`.
 
 - **Non-production use is open to everyone**, businesses included: read it,
   change it, redistribute it, build apps with it, evaluate it and test with it.
@@ -117,33 +109,13 @@ pack as a `.pwpack` file puts it:
 | Windows | `%APPDATA%\pwfabric\packs` |
 | macOS, Linux | `$XDG_CONFIG_HOME/pwfabric/packs`, or `~/.config/pwfabric/packs` |
 
-Blocks written before 4.4 take one function. `@pwfabric/authoring` is frozen (last published 4.3.0) and removed in 5.0; a block now declares its props in its `manifest.json`, and `pwf` and the renderer still run blocks written this way. Their props are declared once, as
-data (the same list its `manifest.json` carries in `definition.props`); the
-runtime fills in defaults and checks shapes before the block renders:
+Declare the block in `atoms/blocks/content/price/manifest.json`. Put its prop declarations in `definition.props`. The adjacent `component.tsx` can use a default export. The compiler emits the named `Component` binding used by the runtime loader.
 
 ```tsx
-import { defineBlock } from '@pwfabric/authoring'
-
-interface PriceTagProps extends Record<string, unknown> {
-  readonly amount: number
-  readonly currency: string
+export default function Price({ props }: { props: { amount: number, currency: string } }) {
+  return <b>{props.amount} {props.currency}</b>
 }
-
-export const priceTag = defineBlock<PriceTagProps>({
-  type: 'price-tag',
-  name: 'Price tag',
-  props: [
-    { name: 'amount', default: 0, jsonSchema: { type: 'number' } },
-    { name: 'currency', default: 'EUR', jsonSchema: { type: 'string', minLength: 3, maxLength: 3 } },
-  ],
-  component: ({ props }) => <b>{props.amount} {props.currency}</b>,
-})
 ```
-
-Coming from 2.x? See
-[Upgrading to 3.0](https://pwfabric.com/upgrading-to-3). Coming from 4.2 or earlier? A value a query supplies in place of a declared connector's connection config is now encoded by the engine (one segment each): pass raw values, do not pre-encode (see the runtime changelog, 4.4.0). The packages are ES
-modules only: a project that imports them sets `"type": "module"`. A block
-needs no validation library, and a block that imports `zod` is refused.
 
 ### Installing
 
@@ -178,6 +150,10 @@ pnpm typecheck
 Clone the spec into `spec/` to run `pnpm spec:conformance`, the CLI smoke
 (`pnpm smoke:cli`) and the CLI's schema assertions; without it those are
 skipped or have nothing to read.
+
+## Design proposals
+
+The [third-party code isolation proposal](./design/isolation-v1/README.md) (Turkish) describes a proposed trust boundary and acceptance tests. The CLI checks dependency digests against PWF_TRUSTED_PACKS before compilation. Use a comma-separated list of independently reviewed hashPack digests in the build environment. The local application source and all approved dependencies execute as trusted code. Generated startup code locks the block and engine manifests. Hosts using mountApp directly must authorize dynamic modules explicitly. See [isolated placements](tools/isolated-block/README.md) for optional restricted Node profiles and remaining limitations.
 
 ## Contributing
 

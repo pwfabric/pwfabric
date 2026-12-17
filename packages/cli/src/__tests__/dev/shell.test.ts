@@ -56,7 +56,7 @@ describe('shims', () => {
     expect(exportsOf(shims.get('react-dom.mjs') as string)).toEqual(expect.arrayContaining(['createPortal', 'flushSync']))
     // Unseeded globals still export the package's names, so blocks link.
     expect(exportsOf(shims.get('core.mjs') as string)).toEqual(expect.arrayContaining(['defineCapability', 'BREAKPOINTS']))
-    expect(exportsOf(shims.get('sdk@v1.mjs') as string)).toContain('defineBlock')
+    expect(shims.has('sdk@v1.mjs')).toBe(false)
     expect(await shimsFor(embedJs)).toBe(await shimsFor(embedJs))
   })
 
@@ -75,18 +75,18 @@ describe('shims', () => {
     expect(runnerJs).not.toMatch(/sourceMappingURL/)
   })
 
-  it('reads core names off the vendor table and sdk names off the global the renderer seeds', async () => {
+  it('reads core names off the vendor table and ignores retired SDK globals', async () => {
     const shims = await buildShims(
       "globalThis.__PW_VENDOR__ = { '@pwfabric/core': { BREAKPOINTS: 1 } }; globalThis.__pwfabric_sdk = { defineBlock() {}, defineFactory() {} }"
     )
     expect(exportsOf(shims.get('core.mjs') as string)).toEqual(['BREAKPOINTS'])
-    expect(exportsOf(shims.get('sdk@v1.mjs') as string)).toEqual(['defineBlock', 'defineFactory'])
+    expect(shims.has('sdk@v1.mjs')).toBe(false)
   })
 
   it('degrades when the renderer seeds nothing', async () => {
     const shims = await buildShims('/* empty bundle */ throw new Error("needs a document")')
     expect(exportsOf(shims.get('react.mjs') as string)).toEqual([])
-    expect(exportsOf(shims.get('sdk@v1.mjs') as string)).toContain('defineBlock')
+    expect(shims.has('sdk@v1.mjs')).toBe(false)
     expect(seededGlobals('globalThis.__pwfabric_x = { a: 1 }; globalThis.other = 1')).toEqual({ __pwfabric_x: { a: 1 } })
   })
 

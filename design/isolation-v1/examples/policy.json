@@ -1,0 +1,22 @@
+{
+  "v": "1.0",
+  "epoch": 8,
+  "identity": {
+    "app": "catalog",
+    "pack": "@example/quantity",
+    "version": "1.2.0",
+    "source": "sha256:aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+    "closure": "sha256:bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb",
+    "artifact": "sha256:cccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccccc",
+    "placement": "item_42"
+  },
+  "atom": "quantity_card",
+  "kind": "block",
+  "profile": "compute-js/1",
+  "mode": "isolated",
+  "grants": [
+    "quantity_read",
+    "quantity_set"
+  ],
+  "essential": false
+}

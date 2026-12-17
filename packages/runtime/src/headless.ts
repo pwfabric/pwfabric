@@ -1,0 +1,10 @@
+/** Renderer-free public entry. Keep imports on leaf modules, never through the React barrel. */
+export { createStateStore } from './state/store.js'
+export { createEventBus, createFabricEvent } from './bus.js'
+export { createStateDataSource, createStaticDataSource, createDataSourceRegistry, createApiDataSource } from './binding/datasource.js'
+export { interpolate, evaluateExpression, resolvePath } from './binding/expression.js'
+export { createInteractionRuleEngine } from './render/interaction-rule-engine.js'
+export { resolveFormWriteTarget, writeFailureReason } from './forms/form-write-target.js'
+export { executeSurfaceAction, type ActionEffects } from './render/action-executor.js'
+export type { SurfaceAction } from './render/data-binding-types.js'
+export { createSurfaceEventBus } from './render/surface-event-bus.js'

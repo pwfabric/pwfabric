@@ -184,15 +184,6 @@ export const BLOCK_HOST_IMPORTS: readonly HostImport[] = [
     reason:
       'Block layout helpers and breakpoint constants blocks resolve at render time. The renderer bundle (embed.js in `@pwfabric/runner`) seeds it from its own copy of the package.',
   },
-  {
-    specifier: '@pwfabric/authoring',
-    kind: 'global',
-    global: '__pwfabric_sdk',
-    seeding: 'every-host',
-    shim: 'sdk@v1.mjs',
-    reason:
-      'What the scaffolding emitted before 4.4 and a third-party author read first. A host that does not map it breaks every block that follows that path. The package is frozen (removed in 5.0): the renderer bundle seeds the global from a compatibility module, and a block declares its props in manifest.json.',
-  },
 ] as const
 
 // ============================================================

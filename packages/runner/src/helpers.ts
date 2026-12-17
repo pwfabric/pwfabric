@@ -375,20 +375,18 @@ export function assembleFooter(
 }
 
 // ============================================================
-// RECEIPT FILE MAP (ideal + legacy project.json)
-// ============================================================
-
-/**
- * Ideal `project.json` ships `surfaceReceiptFiles` (key → file). Legacy
- * envelopes omit it — fall back to the naming convention
- * `surfaces/<key>.receipt.json` for every key in `surfaceOrder`.
- */
+// Explicit receipt map required by the 5.0 runner.
 export function receiptFilesOf(project: PwappProject): Readonly<Record<string, string>> {
-  if (project.surfaceReceiptFiles) return project.surfaceReceiptFiles
-  return Object.fromEntries(project.surfaceOrder.map((key) => [key, `surfaces/${key}.receipt.json`]))
+  const map = project.surfaceReceiptFiles
+  if (!map || typeof map !== 'object' || Array.isArray(map)) throw Error('Missing surfaceReceiptFiles')
+  for (const key of Object.keys(map)) {
+    if (!Object.hasOwn(map,key) || typeof map[key] !== 'string' || !map[key]?.trim()) {
+      throw Error('Missing surfaceReceiptFiles entry for ' + key)
+    }
+  }
+  return map
 }
 
-// ============================================================
 // DOCUMENT TITLE
 // ============================================================
 

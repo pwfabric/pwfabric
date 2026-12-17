@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest'
-import { dynamicBlocks, staticBlocks } from './block-registry.js'
+import { authorizedBlocks, dynamicBlocks, staticBlocks } from './block-registry.js'
 
 const desc = (blockType: string) => ({
   blockType,
@@ -55,6 +55,25 @@ describe('staticBlocks', () => {
   it('a type with no loader is skipped, not thrown', async () => {
     const reg = staticBlocks([desc('a')], {})
     await expect(reg.prepare([{ type: 'a' }], {} as never)).resolves.toBeUndefined()
+  })
+})
+
+describe('authorizedBlocks', () => {
+  it('loads only explicitly trusted descriptors and strips denied block nodes', async () => {
+    const prepare = vi.fn()
+    const base = {
+      kind: 'dynamic' as const,
+      descriptors: async () => [desc('trusted'), desc('unknown'), desc('isolated')],
+      types: () => ['trusted', 'unknown', 'isolated'],
+      warm: vi.fn(), prepare,
+    }
+    const registry = authorizedBlocks(base, descriptor => descriptor.blockType === 'trusted' ? 'trusted' : descriptor.blockType === 'isolated' ? 'isolated' : 'blocked')
+    expect((await registry.descriptors()).map(x => x.blockType)).toEqual(['trusted'])
+    registry.warm([{ type: 'unknown' }])
+    await registry.prepare([{ type: 'trusted' }, { type: 'unknown' }, { type: 'isolated' }], {} as never)
+    expect(base.warm).not.toHaveBeenCalled()
+    expect(prepare).toHaveBeenCalledWith([{ type: 'trusted' }], expect.anything())
+    expect(registry.types()).toEqual(['trusted'])
   })
 })
 

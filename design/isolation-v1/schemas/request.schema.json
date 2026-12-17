@@ -1,0 +1,66 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "urn:pwfabric:proposal:isolation:1.0:request",
+  "title": "PWFabric Isolation 1.0 draft — request",
+  "type": "object",
+  "properties": {
+    "v": {
+      "const": "1.0"
+    },
+    "atom": {
+      "$ref": "#/$defs/id"
+    },
+    "kind": {
+      "enum": [
+        "block",
+        "capability",
+        "handler",
+        "connector",
+        "provider",
+        "renderer"
+      ]
+    },
+    "profile": {
+      "enum": [
+        "compute-js/1",
+        "view/1",
+        "broker/1"
+      ]
+    },
+    "required": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/id"
+      },
+      "minItems": 0,
+      "maxItems": 32,
+      "uniqueItems": true
+    },
+    "optional": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/id"
+      },
+      "minItems": 0,
+      "maxItems": 32,
+      "uniqueItems": true
+    }
+  },
+  "required": [
+    "v",
+    "atom",
+    "kind",
+    "profile",
+    "required",
+    "optional"
+  ],
+  "additionalProperties": false,
+  "$defs": {
+    "id": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^[a-z][a-z0-9_]{0,63}$"
+    }
+  }
+}

@@ -52,7 +52,7 @@ import type {
   DynamicBlockDescriptor,
   SurfaceEventDescriptor,
 } from '@pwfabric/contracts'
-import type { ColorScheme, SurfaceEvent } from './types.js'
+import type { ColorScheme } from './types.js'
 // `defaultBlockComponents` retired. Production render
 // path goes exclusively through the install pipeline — `customComponents`
 // (typically wired from `useDynamicArtifacts`) supplies the runtime
@@ -102,27 +102,6 @@ function mergeComponentRegistries(
     }
   }
   return merged
-}
-
-/**
- * Project a canonical `SurfaceEventDescriptor.type` (contracts vocabulary, e.g.
- * `'block:click'`, `'form:submit'`, `'input:change'`) onto the renderer's legacy
- * `SurfaceEvent['type']` enum. Anything without a direct legacy equivalent
- * collapses to `'custom'`. Only used to satisfy the `onEvent` handler's shape —
- * the dispatcher reads `blockId`/`payload`, not the projected `type`.
- */
-function mapCanonicalEventType(type: string): SurfaceEvent['type'] {
-  switch (type) {
-    case 'block:click':
-      return 'click'
-    case 'form:submit':
-      return 'submit'
-    case 'form:change':
-    case 'input:change':
-      return 'change'
-    default:
-      return 'custom'
-  }
 }
 
 /**
@@ -980,31 +959,12 @@ export function SurfaceRenderer({
   // side-effects: blocks must skip navigation / data writes when `inert`.
   const effectiveOnEvent = onEvent
 
-  // Canonical bus → renderer `onEvent` bridge. The `BehaviorSurfaceProvider`
-  // subscribes this to the bus' global `*` wildcard, so every block-emitted
-  // `SurfaceEventDescriptor` (contracts vocabulary: namespaced `type` string +
-  // `surfaceId`/`payload`/`timestamp`) reaches the renderer's `onEvent` handler
-  // — i.e. `DataBoundSurfaceRenderer.handleEvent`, which dispatches a form's
-  // `payload.action` setState and a block's `action` prop. The handler consumes
-  // the legacy `SurfaceEvent` shape (`{type, blockId, payload}`), so we project
-  // the descriptor onto it: the canonical namespaced type maps to its legacy
-  // equivalent, with anything else collapsing to `'custom'` (blockId/payload pass
-  // through unchanged — that is all the dispatcher reads).
+  // Keep the event namespace intact across the renderer boundary.
   const busOnEvent = React.useMemo(() => {
     if (!effectiveOnEvent) return undefined
     return (event: SurfaceEventDescriptor): void => {
-      // Surface lifecycle events (`surface:load`/`surface:unload`) are bus-internal
-      // and were never part of the legacy `onEvent` host/dispatcher contract — only
-      // block interactions flow to the renderer's handler. Skip them so the host
-      // callback (and the DataBound dispatcher) see exactly the block-level events
-      // they saw under the retired `context.onEvent` path.
-      if (event.type.startsWith('surface:')) return
-      effectiveOnEvent({
-        type: mapCanonicalEventType(event.type),
-        blockId: event.blockId ?? '',
-        ...(event.payload !== undefined ? { payload: event.payload } : {}),
-        canonicalType: event.type,
-      })
+      if (event.type.startsWith('surface:') || !/^[^.:\s]+:[^\s]+$/.test(event.type)) return
+      effectiveOnEvent({ ...event, type: event.type as `${string}:${string}`, blockId: event.blockId ?? '' })
     }
   }, [effectiveOnEvent])
   // Build capability map

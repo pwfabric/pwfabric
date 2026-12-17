@@ -19,7 +19,7 @@ import type { BreakpointName } from '@pwfabric/core'
 /**
  * Surface event types emitted by block components
  */
-export type BlockSurfaceEventType = 'click' | 'submit' | 'change' | 'navigate' | 'custom'
+export type BlockSurfaceEventType = `${string}:${string}`
 
 /**
  * Surface event emitted by block components

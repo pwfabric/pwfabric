@@ -9,6 +9,7 @@
  *
  * @module @pwfabric/runner/block-registry
  */
+import type { DynamicBlockDescriptor } from '@pwfabric/contracts'
 import { withAbsoluteModuleUrls, type JsonFetcher } from './load-envelope.js'
 import { warmBlockModules } from './renderer.js'
 import type { BlockManifest, PWFabricGlobal } from './types.js'
@@ -23,6 +24,45 @@ export interface BlockRegistry {
   warm(blocks: unknown): void
   /** Makes the page's block types drawable; settles when they are (never rejects). */
   prepare(blocks: unknown, fabric: PWFabricGlobal): Promise<void>
+}
+
+export type BlockLoadDecision = 'trusted' | 'isolated' | 'blocked'
+
+/**
+ * Put a host-owned gate in front of a block registry. Only explicitly trusted
+ * modules may enter the page's JavaScript realm. Isolated modules remain
+ * unavailable until a renderer-backed isolation adapter is integrated.
+ */
+export function authorizedBlocks(registry: BlockRegistry, authorize: (descriptor: DynamicBlockDescriptor) => BlockLoadDecision | Promise<BlockLoadDecision>): BlockRegistry {
+  let allowed = new Set<string>()
+  const descriptors = async (): Promise<BlockManifest> => {
+    const all = await registry.descriptors()
+    if (new Set(all.map(d => d.blockType)).size !== all.length) throw Error('duplicate block descriptor')
+    const decisions = await Promise.all(all.map(async descriptor => [descriptor.blockType, await authorize(descriptor)] as const))
+    allowed = new Set(decisions.filter(([, decision]) => decision === 'trusted').map(([type]) => type))
+    return all.filter(descriptor => allowed.has(descriptor.blockType))
+  }
+  const prepare = async (blocks: unknown, fabric: PWFabricGlobal): Promise<void> => {
+    await descriptors()
+    const filter = (nodes: unknown): unknown => Array.isArray(nodes) ? nodes.flatMap((node: unknown) => {
+      if (!node || typeof node !== 'object') return []
+      const item = node as { type?: unknown; children?: unknown }
+      if (typeof item.type === 'string' && registry.types().includes(item.type) && !allowed.has(item.type)) return []
+      return [{ ...item, ...(Array.isArray(item.children) ? { children: filter(item.children) } : {}) }]
+    }) : nodes
+    await registry.prepare(filter(blocks), fabric)
+  }
+  return {
+    kind: registry.kind,
+    descriptors,
+    types: () => registry.types().filter(type => allowed.has(type)),
+    warm: blocks => {
+      // Never speculate on executable modules. A registry with no modules
+      // can still prefetch the host's page data.
+      if (registry.kind === 'static' && registry.types().length === 0) registry.warm(blocks)
+    },
+    prepare,
+  }
 }
 
 /** Every block `type` in a block tree, once each. */
@@ -48,7 +88,7 @@ export function dynamicBlocks(base: string, documentBase: string, fetchJson: Jso
     descriptors,
     types: () => known.map((d) => d.blockType),
     warm: (blocks) => warmBlockModules(blocks, known),
-    prepare: (blocks, fabric) => fabric.loadBlocks(blocks, known),
+    prepare: (blocks, fabric) => fabric.loadBlocks(blocks, known.filter(d => typesIn(blocks).has(d.blockType))),
   }
 }
 
@@ -71,7 +111,7 @@ export function staticBlocks(descriptors: BlockManifest, loaders: Readonly<Recor
   const register = (type: string, quiet = false): Promise<void> => {
     let p = done.get(type)
     if (!p) {
-      const load = loaders[type]
+      const load = Object.hasOwn(loaders, type) && described.some(d => d.blockType === type) ? loaders[type] : undefined
       p = load
         ? load().then(
             (mod) => {

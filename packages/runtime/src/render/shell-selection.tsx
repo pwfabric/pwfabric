@@ -72,9 +72,7 @@ export function createShellSelectionStore(
     for (const l of [...listeners]) l()
   }
 
-  if (syncUrl && typeof window !== 'undefined') {
-    window.addEventListener('popstate', emit)
-  }
+  const target = syncUrl && typeof window !== 'undefined' ? window : undefined
 
   return {
     syncUrl,
@@ -95,9 +93,13 @@ export function createShellSelectionStore(
       emit()
     },
     subscribe(listener) {
+      // Stores can be created during SSR or an abandoned render.
+      // Keep the window subscription only while the store has consumers.
+      if (!listeners.size) target?.addEventListener('popstate', emit)
       listeners.add(listener)
       return () => {
         listeners.delete(listener)
+        if (!listeners.size) target?.removeEventListener('popstate', emit)
       }
     },
   }

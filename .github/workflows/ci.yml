@@ -125,8 +125,16 @@ jobs:
       - name: Build
         if: env.PACKAGES != ''
         run: |
-          filters=(); for p in $PACKAGES; do filters+=(--filter "$p..."); done
-          pnpm -r "${filters[@]}" build
+          # The declaration baseline covers all exported packages.
+          pnpm -r build
+          node packages/runtime/check-headless.mjs
+          node scripts/acceptance/check-v5.mjs
+
+      - name: Verify public declarations and delivery sizes
+        if: env.PACKAGES != ''
+        run: |
+          node scripts/acceptance/api-baseline.mjs check . scripts/acceptance/api.json
+          node scripts/acceptance/bundle-budget.mjs check . scripts/acceptance/v440.json 5
 
       - name: Typecheck
         if: env.PACKAGES != ''

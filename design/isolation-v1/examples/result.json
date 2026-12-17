@@ -1,0 +1,10 @@
+{
+  "v": "1.0",
+  "type": "result",
+  "call": "c_7",
+  "revision": 12,
+  "output": {
+    "kind": "text",
+    "text": "100"
+  }
+}

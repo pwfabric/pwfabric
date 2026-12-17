@@ -1,0 +1,9 @@
+PASS explicit input
+PASS fresh realm, no browser or Node capabilities
+PASS rejected parent
+PASS rejected network
+PASS rejected storage
+PASS rejected oversized
+PASS rejected nontext
+PASS rejected timeout
+PASS recovery

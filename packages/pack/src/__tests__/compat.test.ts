@@ -23,23 +23,23 @@ const codes = (v: PackValidation, severity?: string): string[] =>
   [...new Set(v.issues.filter((i) => !severity || i.severity === severity).map((i) => i.code))].sort()
 
 describe('authoring plugin packer (rootless wire, pre-ustar headers, wall-clock mtime)', () => {
-  it('reads a plain pack: rootless layout, legacy package.json, valid', async () => {
+  it('reads a plain pack: rootless layout, legacy package.json, rejected', async () => {
     const pack = await readPwpack(pluginTgz(pluginWire(CANONICAL_PACK)))
     expect(pack.files.has('blocks/control/button/component.tsx')).toBe(true)
     expect(pack.files.has('lib/_shared-theme.ts')).toBe(true)
     const v = validatePack(pack)
-    expect(v.ok).toBe(true)
+    expect(v.ok).toBe(false)
     expect(v.layout).toBe('rootless')
-    expect(codes(v)).toEqual(['LAYOUT_ROOTLESS', 'LEGACY_PACKAGE_JSON'])
-    expect(v.atoms.map((a) => a.id)).toEqual(['control.button'])
+    expect(codes(v)).toEqual(['LAYOUT_ROOTLESS'])
+    expect(v.atoms.map((a) => a.id)).toEqual([])
   })
 
   it('cannot carry an app: app/surfaces move to surfaces/, so the app entry is missing', async () => {
     const v = validatePack(await readPwpack(pluginTgz(pluginWire(CANONICAL_APP))))
     expect(v.ok).toBe(false)
-    expect(codes(v, 'error')).toEqual(['APP_SURFACE_MISSING'])
-    // the app's pages have become shelf surface atoms instead
-    expect(v.atoms.some((a) => a.kind === 'surface' && a.id === 'home')).toBe(true)
+    expect(codes(v, 'error')).toEqual(['APP_SURFACE_MISSING','LAYOUT_ROOTLESS'])
+    // Rejected paths must not install atoms.
+    expect(v.atoms.some((a) => a.kind === 'surface' && a.id === 'home')).toBe(false)
   })
 
   it('reads a path over 100 bytes only as its first 100 bytes (the producer cuts names)', async () => {
@@ -50,21 +50,22 @@ describe('authoring plugin packer (rootless wire, pre-ustar headers, wall-clock 
 })
 
 describe('first-party pack exporter (rootless wire, identity appended unsorted)', () => {
-  it('reads and validates a pack, whatever the entry order', async () => {
+  it('identifies obsolete layout independently of entry order', async () => {
     const pack = await readPwpack(foundationTgz(CANONICAL_PACK))
     expect([...pack.files.keys()].slice(-2)).toEqual(['pwpack.json', 'package.json'])
     const v = validatePack(pack)
-    expect(v.ok).toBe(true)
-    expect(codes(v)).toEqual(['LAYOUT_ROOTLESS', 'LEGACY_PACKAGE_JSON'])
+    expect(v.ok).toBe(false)
+    expect(codes(v)).toEqual(['LAYOUT_ROOTLESS'])
   })
 
   it('accepts the object form of requires the first-party packs write', async () => {
     const record = {
       ...CANONICAL_PACK,
-      'pwpack.json': JSON.stringify({ id: '@pwpack/example/identity', version: '1.1.2', requires: [{ id: '@pwpack/example/base', range: '^1.0.0' }] }),
+      'pwpack.json': JSON.stringify({ runtime:'5',formatVersion:'1.3',id: '@pwpack/example/identity', version: '1.1.2', requires: [{ id: '@pwpack/example/base', range: '^1.0.0' }] }),
     }
     const v = validatePack(await readPwpack(foundationTgz(record)))
-    expect(codes(v, 'error')).toEqual([])
+    expect(codes(v, 'error')).toEqual(['LAYOUT_ROOTLESS'])
+    expect(v.identity?.requires?.length).toBe(1)
   })
 })
 
@@ -72,7 +73,7 @@ describe('app generator delivery (canonical folder, LF-normalised, OS byte pinne
   const delivery = {
     ...CANONICAL_APP,
     'pwpack.json': JSON.stringify({
-      id: '@pwpack/example/clinic',
+      runtime:'5',formatVersion:'1.3',id: '@pwpack/example/clinic',
       version: '1.0.0',
       app: { title: 'Clinic', description: 'Bookings', entry: 'home', surfaceOrder: ['home', 'book'], icon: '/assets/brief/icon.svg' },
       packs: [{ id: '@pwpack/example/base', version: '2.0.0', hash: 'abc123' }],
@@ -123,9 +124,9 @@ describe("hosting platform's build service (package/ wrapper, directory entries 
   it('reads its rootless legacy input the same way', async () => {
     const legacy = { 'package.json': '{"name":"x","version":"1.0.0"}', 'blocks/a/b/component.tsx': 'x', 'README.md': '# x' }
     const v = validatePack(await readPwpack(buildServiceTgz(legacy)))
-    expect(codes(v, 'error')).toEqual(['IDENTITY_MISSING'])
+    expect(codes(v, 'error')).toEqual(['IDENTITY_MISSING','LAYOUT_ROOTLESS'])
     // README.md at the root is pack content; package.json is only info.
-    expect(codes(v, 'warning')).toEqual(['LAYOUT_ROOTLESS'])
+    expect(codes(v, 'warning')).toEqual([])
   })
 })
 
@@ -143,7 +144,7 @@ describe("hosting platform's project export (manifest first, app envelope at the
     const pack = await readPwpack(platformExportTgz(files))
     expect(pack.files.has(longReceipt)).toBe(true)
     const v = validatePack(pack)
-    expect(codes(v, 'error')).toEqual(['IDENTITY_MISSING'])
+    expect(codes(v, 'error')).toEqual(['IDENTITY_MISSING','LAYOUT_ROOTLESS'])
     expect(v.issues.filter((i) => i.code === 'UNKNOWN_TOP_LEVEL').map((i) => i.path)).toEqual([
       'navigation.json',
       'project.json',

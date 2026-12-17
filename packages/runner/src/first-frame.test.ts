@@ -14,7 +14,7 @@ import { runnerMessages } from './messages.js'
 import type { PwappProject, SurfaceReceipt } from './types.js'
 
 const project = (over: Partial<PwappProject> = {}): PwappProject =>
-  ({ id: 'app', surfaceOrder: ['home', 'dish'], entrySurfaceId: 'home', ...over }) as PwappProject
+  ({ id: 'app', surfaceReceiptFiles: {home:'surfaces/home.receipt.json',dish:'surfaces/dish.receipt.json'}, surfaceOrder: ['home', 'dish'], entrySurfaceId: 'home', ...over }) as PwappProject
 
 const receipt: SurfaceReceipt = {
   blocks: [

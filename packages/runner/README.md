@@ -176,8 +176,7 @@ nothing), then PUTs it with the signed-in user's own token.
 Renders a PWFabric surface anywhere, with the same renderer as `@pwfabric/runtime`. Two modes:
 **thin** fetches the surface and its render grants from an API; **fat** renders
 an inline surface, its block bundles and appearance fully offline, with no
-backend. A `data-pw-surface` auto-loader is wired on load. This is what
-`@pwfabric/embed` was; that package is now a deprecated shim of this one.
+backend. A `data-pw-surface` auto-loader is wired on load. Use `@pwfabric/runner/embed` for the renderer.
 
 ```bash
 pnpm add @pwfabric/runner react react-dom

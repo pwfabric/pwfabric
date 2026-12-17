@@ -42,10 +42,9 @@ describe('the assembled page in a document', () => {
       '__pwfabric_contracts',
       '__pwfabric_react_dom',
       '__pwfabric_core',
-      '__pwfabric_sdk',
     ])
     const values = result['values'] as { defineBlock: string; coreExports: number }
-    expect(values.defineBlock).toBe('function')
+    expect(values.defineBlock).toBe('undefined')
     expect(values.coreExports).toBeGreaterThan(10)
     expect(result['heading']).toBe('Hello from k-app')
     expect(result['stack']).toBe(true)
@@ -54,22 +53,7 @@ describe('the assembled page in a document', () => {
   })
 })
 
-/**
- * The documented authoring path, on a page that only runs the renderer and
- * the runner, as every published app does. The block
- * imports `defineBlock` from `@pwfabric/authoring` and exports nothing but
- * the definition it returns, the way the quickstart writes one.
- */
-const QUOTE_BLOCK = `import { defineBlock } from '@pwfabric/authoring'
-
-export const QuoteCard = defineBlock<{ quote: string }>({
-  type: 'quote-card',
-  name: 'Quote card',
-  category: 'text',
-  props: [{ name: 'quote', default: 'A great product to work with.', jsonSchema: { type: 'string' }, copy: true }],
-  component: ({ props }) => <blockquote data-k="quote">{props.quote}</blockquote>,
-})
-`
+const QUOTE_BLOCK = `export default function QuoteCard({props}) { return <blockquote data-k="quote">{props.quote}</blockquote> }`
 
 const QUOTE_MANIFEST = {
   id: 'custom.quote-card',
@@ -87,7 +71,7 @@ const QUOTE_MANIFEST = {
   },
 }
 
-describe('a defineBlock() block under the renderer and the runner alone', () => {
+describe('a manifest block under the renderer and the runner alone', () => {
   let sdkServer: DevServer
   let sdkCleanup: () => Promise<void>
   beforeAll(async () => {
@@ -108,15 +92,15 @@ describe('a defineBlock() block under the renderer and the runner alone', () => 
     await sdkCleanup?.()
   })
 
-  it('renders: the renderer seeds the authoring kit and the block resolves its component from the definition', async () => {
+  it('renders a manifest block without the old SDK', async () => {
     const { stdout } = await promisify(execFile)(
       process.execPath,
       [SMOKE, sdkServer.url, '--expect', '[data-k="quote"]'],
       { timeout: 60_000 }
     )
     const result = JSON.parse(stdout.trim().split('\n').pop() as string) as Record<string, unknown>
-    expect(result['seeded']).toContain('__pwfabric_sdk')
-    expect((result['values'] as { defineBlock: string }).defineBlock).toBe('function')
+    expect(result['seeded']).not.toContain('__pwfabric_sdk')
+    expect((result['values'] as { defineBlock: string }).defineBlock).toBe('undefined')
     expect(result['heading']).toBe('Hello from k-app')
     expect(result['expected']).toBe('It just rendered.')
     expect(result['errors']).toEqual([])

@@ -69,7 +69,15 @@ export async function buildProject(
   out: string = resolve(root, '.pwf', 'out'),
   routing: BuildRouting = { router: 'hash' }
 ): Promise<BuiltProject> {
-  const result = await assemblePwapp(root, { router: routing.router, ...(routing.base !== undefined ? { base: routing.base } : {}) })
+  const epoch = process.env['SOURCE_DATE_EPOCH']
+  if (epoch !== undefined && (!/^[0-9]+$/.test(epoch) || Number(epoch) > 8640000000000)) {
+    throw new Error('Invalid SOURCE_DATE_EPOCH: expected Unix seconds')
+  }
+  const result = await assemblePwapp(root, {
+    ...(epoch === undefined ? {} : { publishedAt: new Date(Number(epoch) * 1000).toISOString() }),
+    router: routing.router,
+    ...(routing.base !== undefined ? { base: routing.base } : {}),
+  })
   if (!result.ok) return { result, out, written: false, routing }
   try {
     await writePwapp(result.files, out)

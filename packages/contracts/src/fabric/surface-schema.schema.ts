@@ -423,11 +423,11 @@ export const surfaceActionSchema = z.discriminatedUnion('type', [
  * composer write one. Declared behaviors live in `platform/persistence` config next to
  * `dataSources`/`initialState` (same state machinery) and merge with any
  * host-provided behaviors at render time.
- * `event` accepts canonical colon form (`block:click`) or legacy dot form.
+ * `event` accepts canonical colon form (`block:click`) only.
  */
 export const surfaceBehaviorSchema = z.object({
   id: z.string().min(1),
-  event: z.string().min(1),
+  event: z.string().regex(/^[^.:\s]+:[^\s]+$/),
   targetBlockId: z.string().optional(),
   actions: z.array(surfaceActionSchema).min(1),
 })

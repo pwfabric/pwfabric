@@ -68,9 +68,9 @@ function issuesToDiagnostics(
   downgrade: boolean
 ): AssembleDiagnostic[] {
   return validation.issues
-    .filter((i) => i.severity !== 'info')
+    .filter((i) => i.severity !== 'info' && (downgrade || i.code !== 'UNKNOWN_TOP_LEVEL'))
     .map((i) => ({
-      severity: downgrade && i.severity === 'error' ? 'warning' : i.severity,
+      severity: downgrade && i.severity === 'error' && !['LAYOUT_ROOTLESS','LAYOUT_MIXED','FORMAT_VERSION_UNSUPPORTED','RUNTIME_UNSUPPORTED','IDENTITY_MISSING','IDENTITY_INVALID'].includes(i.code) ? 'warning' : i.severity,
       code: i.code,
       message: i.message,
       ...(i.path !== undefined ? { path: label ? `${label}/${i.path}` : i.path } : {}),
@@ -119,7 +119,8 @@ export async function loadSources(root: string, memo?: PackMemo): Promise<Loaded
   // editor dotfiles and the author's tooling are not part of it, so a build
   // neither reads nor warns about them (`pwf validate` still lists tooling).
   const appFolder = packContent(read)
-  const appValidation = validatePack(appFolder)
+  // Validate the source before filtering tooling so v4 paths cannot silently vanish.
+  const appValidation = validatePack(read)
   diagnostics.push(...issuesToDiagnostics(appValidation, '', false))
   const identity = appValidation.identity
   if (!identity) {

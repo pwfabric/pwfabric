@@ -17,7 +17,7 @@ import type {
   BlockDefinition,
 } from '@pwfabric/core'
 import { MAX_NESTING_DEPTH } from '@pwfabric/core'
-import { blockRegistry } from './registry.js'
+import { createBlockRegistry, type BlockRegistry } from './registry.js'
 import { compositionRules } from './composition-rules.js'
 
 // ============================================================
@@ -38,10 +38,7 @@ export interface BlockMetaSnapshot {
 }
 
 /**
- * Pluggable block metadata accessor. The default implementation is a
- * thin adapter over the legacy `blockRegistry` singleton; install-aware
- * editor flows construct their own provider that wraps
- * `useInstalledAtoms` data.
+ * Block metadata scoped to a single registry.
  */
 export interface BlockMetaProvider {
   get(type: string): BlockMetaSnapshot | undefined
@@ -57,16 +54,13 @@ function definitionToSnapshot(def: BlockDefinition): BlockMetaSnapshot {
   }
 }
 
-/**
- * Default provider — reads from the runtime `blockRegistry` singleton.
- * Returns `undefined` for types absent from the singleton (post-
- * the singleton is empty by default).
- */
-export const defaultBlockMetaProvider: BlockMetaProvider = {
-  get(type: string): BlockMetaSnapshot | undefined {
-    const def = blockRegistry.get(type)
-    return def ? definitionToSnapshot(def) : undefined
-  },
+export function registryMetaProvider(registry: BlockRegistry): BlockMetaProvider {
+  return {
+    get(type) {
+      const def = registry.get(type)
+      return def ? definitionToSnapshot(def) : undefined
+    },
+  }
 }
 
 // ============================================================
@@ -103,7 +97,7 @@ export class CompositionRuleEngine {
 
   constructor(
     rules: readonly CompositionRule[] = compositionRules,
-    meta: BlockMetaProvider = defaultBlockMetaProvider
+    meta: BlockMetaProvider = registryMetaProvider(createBlockRegistry())
   ) {
     this.rules = rules
     this.meta = meta
@@ -345,23 +339,6 @@ export class CompositionRuleEngine {
 }
 
 // ============================================================
-// SINGLETON INSTANCE
-// ============================================================
-
-/**
- * Default composition rule engine singleton
- */
-export const compositionRuleEngine = new CompositionRuleEngine()
-
-/**
- * Get the default composition rule engine
- *
- * @returns The default rule engine instance
- */
-export function getCompositionRuleEngine(): CompositionRuleEngine {
-  return compositionRuleEngine
-}
-
 /**
  * Create a new composition rule engine
  *
@@ -386,9 +363,10 @@ export function createCompositionRuleEngine(
 export function canInsertBlock(
   parent: Block | null,
   childType: string,
-  currentDepth = 0
+  currentDepth = 0,
+  engine: CompositionRuleEngine
 ): ValidationResult {
-  return compositionRuleEngine.canInsert(parent, childType, currentDepth)
+  return engine.canInsert(parent, childType, currentDepth)
 }
 
 /**
@@ -397,14 +375,15 @@ export function canInsertBlock(
 export function canMoveBlock(
   block: Block,
   newParent: Block | null,
-  currentDepth = 0
+  currentDepth = 0,
+  engine: CompositionRuleEngine
 ): ValidationResult {
-  return compositionRuleEngine.canMove(block, newParent, currentDepth)
+  return engine.canMove(block, newParent, currentDepth)
 }
 
 /**
  * Validate a block tree (convenience function)
  */
-export function validateBlockTree(blocks: readonly Block[]): ValidationResult {
-  return compositionRuleEngine.validateTree(blocks)
+export function validateBlockTree(blocks: readonly Block[], engine: CompositionRuleEngine): ValidationResult {
+  return engine.validateTree(blocks)
 }

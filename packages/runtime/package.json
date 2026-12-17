@@ -1,6 +1,6 @@
 {
   "name": "@pwfabric/runtime",
-  "version": "4.4.0",
+  "version": "5.0.0",
   "description": "PWFabric runtime and execution engine",
   "type": "module",
   "license": "BUSL-1.1",
@@ -21,6 +21,11 @@
       "types": "./dist/index.d.ts",
       "import": "./dist/index.js",
       "default": "./dist/index.js"
+    },
+    "./headless": {
+      "types": "./dist/headless.d.ts",
+      "import": "./dist/headless.js",
+      "default": "./dist/headless.js"
     },
     "./adapters": {
       "types": "./dist/adapters/index.d.ts",

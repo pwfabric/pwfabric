@@ -1,0 +1,1 @@
+{"name":"@pwfabric/isolated-block","private":true,"type":"module","version":"0.1.0","dependencies":{"quickjs-emscripten":"^0.32.0"}}

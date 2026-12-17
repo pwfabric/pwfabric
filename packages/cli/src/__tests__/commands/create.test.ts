@@ -232,7 +232,7 @@ describe('pwf create', () => {
     expect(c.err.join('\n')).toContain('IDENTITY_INVALID')
 
     const bare = join(cwd, 'bare.pwpack')
-    await writeFile(bare, await writePwpack(packFromRecord({ 'pwpack.json': '{ "id": "@pwpack/x/bare", "version": "2.0.0" }' })))
+    await writeFile(bare, await writePwpack(packFromRecord({ 'pwpack.json': '{ "id": "@pwpack/x/bare", "version": "2.0.0", "runtime":"5", "formatVersion":"1.3" }' })))
     const d = capture(cwd)
     expect(await main(['create', 'b', '--foundation', bare], d.io)).toBe(1)
     expect(d.err.join('\n')).toContain('has no heading, text or button block')

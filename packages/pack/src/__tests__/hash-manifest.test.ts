@@ -72,9 +72,9 @@ describe('deriveAtoms', () => {
     expect(auth.relPath).toBe('atoms/auth/AuthProvider.knowledge.json')
   })
 
-  it('classifies the rootless layout the same way', () => {
+  it('excludes obsolete rootless paths', () => {
     const atoms = deriveAtoms(packFromRecord({ 'blocks/panel/card/component.tsx': 'x', 'lib/a.ts': 'y' }))
-    expect(atoms).toEqual([{ kind: 'block', id: 'panel.card', relPath: 'blocks/panel/card/component.tsx', contentHash: sha('x') }])
+    expect(atoms).toEqual([])
   })
 })
 

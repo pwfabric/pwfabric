@@ -8,7 +8,7 @@ import { authErrorCode, authMethodsOf, authStateOf, authUserOf } from './auth-st
 import type { AuthBridge } from './auth.js'
 import type { PwappAuth, PwappProject } from './types.js'
 
-const PROJECT: PwappProject = { entrySurfaceId: 'home', surfaceOrder: ['home'] }
+const PROJECT: PwappProject = { entrySurfaceId: 'home', surfaceReceiptFiles: {home:'surfaces/home.receipt.json'}, surfaceOrder: ['home'] }
 
 describe('authUserOf — either door, one record', () => {
   it('reads the platform principal, with its roles', () => {

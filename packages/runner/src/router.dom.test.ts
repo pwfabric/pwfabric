@@ -20,7 +20,7 @@ const PAGES = ['home', 'people', 'product']
 // ============================================================
 
 /**
- * `start()` never removes its listeners (the app lives as long as the page),
+ * Some fixtures start a router without calling stop(),
  * so a router started in one test would keep reacting in the next. Record
  * every listener added during a test and remove it afterwards.
  */
@@ -917,4 +917,19 @@ describe('pw-locationchange', () => {
     expect(seen).toHaveLength(1)
     expect(seen[0]).toContain('#/people')
   })
+})
+
+it('checking interaction availability does not consume a hash change and stop detaches it', () => {
+  history.replaceState(null, '', '/#/home')
+  const router = createRouter('hash', PAGES, 'home')
+  const changed = vi.fn()
+  expect(router.current()).toBe('home')
+  router.start(changed)
+  history.replaceState(null, '', '/#/people')
+  expect(router.isCurrent?.('home')).toBe(false)
+  window.dispatchEvent(new HashChangeEvent('hashchange'))
+  expect(changed).toHaveBeenCalledTimes(1)
+  router.stop?.()
+  window.dispatchEvent(new HashChangeEvent('hashchange'))
+  expect(changed).toHaveBeenCalledTimes(1)
 })
