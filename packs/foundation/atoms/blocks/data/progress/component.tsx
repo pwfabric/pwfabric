@@ -66,7 +66,7 @@ export const ProgressBlock: BlockComponent = ({ props, block }) => {
   const sizeMap: Record<string, string> = { sm: '6px', md: '10px', lg: '16px' }
   const colorMap: Record<string, string> = {
     primary: 'var(--pw-color-primary)',
-    accent: 'var(--pw-color-accent)',
+    info: 'var(--pw-color-info)',
     success: 'var(--pw-color-success)',
     warning: 'var(--pw-color-warning)',
     error: 'var(--pw-color-error)',

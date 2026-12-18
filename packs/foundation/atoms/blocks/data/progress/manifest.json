@@ -91,14 +91,14 @@
           "type": "string",
           "enum": [
             "primary",
-            "accent",
+            "info",
             "success",
             "warning",
             "error"
           ]
         },
         "bindable": false,
-        "description": "The fill's theme tone: primary (default), accent, success, warning or error. A literal colour is not taken: the bar follows the theme and its dark mode."
+        "description": "The fill's theme tone: primary (default), info, success, warning or error. A literal colour is not taken: the bar follows the theme and its dark mode. (accent is a pale ground in most themes, too faint for a bar.)"
       },
       {
         "name": "animated",

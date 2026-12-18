@@ -91,6 +91,10 @@ Newest first.
   carries it (`app/icons/<name>.svg`).
 - The pack version is left to the engine owner (this section is 5.0's).
 
+### 4.1.3
+
+- `progress` `color` takes `info` in place of `accent`: accent is a pale ground in the stock themes (about 1.1:1 on a card, where a bar needs 3:1); info clears it (5.2 to 7.7:1). The tones are primary, info, success, warning and error.
+
 ### 4.1.2
 
 - `navbar`, `app-rail` and `bottom-bar` accept the account state `unknown`, which the runner gives in the first frame (who is signed in is not known to the build); the account control draws nothing in it.
