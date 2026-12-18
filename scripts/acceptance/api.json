@@ -109,7 +109,7 @@
         "dist/dev/sources.d.ts": "2886ada5997bcb1088d263ff3e40479784334b5888321d28f31592a484d17a27",
         "dist/dev/static-layout.d.ts": "9b6ce289c89c3cb3ae7d09d10f3d77048ad948bbfa3315be5bde7e4f0f75bdf9",
         "dist/dev/static-paint.d.ts": "f5453ebce197990f7aab997ae02cc5ea95bd332ace97f9d4657fdf09b4dbf102",
-        "dist/dev/theme.d.ts": "bd02b83c3136d18a85ce00d111c5ec5c484a87b9c031a91153e204057a8f1c19",
+        "dist/dev/theme.d.ts": "53b88f5187516e06f44498579365d1abe3eedfba64b8d533b1c80497e22deef9",
         "dist/dev/types.d.ts": "977f7057ec9748cb95e214f546f4c703968684badc6d6742356a9c94a21b0822",
         "dist/dev/watcher.d.ts": "401ddd29d4b1521897273d23e23eab0d5bad816460e25bff53c5f60bbace07a4",
         "dist/host/definitions.d.ts": "000b06af15bb170127e1fd2d099714e7da455bc29f09d5b6f0ff0c55161e2d5d",
