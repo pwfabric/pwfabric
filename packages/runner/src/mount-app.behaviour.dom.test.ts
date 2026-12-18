@@ -953,3 +953,15 @@ describe('engines the app declares', () => {
     expect(draws[0]?.options['connections']).toBeUndefined()
   })
 })
+
+describe('the built-in navigate_page interaction', () => {
+  it('reports a navigation that happened as done, not as an unknown outcome', async () => {
+    const { inst, navs } = await boot(baseFiles(), { interaction: { pages: ['home', 'news'], discover: () => true, authorize: () => true } } as Partial<MountAppOptions>)
+    await vi.waitFor(() => expect(draws.length).toBe(1))
+    const api = inst.interaction!
+    expect(api.observe().actions.map((a) => a.id)).toContain('navigate_page')
+    const result = await api.invoke({ id: 'navigate_page', input: { page: 'news' }, revision: api.observe().revision })
+    expect(result).toEqual({ ok: true, value: { page: 'news' } })
+    await vi.waitFor(() => expect(navs.at(-1)).toBe('/news'))
+  })
+})

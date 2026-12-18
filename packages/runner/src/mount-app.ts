@@ -1506,7 +1506,18 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     if (allowed.length) interaction.register({
       id: 'navigate_page', description: 'Navigate to an allowed page of this app', effect: 'ui',
       inputSchema: { type: 'object', properties: { page: { type: 'string', enum: allowed } }, required: ['page'], additionalProperties: false },
-    }, input => ({ accepted: router.follow(router.toHref(String(input['page']))) }))
+    }, (input, _signal, commit) => {
+      // The navigation itself changes the page, which ends the call's scope:
+      // run it on commit, after the result is taken, so a navigation that
+      // happened is reported as done and not as an unknown outcome.
+      const page = String(input['page'])
+      const go = (): void => {
+        router.follow(router.toHref(page))
+      }
+      if (commit) commit(go)
+      else go()
+      return { page }
+    })
   }
   const instance: AppInstance = {
     id: instanceId,
