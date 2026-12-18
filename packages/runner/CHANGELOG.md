@@ -4,6 +4,7 @@
 
 ### Since 5.0.0-next.1
 
+- Two duplicated tabs booting at the same instant keep their session: the boot restore reads the refresh token when its cross-tab turn comes, and a booting tab applies its twin's rotation to the token it stored.
 - The built-in `navigate_page` interaction reports a navigation that happened as done (`{ ok: true, value: { page } }`); it ran inside the call and came back `outcome_unknown`.
 
 ### Since 5.0.0-next.0

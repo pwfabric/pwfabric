@@ -280,3 +280,35 @@ describe('the renewal lock across tabs', () => {
     }
   })
 })
+
+describe('two duplicated tabs booting at the same instant', () => {
+  it('the second tab restores with the token the first just rotated, not the copy it read on boot', async () => {
+    // One Web Lock across the "tabs" of this test, as the browser gives.
+    let chain: Promise<unknown> = Promise.resolve()
+    const desc = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: { locks: { request: (_n: string, task: () => Promise<unknown>) => { const run = chain.then(task, task); chain = run.catch(() => undefined); return run } } },
+    })
+    try {
+      // An app of its own: no other test's tab hears or posts on its channel.
+      const OWN: PwappAuth = { ...AUTH, clientId: 'spa-boot-race' }
+      const { asked } = await signedIn(OWN, [
+        { body: { access_token: 'a-boot', refresh_token: 'rt-2', expires_in: 3600 } },
+        { body: { access_token: 'b-boot', refresh_token: 'rt-3', expires_in: 3600 } },
+      ])
+      ;(g.location as Record<string, unknown>).search = ''
+      // Both tabs reload together: each restores from the stored refresh token.
+      const a = createAuthBridge(OWN)
+      const b = createAuthBridge(OWN)
+      await Promise.all([a.init(), b.init()])
+      const sent = asked.filter((body) => body.get('grant_type') === 'refresh_token').map((body) => body.get('refresh_token'))
+      expect(sent).toEqual(['rt-1', 'rt-2'])
+      expect(a.session).toBeDefined()
+      expect(b.session).toBeDefined()
+    } finally {
+      if (desc) Object.defineProperty(globalThis, 'navigator', desc)
+      else delete (globalThis as { navigator?: unknown }).navigator
+    }
+  })
+})

@@ -251,13 +251,18 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
   tabs?.addEventListener('message', (event: MessageEvent) => {
     const m = event.data as { type?: unknown; from?: unknown; to?: unknown } | null
     if (!m || m.type !== 'rotated' || typeof m.from !== 'string' || typeof m.to !== 'string') return
-    // Only the tab that still holds the replaced token is the same sign-in.
-    if (!session?.token || session.token.refreshToken !== m.from) return
-    session = { ...session, token: { ...session.token, refreshToken: m.to } }
+    // Only the tab that still holds the replaced token is the same sign-in:
+    // in its session, or, while it is still booting, in its storage.
     try {
-      persistRefreshToken(session)
+      if (session?.token) {
+        if (session.token.refreshToken !== m.from) return
+        session = { ...session, token: { ...session.token, refreshToken: m.to } }
+        persistRefreshToken(session)
+      } else if (!hostBrokersTokens() && sessionStorage.getItem(rtKey) === m.from) {
+        sessionStorage.setItem(rtKey, m.to)
+      }
     } catch {
-      /* no storage to write: the token is kept in memory */
+      /* no storage to read or write: the token is kept in memory */
     }
   })
   /** Tells the other tabs that `from` was replaced by `to`. A host that brokers the tokens keeps them to itself. */
@@ -514,9 +519,14 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
         sessionStorage.removeItem(rtKey)
         return
       }
-      const storedRt = sessionStorage.getItem(rtKey)
-      if (!storedRt) return
-      if (!restorePromise) restorePromise = serially(() => refreshWith(storedRt))
+      if (!sessionStorage.getItem(rtKey)) return
+      // The token is read when this tab's turn comes, not before: a duplicated
+      // tab booting beside its twin finds the token the twin just rotated.
+      if (!restorePromise)
+        restorePromise = serially(() => {
+          const storedRt = sessionStorage.getItem(rtKey)
+          return storedRt ? refreshWith(storedRt) : Promise.resolve(false)
+        })
       const ok = await restorePromise
       restorePromise = null
       if (!ok) sessionStorage.removeItem(rtKey) // stale/expired → back to the login button
