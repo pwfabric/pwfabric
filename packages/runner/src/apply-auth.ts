@@ -38,6 +38,12 @@ export interface AccountUser {
 
 const nonEmpty = (v: unknown): v is string => typeof v === 'string' && v.length > 0
 
+/** A label written as the app's word, `{{t('nav.orders')}}`: the id inside, or undefined. */
+const MESSAGE_LABEL = /^\s*\{\{\s*t\(\s*(['"])([^'"]+)\1\s*\)\s*\}\}\s*$/
+function accountLabelId(label: string): string | undefined {
+  return MESSAGE_LABEL.exec(label)?.[2]
+}
+
 /**
  * The visitor, from whichever door let them in — or null when neither did.
  *
@@ -98,7 +104,13 @@ export function buildAccountProp(input: {
     : undefined
   const links = Array.isArray(declaration.links)
     ? rewriteHrefs(
-        declaration.links.map((l) => ({ label: l.label, href: l.href })),
+        declaration.links.map((l) => {
+          // The prop is placed after the page's expressions are read, so a
+          // label the app wrote as its word is looked up here, in the
+          // visitor's language like every other account word.
+          const id = accountLabelId(l.label)
+          return { label: id ? say(id as Parameters<RunnerMessages>[0]) : l.label, href: l.href }
+        }),
         entry,
         toHref
       )

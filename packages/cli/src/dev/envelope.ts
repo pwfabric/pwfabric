@@ -7,6 +7,10 @@ import { registrationOf, type DynamicBlockProp, type IdentityRegistration, type 
 import { blockPropDescriptors } from '@pwfabric/pack'
 import type { AssembleDiagnostic } from './diagnostics.js'
 import { isRecord } from './sources.js'
+import { safeParseBlockOrigins } from '@pwfabric/contracts/schemas'
+
+/** What a connection's data may name for the page to load: pictures, sound and video, embeds. */
+const CONNECTION_ORIGIN_DIRECTIVES = ['img', 'media', 'frame'] as const
 
 /** One page of the app: its key, its receipt and what the receipt says. */
 export interface Page {
@@ -207,6 +211,22 @@ export function buildConnections(
       delete out['resource']
     }
     if (entry['config'] !== undefined) out['config'] = stripCredentials(entry['config'], 'config', dropped)
+    // `origins`: where the addresses in the connection's data point — a
+    // signed picture link, a video — known by origin, not by address.
+    if (entry['origins'] !== undefined) {
+      const o = entry['origins']
+      const other = isRecord(o) ? Object.keys(o).filter((d) => !(CONNECTION_ORIGIN_DIRECTIVES as readonly string[]).includes(d)) : []
+      const declared = isRecord(o) && other.length === 0 ? safeParseBlockOrigins(o) : undefined
+      if (!declared?.ok) {
+        diagnostics.push({
+          severity: 'error',
+          code: 'CONNECTION_INVALID',
+          message: `connection "${entry['name']}": "origins" names only img, media and frame, each a list of origins (https://media.example.com, https://*.example.com)${other.length ? ` — not ${other.join(', ')}` : declared && !declared.ok ? ` — ${declared.issues.join('; ')}` : ''}`,
+          path,
+        })
+        delete out['origins']
+      } else out['origins'] = declared.value
+    }
     for (const d of dropped) {
       diagnostics.push({
         severity: 'warning',

@@ -223,6 +223,7 @@ type TokenType =
   | 'operator'
   | 'paren'
   | 'bracket'
+  | 'brace'
   | 'dot'
   | 'comma'
   | 'question'
@@ -368,6 +369,7 @@ function tokenize(expr: string, opts: ExpressionSyntaxOptions): Token[] {
     if (SINGLE_OPS.has(ch)) tokens.push({ type: 'operator', value: ch, raw: ch })
     else if (ch === '(' || ch === ')') tokens.push({ type: 'paren', value: ch, raw: ch })
     else if (ch === '[' || ch === ']') tokens.push({ type: 'bracket', value: ch, raw: ch })
+    else if (ch === '{' || ch === '}') tokens.push({ type: 'brace', value: ch, raw: ch })
     else if (ch === '.') tokens.push({ type: 'dot', value: ch, raw: ch })
     else if (ch === ',') tokens.push({ type: 'comma', value: ch, raw: ch })
     else if (ch === '?') tokens.push({ type: 'question', value: ch, raw: ch })
@@ -392,6 +394,7 @@ type Node =
   | { readonly k: 'binary'; readonly op: string; readonly l: Node; readonly r: Node }
   | { readonly k: 'cond'; readonly test: Node; readonly then: Node; readonly else: Node }
   | { readonly k: 'array'; readonly items: readonly Node[] }
+  | { readonly k: 'object'; readonly entries: readonly (readonly [string, Node])[] }
 
 const BINARY_LEVELS: readonly (readonly string[])[] = [
   ['||'],
@@ -514,6 +517,29 @@ function parse(tokens: readonly Token[]): Node {
     if (is('bracket', '[')) {
       pos++
       return { k: 'array', items: parseArgs(']', 'bracket') }
+    }
+    if (is('brace', '{')) {
+      // `{ name: expr, 'a key': expr }` — the values a message fills in,
+      // `t('cart.count', { n: items.length })`.
+      pos++
+      const entries: [string, Node][] = []
+      if (is('brace', '}')) {
+        pos++
+        return { k: 'object', entries }
+      }
+      for (;;) {
+        const key = peek()
+        if (!key || (key.type !== 'identifier' && key.type !== 'string')) throw new Error(`Expected a name in an object, got '${key?.raw ?? 'end'}'`)
+        pos++
+        expect('colon', ':', "':' after an object key")
+        entries.push([String(key.value), parseTernary()])
+        if (is('comma')) {
+          pos++
+          continue
+        }
+        expect('brace', '}', "'}'")
+        return { k: 'object', entries }
+      }
     }
     throw new Error(`Unexpected token '${t.raw}'`)
   }
@@ -655,6 +681,9 @@ function evalNode(node: Node, scope: NameResolver): unknown {
       return evalNode(node.test, scope) ? evalNode(node.then, scope) : evalNode(node.else, scope)
     case 'array':
       return node.items.map((n) => evalNode(n, scope))
+    case 'object':
+      // fromEntries defines own properties: a `__proto__` key is a key, not the prototype.
+      return Object.fromEntries(node.entries.map(([key, n]) => [key, evalNode(n, scope)]))
     case 'binary': {
       // short-circuiting operators first — the right side may never run
       if (node.op === '&&') {

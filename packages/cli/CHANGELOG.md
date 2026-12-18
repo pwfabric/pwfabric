@@ -2,6 +2,8 @@
 
 ## 5.0.1
 
+- A connection may declare `origins` (`img`, `media`, `frame`): where the addresses in its data point, such as an API's signed picture links. The build adds them to the policy's `img-src`, `media-src` and `frame-src`; another directive or a value that is not an origin is `CONNECTION_INVALID`, an error.
+- `pwf validate` reports what the build reports about `connections.json` itself: a name declared twice (`CONNECTION_DUPLICATE`), invalid origins and dropped credential-like keys.
 - An app may ship a host hook, `app/host.mjs` (pwapp-format §2.8): `pwf dev` and `pwf build` compile it like the app's other code (bundled with what it imports from `app/`), serve it as `assets/host.<hash>.js`, and write a boot module that imports it and passes `runApp` its `interaction` options and its `onInstance(instance, { createMcpToolAdapter })`, before the engine's own options. No inline script and no new policy source; a hook that does not compile fails the build (`HOST_MODULE_INVALID`). An app without the file gets the boot it had.
 
 ## 5.0.0

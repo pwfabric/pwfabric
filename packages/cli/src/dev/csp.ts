@@ -329,6 +329,16 @@ export function deriveCsp(input: CspInputs): AppCsp {
     }
   }
 
+  // Where the addresses in a connection's data point (connections.json `origins`).
+  for (const c of input.connections?.connections ?? []) {
+    const declared = c['origins']
+    if (!isRecord(declared)) continue
+    for (const [directive, origins] of Object.entries(declared)) {
+      const into = directive === 'img' ? img : directive === 'media' ? mediaOnly : directive === 'frame' ? frame : undefined
+      if (into && Array.isArray(origins)) for (const o of origins) if (typeof o === 'string') into.add(o)
+    }
+  }
+
   // Media the app declares.
   for (const m of input.media) {
     const o = originOf(m.url)

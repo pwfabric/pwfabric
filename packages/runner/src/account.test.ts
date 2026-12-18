@@ -113,6 +113,25 @@ describe('buildAccountProp', () => {
     })
   })
 
+  it("a link label written as the app's word is read in the visitor's language", () => {
+    const words: Record<string, Record<string, string>> = { en: { 'nav.orders': 'My orders' }, tr: { 'nav.orders': 'Siparişlerim' } }
+    const links = [
+      { label: "{{t('nav.orders')}}", href: '/orders/' },
+      { label: '{{ t("nav.orders") }}', href: '/orders/' },
+      { label: "{{t('nav.orders')}} extra", href: '/x/' },
+    ]
+    const prop = (lang: string) =>
+      buildAccountProp({
+        declaration: { placement: 'navbar', links },
+        user: null,
+        entry: 'home',
+        toHref: hashHref,
+        messages: runnerMessages(words[lang], lang),
+      })
+    expect(prop('tr').links?.map((l) => l.label)).toEqual(['Siparişlerim', 'Siparişlerim', "{{t('nav.orders')}} extra"])
+    expect(prop('en').links?.map((l) => l.label)).toEqual(['My orders', 'My orders', "{{t('nav.orders')}} extra"])
+  })
+
   it('signed out: state only plus labels — no stale profile', () => {
     const prop = buildAccountProp({ declaration, user: null, entry: 'home', toHref: hashHref })
     expect(prop.state).toBe('signed-out')

@@ -92,6 +92,18 @@ describe('content security policy', () => {
     ])
   })
 
+  it("a connection's origins open the directive each names, and only that one", () => {
+    const csp = deriveCsp({
+      ...base,
+      connections: { connections: [{ name: 'market', origins: { img: ['https://media.example.com'], media: ['https://video.example.com'], frame: ['https://embed.example.com'] } }] },
+    })
+    expect(csp.directives['img-src']).toContain('https://media.example.com')
+    expect(csp.directives['img-src']).not.toContain('https://video.example.com')
+    expect(csp.directives['media-src']).toContain('https://video.example.com')
+    expect(csp.directives['frame-src']).toEqual(['https://embed.example.com'])
+    expect(csp.directives['connect-src']).toEqual(["'self'"])
+  })
+
   it('adds the hosts authenticated media may be redirected to (media.hosts), filled from config', () => {
     const csp = deriveCsp({
       ...base,

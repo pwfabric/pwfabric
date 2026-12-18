@@ -89,6 +89,28 @@ describe('navigation and project.json', () => {
 })
 
 describe('buildConnections', () => {
+  it("keeps a connection's origins; refuses another directive, a path or a wildcard in the middle", () => {
+    const diagnostics: AssembleDiagnostic[] = []
+    const out = buildConnections(
+      {
+        connections: [
+          { name: 'market', origins: { img: ['https://media.example.com', 'https://*.blob.example.net'], media: ['https://video.example.com'] } },
+          { name: 'a', origins: { script: ['https://cdn.example.com'] } },
+          { name: 'b', origins: { img: ['https://media.example.com/pictures'] } },
+          { name: 'c', origins: ['https://media.example.com'] },
+        ],
+      },
+      diagnostics
+    )
+    expect(out?.connections).toEqual([
+      { name: 'market', origins: { img: ['https://media.example.com', 'https://*.blob.example.net'], media: ['https://video.example.com'] } },
+      { name: 'a' },
+      { name: 'b' },
+      { name: 'c' },
+    ])
+    expect(diagnostics.map((d) => `${d.severity} ${d.code}`)).toEqual(['error CONNECTION_INVALID', 'error CONNECTION_INVALID', 'error CONNECTION_INVALID'])
+    expect(diagnostics[0]?.message).toContain('not script')
+  })
   it('drops credential-like keys at any depth and says so', () => {
     const diagnostics: AssembleDiagnostic[] = []
     const out = buildConnections(

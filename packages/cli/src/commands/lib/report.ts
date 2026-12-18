@@ -897,8 +897,12 @@ export function checkThemeNames(loaded: LoadedSources): PackIssue[] {
  */
 export function checkConnectionPaths(pack: PackFolder, sources: readonly BlockSource[]): PackIssue[] {
   // The same inputs the build reads: the connections without credential-like keys …
-  const connections = buildConnections(jsonOf(pack, 'app/definitions/connections.json'), [])?.connections ?? []
-  if (connections.length === 0) return []
+  // What the build refuses in the file itself (a name declared twice, origins
+  // that are not origins) is reported here too: validate refuses what build does.
+  const declared: AssembleDiagnostic[] = []
+  const connections = buildConnections(jsonOf(pack, 'app/definitions/connections.json'), declared)?.connections ?? []
+  const fileIssues: PackIssue[] = declared.map((d) => ({ severity: d.severity === 'error' ? 'error' : 'warning', code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }))
+  if (connections.length === 0) return fileIssues
   // … every page a visitor can be served (and its locale receipts), and the layout …
   const identity = jsonOf(pack, 'pwpack.json')
   const app = isRecord(identity) && isRecord(identity['app']) ? identity['app'] : {}
@@ -928,7 +932,7 @@ export function checkConnectionPaths(pack: PackFolder, sources: readonly BlockSo
   }
   const found: AssembleDiagnostic[] = []
   withConnectionPaths(connections, receipts, layout, engineOf, found)
-  return found.map((d) => ({ severity: d.severity === 'error' ? 'error' : 'warning', code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }))
+  return [...fileIssues, ...found.map((d): PackIssue => ({ severity: d.severity === 'error' ? 'error' : 'warning', code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }))]
 }
 
 const LAYOUT_RECEIPT = 'app/layout.receipt.json'
