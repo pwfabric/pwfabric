@@ -74,8 +74,8 @@ describe('pwf create --pack', () => {
 
   it('declares the runtime major of the engine it is given', async () => {
     const cwd = await tempDir()
-    expect(await runCreate({ positionals: [], flags: { pack: 'cards' } }, capture(cwd).io, { engineVersion: '3.4.1' })).toBe(0)
-    expect((await readJson(join(cwd, 'cards', 'pwpack.json'))).runtime).toBe('3')
+    expect(await runCreate({ positionals: [], flags: { pack: 'cards' } }, capture(cwd).io, { engineVersion: '5.4.1' })).toBe(0)
+    expect((await readJson(join(cwd, 'cards', 'pwpack.json'))).runtime).toBe('5')
   })
 
   it('stands on the pack --requires names: cached, pinned and required', async () => {

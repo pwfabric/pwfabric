@@ -7,7 +7,7 @@ const codes = (v: PackValidation, severity?: string): string[] =>
   v.issues.filter((i) => !severity || i.severity === severity).map((i) => i.code)
 
 const withIdentity = (identity: unknown, extra: Record<string, string> = {}): PackValidation =>
-  validatePack(packFromRecord({ 'pwpack.json': JSON.stringify(identity), ...extra }))
+  validatePack(packFromRecord({ 'pwpack.json': JSON.stringify(identity && typeof identity === 'object' && !Array.isArray(identity) ? {runtime:'5',formatVersion:'1.3',...identity} : identity), ...extra }))
 
 describe('validatePack — valid folders', () => {
   it('accepts the canonical app with no issues', () => {
@@ -50,16 +50,19 @@ describe('validatePack — identity', () => {
     expect(v.issues.some((i) => i.message.includes('requires'))).toBe(true)
   })
 
-  it('warns on a newer formatVersion and accepts the current one', () => {
-    expect(codes(withIdentity({ id: 'x', version: '1', formatVersion: '2.0' }))).toEqual(['FORMAT_VERSION_NEWER'])
-    expect(codes(withIdentity({ id: 'x', version: '1', formatVersion: '1.7' }))).toEqual([])
+  it('rejects a newer major or a malformed format version, and reads any later 1.x', () => {
+    expect(codes(withIdentity({ id: 'x', version: '1', formatVersion: '2.0' }))).toEqual(['FORMAT_VERSION_UNSUPPORTED'])
+    expect(codes(withIdentity({ id: 'x', version: '1', formatVersion: '1.03' }))).toEqual(['FORMAT_VERSION_UNSUPPORTED'])
+    // A 1.x minor only adds: a 5.x reader takes 1.4 and later.
+    expect(codes(withIdentity({ id: 'x', version: '1', formatVersion: '1.7' }))).not.toContain('FORMAT_VERSION_UNSUPPORTED')
+    expect(codes(withIdentity({ id: 'x', version: '1', formatVersion: '1.3' }))).not.toContain('FORMAT_VERSION_UNSUPPORTED')
   })
 
-  it('accepts the listing members and tokens (format 1.1), under 1.1 and 1.0 alike', () => {
-    const listed = { name: 'Shop', description: 'Blocks for a shop.', category: 'ecommerce', tokens: ['--pw-color-primary-ink'] }
+  it('parses listing fields but rejects older formats', () => {
+    const listed = { name: 'Shop', description: 'Blocks for a shop.', category: 'solutions', tokens: ['--pw-color-primary-ink'] }
     for (const formatVersion of ['1.1', '1.0']) {
       const v = withIdentity({ id: 'x', version: '1', formatVersion, ...listed })
-      expect(v.issues, formatVersion).toEqual([])
+      expect(codes(v,'error'), formatVersion).toEqual(['FORMAT_VERSION_UNSUPPORTED'])
       expect(v.identity).toMatchObject(listed)
     }
   })
@@ -69,15 +72,15 @@ describe('validatePack — identity', () => {
     expect(codes(v, 'error')).toEqual(['IDENTITY_INVALID', 'IDENTITY_INVALID', 'IDENTITY_INVALID'])
     expect(v.issues.map((i) => i.message)).toEqual([
       'pwpack.json name: name must be a non-empty string',
-      'pwpack.json category: category must be a lowercase slug, e.g. "ui-design"',
+      'pwpack.json category: category must be one of foundation, widgets, themes, patterns, connectors, capabilities, solutions',
       'pwpack.json tokens.0: each token must be a CSS custom property name, e.g. "--pw-color-primary-ink"',
     ])
   })
 
-  it('notes a legacy package.json', () => {
+  it('ignores tooling package.json', () => {
     const v = withIdentity({ id: 'x', version: '1' }, { 'package.json': '{}' })
     expect(v.ok).toBe(true)
-    expect(codes(v, 'info')).toEqual(['LEGACY_PACKAGE_JSON'])
+    expect(codes(v, 'info')).toEqual([])
   })
 })
 
@@ -98,6 +101,26 @@ describe('validatePack — app', () => {
   it('warns when the entry is not in the order, or a key repeats', () => {
     expect(codes(app('home', ['about'], ['home', 'about']))).toEqual(['APP_ENTRY_NOT_IN_ORDER'])
     expect(codes(app('home', ['home', 'home'], ['home']))).toEqual(['APP_SURFACE_DUPLICATE'])
+  })
+
+  it('refuses a block folder whose entry is not component.tsx, naming the file it has', () => {
+    const identity = { id: 'x', version: '1' }
+    const manifest = JSON.stringify({ id: 'content.price', kind: 'block', definition: { props: [] } })
+    const v = withIdentity(identity, { 'atoms/blocks/content/price/manifest.json': manifest, 'atoms/blocks/content/price/component.ts': 'export default 1' })
+    expect(codes(v, 'error')).toEqual(['BLOCK_ENTRY_MISSING'])
+    expect(v.issues.find((i) => i.code === 'BLOCK_ENTRY_MISSING')?.message).toContain('it has component.ts')
+    expect(codes(withIdentity(identity, { 'atoms/blocks/content/price/manifest.json': manifest, 'atoms/blocks/content/price/component.tsx': 'export default 1' }), 'error')).toEqual([])
+  })
+
+  it('refuses a behavior listening to a dotted 4.x event name, which never fires', () => {
+    const identity = { id: 'x', version: '1', app: { entry: 'home', surfaceOrder: ['home'] } }
+    const page = (event: string): PackValidation =>
+      withIdentity(identity, {
+        'app/surfaces/home.receipt.json': JSON.stringify({ blocks: [], capabilities: [{ capability: 'platform/persistence', config: { behaviors: [{ id: 'b', event, action: { type: 'setState', key: 'x', value: 1 } }] } }] }),
+      })
+    expect(codes(page('block.click'), 'error')).toEqual(['BEHAVIOR_EVENT_INVALID'])
+    expect(codes(page('click'), 'error')).toEqual(['BEHAVIOR_EVENT_INVALID'])
+    expect(codes(page('block:click'))).toEqual([])
   })
 
   it('warns on wiring written at a receipt\'s top level, where a pattern keeps it and a runner does not read it', () => {
@@ -522,6 +545,14 @@ describe('validatePack — app', () => {
 })
 
 describe('validatePack — layout and paths', () => {
+  it('notes an app folder\'s own tooling as left out, and warns on a name one letter from a pack folder', () => {
+    const v = withIdentity({ id: 'x', version: '1' }, { 'scripts/a.mjs': 'x', 'config/b.json': '{}', 'vendor/c.js': 'x', 'atom/blocks/x.tsx': 'x', 'Media/a.png': 'x' })
+    const top = v.issues.filter((i) => i.code === 'UNKNOWN_TOP_LEVEL')
+    expect(top.filter((i) => i.severity === 'info').map((i) => i.path).sort()).toEqual(['config/', 'scripts/', 'vendor/'])
+    expect(top.filter((i) => i.severity === 'warning').map((i) => i.path).sort()).toEqual(['Media/', 'atom/'])
+    expect(top.find((i) => i.path === 'atom/')?.message).toContain('did you mean atoms/?')
+  })
+
   it('flags unknown top-level entries once per name', () => {
     const v = withIdentity({ id: 'x', version: '1' }, { 'README.md': 'x', 'docs/a.md': 'x', 'docs/b.md': 'x', 'pwfabric.manifest.json': '{}' })
     expect(v.issues.filter((i) => i.code === 'UNKNOWN_TOP_LEVEL').map((i) => i.path)).toEqual([
@@ -539,20 +570,20 @@ describe('validatePack — layout and paths', () => {
     const rootless = withIdentity({ id: 'x', version: '1' }, { 'blocks/a/b/component.tsx': 'x', 'lib/u.ts': 'x', 'surfaces/home.receipt.json': '{}' })
     expect(rootless.layout).toBe('rootless')
     expect(codes(rootless)).toEqual(['LAYOUT_ROOTLESS'])
-    expect(rootless.ok).toBe(true)
+    expect(rootless.ok).toBe(false)
     const mixed = withIdentity({ id: 'x', version: '1' }, { 'blocks/a/b/manifest.json': '{}', 'atoms/icons/icons.json': '{}' })
     expect(mixed.layout).toBe('mixed')
     expect(codes(mixed)).toEqual(['LAYOUT_MIXED'])
   })
 
-  it('treats root lib/ and test/ as neutral in either layout', () => {
+  it('rejects root lib/ alongside canonical content', () => {
     const v = validatePack(packFromRecord({ ...CANONICAL_PACK, 'test/pack.test.ts': 'x', 'lib/old.ts': 'x' }))
-    expect(v.layout).toBe('canonical')
-    expect(v.issues).toEqual([])
+    expect(v.layout).toBe('mixed')
+    expect(codes(v,'error')).toEqual(['LAYOUT_MIXED'])
   })
 
   it('reports unsafe paths in a hand-built folder', () => {
-    const pack: PackFolder = { files: new Map([['../x', new Uint8Array(0)], ['pwpack.json', new TextEncoder().encode('{"id":"x","version":"1"}')]]) }
+    const pack: PackFolder = { files: new Map([['../x', new Uint8Array(0)], ['pwpack.json', new TextEncoder().encode('{"id":"x","version":"1","runtime":"5","formatVersion":"1.3"}')]]) }
     expect(codes(validatePack(pack), 'error')).toEqual(['UNSAFE_PATH'])
   })
 })
@@ -561,7 +592,7 @@ describe('validatePack — atoms', () => {
   it('errors when two atom directories yield the same kind:id', () => {
     const v = withIdentity(
       { id: 'x', version: '1' },
-      { 'atoms/blocks/a/b/component.tsx': 'x', 'blocks/a/b/component.tsx': 'y', 'atoms/surfaces/m/l.receipt.json': '{}', 'atoms/surfaces/m.l.receipt.json': '{}' }
+      { 'atoms/blocks/a/b/component.tsx': 'x', 'atoms/blocks/a.b/component.tsx': 'y', 'atoms/surfaces/m/l.receipt.json': '{}', 'atoms/surfaces/m.l.receipt.json': '{}' }
     )
     expect(codes(v, 'error')).toEqual(['DUPLICATE_ATOM', 'DUPLICATE_ATOM'])
   })
@@ -616,6 +647,33 @@ describe('validatePack — the block contract (3.0: the manifest declares the pr
     const messages = v.issues.map((i) => i.message).join('\n')
     expect(messages).toContain('atoms/blocks/control/badge/component.tsx:2 imports zod')
     expect(messages).toContain('pwf migrate blocks')
+  })
+
+  it('warns when an @container rule styles the element that declares the container (CONTAINER_QUERY_ON_SELF)', () => {
+    const sheet = (css: string): string => 'export const css = `' + css + '`\n'
+    const v = withIdentity(
+      { id: 'x', version: '1' },
+      {
+        'atoms/blocks/control/badge/component.tsx': sheet('.pw-files{container-type:inline-size}\n@container (max-width:30rem){\n .pw-files{display:block}\n}'),
+        'atoms/blocks/control/badge/manifest.json': blockManifest([]),
+        'atoms/blocks/control/badge/style.css': '.a{container:card / inline-size}@container card (min-width:20em){.a:hover{color:red}}',
+      }
+    )
+    expect(codes(v, 'warning').filter((c) => c === 'CONTAINER_QUERY_ON_SELF')).toEqual(['CONTAINER_QUERY_ON_SELF', 'CONTAINER_QUERY_ON_SELF'])
+    const messages = v.issues.map((i) => i.message).join('\n')
+    expect(messages).toContain('atoms/blocks/control/badge/component.tsx:3 an @container rule styles `.pw-files`')
+  })
+
+  it('does not warn for a rule on an inner element, a different element, or no container query', () => {
+    const sheet = (css: string): string => 'export const css = `' + css + '`\n'
+    const v = withIdentity(
+      { id: 'x', version: '1' },
+      {
+        'atoms/blocks/control/badge/component.tsx': sheet('.pw-files{container-type:inline-size}\n.pw-files-in{display:flex}\n@container (max-width:30rem){.pw-files-in{display:block}.pw-files .row{gap:0}.other{color:red}}\n.pw-files{color:red}'),
+        'atoms/blocks/control/badge/manifest.json': blockManifest([]),
+      }
+    )
+    expect(codes(v, 'warning')).not.toContain('CONTAINER_QUERY_ON_SELF')
   })
 
   it("allows a type-only zod import, a comment that mentions zod, and the pack's own tests", () => {
@@ -674,7 +732,7 @@ describe('validatePack — media', () => {
 
   it('errors on provenance that is not JSON or not valid', () => {
     const bad = (text: string): string[] =>
-      codes(validatePack(packFromRecord({ 'pwpack.json': '{"id":"x","version":"1"}', 'media/provenance.json': text })), 'error')
+      codes(validatePack(packFromRecord({ 'pwpack.json': '{"id":"x","version":"1","runtime":"5","formatVersion":"1.3"}', 'media/provenance.json': text })), 'error')
     expect(bad('{')).toEqual(['MEDIA_PROVENANCE_INVALID'])
     expect(bad('{"items":[{"path":"media/a"}]}')).toContain('MEDIA_PROVENANCE_INVALID')
   })

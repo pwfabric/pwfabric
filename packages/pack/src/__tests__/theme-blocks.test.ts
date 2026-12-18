@@ -57,6 +57,14 @@ describe('theme blocks against the manifests', () => {
     expect(issues.every((i) => i.severity === 'warning')).toBe(true)
   })
 
+  it('a block name it cannot judge (a required pack is not read) is not reported; known blocks are still checked', () => {
+    const app = appWith({ theme: { blocks: { navbar: { rowGap: '4px' }, sidebar: { rowGapp: '4px' } } } })
+    const issues = checkThemeBlocks(app, sources(app), { judgeNames: false })
+    expect(codes(issues)).toEqual([THEME_BLOCK_TOKEN_UNKNOWN])
+    // Judged, the same name is reported.
+    expect(codes(checkThemeBlocks(app, sources(app)))).toContain(THEME_BLOCK_UNKNOWN)
+  })
+
   it('a colour set for light only warns, unless the app is light-only', () => {
     const light = { theme: { blocks: { sidebar: { currentInk: '#218379' } } }, mode: { policy: 'system' } }
     const app = appWith(light)

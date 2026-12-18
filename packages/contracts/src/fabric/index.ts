@@ -13,6 +13,9 @@
 // Contract definitions
 export * from './contract.js'
 
+// Host-owned execution admission contracts (no sandbox implementation).
+export * from './isolation.js'
+
 // Capability definitions
 export * from './capability.js'
 

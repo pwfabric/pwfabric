@@ -19,7 +19,7 @@ function served(files: Record<string, unknown>): { fetchJson: JsonFetcher; asked
   return { fetchJson, asked }
 }
 
-const project = { surfaceOrder: ['home'], entrySurfaceId: 'home' }
+const project = { surfaceReceiptFiles: {home:'surfaces/home.receipt.json'}, surfaceOrder: ['home'], entrySurfaceId: 'home' }
 const base = { './blocks/manifest.json': [] }
 
 describe('loadEnvelope', () => {

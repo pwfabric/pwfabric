@@ -292,11 +292,14 @@ async function runHydration(
   loader: PlaywrightLoader,
   appFlag?: string
 ): Promise<{ ok: boolean; status: HydrationStatus; lines: string[]; missing?: boolean; reason?: string }> {
-  const chromium = await loader(io.cwd)
-  if (!chromium) return { ok: false, status: 'failed', lines: [PLAYWRIGHT_MISSING], missing: true }
+  // Decided from the build alone, before a browser is looked for: an app with
+  // no first paint needs none (a sign-in-only console hung here while the
+  // browser was being found).
   const html = new TextDecoder().decode(out.files.get('index.html'))
   const data = /<script type="application\/json" id="pw-first-paint">(.*?)<\/script>/s.exec(html)?.[1]
   if (!data) return { ok: true, status: 'skipped', reason: HYDRATION_SKIPPED_GATED, lines: [`hydration: SKIPPED, not checked: ${HYDRATION_SKIPPED_GATED}`] }
+  const chromium = await loader(io.cwd)
+  if (!chromium) return { ok: false, status: 'failed', lines: [PLAYWRIGHT_MISSING], missing: true }
   const first = JSON.parse(data) as { pages: Record<string, unknown>; entry?: string; notFound?: string }
   const { app } = await appForBuild(target, io.cwd, appFlag)
   if (!app) io.err(NO_APP_NOTE)

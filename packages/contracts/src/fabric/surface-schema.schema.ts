@@ -7,6 +7,7 @@ import { FONT_FALLBACKS } from './surface-theme.js'
 import { z } from 'zod'
 import { SurfaceAppearanceRefSchema } from './surface-appearance.schema.js'
 import { findDuplicateBlockIds } from './surface-schema.js'
+import { CAPABILITY_MEMBER_PATTERN, CAPABILITY_NAMESPACE_PATTERN } from './capability-module.js'
 
 // eslint-disable-next-line @typescript-eslint/no-explicit-any
 export const blockSnapshotSchema: z.ZodType<any> = z.lazy(() =>
@@ -79,6 +80,14 @@ export const blockSnapshotSchema: z.ZodType<any> = z.lazy(() =>
     // validated snapshot lost its list. Additive and optional — a snapshot
     // without it parses exactly as before.
     repeat: z.string().optional(),
+    // What a repeating block draws instead of its rows (5.0): `repeatEmpty`
+    // when the list is empty; `repeatLoading` while `when` is true (e.g.
+    // "{{__loading.products}}"), its blocks drawn `count` times (a skeleton).
+    repeatEmpty: z.array(blockSnapshotSchema).optional(),
+    repeatLoading: z
+      .object({ when: z.string().min(1), count: z.number().int().min(1).max(50).optional(), blocks: z.array(blockSnapshotSchema).min(1) })
+      .strict()
+      .optional(),
     // Page furniture (receipt §2): this one placement is chrome — llms-full.txt and
     // anything built from the page's text leave it out, as they leave out a block
     // whose type declares the `chrome` trait. Without it here z.object would strip it.
@@ -348,7 +357,9 @@ const pageActionSchemas = [
   z.object({ type: z.literal('refreshAll') }),
   z.object({ type: z.literal('showBlock'), blockId: z.string().min(1) }),
   z.object({ type: z.literal('hideBlock'), blockId: z.string().min(1) }),
-  z.object({ type: z.literal('navigate'), url: z.string().min(1) }),
+  // `target: "_top"` loads `url` as a document (a page's own document, with its own head and policy)
+  // instead of swapping the page in place; absent or `"_self"`, the page is followed as a link would be.
+  z.object({ type: z.literal('navigate'), url: z.string().min(1), target: z.enum(['_self', '_top']).optional() }),
   /**
    * Save a FILE the visitor may read through a connection: `GET` of `path`
    * (an address on the connection's host, starting with `/`) with the
@@ -391,9 +402,14 @@ export const surfaceActionSchema = z.discriminatedUnion('type', [
     op: z.enum(['create', 'update', 'delete']),
     id: z.union([z.string(), z.number()]).optional(),
     values: z.record(z.string(), z.unknown()).optional(),
+    // The HTTP verb and an address under the source's endpoint, for a server
+    // whose write is not `POST <endpoint>` / `PATCH <endpoint>/<id>`.
+    method: z.enum(['POST', 'PUT', 'PATCH', 'DELETE']).optional(),
+    path: z.string().min(1).optional(),
     statusKeys: z
       .object({
         loading: z.string().min(1).optional(),
+        progress: z.string().min(1).optional(),
         success: z.string().min(1).optional(),
         error: z.string().min(1).optional(),
         reason: z.string().min(1).optional(),
@@ -403,6 +419,24 @@ export const surfaceActionSchema = z.discriminatedUnion('type', [
       .optional(),
     // Run in order once the write has succeeded (after the refetch), never
     // after a failed one: empty the basket, go to the thank-you page.
+    onSuccess: z.array(pageActionSchema).optional(),
+  }),
+  /**
+   * Run an ACTION of a capability module (5.0, contracts capability-module):
+   * `capability` is its namespace, `action` the name it exports, `input` a
+   * JSON object resolved like the rest of the action. `loadingKey` is `true`
+   * while it runs; `errorKey` receives the reason when it fails (cleared when
+   * it starts); `resultKey` receives its JSON result; `onSuccess` runs after
+   * it succeeded and may read `result`.
+   */
+  z.object({
+    type: z.literal('capability'),
+    capability: z.string().regex(CAPABILITY_NAMESPACE_PATTERN),
+    action: z.string().regex(CAPABILITY_MEMBER_PATTERN),
+    input: z.record(z.string(), z.unknown()).optional(),
+    loadingKey: z.string().min(1).optional(),
+    errorKey: z.string().min(1).optional(),
+    resultKey: z.string().min(1).optional(),
     onSuccess: z.array(pageActionSchema).optional(),
   }),
   /**
@@ -423,11 +457,11 @@ export const surfaceActionSchema = z.discriminatedUnion('type', [
  * composer write one. Declared behaviors live in `platform/persistence` config next to
  * `dataSources`/`initialState` (same state machinery) and merge with any
  * host-provided behaviors at render time.
- * `event` accepts canonical colon form (`block:click`) or legacy dot form.
+ * `event` accepts canonical colon form (`block:click`) only.
  */
 export const surfaceBehaviorSchema = z.object({
   id: z.string().min(1),
-  event: z.string().min(1),
+  event: z.string().regex(/^[^.:\s]+:[^\s]+$/),
   targetBlockId: z.string().optional(),
   actions: z.array(surfaceActionSchema).min(1),
 })

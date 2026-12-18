@@ -249,7 +249,9 @@ async function main(argv) {
       const wrong = versionMismatches(collectPwfabric(proj), expected)
       if (wrong.length) return fail(`${label} did not resolve to the released versions`, wrong.join('\n'))
       steps.push(`installed ${Object.entries(expected).map(([n, v]) => `${n}@${v}`).join(', ')}; no other copy of them in the tree`)
-      const pwf = (args) => run('npx', ['--no-install', 'pwf', ...args], { env, cwd: proj })
+      // The install ran with --ignore-scripts: isolated-vm ships its binaries inside the package, so the
+      // first paint must still run. PWF_REQUIRE_SANDBOX turns a missing sandbox into a failed build.
+      const pwf = (args) => run('npx', ['--no-install', 'pwf', ...args], { env: { ...env, PWF_REQUIRE_SANDBOX: '1' }, cwd: proj })
       const v = pwf(['--version'])
       if (!v.ok) return fail(`pwf --version failed with ${label}`, v.out)
       steps.push(`${label}: \`pwf --version\` printed ${v.stdout.split('\n').pop()}`)

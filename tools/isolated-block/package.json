@@ -1,0 +1,14 @@
+{
+  "name": "@pwfabric/isolated-block",
+  "private": true,
+  "version": "0.1.0",
+  "description": "Node adapters for the isolated execution profiles (view/1, compute-js/1, compute-wasm/1, broker/1); not published",
+  "type": "module",
+  "scripts": {
+    "test": "node --test test.mjs scope.test.mjs host.test.mjs limits.test.mjs"
+  },
+  "dependencies": {
+    "@pwfabric/contracts": "workspace:*",
+    "quickjs-emscripten": "^0.32.0"
+  }
+}

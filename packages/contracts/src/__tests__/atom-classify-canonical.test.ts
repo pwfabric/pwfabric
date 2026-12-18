@@ -27,7 +27,7 @@ const ROOTLESS: ReadonlyArray<readonly [string, { kind: string; id: string }]> =
   ['blocks/hero/component.tsx', { kind: 'block', id: 'hero' }],
   ['surfaces/landing.receipt.json', { kind: 'surface', id: 'landing' }],
   ['surfaces/marketing/landing.receipt.json', { kind: 'surface', id: 'marketing.landing' }],
-  ['capabilities/persistence/handler.ts', { kind: 'capability', id: 'platform/persistence' }],
+  ['capabilities/persistence/handler.ts', { kind: 'capability', id: 'capability.persistence' }],
   ['appearance/default/manifest.json', { kind: 'ui-appearance', id: 'default' }],
   ['patterns/two-column.json', { kind: 'pattern', id: 'two-column' }],
   ['icons/icons.json', { kind: 'icon-set', id: 'icons' }],
@@ -53,15 +53,15 @@ const ROOTLESS_INERT = [
   'auth/methods/password.knowledge.json',
 ] as const
 
-describe('classifyAtom — legacy rootless paths are unchanged', () => {
-  it.each(ROOTLESS)('%s', (path, expected) => {
-    expect(classifyAtom(path)).toEqual(expected)
+describe('classifyAtom — reject rootless paths', () => {
+  it.each(ROOTLESS)('%s', (path) => {
+    expect(classifyAtom(path)).toBeNull()
   })
 })
 
 describe('classifyAtom — atoms/<family>/… classifies exactly as <family>/…', () => {
   it.each(ROOTLESS)('atoms/%s', (path, expected) => {
-    expect(classifyAtom(`atoms/${path}`)).toEqual(classifyAtom(path))
+    expect(classifyAtom(path)).toBeNull()
     expect(classifyAtom(`atoms/${path}`)).toEqual(expected)
   })
 
@@ -87,8 +87,8 @@ describe('classifyAtom — the canonical folder non-atom paths are null', () => 
 })
 
 describe('classifyPackPath', () => {
-  it.each(ROOTLESS)('rootless atom %s', (path, expected) => {
-    expect(classifyPackPath(path)).toEqual({ kind: 'atom', atom: expected })
+  it.each(ROOTLESS)('rootless atom %s', (path) => {
+    expect(classifyPackPath(path)).toBeNull()
   })
 
   it.each(ROOTLESS)('canonical atom atoms/%s', (path, expected) => {
@@ -106,8 +106,8 @@ describe('classifyPackPath', () => {
     ['app/pwpack.json', { kind: 'app', rel: 'pwpack.json' }],
     ['atoms/pwpack.json', null],
     // legacy rootless lib: the same companions, same rel (pack transfer emits it)
-    ['lib/_shared-cards.ts', { kind: 'lib', rel: '_shared-cards.ts' }],
-    ['lib/hooks/use-thing.ts', { kind: 'lib', rel: 'hooks/use-thing.ts' }],
+    ['lib/_shared-cards.ts', null],
+    ['lib/hooks/use-thing.ts', null],
     ['lib/', null],
     // bare roots are not files
     ['app/', null],
@@ -123,7 +123,8 @@ describe('classifyPackPath', () => {
 
   it('an atom result carries exactly classifyAtom(relPath)', () => {
     for (const [path] of ROOTLESS) {
-      for (const p of [path, `atoms/${path}`]) {
+      expect(classifyPackPath(path)).toBeNull()
+      for (const p of [`atoms/${path}`]) {
         const r = classifyPackPath(p)
         expect(r?.kind).toBe('atom')
         if (r?.kind === 'atom') expect(r.atom).toEqual(classifyAtom(p))

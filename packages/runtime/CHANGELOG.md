@@ -1,5 +1,43 @@
 # @pwfabric/runtime
 
+## 5.0.0
+
+### Breaking changes
+
+- `repeat` draws `repeatLoading` (a skeleton, `count` times, while `when` is true) and `repeatEmpty` (when the list is empty) in place of its rows. Every list's loading and empty states without a block of their own.
+- Expression helpers `sortBy(list, field, direction)` and `search(list, text, ...fields)`: the data layer sorts and searches, compared as a source's query does. A table's sort and search controls write the request to state and the page binds the sorted, searched list.
+
+- The engine names no framework and no host product. Removed: `NextImageAdapter` (`@pwfabric/runtime/adapters`; a host with its own image pipeline implements `ImageAdapter`), `useInstalledAtoms` and its types (a host's per-tenant install list), `resolveCapability` / `listCapabilities` (per-tenant capability lookup), the subpaths `@pwfabric/runtime/entity/postgres` (a server's database connector), `@pwfabric/runtime/seo`, `@pwfabric/runtime/analytics`, `@pwfabric/runtime/perf` and `@pwfabric/runtime/platform-capabilities` (the capability declarations are foundation's atoms). None was used by a page, the engine or a current host.
+- `next` is no longer a development dependency.
+- The registry singletons are gone: `blockRegistry`, `getBlockRegistry`, `compositionRuleEngine`, `getCompositionRuleEngine`, `defaultBlockMetaProvider`. Use `createBlockRegistry()` per app and `registryMetaProvider(registry)`; `canInsertBlock`, `canMoveBlock` and `validateBlockTree` take the engine.
+- The root no longer exports the 4.x task executor and its context (`context.js`, `executor.js`).
+- Block events are `<namespace>:<name>` end to end: `SurfaceEvent.type` is the namespaced name, `canonicalType` is gone, and the dotted or bare 4.x names are not translated. Such an event reaches no behavior; the renderer says so once per name on the console.
+- A block module must export `Component`; the fallbacks `default`, `component` and `render` of a prebuilt module are gone (the compiler emits `Component` from a default export in source).
+- The form-children rule no longer lists the legacy names `switch` and `file-upload`.
+
+### Added
+
+- Capability modules: `registerCapability`, `loadCapabilities` (fetch, verify the integrity, register), `capabilityHelper`, `capabilityAction`. An expression calls `<namespace>.<helper>(…)` (a page's own names win over a namespace); the `capability` action runs an action with its input resolved, writes `resultKey`, runs `onSuccess` with `result`, reports a failure in `errorKey`, and runs nothing on an inert page.
+- A `mount` container's children are in the static first frame: its `html()` marks their place with `<pw-children></pw-children>`, the server writes them there (`inlineMountChildren`), and the live children replace them when the block calls `placeChildren`.
+- A block module may export `mount` (and `html`, `sizing`) instead of a React component: `componentFromMount` and `isMountModule` host it in the renderer. The block gets its own element, `update` on new props (or a fresh mount without one), `unmount` after its `signal` aborts, the app's words, `emit` for 5.0 events, and `placeChildren` to say where its child blocks go.
+- A block may declare `sizing` as a function of its props (`BlockSizingDeclaration`), read per instance: a progress ring keeps its content width while the bar fills the line. A throw or an unknown word counts as no declaration.
+- `@pwfabric/runtime/headless`: the state store, event buses, data sources, expressions, interaction rules, form write targeting and `executeSurfaceAction`, without React.
+- `executeSurfaceAction(effects, action, values?)`: the action dispatch of the renderer with its effects injected.
+- A `navigate` action with `target: "_top"` is not offered to the host's in-place swap (`onNavigateAction`): the address is loaded as a document. `ActionEffects.navigate` receives the action's `target` as its second argument. Without a target nothing changes.
+- **A `write` action names its verb and an address.** `method` (`POST`, `PUT`, `PATCH`, `DELETE`) replaces the verb the operation implies, and `path` goes under the source's endpoint (`<endpoint>[/<id>]/<path>`), so `POST <endpoint>/<id>/answer` is `{ op: "update", id, method: "POST", path: "answer" }`. The request never leaves the source's address: a `..` segment or a host in `path` is refused. Over HTTP only; an `entity` source writes through its store.
+- **A rest `write` (and a bound form) that carries a `File` sends `multipart/form-data`.** Files go under their field's name (a list or a `FileList` repeats it), other values as text. `statusKeys.progress` (a write action's, or a form binding's) follows the upload from 0 to 100 (over `XMLHttpRequest`, as `fetch` reports no upload progress) and returns to 0 when the write fails. A source that names an `entityType` or sets `serverQuery` is a record store and still refuses a file, naming the field.
+- **A `write` action makes its source a write-only candidate.** A source only a `write` action names (no form binding) is no longer fetched at load or after a write. A name that is only a member of something else (`{{app.open}}`) is not a read of a source called `open`; `{{__errors.open}}` and its like still are.
+- A block event's `payload.action` may be a list of actions, run in order like a block's `action` prop. An object that is no action is said in the console instead of being dropped without a word.
+
+### Fixed
+
+- **One `popstate` listener for every URL-syncing selection store**, held only while a store has a subscriber. Each page drawn made a store that added a `popstate` listener and never removed it.
+- The first frame and the loading state no longer show a branch that depends on a source that has not answered. A block whose `visibleWhen`/`if` or `repeat` reads a source still loading is drawn as its wrapper only, marked `data-pwf-pending`, so "No such project" or an empty-state text is no longer baked into `index.html` or flashed while the data loads. A text prop that reads such a source resolves to nothing instead of what an empty source would give (`{{length(items)}} items` is no longer "0 items"); the block keeps its other props. A source that answered with zero rows has answered: the empty state shows. A block that reads a `__` name (`__loading`, `__anyLoading`, `__idle`, `__errors`, …) guards itself and resolves as before.
+- A block's `minHeight` is carried to its wrapper as well (the block keeps its own). The wrapper is the flex or grid item, so `minHeight: 0` on a scroller now lets the item shrink to its track instead of growing with its content and cutting off the end of the page.
+- A block whose style scrolls (`overflow`, `overflowX` or `overflowY` of `auto` or `scroll`) gets `position: relative` on its root, so it is the containing block of its positioned children (`position` itself still goes to the wrapper).
+- **A rest source whose address has no host sends the page's own cookies** (`credentials: "same-origin"`, was `"omit"`), so an HttpOnly session cookie of the page's own server reaches it. Every other origin still gets none; a protocol-relative address (`//host/x`) names a host and is no longer taken for the platform's origin.
+- A rest refusal `{ "error": "text" }` keeps its text (it was reduced to the status line); `{ "error": { "code", "message" } }` is read as before.
+
 ## 4.4.0
 
 Prereleases 4.4.0-next.1 and -next.2 were published to GitHub Packages.

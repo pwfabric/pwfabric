@@ -143,6 +143,15 @@ const blockMessageSchema = z
   })
   .strict()
 
+/** Schema twin of {@link BlockEvent}: an event a block emits, under a 5.0 `<namespace>:<name>`. */
+const blockEventSchema = z
+  .object({
+    name: z.string().regex(/^[a-z][a-z0-9-]*:[a-z][a-z0-9-]*$/, 'an event name is <namespace>:<name>, lower-case, e.g. block:click'),
+    description: z.string().min(1),
+    payload: z.record(z.string(), z.unknown()).optional(),
+  })
+  .strict()
+
 export const AtomBlockDefinitionMetadataSchema = z
   .object({
     props: z.array(z.record(z.string(), z.unknown())),
@@ -154,6 +163,7 @@ export const AtomBlockDefinitionMetadataSchema = z
     allowedChildTraits: z.array(traitNameSchema).optional(),
     origins: BlockOriginsSchema.optional(),
     messages: z.array(blockMessageSchema).optional(),
+    events: z.array(blockEventSchema).optional(),
     // Look tokens (block-manifest `definition.tokens`): a theme sets them in
     // `blocks.<name>`, the block reads `var(--pw-<name>-<kebab-token>, <default>)`.
     tokens: z.array(blockTokenSchema).optional(),

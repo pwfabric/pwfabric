@@ -25,7 +25,7 @@ pwf add connection shop --origin https://api.example.com --auth bearer  # an out
 pwf run ./dist-app                             # serve a built pwapp
 pwf mcp                                        # MCP server for AI coding tools (stdio)
 pwf login                                      # sign in to PhiWebs (whoami, logout)
-pwf add @pwpack/widgets                        # a pack your licence covers
+pwf add @pwpack/phiwebs/widgets                        # a pack your licence covers
 pwf outdated                                   # pinned, newest, newest licensed
 pwf update                                     # move to the newest licensed versions
 pwf licence verify licence.json                # check a signed licence file
@@ -182,6 +182,19 @@ Assembles the app into a static pwapp folder (default `<dir>/.pwf/out/`) for
 `pwf run` or any static host. The folder carries the app's Content Security
 Policy, derived from what the app declares (pwapp-format §2.1): as a `<meta>`
 in `index.html`, as `_headers`, and as `publish.json` `csp`.
+
+#### A host that extends the policy
+
+The policy is derived from what the app declares and is never wider than that.
+An origin that is known only at run time (an address whose host is an
+expression, a preview's address, a tenant's host) is listed in `publish.json`
+`csp.unresolved`, with the `directives` a host extends for it (`img-src`,
+`media-src`, `frame-src`; `connect-src` for a data or sign-in address). The
+host that learns the origin adds it, as an exact origin, to the policy it
+serves, in the response header **and** in the page's
+`<meta http-equiv="Content-Security-Policy">` (a browser enforces both, so
+extending only one changes nothing). Nothing else is opened: the build does
+not guess, and an app that is served as built keeps the policy as built.
 
 An app whose `auth.json` is `topology: "external"` gets its envelope
 `pwpack/auth.json` written from that declaration, so its sign-in button works on
@@ -346,6 +359,19 @@ asks who it belongs to).
 
 Serves the build as `pwf run` does and writes a full-page PNG per page, width
 and colour scheme (default `<app>/.pwf/shots/`). Needs Playwright.
+
+## The first paint
+
+`pwf build` writes each page's first frame as HTML. It renders the pages in an isolated JavaScript sandbox
+([isolated-vm](https://github.com/laverdet/isolated-vm), an optional dependency with prebuilt binaries for
+Linux, Windows x64 and macOS on Apple silicon): block code gets no Node APIs, every call has a time limit and the
+sandbox a memory limit (`PWF_SANDBOX_TIMEOUT_MS`, default 5000; `PWF_SANDBOX_MEMORY_MB`, default 128).
+
+- The frame does not draw the signed-out state: what depends on who is signed in (the account control) is
+  left empty and filled in by the browser once the session is known.
+- Where isolated-vm cannot be loaded (no prebuilt binary: Intel macOS, Windows on ARM, Node 25), the first frame
+  is skipped and the pages render in the browser; the build prints one warning. Set `PWF_REQUIRE_SANDBOX=1`
+  to make that an error, for a CI that must ship a first frame.
 
 ## Programmatic use
 

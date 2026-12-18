@@ -70,13 +70,13 @@ describe('starter', () => {
   it('reads block types from manifests and falls back to the id when a manifest is missing or broken', () => {
     const pack = packFromRecord({
       'pwpack.json': '{"id":"@pwpack/x/y","version":"1.0.0"}',
-      'blocks/text/title/component.tsx': '',
-      'blocks/text/text/component.tsx': '',
-      'blocks/text/text/manifest.json': '{ not json',
-      'blocks/control/button/component.tsx': '',
-      'blocks/control/button/manifest.json': '{"name":"button","definition":{"props":[{"name":"text"},7,{"name":3}],"tokens":[{"name":"radius","type":"length","default":"6px","description":"Corner."},{"name":"bad-name","type":"length","default":"1px","description":"x"}]}}',
-      'appearance/dark/manifest.json': '[]',
-      'appearance/b-light/manifest.json': '{"id":"b-light"}',
+      'atoms/blocks/text/title/component.tsx': '',
+      'atoms/blocks/text/text/component.tsx': '',
+      'atoms/blocks/text/text/manifest.json': '{ not json',
+      'atoms/blocks/control/button/component.tsx': '',
+      'atoms/blocks/control/button/manifest.json': '{"name":"button","definition":{"props":[{"name":"text"},7,{"name":3}],"tokens":[{"name":"radius","type":"length","default":"6px","description":"Corner."},{"name":"bad-name","type":"length","default":"1px","description":"x"}]}}',
+      'atoms/appearance/dark/manifest.json': '[]',
+      'atoms/appearance/b-light/manifest.json': '{"id":"b-light"}',
     })
     const catalog = catalogOf(pack, validatePack(pack))
     expect(catalog.blocks.map((b) => b.type).sort()).toEqual(['button', 'text', 'title'])

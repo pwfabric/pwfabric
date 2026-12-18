@@ -89,7 +89,10 @@ ship, not in the visitor's browser.
 
 The manifest is a block's only definition of its props (3.0). A source file
 that imports zod is an error (BLOCK_IMPORTS_ZOD; \`pwf migrate blocks\` moves
-the schema into the manifest), and a prop declaration the runtime cannot
+the schema into the manifest), an \`@container\` rule that styles the element
+declaring the container is a warning (CONTAINER_QUERY_ON_SELF: a container query
+is measured on the nearest ancestor container, never on the element itself, so
+the rule never applies), and a prop declaration the runtime cannot
 read, or whose default does not fit it, is a warning (BLOCK_PROP_DECLARATION).
 A block's relative value import of a file that is neither shared lib code
 (atoms/lib/) nor a _shared-* file is an error (BLOCK_IMPORT_NOT_COMPANION):
@@ -112,7 +115,11 @@ default (open when sign-in is optional).
 ERROR_BOUND_AS_TEXT (warning): a receipt shows {{__errors.*}} or a
 statusKeys.reason/detail value as text instead of branching on it.
 STATUS_KEY_UNKNOWN (warning): a statusKeys names a member the runtime never
-writes (2.2's message). RUNTIME_CONTRACT_EXCLUDED (error): the app or a pinned
+writes (2.2's message).
+ENDPOINT_NAMES_SOURCE (warning): a rest source's endpoint reads another data
+source; an endpoint's expressions see page state (state.*) only, so the address
+resolves to nothing. FORM_FIELD_DUPLICATE (warning): two fields of one name in
+one form; both are sent, and a hidden required one blocks the form. RUNTIME_CONTRACT_EXCLUDED (error): the app or a pinned
 pack declares a runtime contract this engine does not implement (another
 major, or a minor above the engine's); \`pwf build\` refuses it too.
 ENGINE_RANGE_EXCLUDED (error): the same for a folder with no runtime that

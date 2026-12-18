@@ -129,7 +129,7 @@ describe('surface bus subscriptions are live before blocks mount', () => {
         surface={surface}
         components={components as never}
         interactionMode="live"
-        onEvent={((e: { canonicalType?: string }) => seen.push(e.canonicalType ?? '')) as never}
+        onEvent={((e: { type: string }) => seen.push(e.type ?? '')) as never}
       />
     )
 

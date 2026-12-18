@@ -104,8 +104,17 @@ const _resolveComponent = (m) => {
   return null
 }
 
+// A framework-neutral block exports \`mount\` (and may export \`html\` and
+// \`sizing\`): it has no React component (contracts block-module).
+// Read by key: a block that exports none of them is the common case.
+const _own = (m, k) => m[k]
+const _mount = typeof _own(_atom, 'mount') === 'function' ? _own(_atom, 'mount') : null
+
 export const definition = _resolveDefinition(_atom)
-export const Component = _resolveComponent(_atom)
+export const Component = _mount ? null : _resolveComponent(_atom)
+export const mount = _mount
+export const html = _mount && typeof _own(_atom, 'html') === 'function' ? _own(_atom, 'html') : undefined
+export const sizing = _mount ? _own(_atom, 'sizing') : undefined
 `
   }
   // capability + any other identity kind

@@ -434,3 +434,70 @@ describe('component-declared fill sizing', () => {
     expect(wrapperStyle(html, 'b2')).not.toContain('width:100%')
   })
 })
+
+describe('sizing declared as a function of the props', () => {
+  // A progress draws a bar (fills the line) or a ring (keeps its content width).
+  const Meter: BlockComponent = () => <span data-meter>m</span>
+  Meter.sizing = (props) => (props['shape'] === 'ring' ? 'intrinsic' : 'fill')
+  const Broken: BlockComponent = () => <span data-broken>b</span>
+  Broken.sizing = () => { throw new Error('no') }
+  const withMeter = { ...components, meter: Meter, broken: Broken }
+  const draw = (blocks: unknown[]): string =>
+    renderToStaticMarkup(<SurfaceRenderer surface={{ id: 's1', blocks } as never} components={withMeter as never} />)
+
+  it('reads the declaration per instance', () => {
+    const html = draw([
+      {
+        id: 'r', type: 'container', props: { direction: 'row' },
+        children: [{ id: 'ring', type: 'meter', props: { shape: 'ring' } }, { id: 't', type: 'echo', props: {} }],
+      },
+      { id: 'col', type: 'container', props: { direction: 'column', align: 'center' }, children: [{ id: 'bar', type: 'meter', props: { shape: 'bar' } }] },
+    ])
+    expect(wrapperStyle(html, 'ring')).toContain('flex-grow:0')
+    expect(wrapperStyle(html, 'bar')).toContain('width:100%')
+  })
+
+  it('a declaration that throws counts as none', () => {
+    const html = draw([{ id: 'col', type: 'container', props: { direction: 'column' }, children: [{ id: 'x', type: 'broken', props: {} }] }])
+    expect(wrapperStyle(html, 'x')).not.toContain('width')
+  })
+})
+
+describe('minHeight is carried to the wrapper (a scroller shrinks to its track)', () => {
+  it('puts the block\'s minHeight on the wrapper as well as on the block, minWidth on the wrapper only', () => {
+    const html = render([
+      { id: 'a', type: 'echo', props: {}, style: { minHeight: '0', minWidth: '0', color: 'red' } },
+    ])
+    expect(wrapperStyle(html, 'a')).toContain('min-height:0')
+    expect(wrapperStyle(html, 'a')).toContain('min-width:0')
+    const inner = html.slice(html.indexOf('data-echo'))
+    expect(inner).toContain('min-height:0')
+    expect(inner).not.toContain('min-width')
+  })
+
+  it('leaves a block without minHeight alone', () => {
+    const html = render([{ id: 'a', type: 'echo', props: {}, style: { color: 'red' } }])
+    expect(wrapperStyle(html, 'a')).not.toContain('min-height')
+  })
+})
+
+describe('a scroller is the containing block of its positioned children', () => {
+  it('gives the root of a block with overflow auto or scroll position:relative, the wrapper keeps the authored position', () => {
+    const html = render([
+      { id: 'a', type: 'echo', props: {}, style: { overflow: 'auto' } },
+      { id: 'b', type: 'echo', props: {}, style: { overflowY: 'scroll', position: 'sticky', top: '0' } },
+      { id: 'c', type: 'echo', props: {}, style: { overflow: 'hidden' } },
+      { id: 'd', type: 'echo', props: {}, style: { color: 'red' } },
+    ])
+    const echoOf = (id: string): string => {
+      const from = html.indexOf(`data-block-id="${id}"`)
+      const at = html.indexOf('data-echo', from)
+      return html.slice(html.lastIndexOf('<span', at), html.indexOf('</span>', at))
+    }
+    expect(echoOf('a')).toContain('position:relative')
+    expect(echoOf('b')).toContain('position:relative')
+    expect(wrapperStyle(html, 'b')).toContain('position:sticky')
+    expect(echoOf('c')).not.toContain('position')
+    expect(echoOf('d')).not.toContain('position')
+  })
+})

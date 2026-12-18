@@ -38,7 +38,8 @@ const app = join(work, 'smoke')
 
 function pwf(...args) {
   console.log(`$ pwf ${args.join(' ')}`)
-  const r = spawnSync(process.execPath, [BIN, ...args], { cwd: work, encoding: 'utf8' })
+  // The first paint must really run here: a missing sandbox is an error, not a skipped frame.
+  const r = spawnSync(process.execPath, [BIN, ...args], { cwd: work, encoding: 'utf8', env: { ...process.env, PWF_REQUIRE_SANDBOX: '1' } })
   if (r.stdout) process.stdout.write(r.stdout)
   if (r.stderr) process.stderr.write(r.stderr)
   if (r.status !== 0) {

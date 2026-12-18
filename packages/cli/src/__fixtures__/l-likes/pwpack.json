@@ -1,5 +1,12 @@
 {
   "name": "l-likes",
   "version": "0.1.0",
-  "app": { "entry": "home", "surfaceOrder": ["home"] }
+  "app": {
+    "entry": "home",
+    "surfaceOrder": [
+      "home"
+    ]
+  },
+  "runtime": "5",
+  "formatVersion": "1.3"
 }

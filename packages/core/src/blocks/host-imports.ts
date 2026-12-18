@@ -38,16 +38,24 @@
  * values. Two instances of these is not "slightly wasteful", it is broken —
  * `useSurfaceEvents` reading a second context makes `emit()` a silent no-op.
  *
- * It is the only kind: every specifier on this list is resolved by the host
- * through a shim reading a global. A specifier a bundler inlines is simply
- * not external, and so never reaches this list.
+ * `module` (5.0) — a library the host serves as ONE shared module file, built
+ * from the package named in {@link HostImport.package}: the import map points
+ * the specifier at it, and the browser fetches it only when a block on the
+ * page imports it. Nothing seeds a global and the renderer bundle does not
+ * carry it, so an app whose blocks never import it pays nothing. Several
+ * specifiers (a package and its subpaths) share one file, so there is one
+ * instance on the page. The first is `lit-html`: a framework-neutral block
+ * (`mount`) may draw with Lit's templates.
+ *
+ * A specifier a bundler inlines is simply not external, and so never reaches
+ * this list.
  *
  * `zod` is NOT on it (3.0). A block's props are declared in its manifest
  * (`definition.props`), the runtime reads them without a validation library,
  * and nothing on a visitor's page carries zod. A block that imports it fails
  * to compile (`ZOD_IMPORT`).
  */
-export type HostImportKind = 'global'
+export type HostImportKind = 'global' | 'module'
 
 /**
  * WHICH hosts seed a `global` entry. There are two of them and they are not
@@ -85,6 +93,11 @@ export interface HostImport {
   readonly global?: string
   /** Which hosts seed {@link HostImport.global}. Present for `kind: 'global'` only. */
   readonly seeding?: HostSeeding
+  /**
+   * The npm package (with the subpath the specifier names) the shared module
+   * is built from. Present for `kind: 'module'` only; the host pins its version.
+   */
+  readonly package?: string
   /**
    * Shim file this specifier resolves to, relative to the host's shim directory.
    * SEVERAL SPECIFIERS MAY SHARE ONE FILE — `@pwfabric/runtime` and its
@@ -184,15 +197,25 @@ export const BLOCK_HOST_IMPORTS: readonly HostImport[] = [
     reason:
       'Block layout helpers and breakpoint constants blocks resolve at render time. The renderer bundle (embed.js in `@pwfabric/runner`) seeds it from its own copy of the package.',
   },
-  {
-    specifier: '@pwfabric/authoring',
-    kind: 'global',
-    global: '__pwfabric_sdk',
-    seeding: 'every-host',
-    shim: 'sdk@v1.mjs',
-    reason:
-      'What the scaffolding emitted before 4.4 and a third-party author read first. A host that does not map it breaks every block that follows that path. The package is frozen (removed in 5.0): the renderer bundle seeds the global from a compatibility module, and a block declares its props in manifest.json.',
-  },
+  // ── Lit's templates, for framework-neutral blocks (`mount`) ────────────
+  // One shared module (`lit-html.mjs`) answers lit-html and the directives a
+  // block may use, so a page holds one Lit. `unsafe-html` is left out on
+  // purpose: a block's words come from the app, never as markup.
+  ...([
+    ['lit-html', 'The template engine: html, svg, render, nothing, noChange.'],
+    ['lit-html/directives/class-map.js', 'classMap: classes from an object.'],
+    ['lit-html/directives/style-map.js', 'styleMap: inline styles from an object.'],
+    ['lit-html/directives/repeat.js', 'repeat: keyed lists.'],
+    ['lit-html/directives/if-defined.js', 'ifDefined: leave an attribute out when the value is undefined.'],
+    ['lit-html/directives/live.js', 'live: check a form value against the live DOM.'],
+    ['lit-html/directives/ref.js', 'ref and createRef: reach a drawn element.'],
+  ] as const).map(([specifier, reason]): HostImport => ({
+    specifier,
+    kind: 'module',
+    package: specifier,
+    shim: 'lit-html.mjs',
+    reason: `${reason} A shared module the host serves only when a block imports it.`,
+  })),
 ] as const
 
 // ============================================================
@@ -226,6 +249,21 @@ export function blockImportMap(shimBase: string): { readonly imports: Record<str
 /** Every distinct shim file the import map can point at. */
 export function blockShimFiles(): readonly string[] {
   return [...new Set(BLOCK_HOST_IMPORTS.map((i) => i.shim))].sort()
+}
+
+/** The shim files that re-export a seeded global (`kind: 'global'`). */
+export function blockGlobalShimFiles(): readonly string[] {
+  return [...new Set(BLOCK_HOST_IMPORTS.filter((i) => i.kind === 'global').map((i) => i.shim))].sort()
+}
+
+/** The shared module files a host builds (`kind: 'module'`), each with the packages it answers. */
+export function blockModuleShims(): readonly { readonly shim: string; readonly packages: readonly string[] }[] {
+  const byShim = new Map<string, string[]>()
+  for (const i of BLOCK_HOST_IMPORTS) {
+    if (i.kind !== 'module' || !i.package) continue
+    byShim.set(i.shim, [...(byShim.get(i.shim) ?? []), i.package])
+  }
+  return [...byShim].sort(([a], [b]) => (a < b ? -1 : 1)).map(([shim, packages]) => ({ shim, packages }))
 }
 
 /**

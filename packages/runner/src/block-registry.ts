@@ -9,6 +9,7 @@
  *
  * @module @pwfabric/runner/block-registry
  */
+import type { DynamicBlockDescriptor } from '@pwfabric/contracts'
 import { withAbsoluteModuleUrls, type JsonFetcher } from './load-envelope.js'
 import { warmBlockModules } from './renderer.js'
 import type { BlockManifest, PWFabricGlobal } from './types.js'
@@ -23,6 +24,80 @@ export interface BlockRegistry {
   warm(blocks: unknown): void
   /** Makes the page's block types drawable; settles when they are (never rejects). */
   prepare(blocks: unknown, fabric: PWFabricGlobal): Promise<void>
+}
+
+export type BlockLoadDecision = 'trusted' | 'isolated' | 'blocked'
+
+/**
+ * The decision when the host states none. A module needs an `integrity` (the
+ * renderer verifies its bytes before evaluating them). Then the build's own
+ * decision, written into the manifest (`execution`, contracts
+ * `decideExecution`), is followed: `trusted` + `native` loads; `isolated` +
+ * `view/1` loads too, because it is the display component the build
+ * generated from a pack's data, not the pack's code; any other isolated
+ * profile is blocked (no adapter in the page). A manifest without `execution`
+ * (a host that does not write it) loads by integrity alone, as 4.x did.
+ */
+export function defaultBlockDecision(descriptor: DynamicBlockDescriptor): BlockLoadDecision {
+  if (typeof descriptor.integrity !== 'string' || descriptor.integrity.trim() === '') return 'blocked'
+  const execution = descriptor.execution
+  if (!execution) return 'trusted'
+  if (execution.mode === 'trusted' && execution.profile === 'native') return 'trusted'
+  if (execution.mode === 'isolated' && execution.profile === 'view/1') return 'trusted'
+  return 'blocked'
+}
+
+/**
+ * Put a host-owned gate in front of a block registry. Only trusted modules
+ * enter the page's JavaScript realm. `isolated` is treated as blocked until a
+ * renderer-backed isolation adapter is integrated. A blocked type is taken
+ * out of the page's tree, and said once on the console with its type, so a
+ * page that lost a block is never silent about it.
+ */
+export function authorizedBlocks(registry: BlockRegistry, authorize: (descriptor: DynamicBlockDescriptor) => BlockLoadDecision | Promise<BlockLoadDecision>): BlockRegistry {
+  let allowed: ReadonlySet<string> | null = null
+  let decided: Promise<BlockManifest> | null = null
+  const warned = new Set<string>()
+  const descriptors = (): Promise<BlockManifest> => {
+    decided ??= (async () => {
+      const all = await registry.descriptors()
+      if (new Set(all.map(d => d.blockType)).size !== all.length) throw Error('duplicate block descriptor')
+      const decisions = await Promise.all(all.map(async descriptor => [descriptor.blockType, await authorize(descriptor)] as const))
+      allowed = new Set(decisions.filter(([, decision]) => decision === 'trusted').map(([type]) => type))
+      return all.filter(descriptor => allowed?.has(descriptor.blockType))
+    })()
+    decided.catch(() => { decided = null })
+    return decided
+  }
+  /** The tree without the blocks of a type the host did not trust. */
+  const filter = (nodes: unknown): unknown => Array.isArray(nodes) ? nodes.flatMap((node: unknown) => {
+    if (!node || typeof node !== 'object') return []
+    const item = node as { type?: unknown; children?: unknown }
+    if (typeof item.type === 'string' && registry.types().includes(item.type) && !allowed?.has(item.type)) {
+      if (!warned.has(item.type)) {
+        warned.add(item.type)
+        console.warn(`[pwapp] block type "${item.type}" is not drawn: the host did not trust its module`)
+      }
+      return []
+    }
+    return [{ ...item, ...(Array.isArray(item.children) ? { children: filter(item.children) } : {}) }]
+  }) : nodes
+  const prepare = async (blocks: unknown, fabric: PWFabricGlobal): Promise<void> => {
+    await descriptors()
+    await registry.prepare(filter(blocks), fabric)
+  }
+  return {
+    kind: registry.kind,
+    descriptors,
+    types: () => registry.types().filter(type => allowed?.has(type) ?? false),
+    warm: blocks => {
+      // Only trusted modules are fetched ahead; before the decisions are in,
+      // nothing executable is.
+      if (allowed) registry.warm(filter(blocks))
+      else if (registry.kind === 'static' && registry.types().length === 0) registry.warm(blocks)
+    },
+    prepare,
+  }
 }
 
 /** Every block `type` in a block tree, once each. */
@@ -48,7 +123,7 @@ export function dynamicBlocks(base: string, documentBase: string, fetchJson: Jso
     descriptors,
     types: () => known.map((d) => d.blockType),
     warm: (blocks) => warmBlockModules(blocks, known),
-    prepare: (blocks, fabric) => fabric.loadBlocks(blocks, known),
+    prepare: (blocks, fabric) => fabric.loadBlocks(blocks, known.filter(d => typesIn(blocks).has(d.blockType))),
   }
 }
 
@@ -71,7 +146,7 @@ export function staticBlocks(descriptors: BlockManifest, loaders: Readonly<Recor
   const register = (type: string, quiet = false): Promise<void> => {
     let p = done.get(type)
     if (!p) {
-      const load = loaders[type]
+      const load = Object.hasOwn(loaders, type) && described.some(d => d.blockType === type) ? loaders[type] : undefined
       p = load
         ? load().then(
             (mod) => {

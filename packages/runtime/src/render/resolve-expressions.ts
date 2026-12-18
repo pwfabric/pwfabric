@@ -36,6 +36,16 @@ type ResolveContext = ExpressionContext & {
    * leaves those that read `result` as written, `after` resolves only those.
    */
   readonly resultPass?: 'before' | 'after'
+  /**
+   * The sources that have not answered yet (see UNKNOWN below). Empty or
+   * absent: every read is known, as for a host that gives no loading flags.
+   */
+  readonly pending?: ReadonlySet<string>
+  /**
+   * Resolving a block's props with these sources unanswered: a string that
+   * reads one is unknown, so it resolves to nothing (see UNKNOWN below).
+   */
+  readonly blank?: ReadonlySet<string>
 }
 
 /**
@@ -162,6 +172,7 @@ function resolveValue(value: unknown, context: ResolveContext): unknown {
     if (context.resultPass === 'before' && readsResult(value)) return new AfterWriteTemplate(value)
     // Resolved already, in the first pass: never read a second time.
     if (context.resultPass === 'after') return value
+    if (context.blank) return resolveUnknownAware(value, context, context.blank)
     return resolveString(value, context)
   }
 
@@ -177,7 +188,8 @@ function resolveValue(value: unknown, context: ResolveContext): unknown {
     // that reads `result` is left as written; the write resolves it then
     // (resolveAfterWrite). Every other string is read now — at the click,
     // inside its row — like the action's own values.
-    const writeAction = (value as { type?: unknown }).type === 'write'
+    // The same for a `capability` action (5.0): `result` is its JSON result.
+    const writeAction = (value as { type?: unknown }).type === 'write' || (value as { type?: unknown }).type === 'capability'
     for (const [key, val] of Object.entries(value)) {
       resolved[key] = resolveValue(
         val,
@@ -313,8 +325,9 @@ export function resolveBlockExpressions(
     ...(options.linkHref ? { linkHref: options.linkHref } : {}),
     ...(options.literalProps && options.literalProps.size > 0 ? { literalProps: options.literalProps } : {}),
   }
+  const pending = pendingSourcesOf(data)
   return blocks
-    .map((block) => resolveBlock(block, context, false))
+    .map((block) => resolveBlock(block, pending.size > 0 ? { ...context, pending } : context, false))
     .filter((b): b is Block => b !== null)
 }
 
@@ -397,6 +410,110 @@ function hideInPlace(block: Block): Block {
   return { ...block, layout: { ...(layout ?? {}), hidden: HIDDEN_AT_EVERY_BREAKPOINT } } as Block
 }
 
+// ============================================================
+// UNKNOWN: A SOURCE THAT HAS NOT ANSWERED
+// ============================================================
+
+/**
+ * A BLOCK THAT DEPENDS ON A SOURCE THAT HAS NOT ANSWERED IS UNKNOWN.
+ *
+ * Until a source answers, the page has no rows and no record for it; read as
+ * "nothing", every condition on it comes out as if the source had answered
+ * with nothing: `!(find(projects, 'id', state.id))` is true and "No such
+ * project" is drawn — in the static first frame (baked into `index.html`) and
+ * in the live page while it loads — until the data lands and the text goes.
+ *
+ * So a block whose `visibleWhen`/`if` or `repeat` READS a pending source is
+ * neither shown nor hidden: it is drawn as its wrapper — layout, so its place
+ * in the page is kept — with no content and `data-pwf-pending` (PENDING;
+ * renderer.tsx). When the source answers, the block resolves as it always
+ * did: shown with its content, or not drawn at all. A source that answered
+ * with zero rows has answered: the empty state shows.
+ *
+ * A TEXT (A PROP) THAT READS A PENDING SOURCE resolves to nothing, not to what
+ * the source would say if it were empty: `{{length(items)}} items` is not
+ * "0 items", and a whole-value `{{length(items)}}` is not 0. The block is drawn
+ * with its other props — a navbar keeps its links when one of its figures
+ * waits for a source, a select keeps its label — so the page keeps every
+ * word that does not depend on the data.
+ *
+ * "Reads" is what the evaluation actually reached (ExpressionContext.onRead),
+ * so `!__loading.s && length(s) == 0` reads no `s` while `s` loads: the
+ * short-circuit never gets to it.
+ *
+ * AUTHORS' OWN GUARDS STAY AS THEY ARE. A block that reads a `__` name
+ * (`__loading`, `__anyLoading`, `__idle`, `__errors`, `__notFound`, …) in any
+ * of its expressions is guarding itself; it is resolved exactly as before.
+ *
+ * Content that reads no pending source — static text, a heading, a block bound
+ * to state — is drawn as before, so a public page keeps its text for search
+ * engines.
+ */
+const PENDING: unique symbol = Symbol.for('pwfabric.pending')
+
+/** True for a block drawn as its wrapper only, because it reads a source that has not answered. */
+export function isPendingBlock(block: Block | undefined): boolean {
+  return (block as { [PENDING]?: unknown } | undefined)?.[PENDING] === true
+}
+
+const NO_SOURCES: ReadonlySet<string> = new Set()
+
+/**
+ * The sources that are loading and have not answered: no rows bound, no HTTP
+ * status, no failure code. A source being refreshed still has the rows of its
+ * last answer and is not pending (a filter change does not blank the list).
+ * Read from the page scope's loading flags; a host that gives none has none.
+ */
+export function pendingSourcesOf(data: Readonly<Record<string, unknown>>): ReadonlySet<string> {
+  const loading = data['__loading']
+  if (!loading || typeof loading !== 'object') return NO_SOURCES
+  const status = data['__status'] as Record<string, unknown> | undefined
+  const codes = data['__errorCodes'] as Record<string, unknown> | undefined
+  let out: Set<string> | undefined
+  for (const [id, flag] of Object.entries(loading)) {
+    if (flag !== true) continue
+    if (data[id] != null || status?.[id] != null || codes?.[id] != null) continue
+    ;(out ??= new Set()).add(id)
+  }
+  return out ?? NO_SOURCES
+}
+
+/** A read of a `__` name is the author looking at a source's state: a guard. */
+function readsUnknown(reads: ReadonlySet<string>, pending: ReadonlySet<string> | undefined): boolean {
+  if (!pending || pending.size === 0) return false
+  let unanswered = false
+  for (const name of reads) {
+    if (name.startsWith('__')) return false
+    if (pending.has(name)) unanswered = true
+  }
+  return unanswered
+}
+
+/** The names a string's expressions read. */
+function readsOf(value: string, context: ResolveContext): ReadonlySet<string> {
+  const out = new Set<string>()
+  resolveString(value, { ...context, onRead: (name) => out.add(name) })
+  return out
+}
+
+/**
+ * A string resolved with the unanswered sources in `blank`: one that reads
+ * any of them is unknown and comes out as nothing — `undefined` for a whole
+ * value, an empty string for a template — never as the source's emptiness.
+ */
+function resolveUnknownAware(value: string, context: ResolveContext, blank: ReadonlySet<string>): unknown {
+  const seen = new Set<string>()
+  const out = resolveString(value, { ...context, onRead: (name) => seen.add(name) })
+  for (const name of seen) if (blank.has(name)) return WHOLE_VALUE_PATTERN.test(value) ? undefined : ''
+  return out
+}
+
+/** The block as its wrapper only: no content, no children, marked pending. */
+function pendingBlock(block: Block, props: Record<string, unknown> | undefined): Block {
+  const { repeat: _repeat, children: _children, ...rest } = block as Block & { repeat?: unknown }
+  return { ...(rest as Block), ...(props ? { props } : {}), [PENDING]: true } as Block
+}
+
 /**
  * Resolve expressions in a single block and its children recursively.
  * Returns null when the block's `visibleWhen`/`if` condition resolves falsy
@@ -425,11 +542,15 @@ function resolveBlock(block: Block, context: ResolveContext, insideForm: boolean
   const stateMap = context.data['state'] as Record<string, unknown> | undefined
   const override = stateMap?.[`__show:${block.id}`]
   let hidden = override === false
+  // What this block's own expressions read (UNKNOWN); only watched while a
+  // source is pending. Children get the plain context: they watch their own.
+  const reads = context.pending && context.pending.size > 0 ? new Set<string>() : undefined
+  const tracked: ResolveContext = reads ? { ...context, onRead: (name) => reads.add(name) } : context
   if (override !== true && override !== false) {
     const condition = (block as { visibleWhen?: unknown; if?: unknown }).visibleWhen
       ?? (block as { visibleWhen?: unknown; if?: unknown }).if
     if (typeof condition === 'string' && condition.trim()) {
-      const r = evaluateCondition(condition, context)
+      const r = evaluateCondition(condition, tracked)
       if (!r.ok) {
         warnUnevaluable(block.id, condition, r.error)
         hidden = true
@@ -438,14 +559,44 @@ function resolveBlock(block: Block, context: ResolveContext, insideForm: boolean
       }
     }
   }
+  if (reads && readsUnknown(reads, context.pending)) {
+    // The condition reads a source that has not answered, so neither branch
+    // is drawn — unless the block guards itself somewhere (a `__` read in a
+    // prop or its `repeat`), which is collected here.
+    const own = ownExpressionReads(block, tracked)
+    if (readsUnknown(reads, context.pending)) return pendingBlock(block, own)
+  }
   if (hidden && !insideForm) return null
 
-  const resolved = resolveVisibleBlock(block, context, insideForm || isFormBlock(block))
+  const resolved = resolveVisibleBlock(block, context, tracked, reads, insideForm || isFormBlock(block))
   return hidden ? hideInPlace(resolved) : resolved
 }
 
-function resolveVisibleBlock(block: Block, context: ResolveContext, insideForm: boolean): Block {
-  const resolvedProps = block.props ? resolveProps(block, block.props, context) : block.props
+/** Resolve a block's own props and `repeat` only to learn what they read (into `tracked`'s collector). */
+function ownExpressionReads(block: Block, tracked: ResolveContext): Record<string, unknown> | undefined {
+  const props = block.props ? resolveProps(block, block.props, tracked) : block.props
+  const repeatExpr = (block as { repeat?: unknown }).repeat
+  if (typeof repeatExpr === 'string' && repeatExpr.trim()) resolveValue(repeatExpr, tracked)
+  return props
+}
+
+function resolveVisibleBlock(
+  block: Block,
+  context: ResolveContext,
+  tracked: ResolveContext,
+  reads: ReadonlySet<string> | undefined,
+  insideForm: boolean
+): Block {
+  let resolvedProps = block.props ? resolveProps(block, block.props, tracked) : block.props
+  const repeatExpr = (block as { repeat?: unknown }).repeat
+  const repeats = typeof repeatExpr === 'string' && repeatExpr.trim() !== '' && !!block.children?.length
+  const repeated = repeats ? resolveValue(repeatExpr, tracked) : undefined
+  if (reads && context.pending && readsUnknown(reads, context.pending)) {
+    // Over a source that has not answered a repeat is unknown, not empty.
+    if (repeats && readsUnknown(readsOf(repeatExpr as string, tracked), context.pending)) return pendingBlock(block, resolvedProps)
+    // A prop that reads one is unknown, not empty (UNKNOWN): those strings, to nothing.
+    if (block.props) resolvedProps = resolveProps(block, block.props, { ...context, blank: context.pending })
+  }
 
   // Item-template expansion (repeat + {{item.*}} scope): a block carrying a
   // block-level `repeat` expression treats its authored children as a PER-ITEM
@@ -458,12 +609,31 @@ function resolveVisibleBlock(block: Block, context: ResolveContext, insideForm: 
   // (source still loading) expands to zero children rather than leaking the
   // raw template. First consumer: the repeater block family — but the
   // contract is deliberately block-agnostic (a plain container can repeat).
-  const repeatExpr = (block as { repeat?: unknown }).repeat
-  if (typeof repeatExpr === 'string' && repeatExpr.trim() && block.children?.length) {
-    const resolved = resolveValue(repeatExpr, context)
-    const items = Array.isArray(resolved) ? resolved : []
+  if (repeats) {
+    const items = Array.isArray(repeated) ? repeated : []
     const template = block.children
     const expanded: Block[] = []
+    // While the list loads, its skeleton; when it is empty, its empty state
+    // (5.0: `repeatLoading`, `repeatEmpty`). Each copy gets its own ids.
+    const extra = block as Block & { repeatEmpty?: readonly Block[]; repeatLoading?: { when: string; count?: number; blocks: readonly Block[] } }
+    const loadingWhen = extra.repeatLoading ? resolveValue(extra.repeatLoading.when, context) : undefined
+    const stand = (blocks: readonly Block[], tag: string): void => {
+      for (const child of blocks) {
+        const one = resolveBlock(suffixTag(child, tag), context, insideForm)
+        if (one) expanded.push(one)
+      }
+    }
+    if (extra.repeatLoading && loadingWhen !== undefined && loadingWhen !== null && loadingWhen !== false && loadingWhen !== '' && loadingWhen !== 'false' && loadingWhen !== 0) {
+      const count = Math.min(Math.max(extra.repeatLoading.count ?? 1, 1), 50)
+      for (let i = 0; i < count; i++) stand(extra.repeatLoading.blocks, `loading-${i}`)
+      const { repeat: _r, repeatEmpty: _e, repeatLoading: _l, ...rest } = extra
+      return withRow(markRepeatExpanded({ ...(rest as Block), props: resolvedProps, children: expanded }), context.row)
+    }
+    if (items.length === 0 && extra.repeatEmpty?.length) {
+      stand(extra.repeatEmpty, 'empty')
+      const { repeat: _r, repeatEmpty: _e, repeatLoading: _l, ...rest } = extra
+      return withRow(markRepeatExpanded({ ...(rest as Block), props: resolvedProps, children: expanded }), context.row)
+    }
     for (let index = 0; index < items.length; index++) {
       const itemContext: ResolveContext = {
         ...context,
@@ -475,7 +645,7 @@ function resolveVisibleBlock(block: Block, context: ResolveContext, insideForm: 
         if (clone) expanded.push(clone)
       }
     }
-    const { repeat: _repeat, ...rest } = block as Block & { repeat?: unknown }
+    const { repeat: _repeat, repeatEmpty: _empty, repeatLoading: _loading, ...rest } = block as Block & { repeat?: unknown; repeatEmpty?: unknown; repeatLoading?: unknown }
     return withRow(markRepeatExpanded({ ...(rest as Block), props: resolvedProps, children: expanded }), context.row)
   }
 
@@ -568,6 +738,15 @@ export function isRepeatExpanded(block: Block | undefined): boolean {
  * expanded clones stay unique across rows (React keys, data-block-id lookups,
  * label htmlFor targets).
  */
+/** A stand-in copy's ids: `<id>--<tag>`, down the tree. */
+function suffixTag(block: Block, tag: string): Block {
+  return {
+    ...block,
+    id: `${block.id}--${tag}`,
+    ...(block.children ? { children: block.children.map((c) => suffixTag(c, tag)) } : {}),
+  }
+}
+
 function suffixIds(block: Block, index: number): Block {
   return {
     ...block,

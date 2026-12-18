@@ -1,0 +1,97 @@
+{
+  "id": "form.field",
+  "kind": "block",
+  "version": "1.0.0",
+  "category": "form",
+  "name": "field",
+  "state": "stable",
+  "knowledge": {
+    "purpose": "Wrapper that gives any form control without a label of its own (a widget, a block from another pack) a label, an optional hint and an error message, wired for assistive technology",
+    "useCases": [
+      "Label a control that draws no label of its own: a combobox, tag input or rich-text editor placed without one, or a control from another pack",
+      "Add a line of help under a control (format, limits, why it is asked)",
+      "Show an error the app decides (a bound server answer, a cross-field rule) under the control and mark it invalid"
+    ],
+    "composesWith": [
+      "form.form",
+      "layout.container",
+      "container.card"
+    ],
+    "antiPatterns": [
+      "Wrapping foundation's own input, select, textarea, slider and the other self-labelled controls that already have a label prop — set their label instead (a Field around a labelled control names it twice)",
+      "Several controls in one Field — Field names the first control only; give each control its own Field, or group them with form.radio or a container",
+      "Using hint for the form's validation messages — form.form already writes those under the control in the app's words"
+    ],
+    "implementation": "FINDING THE CONTROL: after the first paint Field looks inside its children for the first element, in document order, that matches input:not([type=hidden]), select, textarea, [role=combobox], [role=textbox], [role=slider], [role=spinbutton], [role=listbox], [role=radiogroup], [role=switch], [role=checkbox] or [contenteditable=true]. It does not need to know the child block: any pack's control is found the same way. An element without an id is given \"<field id>-control\". Field watches its children (MutationObserver) and wires again when the child draws its control later or replaces it.\nWIRING: the label is <label id=\"<field id>-label\">; for a labelable element (input, select, textarea) it also carries for=<control id>, so a click focuses the control; for any other control a label click focuses it. The control gets aria-labelledby=<label id> (the label wins over a placeholder name), aria-describedby listing \"<field id>-hint\" and, while error is set, \"<field id>-error\" (ids another block put there, such as form.form's own error note, are kept), aria-invalid=\"true\" while error is set, and aria-required=\"true\" with required. Field removes only what it set. The static first paint draws the label, hint and error; the links to the control are written when the page starts (the HTML cannot name an element a child draws).\nWORDS: label, hint and error are the app's words (receipt props or bindings such as {{messages.x}} or {{state.x}}); Field draws no word of its own and reads no app message. required draws a marker (*) hidden from assistive technology and sets aria-required; it does not make the control required for submit — set the control's own required for that.\nLOOK: the label is every form control's label style (the one foundation's input draws), the hint muted small text and the error the same red line form.form draws under a refused field, both 6px under the control. A Field-wrapped control looks like a self-labelled input.\nShadow DOM: a control drawn inside a shadow root is not found from outside it."
+  },
+  "definition": {
+    "props": [
+      {
+        "name": "label",
+        "type": "string",
+        "copy": true,
+        "jsonSchema": {
+          "type": "string",
+          "description": "The control's name, shown above it and read as its accessible name. The app's words."
+        },
+        "bindable": true
+      },
+      {
+        "name": "hideLabel",
+        "type": "boolean",
+        "jsonSchema": {
+          "type": "boolean",
+          "description": "Keep the label as the accessible name but do not draw it (a toolbar that already says what the control is for)."
+        },
+        "bindable": false,
+        "default": false
+      },
+      {
+        "name": "hint",
+        "type": "string",
+        "copy": true,
+        "jsonSchema": {
+          "type": "string",
+          "description": "A line of help under the control, linked by aria-describedby. Unset: none."
+        },
+        "bindable": true
+      },
+      {
+        "name": "error",
+        "type": "string",
+        "copy": true,
+        "jsonSchema": {
+          "type": "string",
+          "description": "An error under the control, linked by aria-describedby; while it is set the control is aria-invalid. Bind it to what decides it, e.g. \"{{state.emailError}}\". Empty or unset: no error."
+        },
+        "bindable": true
+      },
+      {
+        "name": "required",
+        "type": "boolean",
+        "jsonSchema": {
+          "type": "boolean",
+          "description": "Draw the required marker after the label and set aria-required on the control. The control's own required decides whether the form refuses to submit it."
+        },
+        "bindable": true,
+        "default": false
+      }
+    ],
+    "defaultProps": {
+      "hideLabel": false,
+      "required": false
+    },
+    "canHaveChildren": true,
+    "allowedChildTraits": [
+      "form-field"
+    ],
+    "icon": "⊟",
+    "traits": [
+      "form-field",
+      "modal-content"
+    ]
+  },
+  "tags": [
+    "tier:widget"
+  ]
+}

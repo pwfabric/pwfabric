@@ -14,6 +14,8 @@ import { ROUTER_MODES, type RouterMode } from '../dev/shell.js'
 import type { Command, CommandIO, ParsedArgs } from './types.js'
 import { CommandFailure } from './lib/failure.js'
 import { UsageError } from './lib/flags.js'
+import { validateProject } from './lib/report.js'
+import { readProject } from './lib/project.js'
 
 function shown(cwd: string, path: string): string {
   const rel = relative(cwd, path)
@@ -69,7 +71,15 @@ export async function buildProject(
   out: string = resolve(root, '.pwf', 'out'),
   routing: BuildRouting = { router: 'hash' }
 ): Promise<BuiltProject> {
-  const result = await assemblePwapp(root, { router: routing.router, ...(routing.base !== undefined ? { base: routing.base } : {}) })
+  const epoch = process.env['SOURCE_DATE_EPOCH']
+  if (epoch !== undefined && (!/^[0-9]+$/.test(epoch) || Number(epoch) > 8640000000000)) {
+    throw new Error('Invalid SOURCE_DATE_EPOCH: expected Unix seconds')
+  }
+  const result = await assemblePwapp(root, {
+    ...(epoch === undefined ? {} : { publishedAt: new Date(Number(epoch) * 1000).toISOString() }),
+    router: routing.router,
+    ...(routing.base !== undefined ? { base: routing.base } : {}),
+  })
   if (!result.ok) return { result, out, written: false, routing }
   try {
     await writePwapp(result.files, out)
@@ -153,6 +163,15 @@ export async function runBuild(args: ParsedArgs, io: CommandIO): Promise<number>
     if (!(e instanceof UsageError)) throw e
     io.err(`pwf build: ${e.message}`)
     return 2
+  }
+  // What validate refuses, build refuses: an app that does not validate is
+  // not written (a page without its words, a source with no connection).
+  const checked = await validateProject(root, await readProject(root))
+  if (!checked.ok) {
+    const errors = checked.issues.filter((i) => i.severity === 'error')
+    for (const i of errors) io.err(formatDiagnostic({ severity: 'error', code: i.code, message: i.message, ...(i.path ? { path: i.path } : {}) }))
+    io.err(`pwf build: ${errors.length} error${errors.length === 1 ? '' : 's'}; nothing written`)
+    return 1
   }
   if (typeof appFlag === 'string') {
     const result = await assemblePwapp(root, { router: 'hash' })

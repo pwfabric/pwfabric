@@ -147,7 +147,7 @@ export default function Row(p: { props?: { direction?: 'row' | 'column' }; child
     expect(html).not.toContain('pw-static-layout')
   })
 
-  it('draws the account control the app DECLARES, though the build has no auth.json (conference-companion, React #418)', async () => {
+  it('leaves the account control the app DECLARES unknown in the first frame, though the build has no auth.json (conference-companion, React #418)', async () => {
     const root = await app()
     // A password door: `pwf build` writes no auth.json — the host brings its addresses.
     await writeFile(join(root, 'app', 'definitions', 'auth.json'), JSON.stringify({ required: false, topology: 'app', methods: ['password'] }))
@@ -157,9 +157,9 @@ export default function Row(p: { props?: { direction?: 'row' | 'column' }; child
     await writeFile(
       join(block, 'component.tsx'),
       `import * as React from 'react'
-export default function Bar(p: { props?: { account?: { signedIn?: boolean } } }): React.ReactElement {
-  const a = p.props?.account
-  return <nav data-account={a ? (a.signedIn ? 'in' : 'signed-out') : 'none'}>bar</nav>
+export default function Bar(p: { props?: { account?: { state?: string } } }): React.ReactElement {
+  const state = p.props?.account?.state ?? 'none'
+  return <nav data-account={state}>{state === 'signed-out' ? 'Sign in' : state === 'signed-in' ? 'Account' : 'bar'}</nav>
 }
 `
     )
@@ -177,7 +177,10 @@ export default function Bar(p: { props?: { account?: { signedIn?: boolean } } })
     expect(r.ok, codes(r).join()).toBe(true)
     expect(r.files.has('pwpack/auth.json')).toBe(false)
     const html = text(r.files.get('index.html'))
-    expect(html).toContain('data-account="signed-out"')
+    // The session is not known: neither "Sign in" for a visitor who is signed in, nor a visitor for one who is not.
+    expect(html).toContain('data-account="unknown"')
+    expect(html).not.toContain('signed-out')
+    expect(visibleText(html.slice(html.indexOf('<div id="root">'), html.indexOf('id="pw-first-paint"')))).not.toMatch(/sign in/i)
     // What the runner hydrates from: the declaration travels in project.json.
     const project = JSON.parse(text(r.files.get('pwpack/project.json'))) as { identity: Record<string, unknown> }
     expect(project.identity).toMatchObject({ methods: ['password'], registration: 'open', door: false })

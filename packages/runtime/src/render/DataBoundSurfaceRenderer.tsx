@@ -21,6 +21,9 @@
 
 import * as React from 'react'
 import { SurfaceRenderer } from './renderer.js'
+import { executeSurfaceAction } from './action-executor.js'
+import { capabilityAction, hasCapability } from '../capability-modules.js'
+import { isNamespacedEvent, warnLegacyEvent } from './event-names.js'
 import { literalPropsOf, resolveBlockExpressions, rowScopeOf, type RowScope } from './resolve-expressions.js'
 import { useDynamicBlocks } from './dynamic-artifact-context.js'
 import { readableUrl, urlSchemeOf, type LinkHref } from './links.js'
@@ -35,6 +38,7 @@ import type {
   RuntimeBehavior,
   WriteAction,
   DownloadAction,
+  CapabilityRunAction,
   AuthAction,
   SurfaceAuthHost,
   SurfaceAuthState,
@@ -1517,16 +1521,10 @@ function useSurfaceData(
 // ============================================================
 
 /**
- * Normalize a stored behavior trigger string to canonical colon form.
- * - Already has `:` → return lowercased/trimmed as-is
- * - Has `.` → replace first `.` with `:`
- * - Otherwise → return trimmed lowercased (best-effort; won't match well-formed events)
+ * Normalize case without translating obsolete dotted triggers.
  */
 export function canonicalizeEventType(raw: string): string {
-  const s = raw.trim().toLowerCase()
-  if (s.includes(':')) return s
-  if (s.includes('.')) return s.replace('.', ':')
-  return s
+  return raw.trim().toLowerCase()
 }
 
 // ============================================================
@@ -1566,6 +1564,7 @@ export function isSurfaceAction(value: unknown): value is SurfaceAction {
     obj.type === 'navigate' ||
     obj.type === 'download' ||
     obj.type === 'write' ||
+    obj.type === 'capability' ||
     isAuthAction(value)
   )
 }
@@ -1862,6 +1861,7 @@ function DataBoundInner({
     async (action: WriteAction) => {
       const sk = action.statusKeys
       if (sk?.loading) setStateValue(sk.loading, true)
+      if (sk?.progress) setStateValue(sk.progress, 0)
       if (sk?.success) setStateValue(sk.success, false)
       if (sk?.error) setStateValue(sk.error, false)
       if (sk?.reason) setStateValue(sk.reason, '')
@@ -1872,8 +1872,12 @@ function DataBoundInner({
         op: action.op,
         ...(id !== undefined ? { id } : {}),
         ...(action.values ? { values: action.values } : {}),
+        ...(action.method ? { method: action.method } : {}),
+        ...(action.path ? { path: String(action.path) } : {}),
+        ...(sk?.progress ? { onProgress: (fraction: number) => setStateValue(sk.progress as string, Math.round(fraction * 100)) } : {}),
       })
       if (sk?.loading) setStateValue(sk.loading, false)
+      if (sk?.progress && !result.success) setStateValue(sk.progress, 0)
       if (result.success) {
         if (sk?.success) setStateValue(sk.success, true)
         await fetchAllSources()
@@ -1936,6 +1940,43 @@ function DataBoundInner({
     [setStateValue]
   )
 
+  // A CAPABILITY'S ACTION (`capability`, 5.0): run by the module the build
+  // shipped under that namespace. Its result goes to `resultKey` and to
+  // `onSuccess` as `result`; a failure is never silent: `errorKey` and the
+  // console say why. On an inert page it is not run.
+  const capabilityAborts = React.useRef(new AbortController())
+  React.useEffect(() => () => capabilityAborts.current.abort(), [])
+  const runCapability = React.useCallback(
+    async (action: CapabilityRunAction) => {
+      if (interactionMode === 'inert') return
+      if (action.loadingKey) setStateValue(action.loadingKey, true)
+      if (action.errorKey) setStateValue(action.errorKey, '')
+      const fail = (reason: string): void => {
+        if (action.errorKey) setStateValue(action.errorKey, reason)
+        console.warn(`[surface] capability action "${action.capability}.${action.action}" failed: ${reason}`)
+      }
+      try {
+        const fn = capabilityAction(action.capability, action.action)
+        if (!fn) return fail(hasCapability(action.capability) ? `the capability "${action.capability}" has no action "${action.action}"` : `no capability "${action.capability}" is on this page`)
+        const value = await fn({ ...(action.input ?? {}) }, { signal: capabilityAborts.current.signal, ...(locale ? { locale } : {}), interactive: true })
+        // Only JSON reaches the page.
+        const result = value === undefined ? null : (JSON.parse(JSON.stringify(value)) as unknown)
+        if (action.resultKey) setStateValue(action.resultKey, result)
+        const onSuccess = resolveAfterWrite(
+          (action.onSuccess ?? []).filter((next) => next.type !== 'write' && next.type !== 'capability' && !isAuthAction(next)),
+          { ...expressionDataRef.current, result },
+          resolveOptionsRef.current
+        )
+        for (const next of onSuccess) dispatchRef.current?.(next)
+      } catch (err) {
+        fail(err instanceof Error ? err.message : String(err))
+      } finally {
+        if (action.loadingKey) setStateValue(action.loadingKey, false)
+      }
+    },
+    [setStateValue, interactionMode, locale]
+  )
+
   // The page's address (render/address.ts): its declared `urlState` keys are
   // written back there, and a record source that finds nothing says so.
   const ownAddress = React.useMemo(() => hostAddress ?? documentAddress(), [hostAddress])
@@ -1995,54 +2036,22 @@ function DataBoundInner({
   // submit fired the action — an `auth:*` action hands them to the host.
   const dispatchAction = React.useCallback(
     (action: SurfaceAction, values?: Readonly<Record<string, unknown>>) => {
-      persistNow(action)
-      switch (action.type) {
-        case 'setState':
-          setStateValue(action.key, action.value)
-          break
-        case 'addToState':
-          addToStateList(action.key, action.value)
-          break
-        case 'removeFromState':
-          removeFromStateList(action.key, action.index)
-          break
-        case 'refresh':
-          refreshSource(action.sourceId)
-          break
-        case 'refreshAll':
-          fetchAllSources()
-          break
-        case 'showBlock':
-          setStateValue('__show:' + action.blockId, true)
-          break
-        case 'hideBlock':
-          setStateValue('__show:' + action.blockId, false)
-          break
-        case 'navigate':
-          // Give the host a chance to handle this in place first (e.g. a
-          // connected-preview mode swapping to a sibling page) before falling
-          // through to a real hard navigation.
-          if (onNavigateAction?.(action.url)) break
-          if (isSafeNavigateUrl(action.url)) {
-            window.location.assign(action.url)
-          } else {
-            console.warn('[surface] blocked unsafe navigate URL:', action.url)
-          }
-          break
-        case 'write':
-          void runWrite(action)
-          break
-        case 'download':
-          void runDownload(action)
-          break
-        case 'auth:signIn':
-        case 'auth:register':
-        case 'auth:signOut':
-          performAuthAction(auth, action, values)
-          break
-      }
+      executeSurfaceAction({
+        persistNow, setStateValue, addToStateList, removeFromStateList, refreshSource, fetchAllSources,
+        navigate: (url, target) => {
+          // Give the host a chance to handle this in place first (a connected
+          // preview swapping to a sibling page) — unless `target: "_top"` asks
+          // for the document load: the host's in-place swap keeps the old
+          // document's head and policy, a load does not.
+          if (target !== '_top' && onNavigateAction?.(url)) return
+          if (isSafeNavigateUrl(url)) window.location.assign(url)
+          else console.warn('[surface] blocked unsafe navigate URL:', url)
+        },
+        runWrite, runDownload, runCapability,
+        performAuth: (authAction, formValues) => performAuthAction(auth, authAction, formValues),
+      }, action, values)
     },
-    [persistNow, setStateValue, addToStateList, removeFromStateList, refreshSource, fetchAllSources, onNavigateAction, runWrite, runDownload, auth]
+    [persistNow, setStateValue, addToStateList, removeFromStateList, refreshSource, fetchAllSources, onNavigateAction, runWrite, runDownload, runCapability, auth]
   )
   dispatchRef.current = dispatchAction
 
@@ -2084,17 +2093,21 @@ function DataBoundInner({
         const payload = event.payload as Record<string, unknown> | undefined
         const action = payload?.action
 
-        if (isSurfaceAction(action)) {
-          dispatchAction(action, eventValues(event))
+        // One action, or a list run in order (like a block's `action` prop).
+        // A value that is no action, or a list holding one that is not, is
+        // said once in the console instead of vanishing.
+        // (A string is a form's submit address, not an action.)
+        if (typeof action === 'object' && action !== null) {
+          const named = blockActionsOf(action)
+          const count = Array.isArray(action) ? action.length : 1
+          if (named.length < count) {
+            console.warn(`[surface] block "${event.blockId}" sent a payload.action that is not a surface action (or a list of them); ${count - named.length} of ${count} ignored`)
+          }
+          for (const each of named) dispatchAction(each, eventValues(event))
         }
 
-        // `canonicalType` is normally stamped by the bus bridge (renderer.tsx's
-        // busOnEvent), but some deployed block bundles still call
-        // `context.onEvent` directly (the pre-bus legacy path) — for those,
-        // `canonicalType` is absent. Block-scoped click events reaching here
-        // always mean a real click occurred, so treat a canonicalType-less
-        // 'click' as 'block:click' rather than silently dropping it.
-        const fired = event.canonicalType ?? (event.type === 'click' && event.blockId ? 'block:click' : '')
+        const fired = event.type
+        if (!isNamespacedEvent(fired)) warnLegacyEvent(fired, event.blockId)
 
         // A block's own `action` prop (one action or a list, run in order) is
         // what its CLICK does — and only its click. It used to run on every

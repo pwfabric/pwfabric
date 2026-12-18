@@ -44,10 +44,6 @@ export {
   type CreateExecutionContextOptions,
 } from './execution-context.js'
 
-// Legacy exports (for backward compatibility)
-export * from './context.js'
-export * from './executor.js'
-
 // Surface rendering pipeline
 export * from './surface/index.js'
 
@@ -130,6 +126,7 @@ export {
 
 // Block Error Boundary (crash isolation)
 export { BlockErrorBoundary } from './render/index.js'
+export { componentFromMount, inlineMountChildren, inlineMountChildrenOf, isMountModule, MOUNT_CHILDREN_TAG, type MountModule } from './render/index.js'
 export { dataSourceCacheKey } from './render/index.js'
 export type { SurfaceDataCache, LinkHref } from './render/index.js'
 
@@ -178,7 +175,7 @@ export {
 } from './render/index.js'
 
 // Image Adapters
-export { DefaultImageAdapter, NextImageAdapter } from './adapters/index.js'
+export { DefaultImageAdapter } from './adapters/index.js'
 export {
   SurfaceRenderer as BlockSurfaceRenderer,
   BlockRenderer,
@@ -212,10 +209,8 @@ export {
 export * from './capability/index.js'
 
 // Data, routing, i18n capabilities. SEO tags are written at build (the shell's
-// head) and by the runner on navigation, so the SEO generator is
-// `@pwfabric/runtime/seo`; the analytics tracker is `@pwfabric/runtime/analytics`
-// and the performance reporter `@pwfabric/runtime/perf`. None is on a visitor's
-// page, which carries this root whole (embed.js exposes it to blocks).
+// head) and by the runner on navigation; the engine carries no analytics or
+// performance reporter (5.0): an app adds those as plan scripts.
 export * from './data/index.js'
 export * from './routing/index.js'
 export * from './i18n/index.js'
@@ -247,17 +242,6 @@ export {
   meetsWCAG,
 } from './a11y/index.js'
 
-// tenant-scoped pack atom registry hook
-export {
-  useInstalledAtoms,
-  type InstalledAtomDescriptor,
-  type InstalledAtomKind,
-  type InstalledAtomsState,
-  type InstalledAtomsFetcher,
-  type AtomManifestPayload,
-  type AtomBlockDefinitionMetadata,
-} from './hooks/useInstalledAtoms.js'
-
 // The engine names no tenant: a host's tenant model (plan, entitlements,
 // storage, installations) belongs to the host.
 //
@@ -273,3 +257,6 @@ export {
 // SurfaceIdContext / useSurfaceId / defaultBlockComponents / 21 block
 // components) now resolve via `runtime/render/*` → `runtime/blocks/*`
 // preserving React-context identity.
+
+// Capability modules (5.0): the helpers and actions a pack offers an app.
+export { registerCapability, loadCapabilities, capabilityHelper, capabilityAction, hasCapability, clearCapabilities } from './capability-modules.js'

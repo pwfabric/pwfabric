@@ -225,6 +225,8 @@ export interface BlockManifestEntry {
   readonly blockType: string
   readonly moduleUrl: string
   readonly integrity: string
+  /** The build's execution decision (isolation.ts blockExecution). */
+  readonly execution?: { readonly mode: 'trusted' | 'isolated'; readonly profile: import('@pwfabric/contracts').ExecutionProfile }
   readonly publisher: string
   readonly publisherVerified: boolean
   /**

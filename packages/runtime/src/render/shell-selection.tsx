@@ -45,6 +45,24 @@ import { addressValue, documentAddress, SurfaceAddressContext, type SurfaceAddre
 
 type Listener = () => void
 
+/**
+ * ONE `popstate` LISTENER FOR EVERY SYNCING STORE. Each page drawn makes its
+ * stores; a listener per store, never removed, grew by one for every page the
+ * visitor opened. The window listener exists while some store is subscribed.
+ */
+const popstateEmitters = new Set<() => void>()
+const onPopstate = (): void => {
+  for (const emit of [...popstateEmitters]) emit()
+}
+function followPopstate(emit: () => void): () => void {
+  if (popstateEmitters.size === 0) window.addEventListener('popstate', onPopstate)
+  popstateEmitters.add(emit)
+  return () => {
+    popstateEmitters.delete(emit)
+    if (popstateEmitters.size === 0) window.removeEventListener('popstate', onPopstate)
+  }
+}
+
 export interface ShellSelectionStore {
   /** Current selection for a key, or undefined when nothing is selected. */
   get(key: string): string | undefined
@@ -72,9 +90,7 @@ export function createShellSelectionStore(
     for (const l of [...listeners]) l()
   }
 
-  if (syncUrl && typeof window !== 'undefined') {
-    window.addEventListener('popstate', emit)
-  }
+  let unfollow: (() => void) | null = null
 
   return {
     syncUrl,
@@ -96,8 +112,13 @@ export function createShellSelectionStore(
     },
     subscribe(listener) {
       listeners.add(listener)
+      if (syncUrl && !unfollow && typeof window !== 'undefined') unfollow = followPopstate(emit)
       return () => {
         listeners.delete(listener)
+        if (listeners.size === 0) {
+          unfollow?.()
+          unfollow = null
+        }
       }
     },
   }

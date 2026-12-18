@@ -1,5 +1,40 @@
 # @pwfabric/runner
 
+## 5.0.0
+
+### Since 5.0.0-next.1
+
+- The built-in `navigate_page` interaction reports a navigation that happened as done (`{ ok: true, value: { page } }`); it ran inside the call and came back `outcome_unknown`.
+
+### Since 5.0.0-next.0
+
+- A duplicated tab keeps its session when another tab rotates the refresh token: every redemption takes one Web Lock named for the app, and a rotated token is posted on a BroadcastChannel to the tabs that still hold the one it replaced.
+
+### Breaking changes
+
+- `auth.json` `redirectPath` is removed: the runner never used it as a redirect address, and a callback is recognised on any page. The embed build fails on an import of `next` instead of standing in for `next/image`.
+- `project.json` `surfaceReceiptFiles` is required; no receipt path is inferred. A page without an entry fails when it is requested.
+- The renderer bundle seeds no `@pwfabric/authoring` global (`__pwfabric_sdk`).
+- `@pwfabric/embed` is removed; import from `@pwfabric/runner/embed` (`embed.js`, `static.js` from `@pwfabric/runner/embed.js` and `@pwfabric/runner/static.js`).
+
+### Added
+
+- The runner loads the app's capability modules (`capabilities/manifest.json`, locked by `manifestLocks.capabilities`) through the renderer bundle before the first page is drawn; the static first paint registers them so helpers draw in the first frame.
+- `defaultBlockDecision` follows the build's `execution` decision: `trusted`/`native` and `isolated`/`view/1` load, any other isolated profile is blocked.
+- Interaction writes take an idempotency key: a completed write retried with its key returns its first result without running again; after `outcome_unknown` the retry runs and the handler receives the key (`InteractionCall`) for its backend; the same key with another input is `invalid_input`.
+- The static first paint draws a `mount` block's `html()`.
+- Block and engine trust: `authorizeBlock` and `authorizeEngine` on `runApp` and `mountApp`, and `authorizedBlocks(registry, authorize)`. Default (`defaultBlockDecision`): a module with an integrity, which the renderer verifies before evaluating it, is trusted; one without is blocked. A blocked block type or engine is said on the console, never dropped silently. Trusted modules are still fetched ahead (`warm`).
+- `manifestLocks` on `runApp` (written by `pwf build` into the boot script): the blocks and engines manifests must hash to the build's before the app mounts.
+- Interaction 1.0 (opt-in, `interaction` on `runApp`/`mountApp`): `AppInstance.interaction` (observe, invoke, subscribe), `registerInteraction` for the host, a `navigate_page` operation over allowed pages, trusted block publication (`pw:publish`), and `createMcpToolAdapter`, a transport-free tool projection. Deny by default; every write needs the host's confirmation.
+- `onInstance` on `runApp`: the mounted handle for the trusted boot caller.
+
+### Fixed
+
+- The routers detach their `hashchange`/`popstate` and click listeners on `stop()`; `unmount` releases the page's surface and runs every cleanup in reverse order even when one throws; a failed first route unmounts the instance.
+- **A page that was navigated away from is unmounted.** `mountApp` drew the next page over the old one without unmounting it, so the old page's blocks kept their effects and window listeners (one `resize` listener per page left). The previous page's root is now unmounted before the next is drawn.
+- **`hashAddress` and `pathAddress` release their `window` listeners** (`hashchange`, `popstate`) when the last subscriber leaves, and have a `dispose()` that `mountApp` calls on unmount.
+- The first frame no longer draws the signed-out state. Who is signed in is not known to the build, so the account control (`navigation.account`) is drawn as `{ state: 'unknown' }` in the static first frame and in the render that hydrates it; the client fills it in once the session is known. `AccountProp.state` gains `'unknown'` (the prop then carries nothing else; a block that does not know the state draws no account); `PageContext` gains `accountUnknown`, and `FIRST_FRAME_SESSION_UNKNOWN` names it.
+
 ## 4.4.0
 
 Prereleases 4.4.0-next.1 and -next.2 were published to GitHub Packages.

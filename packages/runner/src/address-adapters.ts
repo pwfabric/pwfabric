@@ -24,18 +24,39 @@ export interface AddressAdapter {
   href(address: string): string
   /** The app-relative address an `href` names, or null when it is not one of this app's. */
   parse(href: string): string | null
+  /** Takes down what the adapter put on `window` and forgets its subscribers. The adapter starts again on the next `subscribe`. */
+  dispose?(): void
 }
 
-function listeners(): { add(l: () => void): () => void; fire(): void } {
+/**
+ * The subscribers of an adapter. `onFirst` runs when the first one arrives and
+ * returns what takes down what it started; that runs when the last one leaves
+ * (or on `clear`), so a window listener lives only while someone listens.
+ */
+function listeners(onFirst?: () => () => void): { add(l: () => void): () => void; fire(): void; clear(): void } {
   const set = new Set<() => void>()
+  let release: (() => void) | null = null
+  const clear = (): void => {
+    set.clear()
+    release?.()
+    release = null
+  }
   return {
     add: (l) => {
       set.add(l)
-      return () => set.delete(l)
+      if (!release && onFirst) release = onFirst()
+      return () => {
+        set.delete(l)
+        if (set.size === 0) {
+          release?.()
+          release = null
+        }
+      }
     },
     fire: () => {
       for (const l of [...set]) l()
     },
+    clear,
   }
 }
 
@@ -60,6 +81,7 @@ export function memoryAddress(initial = '/'): AddressAdapter {
       subs.fire()
     },
     subscribe: subs.add,
+    dispose: subs.clear,
     href: (address) => `#${normalise(address)}`,
     parse: (href) => (href.startsWith('#/') ? href.slice(1) : null),
   }
@@ -67,17 +89,19 @@ export function memoryAddress(initial = '/'): AddressAdapter {
 
 /** The page's `location.hash` as `#<prefix><address>`; history entries via `pushState`, never a reload. */
 export function hashAddress(prefix = ''): AddressAdapter {
-  const subs = listeners()
-  let started = false
-  const start = (): void => {
-    if (started) return
-    started = true
-    window.addEventListener('hashchange', () => subs.fire())
-    window.addEventListener('popstate', () => {
+  const subs = listeners(() => {
+    const onHash = (): void => subs.fire()
+    const onPop = (): void => {
       announceLocation()
       subs.fire()
-    })
-  }
+    }
+    window.addEventListener('hashchange', onHash)
+    window.addEventListener('popstate', onPop)
+    return () => {
+      window.removeEventListener('hashchange', onHash)
+      window.removeEventListener('popstate', onPop)
+    }
+  })
   const read = (): string => {
     const m = /^#(\/.*)$/.exec(location.hash)
     return m ? (below(m[1] as string, prefix) ?? '/') : '/'
@@ -89,10 +113,8 @@ export function hashAddress(prefix = ''): AddressAdapter {
       writeHistory(how, null, url)
       subs.fire()
     },
-    subscribe(l) {
-      start()
-      return subs.add(l)
-    },
+    subscribe: subs.add,
+    dispose: subs.clear,
     href: (address) => `#${prefix}${address === '/' ? '' : normalise(address)}`,
     parse: (href) => (href.startsWith('#/') ? below(href.slice(1), prefix) : null),
   }
@@ -100,16 +122,14 @@ export function hashAddress(prefix = ''): AddressAdapter {
 
 /** The page's path below `base` and `prefix` (`<base><prefix><address>`), with the query and hash after it. */
 export function pathAddress(base: string, prefix = ''): AddressAdapter {
-  const subs = listeners()
-  let started = false
-  const start = (): void => {
-    if (started) return
-    started = true
-    window.addEventListener('popstate', () => {
+  const subs = listeners(() => {
+    const onPop = (): void => {
       announceLocation()
       subs.fire()
-    })
-  }
+    }
+    window.addEventListener('popstate', onPop)
+    return () => window.removeEventListener('popstate', onPop)
+  })
   const root = base.replace(/\/+$/, '')
   const full = (address: string): string => `${root}${prefix}${address === '/' ? '' : normalise(address)}` || '/'
   const read = (): string => {
@@ -122,10 +142,8 @@ export function pathAddress(base: string, prefix = ''): AddressAdapter {
       writeHistory(how, null, full(address))
       subs.fire()
     },
-    subscribe(l) {
-      start()
-      return subs.add(l)
-    },
+    subscribe: subs.add,
+    dispose: subs.clear,
     href: full,
     parse(href) {
       let url: URL

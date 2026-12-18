@@ -13,7 +13,7 @@ async function created(): Promise<{ cwd: string; root: string }> {
 }
 
 const cards = (version: string, extra = ''): Record<string, string> => ({
-  'pwpack.json': JSON.stringify({ id: '@pwpack/example/cards', version }),
+  'pwpack.json': JSON.stringify({ id: '@pwpack/example/cards', version, runtime:'5',formatVersion:'1.3' }),
   'atoms/blocks/content/card/component.tsx': `export default 1${extra}\n`,
 })
 

@@ -42,8 +42,7 @@ function mergeBlocks(prev: unknown, over: unknown): Record<string, Record<string
  * baseline, so every exported app would paint indigo whatever theme it
  * shipped.
  *
- * Wrap it. Anything already ref-shaped passes through untouched, as does the
- * legacy `{ use: 'default' }` fallback.
+ * A reference already carrying config is accepted. An unknown use-only value resolves to undefined.
  */
 export function projectAppearanceRef(raw: unknown): { config: Record<string, unknown> } | undefined {
   if (!raw || typeof raw !== 'object') return undefined

@@ -9,7 +9,7 @@ import { assemblePwapp, atomsLine, blockNames } from '../../dev/assemble.js'
 import { createCompileCache } from '../../dev/compile.js'
 import { RUNTIME_CONTRACT } from '@pwfabric/contracts'
 import { judgeCompatibility, loadSources, packCacheRel, type PackMemo } from '../../dev/sources.js'
-import { makeApp, PACK_REL, parse, text } from './helpers.js'
+import { assembleRepinned, makeApp, PACK_REL, parse, text } from './helpers.js'
 
 let cleanups: (() => Promise<void>)[] = []
 afterEach(async () => {
@@ -33,7 +33,7 @@ const asset = (r: { files: Map<string, Uint8Array> }, name: 'runner' | 'embed' |
 describe('assemblePwapp', () => {
   it('lays out a static pwapp from the app and its pinned pack', async () => {
     const root = await app()
-    const r = await assemblePwapp(root, { publishedAt: '2026-10-06T00:00:00.000Z' })
+    const r = await assembleRepinned(root, { publishedAt: '2026-10-06T00:00:00.000Z' })
     expect(r.ok, codes(r).join()).toBe(true)
     expect(r.stats).toMatchObject({ pages: 1, blocks: 2, engines: 2, atoms: 5, compiled: 4, failed: 0 })
     const paths = [...r.files.keys()]
@@ -166,7 +166,7 @@ describe('assemblePwapp', () => {
     await page('night', { use: 'theme-night' })
     await page('same', { use: 'theme-sand' })
 
-    const r = await assemblePwapp(root, { cacheDir: null })
+    const r = await assembleRepinned(root, { cacheDir: null })
     expect(r.ok, codes(r).join()).toBe(true)
     const served = (key: string) => parse(r.files.get(`pwpack/surfaces/${key}.receipt.json`)) as Record<string, unknown>
     // Its theme's tokens and dark variant, resolved; its webfont's stand-in named.
@@ -221,7 +221,7 @@ describe('assemblePwapp', () => {
     doc.connections.push({ name: 'orders', connector: 'acme-orders' }, { name: 'people', connector: 'acme-users' })
     await writeFile(connectionsPath, JSON.stringify(doc))
 
-    const r = await assemblePwapp(root, { cacheDir: null })
+    const r = await assembleRepinned(root, { cacheDir: null })
     expect(r.ok, codes(r).join()).toBe(true)
     const engines = parse(r.files.get('engines/manifest.json')) as { connection: string; atomId: string; moduleUrl?: string; integrity?: string; export?: string }[]
     const acme = engines.filter((e) => e.atomId.startsWith('acme.'))
@@ -263,7 +263,7 @@ describe('assemblePwapp', () => {
     const source = JSON.parse(await readFile(path, 'utf8')) as Record<string, unknown>
     const knowledge = { purpose: 'The home page', patternsExercised: ['hero-split'] }
     await writeFile(path, JSON.stringify({ ...source, knowledge }))
-    const r = await assemblePwapp(root, { cacheDir: null })
+    const r = await assembleRepinned(root, { cacheDir: null })
     expect(r.ok, codes(r).join()).toBe(true)
     const served = parse(r.files.get('pwpack/surfaces/home.receipt.json')) as Record<string, unknown>
     expect(served['knowledge']).toBeUndefined()
@@ -277,7 +277,7 @@ describe('assemblePwapp', () => {
     await writeFile(join(root, '.gitignore'), '.pwf/\n')
     await writeFile(join(root, '.editorconfig'), 'root = true\n')
     await writeFile(join(root, 'package.json'), '{}')
-    const r = await assemblePwapp(root, { publishedAt: '2026-10-06T00:00:00.000Z' })
+    const r = await assembleRepinned(root, { publishedAt: '2026-10-06T00:00:00.000Z' })
     expect(r.ok).toBe(true)
     expect(codes(r)).not.toContain('UNKNOWN_TOP_LEVEL')
     expect(codes(r)).not.toContain('LEGACY_PACKAGE_JSON')
@@ -286,8 +286,8 @@ describe('assemblePwapp', () => {
   it('serves a second build from the compile cache', async () => {
     const root = await app()
     const cache = createCompileCache(null)
-    await assemblePwapp(root, { cache })
-    const r = await assemblePwapp(root, { cache, shellExtra: '<!--x-->', envelopeEntries: { 'auth.json': { provider: 'password' } } })
+    await assembleRepinned(root, { cache })
+    const r = await assembleRepinned(root, { cache, shellExtra: '<!--x-->', envelopeEntries: { 'auth.json': { provider: 'password' } } })
     expect(r.stats.fromCache).toBe(r.stats.compiled)
     expect(text(r.files.get('index.html'))).toContain('<!--x-->')
     expect(parse(r.files.get('pwpack/auth.json'))).toEqual({ provider: 'password' })
@@ -296,14 +296,14 @@ describe('assemblePwapp', () => {
   it('an app that requires sign-in: no renderer preload, and without auth.json the identity says it has no door', async () => {
     const root = await app()
     await writeFile(join(root, 'app', 'definitions', 'auth.json'), JSON.stringify({ required: true, topology: 'external' }))
-    const bare = await assemblePwapp(root, { cacheDir: null })
+    const bare = await assembleRepinned(root, { cacheDir: null })
     const project = parse(bare.files.get('pwpack/project.json')) as { identity?: Record<string, unknown> }
     // No auth.json ships, so the runner must not ask for it (it would 404).
     expect(bare.files.has('pwpack/auth.json')).toBe(false)
     expect(project.identity).toMatchObject({ required: true, door: false })
     // The gate's visitor may never need the renderer.
     expect(text(bare.files.get('index.html'))).not.toContain('assets/embed')
-    const hosted = await assemblePwapp(root, { cacheDir: null, envelopeEntries: { 'auth.json': { provider: 'oauth2-pkce', issuer: 'https://id.example.com', clientId: 'c' } } })
+    const hosted = await assembleRepinned(root, { cacheDir: null, envelopeEntries: { 'auth.json': { provider: 'oauth2-pkce', issuer: 'https://id.example.com', clientId: 'c' } } })
     expect((parse(hosted.files.get('pwpack/project.json')) as { identity?: Record<string, unknown> }).identity?.['door']).toBeUndefined()
   })
 
@@ -322,7 +322,7 @@ describe('assemblePwapp', () => {
       },
     }
     await writeFile(join(root, 'app', 'definitions', 'auth.json'), JSON.stringify(auth))
-    const built = await assemblePwapp(root, { cacheDir: null })
+    const built = await assembleRepinned(root, { cacheDir: null })
     expect(parse(built.files.get('pwpack/auth.json'))).toEqual({
       provider: 'oauth2-pkce',
       issuer: 'https://id.example.com',
@@ -339,10 +339,10 @@ describe('assemblePwapp', () => {
       join(root, 'app', 'definitions', 'auth.json'),
       JSON.stringify({ ...auth, issuer: { ...auth.issuer, refresh: false, tokenUrl: 'https://id.example.com/token' } })
     )
-    const plain = await assemblePwapp(root, { cacheDir: null })
+    const plain = await assembleRepinned(root, { cacheDir: null })
     expect(parse(plain.files.get('pwpack/auth.json'))).toMatchObject({ scopes: ['openid', 'email', 'api.read'], tokenUrl: 'https://id.example.com/token' })
     // The host owns the file when it offers one.
-    const hosted = await assemblePwapp(root, { cacheDir: null, envelopeEntries: { 'auth.json': { provider: 'oauth2-pkce', issuer: 'http://localhost/oidc', clientId: 'c' } } })
+    const hosted = await assembleRepinned(root, { cacheDir: null, envelopeEntries: { 'auth.json': { provider: 'oauth2-pkce', issuer: 'http://localhost/oidc', clientId: 'c' } } })
     expect(parse(hosted.files.get('pwpack/auth.json'))).toMatchObject({ issuer: 'http://localhost/oidc' })
   })
 
@@ -351,18 +351,18 @@ describe('assemblePwapp', () => {
     const receiptPath = join(root, 'app', 'surfaces', 'home.receipt.json')
     const receipt = JSON.parse(await readFile(receiptPath, 'utf8')) as Record<string, unknown>
     await writeFile(receiptPath, JSON.stringify({ ...receipt, description: 'The home page.' }))
-    const fromPage = await assemblePwapp(root, { cacheDir: null })
+    const fromPage = await assembleRepinned(root, { cacheDir: null })
     expect(text(fromPage.files.get('index.html'))).toContain('<meta name="description" content="The home page." />')
     expect((parse(fromPage.files.get('pwpack/project.json')) as Record<string, unknown>)['description']).toBeUndefined()
     const planPath = join(root, 'app', 'plan.json')
     const plan = JSON.parse(await readFile(planPath, 'utf8').catch(() => '{}')) as Record<string, unknown>
     await writeFile(planPath, JSON.stringify({ ...plan, description: 'A demo app.' }))
     // The page's own wins, as the runner keeps it (envelope §4).
-    const both = await assemblePwapp(root, { cacheDir: null })
+    const both = await assembleRepinned(root, { cacheDir: null })
     expect(text(both.files.get('index.html'))).toContain('<meta name="description" content="The home page." />')
     expect((parse(both.files.get('pwpack/project.json')) as Record<string, unknown>)['description']).toBe('A demo app.')
     await writeFile(receiptPath, JSON.stringify(receipt))
-    const fromPlan = await assemblePwapp(root, { cacheDir: null })
+    const fromPlan = await assembleRepinned(root, { cacheDir: null })
     expect(text(fromPlan.files.get('index.html'))).toContain('<meta name="description" content="A demo app." />')
     expect(text(fromPlan.files.get('index.html'))).toContain('<meta property="og:description" content="A demo app." />')
   })
@@ -377,7 +377,7 @@ describe('assemblePwapp', () => {
         const home = JSON.parse(await readFile(join(root, 'app', 'surfaces', 'home.receipt.json'), 'utf8')) as Record<string, unknown>
         await writeFile(join(root, 'app', 'surfaces', 'home.receipt.json'), JSON.stringify({ ...home, appearance: { use: 'theme-linen' } }))
       }
-      const r = await assemblePwapp(root, { cacheDir: null })
+      const r = await assembleRepinned(root, { cacheDir: null })
       expect(r.ok, where).toBe(false)
       const lost = r.diagnostics.find((d) => d.code === 'THEME_NOT_FOUND')
       expect(lost?.severity, where).toBe('error')
@@ -389,7 +389,7 @@ describe('assemblePwapp', () => {
 
   it('says which command fills a missing pack cache', async () => {
     const root = await app(false)
-    const r = await assemblePwapp(root, { cacheDir: null })
+    const r = await assembleRepinned(root, { cacheDir: null })
     expect(r.ok).toBe(false)
     const missing = r.diagnostics.find((d) => d.code === 'PACK_NOT_CACHED')
     expect(missing?.message).toContain('pwf add @pwpack/k/kit@1.0.0')
@@ -403,7 +403,7 @@ describe('assemblePwapp', () => {
     const identity = JSON.parse(await readFile(join(root, 'pwpack.json'), 'utf8')) as { app: Record<string, unknown> }
     await writeFile(join(root, 'pwpack.json'), JSON.stringify({ ...identity, app: { ...identity.app, signIn: 'sign-in' } }))
     await writeFile(join(root, 'app/surfaces/sign-in.receipt.json'), JSON.stringify({ title: 'Sign in', blocks: [{ id: 'si', type: 'title', props: { text: 'Welcome back' } }] }))
-    const r = await assemblePwapp(root, { cacheDir: null })
+    const r = await assembleRepinned(root, { cacheDir: null })
     expect(r.ok, codes(r).join()).toBe(true)
     const project = parse(r.files.get('pwpack/project.json')) as Record<string, unknown>
     expect(project).toMatchObject({ surfaceOrder: ['home'], signInSurfaceId: 'sign-in' })
@@ -411,7 +411,7 @@ describe('assemblePwapp', () => {
     expect(r.files.has('pwpack/surfaces/sign-in.receipt.json')).toBe(true)
     expect(text(r.files.get('pwpack/navigation.json'))).not.toContain('sign-in')
     await rm(join(root, 'app/surfaces/sign-in.receipt.json'))
-    const broken = await assemblePwapp(root, { cacheDir: null })
+    const broken = await assembleRepinned(root, { cacheDir: null })
     expect(broken.ok).toBe(false)
     expect(broken.diagnostics.some((d) => d.path === 'app/surfaces/sign-in.receipt.json' && d.severity === 'error')).toBe(true)
   })
@@ -423,7 +423,7 @@ describe('assemblePwapp', () => {
     const identity = JSON.parse(await readFile(join(root, 'pwpack.json'), 'utf8')) as { app: Record<string, unknown> }
     await writeFile(join(root, 'pwpack.json'), JSON.stringify({ ...identity, app: { ...identity.app, notFound: 'missing' } }))
     await writeFile(join(root, 'app/surfaces/missing.receipt.json'), JSON.stringify({ title: 'Not found', blocks: [{ id: 'nf', type: 'title', props: { text: 'Not here' } }] }))
-    const r = await assemblePwapp(root, { cacheDir: null })
+    const r = await assembleRepinned(root, { cacheDir: null })
     expect(r.ok, codes(r).join()).toBe(true)
     const project = parse(r.files.get('pwpack/project.json')) as Record<string, unknown>
     expect(project).toMatchObject({ surfaceOrder: ['home'], notFoundSurfaceId: 'missing' })
@@ -435,7 +435,7 @@ describe('assemblePwapp', () => {
 
     // A declared not-found page without its receipt is an error.
     await rm(join(root, 'app/surfaces/missing.receipt.json'))
-    const broken = await assemblePwapp(root, { cacheDir: null })
+    const broken = await assembleRepinned(root, { cacheDir: null })
     expect(broken.ok).toBe(false)
     expect(broken.diagnostics.some((d) => d.path === 'app/surfaces/missing.receipt.json' && d.severity === 'error')).toBe(true)
   })
@@ -455,7 +455,7 @@ describe('assemblePwapp', () => {
         capabilities: [{ capability: 'platform/persistence', config: { dataSources: [{ id: 'b', kind: 'entity', entityType: 'Booking' }] } }],
       })
     )
-    const r = await assemblePwapp(root, { cacheDir: null })
+    const r = await assembleRepinned(root, { cacheDir: null })
     expect(r.ok, codes(r).join()).toBe(true)
     const served = parse(r.files.get('pwpack/surfaces/home.receipt.json')) as { capabilities: { config: { dataSources: unknown[] } }[] }
     expect(served.capabilities[0]?.config.dataSources).toEqual([{ id: 'b', kind: 'entity', entityType: 'Booking', fields: { name: 'text' } }])
@@ -475,7 +475,7 @@ describe('assemblePwapp', () => {
     await writeFile(join(root, 'app/surfaces/home.receipt.json'), JSON.stringify({ title: 'Home', blocks: [{ type: 'nope' }, { type: 'kit.title' }] }))
     await writeFile(join(root, 'app/surfaces/broken.receipt.json'), '{ not json')
     await writeFile(join(root, 'app/definitions/navigation.json'), '{ nor this')
-    const r = await assemblePwapp(root, { cacheDir: null })
+    const r = await assembleRepinned(root, { cacheDir: null })
     expect(r.ok).toBe(false)
     expect(codes(r)).toEqual(expect.arrayContaining(['UNKNOWN_BLOCK_TYPE', 'RECEIPT_INVALID', 'DEFINITION_INVALID']))
     expect(r.diagnostics.some((d) => d.path === 'app/surfaces/gone.receipt.json')).toBe(true)
@@ -487,13 +487,13 @@ describe('assemblePwapp', () => {
     const root = await app()
     const kit = join(root, ...PACK_REL)
     await writeFile(join(kit, 'atoms/blocks/text/title/component.tsx'), `import x from 'left-pad'\nexport default x\n`)
-    let r = await assemblePwapp(root, { cacheDir: null })
+    let r = await assembleRepinned(root, { cacheDir: null })
     expect(r.ok).toBe(false)
     expect(codes(r)).toContain('BLOCK_NOT_COMPILED')
     expect(r.diagnostics.find((d) => d.code === 'NON_HOST_IMPORT')?.severity).toBe('error')
 
     await writeFile(join(root, 'app/surfaces/home.receipt.json'), JSON.stringify({ title: 'Home', blocks: [{ type: 'stack' }] }))
-    r = await assemblePwapp(root, { cacheDir: null })
+    r = await assembleRepinned(root, { cacheDir: null })
     expect(r.ok, codes(r).join()).toBe(true)
     expect(r.diagnostics.find((d) => d.code === 'NON_HOST_IMPORT')?.severity).toBe('warning')
   })
@@ -515,7 +515,7 @@ describe('assemblePwapp', () => {
       join(kit, 'atoms/blocks/media/map/manifest.json'),
       JSON.stringify({ ...title, id: 'media.map', category: 'media', name: 'map', definition: { ...(title['definition'] as object), origins: { connect: ['https://tiles.example.com'] } } })
     )
-    const r = await assemblePwapp(root, { cacheDir: null })
+    const r = await assembleRepinned(root, { cacheDir: null })
     expect(r.ok, codes(r).join()).toBe(true)
     const policy = (parse(r.files.get('publish.json')) as { csp: { policy: string } }).csp.policy
     expect(policy).toContain('frame-src https://www.openstreetmap.org')
@@ -523,7 +523,7 @@ describe('assemblePwapp', () => {
 
     // A malformed declaration on a placed block fails the build with its code.
     await withOrigins('atoms/blocks/text/title/manifest.json', { frame: ['https://www.openstreetmap.org/export/embed.html'] })
-    const bad = await assemblePwapp(root, { cacheDir: null })
+    const bad = await assembleRepinned(root, { cacheDir: null })
     expect(bad.ok).toBe(false)
     expect(bad.diagnostics.find((d) => d.code === 'BLOCK_ORIGIN_INVALID')).toMatchObject({ severity: 'error' })
   })
@@ -540,7 +540,7 @@ describe('assemblePwapp', () => {
       { name: 'broken', bindable: 'no' },
     ]
     await writeFile(rel, JSON.stringify(m))
-    const r = await assemblePwapp(root, { cacheDir: null })
+    const r = await assembleRepinned(root, { cacheDir: null })
     expect(r.ok, codes(r).join()).toBe(true)
     const blocks = parse(r.files.get('blocks/manifest.json')) as { blockType: string; definition: unknown }[]
     expect(blocks.find((b) => b.blockType === 'title')?.definition).toEqual({
@@ -562,9 +562,9 @@ describe('assemblePwapp', () => {
   it('refuses a folder that is not an app, or not a pwpack at all', async () => {
     const root = await app()
     await writeFile(join(root, 'pwpack.json'), JSON.stringify({ id: '@pwpack/k/demo', version: '0.1.0' }))
-    expect(codes(await assemblePwapp(root, { cacheDir: null }))).toContain('NOT_AN_APP')
+    expect(codes(await assembleRepinned(root, { cacheDir: null }))).toContain('NOT_AN_APP')
     await rm(join(root, 'pwpack.json'))
-    const r = await assemblePwapp(root, { cacheDir: null })
+    const r = await assembleRepinned(root, { cacheDir: null })
     expect(r.ok).toBe(false)
     expect(r.files.size).toBe(0)
     const missing = await assemblePwapp(join(root, 'does-not-exist'), { cacheDir: null })
@@ -578,7 +578,7 @@ describe('assemblePwapp', () => {
       packs: [{ id: '@pwpack/k/kit', version: '1.0.0', hash: 'sha256:x' }],
     }))
     await rm(join(root, 'app/plan.json'))
-    const r = await assemblePwapp(root, { cacheDir: null })
+    const r = await assembleRepinned(root, { cacheDir: null })
     expect(codes(r)).toContain('ENTRY_NOT_A_PAGE')
     // A humanised pack id ("My Demo App") and `lang="en"` were words and a
     // language the app never chose.
@@ -595,7 +595,7 @@ describe('assemblePwapp', () => {
       planPath,
       JSON.stringify({ ...plan, locale: 'tr-TR', messages: { 'gate.title': 'Oturum açın', 'ui.close': 'Kapat', bad: 3 } })
     )
-    const r = await assemblePwapp(root, { cacheDir: null })
+    const r = await assembleRepinned(root, { cacheDir: null })
     const project = parse(r.files.get('pwpack/project.json')) as Record<string, unknown>
     expect(project['locale']).toBe('tr-TR')
     expect(project['messages']).toEqual({ 'gate.title': 'Oturum açın', 'ui.close': 'Kapat' })
@@ -613,32 +613,32 @@ describe('assemblePwapp', () => {
 describe('ENGINE_RANGE_EXCLUDED (E8)', () => {
   const setEngines = async (file: string, range: string): Promise<void> => {
     const json = JSON.parse(await readFile(file, 'utf8')) as Record<string, unknown>
-    await writeFile(file, JSON.stringify({ ...json, engines: { pwfabric: range } }))
+    await writeFile(file, JSON.stringify({ ...json, runtime: undefined, engines: { pwfabric: range } }))
   }
 
   it('refuses an app whose engines range excludes the running engine, naming the fix', async () => {
     const root = await app()
     await setEngines(join(root, 'pwpack.json'), '>=2.1 <3')
-    const r = await assemblePwapp(root, { engineVersion: '3.0.0' })
+    const r = await assembleRepinned(root, { engineVersion: '3.0.0' })
     expect(r.ok).toBe(false)
     const d = r.diagnostics.find((x) => x.code === 'ENGINE_RANGE_EXCLUDED')
     expect(d).toMatchObject({ severity: 'error', path: 'pwpack.json' })
     expect(d!.message).toContain('">=2.1 <3"')
-    expect(d!.message).toContain('">=3.0 <4"')
+    expect(d!.message).toContain('set runtime to "5"')
   })
 
   it('refuses a pinned pack made for another engine; a range that names the engine passes', async () => {
     const root = await app()
     await setEngines(join(root, ...PACK_REL, 'pwpack.json'), '>=2.1 <3')
-    const r = await assemblePwapp(root, { engineVersion: '3.0.0' })
+    const r = await assembleRepinned(root, { engineVersion: '3.0.0' })
     expect(r.diagnostics.filter((x) => x.code === 'ENGINE_RANGE_EXCLUDED').map((x) => x.message)).toEqual([
       expect.stringContaining('@pwpack/k/kit@1.0.0 declares engines.pwfabric ">=2.1 <3"'),
     ])
-    const fine = await assemblePwapp(root, { engineVersion: '2.4.0' })
+    const fine = await assembleRepinned(root, { engineVersion: '2.4.0' })
     expect(codes(fine)).not.toContain('ENGINE_RANGE_EXCLUDED')
     // A prerelease of the engine runs what its release runs.
     await setEngines(join(root, ...PACK_REL, 'pwpack.json'), '>=3.0.0 <4')
-    expect(codes(await assemblePwapp(root, { engineVersion: '3.0.0-rc.2' }))).not.toContain('ENGINE_RANGE_EXCLUDED')
+    expect(codes(await assembleRepinned(root, { engineVersion: '3.0.0-rc.2' }))).not.toContain('ENGINE_RANGE_EXCLUDED')
   })
 })
 
@@ -651,22 +651,22 @@ describe('RUNTIME_CONTRACT_EXCLUDED', () => {
   it('refuses an app whose runtime is another major or a minor above the engine, naming the contract', async () => {
     const root = await app()
     await setIdentity(join(root, 'pwpack.json'), { runtime: '3' })
-    const r = await assemblePwapp(root, { engineVersion: '4.2.0' })
+    const r = await assembleRepinned(root, { engineVersion: '4.2.0' })
     expect(r.ok).toBe(false)
     const d = r.diagnostics.find((x) => x.code === 'RUNTIME_CONTRACT_EXCLUDED')
     expect(d).toMatchObject({ severity: 'error', path: 'pwpack.json' })
     expect(d!.message).toContain('runtime "3"')
     expect(d!.message).toContain(`runtime contract is ${RUNTIME_CONTRACT}`)
     await setIdentity(join(root, 'pwpack.json'), { runtime: '99.0' })
-    expect(codes(await assemblePwapp(root, { engineVersion: '4.2.0' }))).toContain('RUNTIME_CONTRACT_EXCLUDED')
+    expect(codes(await assembleRepinned(root, { engineVersion: '4.2.0' }))).toContain('RUNTIME_CONTRACT_EXCLUDED')
   })
 
   it('accepts the major and the engine minor; a pinned pack is judged the same way', async () => {
     const root = await app()
     await setIdentity(join(root, 'pwpack.json'), { runtime: RUNTIME_CONTRACT.split('.')[0] })
-    expect(codes(await assemblePwapp(root, { cacheDir: null }))).not.toContain('RUNTIME_CONTRACT_EXCLUDED')
+    expect(codes(await assembleRepinned(root, { cacheDir: null }))).not.toContain('RUNTIME_CONTRACT_EXCLUDED')
     await setIdentity(join(root, ...PACK_REL, 'pwpack.json'), { runtime: '99' })
-    const r = await assemblePwapp(root, { cacheDir: null })
+    const r = await assembleRepinned(root, { cacheDir: null })
     expect(r.diagnostics.filter((x) => x.code === 'RUNTIME_CONTRACT_EXCLUDED').map((x) => x.message)).toEqual([
       expect.stringContaining('@pwpack/k/kit@1.0.0 declares runtime "99"'),
     ])
@@ -675,7 +675,7 @@ describe('RUNTIME_CONTRACT_EXCLUDED', () => {
   it('lets runtime win over engines: an excluding range is ignored, with a note', async () => {
     const root = await app()
     await setIdentity(join(root, 'pwpack.json'), { runtime: RUNTIME_CONTRACT.split('.')[0], engines: { pwfabric: '>=2.1 <3' } })
-    const r = await assemblePwapp(root, { cacheDir: null })
+    const r = await assembleRepinned(root, { cacheDir: null })
     expect(codes(r)).not.toContain('ENGINE_RANGE_EXCLUDED')
     expect(r.diagnostics.find((x) => x.code === 'ENGINES_IGNORED')).toMatchObject({ severity: 'info', path: 'pwpack.json' })
   })
@@ -692,7 +692,7 @@ describe('RUNTIME_CONTRACT_EXCLUDED', () => {
 describe('the router a build writes (pwf build --router)', () => {
   it('writes hash routing by default, with no base and no router meta', async () => {
     const root = await app()
-    const r = await assemblePwapp(root, { cacheDir: null })
+    const r = await assembleRepinned(root, { cacheDir: null })
     expect(r.ok, codes(r).join()).toBe(true)
     const html = text(r.files.get('index.html'))
     expect(html).not.toContain('<base')
@@ -702,7 +702,7 @@ describe('the router a build writes (pwf build --router)', () => {
 
   it('path: runApp routes by path and the shell declares the base; auto also declares the fallback', async () => {
     const root = await app()
-    const path = await assemblePwapp(root, { cacheDir: null, router: 'path' })
+    const path = await assembleRepinned(root, { cacheDir: null, router: 'path' })
     expect(path.ok, codes(path).join()).toBe(true)
     const html = text(path.files.get('index.html'))
     expect(html).toContain('<base href="/" />')
@@ -712,7 +712,7 @@ describe('the router a build writes (pwf build --router)', () => {
     // The inline scripts read the address as the runner will.
     expect(/id="pw-page-hints">([^<]*)</.exec(html)?.[1]).toContain('"router":"path"')
 
-    const auto = await assemblePwapp(root, { cacheDir: null, router: 'auto', base: '/shop/' })
+    const auto = await assembleRepinned(root, { cacheDir: null, router: 'auto', base: '/shop/' })
     const autoHtml = text(auto.files.get('index.html'))
     expect(autoHtml).toContain('<base href="/shop/" />')
     expect(autoHtml).toContain('<meta name="pw-router" content="path" />')
@@ -735,7 +735,7 @@ describe('atomsLine', () => {
 
   it('a build counts a connector that is a declaration only as skipped, by id', async () => {
     const root = await app()
-    const r = await assemblePwapp(root, { cacheDir: null })
+    const r = await assembleRepinned(root, { cacheDir: null })
     const skipped = r.stats.skipped ?? []
     expect(r.stats.atoms - r.stats.compiled - r.stats.failed).toBe(skipped.length)
     for (const s of skipped) expect(s.reason).toMatch(/declared as data, no code to compile/)

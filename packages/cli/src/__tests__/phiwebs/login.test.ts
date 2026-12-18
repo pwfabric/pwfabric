@@ -158,6 +158,26 @@ describe('the session', () => {
     expect(await readSession({ env })).toBeNull()
   })
 
+  it.each([500, 503])('a refresh that fails with %i keeps the saved session', async (status) => {
+    const { auth, env, dir } = await setup({ expiresIn: 300 })
+    expect(await runLogin(args(), capture(dir, env).io, { openBrowser: browser })).toBe(0)
+    auth.failRefreshWith = status
+    const c = capture(dir, env)
+    expect(await runWhoami(args(), c.io, { now: () => Date.now() + 10 * 60_000 })).toBe(1)
+    expect(await readSession({ env })).not.toBeNull()
+    // The auth service recovers: the same session refreshes.
+    auth.failRefreshWith = undefined
+    expect((await readSession({ env, now: () => Date.now() + 10 * 60_000 }))?.accessToken).toBeTruthy()
+  })
+
+  it('a refresh that cannot reach the auth service keeps the saved session', async () => {
+    const { env, dir } = await setup({ expiresIn: 300 })
+    expect(await runLogin(args(), capture(dir, env).io, { openBrowser: browser })).toBe(0)
+    const down: typeof fetch = () => Promise.reject(new Error('offline'))
+    await expect(readSession({ env, fetch: down, now: () => Date.now() + 10 * 60_000 })).rejects.toMatchObject({ code: 'SERVER_UNREACHABLE' })
+    expect(await readSession({ env })).not.toBeNull()
+  })
+
   it('whoami says so when not signed in', async () => {
     const { env, dir } = await setup()
     const c = capture(dir, env)

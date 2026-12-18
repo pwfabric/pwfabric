@@ -52,7 +52,8 @@ import type {
   DynamicBlockDescriptor,
   SurfaceEventDescriptor,
 } from '@pwfabric/contracts'
-import type { ColorScheme, SurfaceEvent } from './types.js'
+import type { ColorScheme } from './types.js'
+import { isNamespacedEvent, warnLegacyEvent } from './event-names.js'
 // `defaultBlockComponents` retired. Production render
 // path goes exclusively through the install pipeline — `customComponents`
 // (typically wired from `useDynamicArtifacts`) supplies the runtime
@@ -72,7 +73,7 @@ import { ShellSelectionProvider } from './shell-selection.js'
 import { SurfaceAddressContext } from './address.js'
 import { BlockModuleLoader } from './dynamic-block-loader.js'
 import type { FormEntityBridgeConfig } from '../forms/form-entity-bridge.js'
-import { isRepeatExpanded } from './resolve-expressions.js'
+import { isPendingBlock, isRepeatExpanded } from './resolve-expressions.js'
 import { useSurfaceLinkHref } from './surface-data-context.js'
 import { appHrefOf, type LinkHref } from './links.js'
 
@@ -102,27 +103,6 @@ function mergeComponentRegistries(
     }
   }
   return merged
-}
-
-/**
- * Project a canonical `SurfaceEventDescriptor.type` (contracts vocabulary, e.g.
- * `'block:click'`, `'form:submit'`, `'input:change'`) onto the renderer's legacy
- * `SurfaceEvent['type']` enum. Anything without a direct legacy equivalent
- * collapses to `'custom'`. Only used to satisfy the `onEvent` handler's shape —
- * the dispatcher reads `blockId`/`payload`, not the projected `type`.
- */
-function mapCanonicalEventType(type: string): SurfaceEvent['type'] {
-  switch (type) {
-    case 'block:click':
-      return 'click'
-    case 'form:submit':
-      return 'submit'
-    case 'form:change':
-    case 'input:change':
-      return 'change'
-    default:
-      return 'custom'
-  }
 }
 
 /**
@@ -346,15 +326,33 @@ const CHILD_LAYOUT_OWNER = 'split-view'
 // FLEX_HOIST_KEYS / LAYOUT_HOIST_KEYS live in scoped-css.ts — the responsive
 // CSS generator must read the SAME list (one hoisting rule, one place).
 
+/** Whether a style value scrolls: `auto`, `scroll` (or `overlay`, its old alias). */
+const scrolls = (v: unknown): boolean => v === 'auto' || v === 'scroll' || v === 'overlay'
+
+/**
+ * A SCROLLER IS A CONTAINING BLOCK. `position` is hoisted to the wrapper (a
+ * sticky or absolute block is placed by its parent), so the block's own root
+ * is static and an absolutely positioned child of a scroller was placed
+ * against something further out — a hidden label stretched the document
+ * instead of scrolling with the content. A block whose style scrolls
+ * (`overflow`, `overflowX` or `overflowY` of `auto`/`scroll`) gets
+ * `position: relative` on its root; nothing else about it changes.
+ */
+function scrollsItsContent(style: Record<string, unknown>): boolean {
+  return scrolls(style['overflow']) || scrolls(style['overflowX']) || scrolls(style['overflowY'])
+}
+
 /** block.style minus the hoisted keys — what the component itself may apply. */
 function stripHoistedStyle(block: Block): Block {
   const style = block.style as Record<string, unknown> | undefined
   if (!style) return block
   let has = false
   for (const key of LAYOUT_HOIST_KEYS) if (style[key] !== undefined) { has = true; break }
-  if (!has) return block
+  const holds = scrollsItsContent(style)
+  if (!has && !holds) return block
   const rest: Record<string, unknown> = { ...style }
   for (const key of LAYOUT_HOIST_KEYS) delete rest[key]
+  if (holds) rest['position'] = 'relative'
   return { ...block, style: rest } as Block
 }
 
@@ -394,7 +392,7 @@ function applyRowStacking(
   if (!ROW_DIRECTIONS.has(String(props.direction))) return block
   if (props.keepRow === true || props.wrap === true) return block
   const children = block.children ?? []
-  const fluid = children.filter((c) => sizingOf(c.type, components) !== 'intrinsic').length
+  const fluid = children.filter((c) => sizingOf(c.type, components, c.props) !== 'intrinsic').length
   if (fluid < 2) return block
   return { ...block, props: { ...props, direction: 'column', stackedFromRow: true } }
 }
@@ -404,8 +402,22 @@ function applyRowStacking(
  * a component handed to the renderer, or an installed block's module once it
  * has loaded (SurfaceRenderer draws again when one that declares it arrives).
  */
-function sizingOf(type: string, components: BlockComponentRegistry): BlockSizing | undefined {
-  return components[type]?.sizing ?? BlockModuleLoader.getSync(type)?.sizing
+function sizingOf(type: string, components: BlockComponentRegistry, props?: unknown): BlockSizing | undefined {
+  const declared = components[type]?.sizing ?? BlockModuleLoader.getSync(type)?.sizing
+  return resolveSizing(declared, props)
+}
+
+/** A sizing declaration read for one instance (types.ts `BlockSizingDeclaration`). */
+export function resolveSizing(declared: unknown, props: unknown): BlockSizing | undefined {
+  let word: unknown = declared
+  if (typeof declared === 'function') {
+    try {
+      word = (declared as (p: Readonly<Record<string, unknown>>) => unknown)((props ?? {}) as Readonly<Record<string, unknown>>)
+    } catch {
+      return undefined
+    }
+  }
+  return word === 'intrinsic' || word === 'fill' ? word : undefined
 }
 
 const FIXED_PX_WIDTH = /^\s*\d+(?:\.\d+)?\s*px\s*$/i
@@ -553,6 +565,14 @@ function computeBlockLayoutStyle(
       }
     }
   }
+  // `minHeight` is CARRIED to the wrapper, not hoisted: the component keeps
+  // its own (a hero's `60vh` still sizes its root), and the wrapper — the
+  // flex or grid item — gets the same value. Without it a `minHeight: 0` on a
+  // scroller never reached the item, whose automatic minimum is its content:
+  // the scroller grew with its content and the end of the page was cut off.
+  // (`minWidth` is hoisted above, like `maxWidth`.)
+  const carriedMinHeight = (block.style as React.CSSProperties | undefined)?.minHeight
+  if (carriedMinHeight !== undefined) hoistedStyle.minHeight = carriedMinHeight
   // A MAX-WIDTH BLOCK IS NOT CENTRED UNLESS IT ASKS TO BE. The wrapper used
   // to get `margin: 0 auto` whenever `maxWidth` came without a margin, so a
   // left-aligned reading column needed `margin: '0'` to undo a rule nobody
@@ -666,7 +686,7 @@ function renderBlock(
     block,
     parentBlock,
     (context.viewport ?? 'lg') as BreakpointName,
-    sizingOf(block.type, components)
+    sizingOf(block.type, components, block.props)
   )
 
   // Scope stamp. A viewport audit needs to see the declaration in the DOM to
@@ -676,6 +696,29 @@ function renderBlock(
     resolveWidthScope(block, (context.viewport ?? 'lg') as BreakpointName) === 'viewport'
       ? { 'data-pw-width-scope': 'viewport' }
       : {}
+
+  // A block that reads a source that has not answered (resolve-expressions.ts,
+  // UNKNOWN) is its wrapper only: its place in the layout, none of its content
+  // — neither branch of its condition, none of the text the source will fill.
+  // A height the block states itself is kept, so the page does not jump.
+  if (isPendingBlock(rawBlock)) {
+    const own = (block.style ?? {}) as Record<string, unknown>
+    const kept: Record<string, string | number> = {}
+    for (const key of ['height', 'minHeight']) {
+      const value = own[key]
+      if (typeof value === 'string' || typeof value === 'number') kept[key] = value
+    }
+    return emitBlockWrapper(
+      block,
+      {
+        ...baseWrapperProps({ id: block.id, style: rawBlock.style }, { ...layoutStyle, ...kept }, scopeAttr),
+        'data-pwf-pending': '',
+      },
+      null,
+      parentBlock,
+      renderBlockWrapper
+    )
+  }
 
   // Gate check — show placeholder for unentitled blocks
   // Dynamic blocks with descriptors are entitled (installed + built)
@@ -815,6 +858,9 @@ const SURFACE_BASE_CSS =
   '[data-pw-surface] *,' +
   '[data-pw-surface] *::before,' +
   '[data-pw-surface] *::after{box-sizing:border-box}' +
+  // A mount block's element is a contents box: the block draws its own root
+  // inside it, and the engine's layout rules reach that root (5.0).
+  '[data-pw-surface] [data-pw-mount]{display:contents}' +
   // Horizontal-overflow guard. Reference pages protect themselves with
   // body{overflow-x:hidden}; a surface must not rely on its host for that.
   // `clip` (not `hidden`) so no scroll container is created and position:sticky
@@ -980,31 +1026,16 @@ export function SurfaceRenderer({
   // side-effects: blocks must skip navigation / data writes when `inert`.
   const effectiveOnEvent = onEvent
 
-  // Canonical bus → renderer `onEvent` bridge. The `BehaviorSurfaceProvider`
-  // subscribes this to the bus' global `*` wildcard, so every block-emitted
-  // `SurfaceEventDescriptor` (contracts vocabulary: namespaced `type` string +
-  // `surfaceId`/`payload`/`timestamp`) reaches the renderer's `onEvent` handler
-  // — i.e. `DataBoundSurfaceRenderer.handleEvent`, which dispatches a form's
-  // `payload.action` setState and a block's `action` prop. The handler consumes
-  // the legacy `SurfaceEvent` shape (`{type, blockId, payload}`), so we project
-  // the descriptor onto it: the canonical namespaced type maps to its legacy
-  // equivalent, with anything else collapsing to `'custom'` (blockId/payload pass
-  // through unchanged — that is all the dispatcher reads).
+  // Keep the event namespace intact across the renderer boundary.
   const busOnEvent = React.useMemo(() => {
     if (!effectiveOnEvent) return undefined
     return (event: SurfaceEventDescriptor): void => {
-      // Surface lifecycle events (`surface:load`/`surface:unload`) are bus-internal
-      // and were never part of the legacy `onEvent` host/dispatcher contract — only
-      // block interactions flow to the renderer's handler. Skip them so the host
-      // callback (and the DataBound dispatcher) see exactly the block-level events
-      // they saw under the retired `context.onEvent` path.
       if (event.type.startsWith('surface:')) return
-      effectiveOnEvent({
-        type: mapCanonicalEventType(event.type),
-        blockId: event.blockId ?? '',
-        ...(event.payload !== undefined ? { payload: event.payload } : {}),
-        canonicalType: event.type,
-      })
+      if (!isNamespacedEvent(event.type)) {
+        warnLegacyEvent(event.type, event.blockId)
+        return
+      }
+      effectiveOnEvent({ ...event, type: event.type as `${string}:${string}`, blockId: event.blockId ?? '' })
     }
   }, [effectiveOnEvent])
   // Build capability map

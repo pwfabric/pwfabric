@@ -9,7 +9,7 @@ import * as React from 'react'
 import type { DynamicBlockDescriptor, RenderableSurface } from '@pwfabric/contracts'
 import type { BlockComponentProps } from '@pwfabric/runtime'
 import { BlockModuleLoader } from '@pwfabric/runtime'
-import { registerBlocks, renderStatic } from '../static-render.js'
+import { rawStyleText, registerBlocks, registerCapabilities, renderStatic } from '../static-render.js'
 import { renderFat } from '../fat.js'
 import { autoload } from '../index.js'
 
@@ -143,5 +143,57 @@ describe('autoload', () => {
     autoload(container)
     expect(warn).not.toHaveBeenCalled()
     expect(container.querySelector('[data-pw-hydrated]')).toBeNull()
+  })
+})
+
+describe('a stylesheet in the first frame', () => {
+  it('is written as its text: an entity in <style> is not decoded by the browser', () => {
+    expect(rawStyleText('<style data-x="a&quot;">[a=&quot;1&quot;]&gt;b{} &amp;:hover{} &#39;q&#39; &lt;/style></style><p>&quot;</p>')).toBe(
+      '<style data-x="a&quot;">[a="1"]>b{} &:hover{} \'q\' &lt;/style></style><p>&quot;</p>'
+    )
+  })
+})
+
+describe('registering what the first frame needs', () => {
+  it('a capability module the renderer refuses is skipped, not thrown', () => {
+    expect(() => registerCapabilities([{ namespace: 'Bad Name!', module: {} }, { namespace: 'ok', module: { helpers: { one: () => 1 } } }])).not.toThrow()
+  })
+
+  it('takes a block from Component, default, component or render, a mount module, and skips one without a function', () => {
+    class Legacy extends React.Component { render() { return React.createElement('p', { 'data-testid': 'legacy' }, 'class') } }
+    const mount = { mount: () => ({}), html: () => '<p data-testid="mounted">mounted</p>' }
+    registerBlocks([
+      { blockType: 'by-default', module: { default: Note, definition: { name: 'by-default', props: [] } } },
+      { blockType: 'by-component', module: { component: Note, definition: 'not an object' } },
+      { blockType: 'by-render', module: { render: Note } },
+      { blockType: 'legacy', module: { Component: Legacy } },
+      { blockType: 'mounted', module: mount },
+      { blockType: 'nothing', module: { Component: 'not a function' } },
+    ])
+    expect(BlockModuleLoader.isLoaded('by-default')).toBe(true)
+    expect(BlockModuleLoader.isLoaded('by-component')).toBe(true)
+    expect(BlockModuleLoader.isLoaded('by-render')).toBe(true)
+    expect(BlockModuleLoader.isLoaded('legacy')).toBe(true)
+    expect(BlockModuleLoader.isLoaded('mounted')).toBe(true)
+    expect(BlockModuleLoader.isLoaded('nothing')).toBe(false)
+    const page = {
+      blocks: ['by-default', 'by-component', 'by-render', 'legacy'].map((type, i) => ({ id: `x${i}`, type, props: { id: type, text: type }, layout: { span: { xs: 4 } } })),
+    } as unknown as RenderableSurface
+    const { html, failed } = renderStatic(page, { ...options, blocks: page.blocks.map((b) => descriptor((b as { type: string }).type)) } as never)
+    expect(failed).toEqual([])
+    expect(html).toContain('data-testid="legacy"')
+    expect(html).toContain('>by-render<')
+  })
+
+  it('a block that throws a non-Error is named with its text', () => {
+    registerBlocks([{ blockType: 'odd', module: { Component: () => { if (onServer) throw 'odd failure'; return null } } }])
+    const page = { blocks: [{ id: 'o', type: 'odd', props: {}, layout: { span: { xs: 4 } } }] } as unknown as RenderableSurface
+    onServer = true
+    try {
+      const { failed } = renderStatic(page, { ...options, blocks: [descriptor('odd')] } as never)
+      expect(failed).toEqual([{ blockType: 'odd', message: 'odd failure' }])
+    } finally {
+      onServer = false
+    }
   })
 })

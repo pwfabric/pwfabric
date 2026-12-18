@@ -182,7 +182,8 @@ describe('E9 a file picked in a form is refused before sending, never dropped', 
     capabilities: [
       {
         capability: 'platform/persistence',
-        config: { dataSources: [{ id: 'workspace', kind: 'rest', endpoint: '/api/workspace', method: 'GET' }] },
+        // An entityType makes it a record store, which takes values; a plain rest source takes the file as multipart (4.5).
+        config: { dataSources: [{ id: 'workspace', kind: 'rest', entityType: 'Workspace', endpoint: '/api/workspace', method: 'GET' }] },
       },
       {
         capability: 'platform/entities',

@@ -5,21 +5,30 @@
  *
  * HOW. `@pwfabric/runner/static.js` — the renderer of `embed.js` plus React's
  * string renderer, built from the same sources — is evaluated in an isolated
- * context, one per build (the block loader is a singleton: one app's blocks
- * must not reach another's render, nor a rebuild's stale ones). Each placed
- * block's compiled module is evaluated there as a CommonJS body whose host
- * imports resolve to the instances that bundle seeded, as the import map
- * resolves them in the browser. Each page is then rendered from the runner's
- * own first-frame functions (`@pwfabric/runner` first-frame.ts), from the
- * envelope files as the build serves them.
+ * JavaScript sandbox (isolated-vm, paint-sandbox.ts), one per build (the block
+ * loader is a singleton: one app's blocks must not reach another's render, nor
+ * a rebuild's stale ones). The code in it gets no Node APIs, a time limit on
+ * every call and a memory limit; plain data goes in and an HTML string comes
+ * out. Each placed block's compiled module is evaluated there as a CommonJS
+ * body whose host imports resolve to the instances that bundle seeded, as the
+ * import map resolves them in the browser. Each page is then rendered from the
+ * runner's own first-frame functions (`@pwfabric/runner` first-frame.ts), from
+ * the envelope files as the build serves them.
+ *
+ * Where isolated-vm cannot be loaded (no prebuilt binary for the platform) the
+ * first paint is skipped, with one warning per build: pages are drawn in the
+ * browser, as when a page cannot be painted. `PWF_REQUIRE_SANDBOX=1` makes
+ * that an error.
  *
  * WHAT A FIRST FRAME IS: the receipt's own content and its static sources;
  * every fetched source loading (nothing is fetched here — build-time data
  * never reaches a visitor's HTML), and every source settled without a
- * request settled (idle; `requiresSession` refused); nobody signed in; nothing read from the
- * address; the phone layout — and, beside it, what a wider window changes,
- * as CSS (static-layout.ts). An app that requires sign-in has no first frame
- * the build can know (who is signed in decides what is drawn): it is not
+ * request settled (idle; `requiresSession` refused); the session UNKNOWN (what
+ * depends on who is signed in — the account control — is drawn as nothing,
+ * never as signed out; the client fills it once the session is known); nothing
+ * read from the address; the phone layout — and, beside it, what a wider window
+ * changes, as CSS (static-layout.ts). An app that requires sign-in has no first
+ * frame the build can know (who is signed in decides what is drawn): it is not
  * painted. A record page (`notFoundWhenEmpty`) is: its first frame is the
  * shell and its loading frame, whichever record the address names; a record
  * that is not there replaces it with the not-found page, in the browser.
@@ -30,10 +39,10 @@
  */
 import { createRequire } from 'node:module'
 import { readFile } from 'node:fs/promises'
-import vm from 'node:vm'
 import { BLOCK_HOST_IMPORTS } from '@pwfabric/core/host-imports'
 import { toCommonJs } from '@pwfabric/compiler'
 import {
+  FIRST_FRAME_SESSION_UNKNOWN,
   FIRST_FRAME_USER,
   STATIC_PAGE_ATTR,
   STATIC_VIEWPORT,
@@ -52,8 +61,10 @@ import {
   runnerMessages,
 } from '@pwfabric/runner'
 import type { AssembleDiagnostic } from './diagnostics.js'
+import { openPaintSandbox, type OpenPaintSandboxOptions, type PaintImport, type PaintRender, type PaintSandbox, type PaintSandboxOpening } from './paint-sandbox.js'
 import { escapeHtml, hintHref } from './shell.js'
 import { WIDE_BREAKPOINTS, staticLayoutOf } from './static-layout.js'
+import type { ModuleShim } from './module-shims.js'
 
 const require = createRequire(import.meta.url)
 
@@ -85,6 +96,8 @@ export interface StaticPaintInput {
   readonly staticJs: string
   /** Every placed block's descriptor (`blocks/manifest.json`). */
   readonly blockManifest: readonly { readonly blockType: string; readonly moduleUrl: string }[]
+  /** The capability modules the app uses (`capabilities/manifest.json`). */
+  readonly capabilityManifest?: readonly { readonly namespace: string; readonly moduleUrl: string; readonly execution?: { readonly mode: string; readonly profile: string } }[]
   /** The served files: each block's module is read from here. */
   readonly files: ReadonlyMap<string, Uint8Array>
   /** The envelope files as served. */
@@ -96,6 +109,25 @@ export interface StaticPaintInput {
   readonly pages: readonly StaticPage[]
   /** How the built app writes a page's address: the runner's router's `toHref` for the build's router and base. */
   readonly toHref: (key: string) => string
+  /**
+   * The shared modules (lit-html, …) as CommonJS, by shim file: what
+   * `paintModules()` returns. Given, the paint runs no build of its own, so a
+   * host that paints in a process that may not start programs builds them
+   * first, outside it. Absent, the paint builds them here.
+   */
+  readonly sharedModules?: ReadonlyMap<string, string>
+}
+
+/**
+ * The shared modules a first paint loads, built and turned to CommonJS:
+ * hand the result to `paintPages` as `sharedModules`. Runs esbuild (once per
+ * process).
+ */
+export async function paintModules(): Promise<Map<string, string>> {
+  const { moduleShims } = await import('./module-shims.js')
+  const out = new Map<string, string>()
+  for (const [shim, built] of await moduleShims()) out.set(shim, await toCommonJs((built as ModuleShim).node))
+  return out
 }
 
 /** What a page's first frame came out as. */
@@ -114,95 +146,168 @@ export interface StaticPaintResult {
   readonly diagnostics: readonly AssembleDiagnostic[]
 }
 
-/** The sandbox a build renders in: what React's string renderer and the runtime read, nothing that keeps the process alive. */
-function sandbox(): Record<string, unknown> {
-  const unref = <T>(timer: T): T => {
-    ;(timer as { unref?: () => void }).unref?.()
-    return timer
-  }
-  const box: Record<string, unknown> = {
-    console,
-    setTimeout: (fn: () => void, ms?: number) => unref(setTimeout(fn, ms)),
-    clearTimeout,
-    setInterval: (fn: () => void, ms?: number) => unref(setInterval(fn, ms)),
-    clearInterval,
-    queueMicrotask,
-    structuredClone,
-    TextEncoder,
-    TextDecoder,
-    URL,
-    URLSearchParams,
-    AbortController,
-    Intl,
-    crypto: globalThis.crypto,
-  }
-  box['globalThis'] = box
-  box['self'] = box
-  return box
+/** Whether the environment asks for the first paint or an error (`PWF_REQUIRE_SANDBOX=1`), for a CI that must ship first frames. */
+export function sandboxRequired(env: NodeJS.ProcessEnv = process.env): boolean {
+  const v = env['PWF_REQUIRE_SANDBOX']
+  return v === '1' || v === 'true'
 }
 
-interface StaticRenderer {
-  registerBlocks(blocks: readonly { blockType: string; module: Record<string, unknown> }[]): void
-  renderStatic(
-    surface: unknown,
-    options: Record<string, unknown>
-  ): { html: string; failed: readonly { blockType: string; message: string }[] }
+/** What one build's sandbox came out as, once. */
+interface LoadedSandbox {
+  readonly sandbox: PaintSandbox | null
+  /** Said once per build: the diagnostics of starting up. */
+  readonly diagnostics: readonly AssembleDiagnostic[]
+}
+
+/**
+ * ONE SANDBOX PER BUILD. The renderer and the blocks are loaded into it on the
+ * first page asked for and stay warm for every page and locale after;
+ * `dispose` ends the build's isolate. A build that cannot have one (isolated-vm
+ * missing) says so once and paints nothing.
+ */
+export class PaintSession {
+  private loaded: Promise<LoadedSandbox> | undefined
+  private first = true
+  constructor(private readonly options: OpenPaintSandboxOptions & { readonly required?: boolean; readonly open?: () => PaintSandboxOpening } = {}) {}
+
+  /** The loaded sandbox for a build's runtime and blocks (the first call loads it); `diagnostics` only on that first call. */
+  async acquire(input: Pick<StaticPaintInput, 'staticJs' | 'blockManifest' | 'capabilityManifest' | 'files' | 'sharedModules'>): Promise<LoadedSandbox> {
+    this.loaded ??= this.load(input)
+    const loaded = await this.loaded
+    if (!this.first) return { sandbox: loaded.sandbox, diagnostics: [] }
+    this.first = false
+    return loaded
+  }
+
+  private async load(input: Pick<StaticPaintInput, 'staticJs' | 'blockManifest' | 'capabilityManifest' | 'files' | 'sharedModules'>): Promise<LoadedSandbox> {
+    const diagnostics: AssembleDiagnostic[] = []
+    const opened = this.options.open ? this.options.open() : openPaintSandbox(this.options)
+    if ('unavailable' in opened) {
+      const required = this.options.required ?? sandboxRequired()
+      diagnostics.push(
+        required
+          ? {
+              severity: 'error',
+              code: 'STATIC_PAINT_SANDBOX_REQUIRED',
+              message: `first paint needs isolated-vm and it is not available on this platform (${opened.unavailable}); PWF_REQUIRE_SANDBOX is set`,
+            }
+          : {
+              severity: 'warning',
+              code: 'STATIC_PAINT_SANDBOX_UNAVAILABLE',
+              message: `first paint skipped: isolated-vm is not available on this platform; pages render in the browser (${opened.unavailable})`,
+            }
+      )
+      return { sandbox: null, diagnostics }
+    }
+    const { sandbox } = opened
+    try {
+      sandbox.evaluate(input.staticJs, 'static.js')
+    } catch (err) {
+      sandbox.dispose()
+      diagnostics.push({
+        severity: 'warning',
+        code: 'STATIC_PAINT_UNAVAILABLE',
+        message: `the static first paint could not start (${err instanceof Error ? err.message : String(err)}); pages are drawn in the browser only`,
+      })
+      return { sandbox: null, diagnostics }
+    }
+    // A block's host imports: a global, answered with what static.js seeded
+    // (the namespace, and itself as the default export); a shared module
+    // (kind 'module', e.g. lit-html), answered by its server build, run once
+    // in the sandbox for every specifier aliased to it.
+    sandbox.setImports(
+      BLOCK_HOST_IMPORTS.flatMap((i): PaintImport[] =>
+        i.kind === 'module' ? [{ specifier: i.specifier, module: i.shim }] : i.global ? [{ specifier: i.specifier, global: i.global }] : []
+      )
+    )
+    let sharedModules: ReadonlyMap<string, string> = new Map()
+    if (BLOCK_HOST_IMPORTS.some((i) => i.kind === 'module')) {
+      try {
+        sharedModules = input.sharedModules ?? (await paintModules())
+      } catch {
+        // Not built here: a block importing one is drawn by the browser (STATIC_PAINT_BLOCK).
+      }
+    }
+    for (const [shim, body] of sharedModules) {
+      try {
+        sandbox.loadModule(shim, body)
+      } catch {
+        // A block importing it then fails to load here and the browser draws it (STATIC_PAINT_BLOCK).
+        if (sandbox.disposed) break
+      }
+    }
+    const decoder = new TextDecoder()
+    for (const entry of input.blockManifest) {
+      const bytes = input.files.get(entry.moduleUrl)
+      if (!bytes) continue
+      try {
+        sandbox.loadBlock(entry.blockType, await toCommonJs(decoder.decode(bytes)))
+      } catch (err) {
+        diagnostics.push({
+          severity: 'warning',
+          code: 'STATIC_PAINT_BLOCK',
+          message: `block "${entry.blockType}" could not be loaded outside a browser (${err instanceof Error ? err.message : String(err)}); the browser draws it. A block's module must not touch window or document when it loads.`,
+          path: entry.moduleUrl,
+        })
+        if (sandbox.disposed) break
+      }
+    }
+    // Capability modules (5.0): their helpers draw in the first frame too.
+    // Only modules the build decided are trusted native code are evaluated (fail closed).
+    for (const entry of (input.capabilityManifest ?? []).filter((e) => e.execution?.mode === 'trusted' && e.execution.profile === 'native')) {
+      if (sandbox.disposed) break
+      const bytes = input.files.get(entry.moduleUrl)
+      if (!bytes) continue
+      try {
+        sandbox.loadCapability(entry.namespace, await toCommonJs(decoder.decode(bytes)))
+      } catch (err) {
+        diagnostics.push({ severity: 'warning', code: 'STATIC_PAINT_CAPABILITY', message: `capability "${entry.namespace}" could not be loaded outside a browser (${err instanceof Error ? err.message : String(err)}); the browser calls it`, path: entry.moduleUrl })
+      }
+    }
+    try {
+      sandbox.register(input.blockManifest)
+    } catch (err) {
+      sandbox.dispose()
+      diagnostics.push({
+        severity: 'warning',
+        code: 'STATIC_PAINT_UNAVAILABLE',
+        message: `the static first paint could not start (${err instanceof Error ? err.message : String(err)}); pages are drawn in the browser only`,
+      })
+      return { sandbox: null, diagnostics }
+    }
+    return { sandbox, diagnostics }
+  }
+
+  /** Ends the build's isolate. */
+  dispose(): void {
+    const loaded = this.loaded
+    this.loaded = undefined
+    void loaded?.then((l) => l.sandbox?.dispose())
+  }
 }
 
 /**
  * Renders every page's first frame. Never throws for a page: a page that
  * cannot be rendered is reported and left unpainted (the browser draws it as
- * before).
+ * before). `session` is the build's sandbox, kept warm across calls (one per
+ * locale); without one the call has its own.
  */
-export async function paintPages(input: StaticPaintInput): Promise<StaticPaintResult> {
-  const diagnostics: AssembleDiagnostic[] = []
-  const box = sandbox()
-  const context = vm.createContext(box)
+export async function paintPages(input: StaticPaintInput, session?: PaintSession): Promise<StaticPaintResult> {
+  const own = session === undefined
+  const used = session ?? new PaintSession()
   try {
-    vm.runInContext(input.staticJs, context, { filename: 'static.js', timeout: 10_000 })
-  } catch (err) {
-    diagnostics.push({
-      severity: 'warning',
-      code: 'STATIC_PAINT_UNAVAILABLE',
-      message: `the static first paint could not start (${err instanceof Error ? err.message : String(err)}); pages are drawn in the browser only`,
-    })
-    return { pages: [], diagnostics }
+    return await paintWith(input, used)
+  } finally {
+    if (own) used.dispose()
   }
-  const renderer = box['PWFabricStatic'] as StaticRenderer | undefined
-  if (!renderer) return { pages: [], diagnostics }
+}
 
-  // A block's host imports, answered with what static.js seeded — the shim's
-  // own shape: the namespace, and itself as the default export.
-  const globals = new Map(BLOCK_HOST_IMPORTS.map((i) => [i.specifier, i.global]))
-  const requireIn = (specifier: string): unknown => {
-    const name = globals.get(specifier)
-    const value = name ? (box[name] as Record<string, unknown> | undefined) : undefined
-    if (!value) throw new Error(`a block imports "${specifier}", which the page does not provide`)
-    return { __esModule: true, ...value, default: value }
-  }
-  const blocks: { blockType: string; module: Record<string, unknown> }[] = []
-  const decoder = new TextDecoder()
-  for (const entry of input.blockManifest) {
-    const bytes = input.files.get(entry.moduleUrl)
-    if (!bytes) continue
-    try {
-      const body = await toCommonJs(decoder.decode(bytes))
-      const fn = vm.runInContext(`(function (require, module, exports) {\n${body}\n})`, context, {
-        filename: entry.moduleUrl,
-      }) as (r: typeof requireIn, m: { exports: Record<string, unknown> }, e: Record<string, unknown>) => void
-      const module = { exports: {} as Record<string, unknown> }
-      fn(requireIn, module, module.exports)
-      blocks.push({ blockType: entry.blockType, module: module.exports })
-    } catch (err) {
-      diagnostics.push({
-        severity: 'warning',
-        code: 'STATIC_PAINT_BLOCK',
-        message: `block "${entry.blockType}" could not be loaded outside a browser (${err instanceof Error ? err.message : String(err)}); the browser draws it. A block's module must not touch window or document when it loads.`,
-        path: entry.moduleUrl,
-      })
-    }
-  }
-  renderer.registerBlocks(blocks)
+async function paintWith(input: StaticPaintInput, session: PaintSession): Promise<StaticPaintResult> {
+  const diagnostics: AssembleDiagnostic[] = []
+  const acquired = await session.acquire(input)
+  diagnostics.push(...acquired.diagnostics)
+  const sandbox = acquired.sandbox
+  if (!sandbox) return { pages: [], diagnostics }
 
   const project = input.project
   const auth = (input.auth ?? null) as Parameters<typeof ownApiBaseOf>[0]
@@ -220,14 +325,14 @@ export async function paintPages(input: StaticPaintInput): Promise<StaticPaintRe
     navigation: (input.navigation ?? null) as Parameters<typeof pageSurfaceOf>[3]['navigation'],
     door,
     user: FIRST_FRAME_USER,
+    // Who is signed in is not known to the build: what depends on it is drawn as nothing.
+    accountUnknown: FIRST_FRAME_SESSION_UNKNOWN,
     messages: runnerMessages(project['messages'] as Parameters<typeof runnerMessages>[0], typeof project['locale'] === 'string' ? project['locale'] : undefined),
     // The app's own sign-in screen gets no account control in the first frame either (session-protocol §6).
     ...(typeof project['signInSurfaceId'] === 'string' ? { signInSurfaceId: project['signInSurfaceId'] } : {}),
     // ...and its not-found page, which has no address of its own (anchorPageOf).
     ...(typeof project['notFoundSurfaceId'] === 'string' ? { notFoundSurfaceId: project['notFoundSurfaceId'] } : {}),
   }
-  // The address a page reads: none.
-  const address = { query: () => '', writeQuery: () => undefined, notFound: () => undefined }
   const failedBlocks = new Map<string, { message: string; pages: string[] }>()
   const reshapedBlocks = new Map<string, string[]>()
   const painted: PaintedPage[] = []
@@ -235,19 +340,27 @@ export async function paintPages(input: StaticPaintInput): Promise<StaticPaintRe
     const served = page.receipt as unknown as Parameters<typeof pageSurfaceOf>[0]
     // As the runner fetches it: the app's own records read from its API base.
     const receipt = ownApiBase ? ownRecordsReceipt(served, ownApiBase) : served
-    const render = (params: URLSearchParams, viewport: string = STATIC_VIEWPORT): ReturnType<StaticRenderer['renderStatic']> =>
-      renderer.renderStatic(pageSurfaceOf(receipt, page.key, params, ctx), {
+    // The page opens in the sandbox once (its surface and options are copied in as text);
+    // each variant after it — an address probe, a wider window — renders from that copy.
+    const open = (): void => {
+      const surface = pageSurfaceOf(receipt, page.key, new URLSearchParams(), ctx)
+      const { linkHref, ...options } = {
         mode: 'fat',
-        blocks: input.blockManifest,
         ...firstFrameOptions({ project: runnerProject, appearanceRef, receipt, entry, toHref: input.toHref, pageKey: page.key }),
-        identity: { state: firstFrameAuthState(firstDoor), onAction: () => undefined },
-        viewport,
+        identity: { state: firstFrameAuthState(firstDoor) },
+        viewport: STATIC_VIEWPORT,
         locale: firstFrameLocale(runnerProject),
-        address,
         ...(page.extra ?? {}),
-      })
+      } as Record<string, unknown>
+      sandbox.openPage(JSON.stringify(surface), JSON.stringify(options), linkHref as (href: string) => string)
+    }
+    /** A page seeded from the address: only its capabilities differ from the page's own surface. */
+    const probe = (key: string): PaintRender =>
+      sandbox.render({ capabilities: pageSurfaceOf(receipt, page.key, new URLSearchParams({ [key]: ADDRESS_PROBE }), ctx).capabilities })
+    const render = (viewport?: string): PaintRender => sandbox.render(viewport === undefined ? {} : { viewport })
     try {
-      const result = render(new URLSearchParams())
+      open()
+      const result = render()
       for (const f of result.failed) {
         const seen = failedBlocks.get(f.blockType) ?? { message: f.message, pages: [] }
         seen.pages.push(page.key)
@@ -258,11 +371,11 @@ export async function paintPages(input: StaticPaintInput): Promise<StaticPaintRe
       // the frame draws: a record page's `?id=` seeds the source that is still
       // loading, so its frame — the shell and the loading frame — stands
       // (E16); a `?tab=` its tabs read does not.
-      const keys = addressStateKeys(receipt).filter((k) => render(new URLSearchParams({ [k]: ADDRESS_PROBE })).html !== result.html)
+      const keys = addressStateKeys(receipt).filter((k) => probe(k).html !== result.html)
       // THE FRAME AT EVERY WIDTH: the same page drawn at each wider
       // breakpoint, and what differs from the phone's written as CSS.
       const wide: Record<string, string> = {}
-      for (const bp of WIDE_BREAKPOINTS) wide[bp.name] = render(new URLSearchParams(), bp.name).html
+      for (const bp of WIDE_BREAKPOINTS) wide[bp.name] = render(bp.name).html
       const layout = staticLayoutOf(result.html, wide)
       for (const type of layout.reshaped) reshapedBlocks.set(type, [...(reshapedBlocks.get(type) ?? []), page.key])
       painted.push({ key: page.key, html: result.html, layoutCss: layout.css, addressKeys: keys })
@@ -273,6 +386,15 @@ export async function paintPages(input: StaticPaintInput): Promise<StaticPaintRe
         message: `page "${page.key}" could not be painted at build (${err instanceof Error ? err.message : String(err)}); the browser draws it`,
         path: `app/surfaces/${page.key}.receipt.json`,
       })
+      // An isolate over its memory limit is gone: the pages after it are the browser's too.
+      if (sandbox.disposed) {
+        diagnostics.push({
+          severity: 'warning',
+          code: 'STATIC_PAINT_UNAVAILABLE',
+          message: 'the static first paint stopped: its sandbox ran out of memory or time; the remaining pages are drawn in the browser',
+        })
+        break
+      }
     }
   }
   for (const [blockType, { message, pages }] of failedBlocks) {
@@ -291,7 +413,6 @@ export async function paintPages(input: StaticPaintInput): Promise<StaticPaintRe
   }
   return { pages: painted, diagnostics }
 }
-
 /**
  * A painted page's fragment-only links (`href="#a"`, `href="#"`) written onto
  * the page's own address (`/docs/guide/#a`), for a document under path routing.
@@ -392,12 +513,37 @@ export function firstPaintData(input: {
  * Texts keep their order of first appearance; `css` is empty when no text is
  * shared.
  */
+/**
+ * True when a style text means the same in assets/frame.css as inline in the
+ * document: no `@import`, and every `url(...)` a `data:` URL or an address
+ * that does not depend on the document's (`/x`, `https://…`, `#id` is not:
+ * it names the document). A relative URL would change its base when moved.
+ */
+export function relocatableCss(text: string): boolean {
+  if (/@import\b/i.test(text)) return false
+  const re = /\burl\s*\(\s*/gi
+  while (re.exec(text) !== null) {
+    let i = re.lastIndex
+    const quote = text[i] === '"' || text[i] === "'" ? text[i] : ''
+    if (quote) i++
+    const end = quote ? text.indexOf(quote, i) : text.indexOf(')', i)
+    if (end < 0) return false
+    const target = text.slice(i, end).trim()
+    if (!/^(?:data:|https?:\/\/|\/(?!\/))/i.test(target)) return false
+    re.lastIndex = end + 1
+  }
+  return true
+}
+
 export function shareFrameStyles(pages: readonly PaintedPage[]): { pages: PaintedPage[]; css: string } {
   const STYLE = /<style([^>]*)>([\s\S]*?)<\/style>/g
   const seen = new Map<string, number>()
   for (const page of pages) {
-    for (const text of new Set([...page.html.matchAll(STYLE)].map((m) => m[2] as string))) {
-      if (text !== '') seen.set(text, (seen.get(text) ?? 0) + 1)
+    // Every occurrence counts: a block placed ten times on one page writes its
+    // rules ten times, and they are sent once like a rule two pages share.
+    for (const m of page.html.matchAll(STYLE)) {
+      const text = m[2] as string
+      if (text !== '' && relocatableCss(text)) seen.set(text, (seen.get(text) ?? 0) + 1)
     }
   }
   const shared = new Map<string, number>()

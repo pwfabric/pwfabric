@@ -227,3 +227,16 @@ describe('pwpack/theme.resolved.json in a build', () => {
     expect(t.font).toEqual({ family: 'Caligraphic, sans-serif', files: [served] })
   }, BUILD_TIMEOUT)
 })
+
+describe('an appearance written as a reference with members beside config', () => {
+  it('is an error naming what is ignored; a clean shape is quiet', () => {
+    const diagnostics: { code: string; message: string }[] = []
+    resolveAppearance({ use: 'theme-sea', config: {} }, [sea], diagnostics as never)
+    expect(diagnostics.map((d) => d.code)).toEqual(['APPEARANCE_SHAPE_MIXED'])
+    expect(diagnostics[0]?.message).toContain('"use" beside it')
+    const clean: unknown[] = []
+    resolveAppearance({ config: { use: 'theme-sea' } }, [sea], clean as never)
+    resolveAppearance({ use: 'theme-sea' }, [sea], clean as never)
+    expect(clean).toEqual([])
+  })
+})

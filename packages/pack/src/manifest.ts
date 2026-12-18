@@ -38,8 +38,7 @@ export function atomOccurrences(pack: PackFolder): AtomOccurrence[] {
 /**
  * The pack's atoms, one per `kind:id`, as `PwpackManifest.atoms` carries them.
  *
- * Classification is the contracts' `classifyAtom`, so the canonical
- * (`atoms/blocks/…`) and legacy rootless (`blocks/…`) layouts both count.
+ * Atom paths begin with atoms/. The contracts package defines classification.
  * When several files classify as the same atom, the first in byte order of
  * the path wins (so an `auth/AuthProvider.knowledge.json` is the auth atom,
  * not `AuthProvider.tsx`). `relPath` is the path as it is in this pack;

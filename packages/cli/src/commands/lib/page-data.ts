@@ -1,0 +1,172 @@
+/**
+ * Findings about a page's data and forms, judged on the page as the visitor
+ * gets it (drawn in the layout, so a source or a form the layout gives every
+ * page is seen with the page that reads it):
+ *
+ *  - ENDPOINT_NAMES_SOURCE (warning): a `rest` source's `endpoint` holds an
+ *    expression that names another data source. An endpoint's expressions see
+ *    the page's state (`state.*`) only, so the name reads nothing and the
+ *    address resolves to nothing, silently.
+ *  - FORM_FIELD_DUPLICATE (warning): two fields of one name inside one form.
+ *    Both stay mounted and both are sent (a field hidden by `visibleWhen`
+ *    too), and a hidden `required` one stops the form out of sight.
+ *
+ * A finding the layout gives every page is reported once.
+ */
+import type { PackIssue } from '@pwfabric/pack'
+
+export const ENDPOINT_NAMES_SOURCE = 'ENDPOINT_NAMES_SOURCE'
+export const FORM_FIELD_DUPLICATE = 'FORM_FIELD_DUPLICATE'
+
+type Rec = Record<string, unknown>
+const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v)
+
+/** The page, as far as these checks read it. */
+export interface PageForData {
+  readonly path: string
+  readonly drawn: unknown
+}
+
+const EXPRESSION = /\{\{([\s\S]*?)\}\}/g
+
+/** Capability entries of one name (`persistence`, `entities`): `platform/persistence`, or a hosted record's `{ id }`. */
+function configsOf(receipt: Rec, short: string): Rec[] {
+  const caps = Array.isArray(receipt['capabilities']) ? receipt['capabilities'] : []
+  const out: Rec[] = []
+  for (const c of caps) {
+    if (!isRec(c)) continue
+    const name = typeof c['capability'] === 'string' ? c['capability'] : typeof c['id'] === 'string' ? c['id'] : ''
+    if ((name === short || name.endsWith(`/${short}`)) && isRec(c['config'])) out.push(c['config'])
+  }
+  return out
+}
+
+/** The identifiers an expression reads at the top: not a member (`a.b`), not a call (`f(`), not inside a string. */
+function rootNamesOf(expression: string): string[] {
+  const bare = expression.replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|`(?:[^`\\]|\\.)*`/g, '""')
+  const names: string[] = []
+  for (const m of bare.matchAll(/(^|[^A-Za-z0-9_$.])([A-Za-z_$][A-Za-z0-9_$]*)(?!\s*\()(?![A-Za-z0-9_$])/g)) {
+    const before = bare.slice(0, (m.index ?? 0) + (m[1]?.length ?? 0)).replace(/\s+$/, '')
+    if (before.endsWith('.')) continue
+    names.push(m[2] as string)
+  }
+  return names
+}
+
+/** ENDPOINT_NAMES_SOURCE for one drawn page. */
+export function checkEndpointExpressions(page: PageForData): PackIssue[] {
+  const receipt = page.drawn
+  if (!isRec(receipt)) return []
+  const sources: Rec[] = []
+  for (const config of configsOf(receipt, 'persistence')) {
+    if (Array.isArray(config['dataSources'])) for (const s of config['dataSources']) if (isRec(s)) sources.push(s)
+  }
+  const ids = new Set(sources.map((s) => s['id']).filter((id): id is string => typeof id === 'string'))
+  const issues: PackIssue[] = []
+  for (const source of sources) {
+    const endpoint = source['endpoint']
+    if (source['kind'] !== 'rest' || typeof endpoint !== 'string' || !endpoint.includes('{{')) continue
+    const named = new Set<string>()
+    for (const m of endpoint.matchAll(EXPRESSION)) {
+      for (const name of rootNamesOf(m[1] ?? '')) if (ids.has(name)) named.add(name)
+    }
+    for (const name of named) {
+      issues.push({
+        severity: 'warning',
+        code: ENDPOINT_NAMES_SOURCE,
+        path: page.path,
+        message: `data source "${String(source['id'])}": its endpoint reads the data source "${name}", but an endpoint's expressions see page state (state.*) only, so the address resolves to nothing. Put the value in page state (a setState, or a urlState key) and read state.<key> there`,
+      })
+    }
+  }
+  return issues
+}
+
+/** A block type that is one form of a page: `form`, `form.form`, `<pack>.form`. */
+const isFormType = (type: unknown): boolean => typeof type === 'string' && (type === 'form' || /(^|[./:])form$/.test(type))
+/**
+ * A block type that is a field of a form: its `name` is what the form sends it
+ * under (an icon's `name` is its picture, not a field). A pack may name its
+ * fields otherwise; the finding is advice, so it reads the usual words.
+ */
+const FIELD_TYPE = /input|textarea|text-area|select|dropdown|combobox|picker|slider|switch|upload|file|field|date|time|number|password|rating|stepper/i
+/** A type whose blocks share a name on purpose: the options of one group. */
+const SHARES_NAME = /radio|checkbox|toggle-group|segment|option/i
+
+function formIdsOf(receipt: Rec): Set<string> {
+  const ids = new Set<string>()
+  for (const config of configsOf(receipt, 'entities')) {
+    if (Array.isArray(config['formBindings'])) for (const b of config['formBindings']) if (isRec(b) && typeof b['formId'] === 'string') ids.add(b['formId'])
+  }
+  return ids
+}
+
+interface Field {
+  readonly name: string
+  readonly at: string
+  readonly required: boolean
+  /** Hidden by the field's own `visibleWhen` / `if` or one of its ancestors' inside the form. */
+  readonly conditional: boolean
+}
+
+function fieldsOf(form: Rec, formAt: string): Field[] {
+  const out: Field[] = []
+  const walk = (node: unknown, at: string, conditional: boolean): void => {
+    if (!isRec(node)) return
+    const props = isRec(node['props']) ? node['props'] : {}
+    const here = conditional || node['visibleWhen'] !== undefined || node['if'] !== undefined
+    if (typeof props['name'] === 'string' && props['name'] !== '' && FIELD_TYPE.test(String(node['type'])) && !SHARES_NAME.test(String(node['type'])) && node['disabled'] !== true) {
+      out.push({ name: props['name'], at, required: props['required'] === true, conditional: here })
+    }
+    if (Array.isArray(node['children'])) node['children'].forEach((c, i) => walk(c, `${at}.children[${i}]`, here))
+  }
+  if (Array.isArray(form['children'])) form['children'].forEach((c, i) => walk(c, `${formAt}.children[${i}]`, false))
+  return out
+}
+
+/** FORM_FIELD_DUPLICATE for one drawn page. */
+export function checkFormFields(page: PageForData): PackIssue[] {
+  const receipt = page.drawn
+  if (!isRec(receipt) || !Array.isArray(receipt['blocks'])) return []
+  const bound = formIdsOf(receipt)
+  const issues: PackIssue[] = []
+  const visit = (node: unknown, at: string): void => {
+    if (!isRec(node)) return
+    const id = typeof node['id'] === 'string' ? node['id'] : ''
+    if (isFormType(node['type']) || (id !== '' && bound.has(id))) {
+      const byName = new Map<string, Field[]>()
+      for (const f of fieldsOf(node, at)) byName.set(f.name, [...(byName.get(f.name) ?? []), f])
+      for (const [name, fields] of byName) {
+        if (fields.length < 2) continue
+        const hiddenRequired = fields.some((f) => f.conditional && f.required)
+        issues.push({
+          severity: 'warning',
+          code: FORM_FIELD_DUPLICATE,
+          path: page.path,
+          message:
+            `${at}${id ? ` ("${id}")` : ''} has ${fields.length} fields named "${name}" (${fields.map((f) => f.at).join(', ')}): the form sends all of them` +
+            (hiddenRequired ? ', and a required one that is hidden by visibleWhen still blocks the form out of sight' : '') +
+            '. Give each field its own name, or draw one field whose label changes',
+        })
+      }
+    }
+    if (Array.isArray(node['children'])) node['children'].forEach((c, i) => visit(c, `${at}.children[${i}]`))
+  }
+  receipt['blocks'].forEach((b, i) => visit(b, `blocks[${i}]`))
+  return issues
+}
+
+/** Both checks over every page, a finding the layout gives every page reported once. */
+export function checkPageData(pages: readonly PageForData[]): PackIssue[] {
+  const seen = new Set<string>()
+  const out: PackIssue[] = []
+  for (const page of pages) {
+    for (const issue of [...checkEndpointExpressions(page), ...checkFormFields(page)]) {
+      const key = `${issue.code}\n${issue.message}`
+      if (seen.has(key)) continue
+      seen.add(key)
+      out.push(issue)
+    }
+  }
+  return out
+}

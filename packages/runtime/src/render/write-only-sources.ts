@@ -9,8 +9,9 @@
  * `RECORDS_NOT_PUBLIC`, `__errors.records` set, no block bound to it).
  *
  * A source is write-only when:
- *  - at least one form binding targets it, and every binding that does writes
- *    with POST (a PATCH/PUT needs the loaded record to know what to update), and
+ *  - at least one form binding or `write` action targets it, and every form
+ *    binding that does writes with POST (a PATCH/PUT needs the loaded record
+ *    to know what to update; a `write` names its record itself), and
  *  - its id is referenced NOWHERE else: no block (props, expressions, actions,
  *    repeat), no behavior, no other source, no other capability config.
  *
@@ -22,8 +23,11 @@
  * used to search every string for the word, and the shop's own nav link
  * `/orders` (label "Orders" aside) made the checkout's write-only `orders`
  * source read — a 401 on every visit to a page that only creates orders.
- * Inside an expression the search still errs on the side of fetching. A
- * `write` action names its source to write it, not to read it.
+ * Inside an expression the search still errs on the side of fetching, except
+ * for a MEMBER of something else: `{{app.open}}` reads `app`, not a source
+ * called `open` (the page's own `__errors.open` and its like do read it).
+ * A `write` action names its source to write it, not to read it, and a
+ * source only a `write` action names is written to and never listed.
  * A write-only source stays declared and registered — it is still the write
  * target — it is just never asked for its rows.
  *
@@ -51,6 +55,19 @@ export interface WriteOnlySourceInput {
 
 function collectStrings(value: unknown, out: string[], seen: Set<object>): void {
   collectInto(value, out, seen)
+}
+
+/** The sources a `write` action names, anywhere in `value` (a block's action, a behavior, an `onSuccess`). */
+function collectWriteTargets(value: unknown, out: Set<string>, seen: Set<object>): void {
+  if (value === null || typeof value !== 'object' || seen.has(value)) return
+  seen.add(value)
+  if (Array.isArray(value)) {
+    for (const v of value) collectWriteTargets(v, out, seen)
+    return
+  }
+  const rec = value as Record<string, unknown>
+  if (rec['type'] === 'write' && typeof rec['sourceId'] === 'string') out.add(rec['sourceId'])
+  for (const v of Object.values(rec)) collectWriteTargets(v, out, seen)
 }
 
 function collectInto(value: unknown, out: string[], seen: Set<object>): void {
@@ -82,16 +99,28 @@ function escapeRegExp(s: string): string {
 export function writeOnlySourceIds(input: WriteOnlySourceInput): ReadonlySet<string> {
   const capabilities = (input.capabilities ?? []) as readonly CapabilityLike[]
   const entities = capabilities.find((c) => isCapability(c, 'platform/entities'))
-  const bindings = (entities?.config as { formBindings?: unknown } | undefined)?.formBindings
-  if (!Array.isArray(bindings) || bindings.length === 0) return new Set()
+  const rawBindings = (entities?.config as { formBindings?: unknown } | undefined)?.formBindings
+  const bindings = Array.isArray(rawBindings) ? rawBindings : []
 
-  // Candidates: targeted by a form, and only ever with POST.
+  // Candidates: written by a form (only ever with POST) or by a `write` action.
   const postOnly = new Map<string, boolean>()
   for (const raw of bindings as readonly FormBindingLike[]) {
     if (typeof raw?.sourceId !== 'string') continue
     const isPost = raw.method === undefined || raw.method === 'POST'
     postOnly.set(raw.sourceId, (postOnly.get(raw.sourceId) ?? true) && isPost)
   }
+  const written = new Set<string>()
+  const writeSeen = new Set<object>()
+  collectWriteTargets(input.blocks, written, writeSeen)
+  collectWriteTargets(input.behaviors ?? [], written, writeSeen)
+  for (const c of capabilities) {
+    const config = c.config
+    if (config === null || typeof config !== 'object') continue
+    const rest: Record<string, unknown> = { ...(config as Record<string, unknown>) }
+    delete rest['dataSources']
+    collectWriteTargets(rest, written, writeSeen)
+  }
+  for (const id of written) if (!postOnly.has(id)) postOnly.set(id, true)
   const declared = new Set(input.dataSources.map((s) => s.id))
   const candidates = [...postOnly].filter(([id, post]) => post && declared.has(id)).map(([id]) => id)
   if (candidates.length === 0) return new Set()
@@ -129,9 +158,27 @@ const EXPRESSION = /\{\{([\s\S]*?)\}\}/g
 function readsSource(text: string, id: string): boolean {
   if (text.trim() === id) return true
   if (!text.includes('{{')) return false
-  const word = new RegExp(`(^|[^A-Za-z0-9_$])${escapeRegExp(id)}([^A-Za-z0-9_$]|$)`)
+  const word = new RegExp(`(^|[^A-Za-z0-9_$])${escapeRegExp(id)}(?![A-Za-z0-9_$])`, 'g')
   for (const m of text.matchAll(EXPRESSION)) {
-    if (word.test(m[1] ?? '')) return true
+    const expression = m[1] ?? ''
+    for (const hit of expression.matchAll(word)) {
+      const start = (hit.index ?? 0) + (hit[1]?.length ?? 0)
+      if (!isMemberOfOther(expression, start)) return true
+    }
   }
   return false
+}
+
+/**
+ * Is the word at `start` a member of something else (`app.open`, `a?.open`,
+ * `list[0].open`)? Not a read of a source of that name. The page's own maps
+ * (`__errors.open`, `__idle.open` … any `__` root) are reads: they are keyed
+ * by source.
+ */
+function isMemberOfOther(expression: string, start: number): boolean {
+  const before = expression.slice(0, start).replace(/\s+$/, '')
+  if (!before.endsWith('.')) return false
+  // A spread or a number's point is no member access, but neither is valid here: treat a leading `.` as a member.
+  const root = /([A-Za-z_$][A-Za-z0-9_$]*)(?:\??\.[A-Za-z_$][A-Za-z0-9_$]*)*\??\.$/.exec(before)
+  return root === null || !(root[1] ?? '').startsWith('__')
 }

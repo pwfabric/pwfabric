@@ -125,8 +125,16 @@ jobs:
       - name: Build
         if: env.PACKAGES != ''
         run: |
-          filters=(); for p in $PACKAGES; do filters+=(--filter "$p..."); done
-          pnpm -r "${filters[@]}" build
+          # The declaration baseline covers all exported packages.
+          pnpm -r build
+          node packages/runtime/check-headless.mjs
+          node scripts/acceptance/check-v5.mjs
+
+      - name: Verify public declarations and delivery sizes
+        if: env.PACKAGES != ''
+        run: |
+          node scripts/acceptance/api-baseline.mjs check . scripts/acceptance/api.json
+          node scripts/acceptance/bundle-budget.mjs check . scripts/acceptance/v440.json 5
 
       - name: Typecheck
         if: env.PACKAGES != ''
@@ -211,6 +219,20 @@ jobs:
       # Each BSL package's LICENSE names the version it ships with.
       - name: Licences name their versions
         run: node scripts/check-licences.mjs
+
+      # The Node adapters of the isolated execution profiles (not published).
+      - name: Isolation adapters
+        run: |
+          pnpm -r --filter "@pwfabric/contracts..." build
+          pnpm --filter @pwfabric/isolated-block test
+
+      # Foundation lives with the engine and is tested against its sources:
+      # behaviour tests, a clean validate, and a byte-stable pack.
+      - name: Foundation
+        run: |
+          pnpm -r --filter "./packages/*" build
+          pnpm --filter @pwfabric/packs-dev test
+          node packages/cli/dist/bin.js validate packs/foundation
 
   # ── THE CLI ON EVERY OS ─────────────────────────────────────────────────
   # `pwf` and its workspace dependencies built and tested on Linux, Windows

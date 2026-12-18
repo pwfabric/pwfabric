@@ -164,13 +164,13 @@ export function BehaviorSurfaceProvider({
   const writer = React.useMemo<FormWriter>(() => {
     const writeTo = createSourceWriter({ dataSources, entityFacade, dataService })
     return {
-      async write(sourceId, values, method) {
+      async write(sourceId, values, method, onProgress) {
         const target = resolveFormWriteTarget(method, surfaceDataRef.current?.[sourceId])
         return writeTo(
           sourceId,
           target.recordId
-            ? { op: 'update', id: target.recordId, values, updateMethod: target.method === 'PUT' ? 'PUT' : 'PATCH' }
-            : { op: 'create', values }
+            ? { op: 'update', id: target.recordId, values, updateMethod: target.method === 'PUT' ? 'PUT' : 'PATCH', ...(onProgress ? { onProgress } : {}) }
+            : { op: 'create', values, ...(onProgress ? { onProgress } : {}) }
         )
       },
     }

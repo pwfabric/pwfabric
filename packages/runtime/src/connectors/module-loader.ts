@@ -19,7 +19,7 @@
  * @module @pwfabric/runtime/connectors/module-loader
  */
 
-import { verifyIntegrity } from '../render/dynamic-block-loader.js'
+import { verifyIntegrity } from '../render/integrity.js'
 import type {
   ConnectorEngineDescriptor,
   ConnectorEngineFactory,

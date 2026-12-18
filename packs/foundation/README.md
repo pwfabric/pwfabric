@@ -1,0 +1,132 @@
+# Foundation
+
+The floor of the catalogue: the atoms every PWFabric app stands on. Every
+other pack requires it, directly or through another pack.
+
+Foundation is the smallest general-purpose block library an app of any kind
+can be built from. A block that belongs to one line of business, a page
+pattern (hero, pricing, footer…) or a ready solution is not foundation's: it
+belongs to another pack. What the engine already does is not a
+block either: repeating items (`repeat` on any block), conditions
+(`visibleWhen`), binding, state, events and behaviours, routing, sign-in and
+languages.
+
+**Source.** This folder is foundation's source of truth. A copy kept elsewhere
+(for tools that render with foundation) is generated from it and checked, never
+edited by hand: change the block here, then regenerate the copy. Changes are
+listed under *Changes* below (a pwpack folder holds no CHANGELOG file).
+
+## Layout
+
+The canonical pwpack folder (see `tools/lib/pack-layout.mjs`):
+
+```
+foundation/
+├── pwpack.json      identity: id, version, requires, license (generated from
+│                    pack-map.json by tools/apply-pack-map.mjs)
+├── LICENSE, NOTICE  Apache License 2.0 (the names and marks are not licensed: NOTICE)
+├── test/            the pack's tests (never shipped)
+└── atoms/
+    ├── blocks/        the core block vocabulary (manifest.json + component.tsx)
+    ├── appearance/    the base theme (theme-base, with its dark mode)
+    ├── icons/         the icon dictionary (icons.json)
+    ├── connectors/    the REST connector
+    └── lib/           shared code: _shared-*, hooks, component-types and the
+                       surface contexts
+```
+
+There is no `app/` and there are no patterns: foundation is blocks, one theme,
+icons and a connector.
+
+## Its place in the catalogue
+
+`pack-map.json` declares the packs. Foundation alone gives a simple site. A
+pack may name the packs below it, never the ones above, so foundation names
+nothing outside itself. `tools/check-pack-map.mjs` holds the rule.
+
+## Building and validating
+
+`pnpm verify` at the repository root checks, validates, type-checks and tests
+every pack. The `.pwpack` archive is written by the engine's packer (`pwf pack`;
+`pnpm build` runs it for every pack through `tools/pack-all.mjs`).
+
+## Versioning
+
+`version` in `pwpack.json` is bumped by hand whenever the pack's content
+changes; consumers pin to it.
+
+## Changes
+
+Newest first.
+
+### Unreleased (5.0)
+
+- `layout.navbar` 3.0.0 is a plain navigation block. Removed props:
+  `showCTA`, `ctaLabel`, `ctaHref`, `narrowCta`, `secondaryCtaLabel`,
+  `secondaryCtaHref`, `socialLinks`, `secondaryLogoText`, `logoTagline` and
+  `rightInfo`, with the `buttonRadius` token (`--pw-navbar-button-radius`)
+  that styled only the call-to-action buttons. A marketing header (call to
+  action, secondary call to action, social links) is the navbar plus foundation
+  buttons and links as its children.
+- A call to action is a child: `control.button` and `control.link` carry the
+  new `nav-action` trait, which the navbar takes as children beside
+  `nav-utility`. New navbar prop `drawerChildren` (block ids): such a child sits
+  in the wide bar's right cluster and, in the narrow form, at the end of the
+  drawer, full width, a 44px target — what `narrowCta: "menu"` did. A child
+  named nowhere stays in the bar beside the menu button on a phone — what
+  `narrowCta: "bar"` did. Migration: `showCTA` + `ctaLabel` + `ctaHref` → a
+  child `{ "type": "button", "props": { "label", "href", "variant": "primary",
+  "size": "small" } }`; `narrowCta: "menu"` → its id in `drawerChildren`;
+  `secondaryCtaLabel`/`secondaryCtaHref` → a ghost button child named in
+  `menuChildren`; `socialLinks` → `link` children with `icon` and `ariaLabel`
+  named in `menuChildren` (draw a brand icon in `app/icons/`); `logoTagline`,
+  `secondaryLogoText`, `rightInfo` → no replacement (write the words in the page).
+- No patterns: the 22 frames (shell-*, layout-*, weave-notice, weave-pair) and
+  their tests left foundation.
+- The brand icons (facebook, github, instagram, linkedin, twitter, youtube)
+  left the icon set (`icons.json`, the generated `ICON_PATHS`), with their
+  attribution and the brand-marks notice; `NOTICE` keeps the
+  Lucide (ISC) and Feather (MIT) attribution of the rest. `x` stays: it is the
+  close icon. A block given a brand icon name now draws no icon unless the app
+  carries it (`app/icons/<name>.svg`).
+- The pack version is left to the engine owner (this section is 5.0's).
+
+### 4.1.3
+
+- `progress` `color` takes `info` in place of `accent`: accent is a pale ground in the stock themes (about 1.1:1 on a card, where a bar needs 3:1); info clears it (5.2 to 7.7:1). The tones are primary, info, success, warning and error.
+
+### 4.1.2
+
+- `navbar`, `app-rail` and `bottom-bar` accept the account state `unknown`, which the runner gives in the first frame (who is signed in is not known to the build); the account control draws nothing in it.
+- `navbar` sets `color` from the text token it re-points, so a child that inherits its colour (a language switch, a theme toggle, the menu button) is drawn in the bar's ink.
+- `progress` declares the tones its `color` takes (primary, accent, success, warning, error). Any other value fell back to primary without a word; validate now names it (BLOCK_PROP_ENUM).
+
+- Knowledge, READMEs and comments only: foundation's texts name no other pack,
+  its blocks or its themes, and no atom that is gone (`panel.*`, the repeater,
+  `radial-progress`, the announcement bar, the callout and bento patterns);
+  the notes on engines before 5.0 are out. Those were text changes; the two above touch code.
+
+### 4.1.1
+
+- Knowledge only: no block lists a `platform/*` capability under `composesWith` any more. Those were the 4.x capability atoms, which foundation no longer carries; a composer read them as atoms to place. No component, prop or theme changed.
+
+### 4.1.0
+
+- New `layout.spacer`: an empty block that holds space. `size` is a theme
+  spacing token (`xs`, `sm`, `md`, `lg`, `xl`, `xxl` → `--pw-space-*`, or
+  `base` → `--pw-spacing-base`), a number of pixels or a CSS length; `axis`
+  `vertical` (default) or `horizontal`. Both may be breakpoint maps. It is
+  `aria-hidden` and draws no word; sizing `fill` when vertical, `intrinsic`
+  when horizontal.
+- New `form.field`: a label, an optional hint and an error for a control that
+  has none of its own (a widget, another pack's block). It finds the first
+  `input, select, textarea` or form-control role inside its children, gives it
+  an id if it has none, and links it: `<label for>` (labelable elements) and
+  `aria-labelledby`, `aria-describedby` for the hint and the error (other
+  describers kept), `aria-invalid` while `error` is set, `aria-required` with
+  `required`. Words only from props (`label`, `hint`, `error`, copy props, no
+  defaults). Takes `form-field` children; is a `form-field` itself.
+
+### 4.0.0
+
+The first version for engine 5.0 (runtime contract 5).

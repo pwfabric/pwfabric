@@ -19,6 +19,9 @@ export const RESERVED_BLOCK_TYPE_PREFIX = 'pw:'
 /** The persistence capability, whose sources, behaviors and state a layout joins to the page's. */
 const PERSISTENCE = 'platform/persistence'
 
+/** The entities capability, whose `formBindings` a layout joins to the page's. */
+const ENTITIES = 'platform/entities'
+
 /** A block node as the layout reads it: open, like every receipt node. */
 export interface LayoutBlockNode {
   readonly id?: string
@@ -195,6 +198,23 @@ export function assembleIntoLayout<R extends LayoutReceiptLike>(
     const name = capabilityName(entry)
     if (name === PERSISTENCE || (name !== undefined && pageNames.has(name))) continue
     joined.push(entry)
+  }
+  // The form bindings join like the sources do. A page that binds the entities
+  // capability keeps its own configuration, but the layout's forms still write:
+  // without their bindings the sources they target are no longer write-only and
+  // are fetched (a POST source: POSTed) at every load. A binding of a form id
+  // both declare is the page's.
+  const layoutEntities = layoutCaps.find((c) => capabilityName(c) === ENTITIES)
+  const pageEntitiesAt = pageCaps.findIndex((c) => capabilityName(c) === ENTITIES)
+  if (layoutEntities && pageEntitiesAt >= 0) {
+    const own = pageCaps[pageEntitiesAt] as LayoutCapabilityEntry
+    const lc = isRecord(layoutEntities.config) ? layoutEntities.config : {}
+    const pc = isRecord(own.config) ? own.config : {}
+    const pageFormIds = new Set(listOf(pc['formBindings']).map((b) => (isRecord(b) && typeof b['formId'] === 'string' ? b['formId'] : undefined)).filter((f): f is string => f !== undefined))
+    const layoutBindings = listOf(lc['formBindings']).filter((b) => !(isRecord(b) && typeof b['formId'] === 'string' && pageFormIds.has(b['formId'])))
+    if (layoutBindings.length > 0) {
+      pageCaps[pageEntitiesAt] = { ...own, config: { ...pc, formBindings: [...layoutBindings, ...listOf(pc['formBindings'])] } }
+    }
   }
   if (layoutPersistence) {
     const own = pagePersistenceAt >= 0 ? pageCaps[pagePersistenceAt] : undefined

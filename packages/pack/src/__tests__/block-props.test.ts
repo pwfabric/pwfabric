@@ -343,7 +343,7 @@ describe('blockPropsCatalog + checkBlockProps', () => {
           ref('text.text', 'atoms/blocks/text/text/component.tsx'),
           ref('custom.greeting', 'atoms/blocks/custom/greeting/component.tsx'),
           ref('legacy.plain', 'atoms/blocks/legacy/plain/component.tsx'),
-          { kind: 'capability', id: 'platform/x', relPath: 'atoms/capabilities/x/manifest.json' },
+          { kind: 'capability', id: 'capability.x', relPath: 'atoms/capabilities/x/manifest.json' },
         ],
       },
       { folder: other, atoms: [ref('x.button', 'atoms/blocks/x/button/component.tsx')] },

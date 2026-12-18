@@ -6,5 +6,7 @@
     "surfaceOrder": [
       "home"
     ]
-  }
+  },
+  "runtime": "5",
+  "formatVersion": "1.3"
 }

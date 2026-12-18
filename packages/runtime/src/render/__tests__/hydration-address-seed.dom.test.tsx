@@ -82,8 +82,7 @@ const Setter = ({
     data-testid={String(props.testId ?? 'set')}
     onClick={() =>
       context.onEvent?.({
-        type: 'click',
-        canonicalType: 'block:click',
+        type: 'block:click',
         surfaceId: 's',
         blockId: String(props.testId ?? 'set'),
         timestamp: Date.now(),

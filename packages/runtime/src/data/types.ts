@@ -130,6 +130,18 @@ export interface DataFetchOptions {
    * a PATCH to the collection path is a request nobody answers.
    */
   readonly recordId?: string
+  /**
+   * An address under the endpoint (and under the record, when `recordId` is
+   * given): `<endpoint>[/<recordId>]/<path>`. A `..` segment is refused: the
+   * request never leaves the source's own address.
+   */
+  readonly path?: string
+  /**
+   * Called with the share of the request body sent so far (0 to 1) while a
+   * `FormData` body (a file upload) goes out. `fetch` reports no upload
+   * progress, so a request that asks for it travels over `XMLHttpRequest`.
+   */
+  readonly onProgress?: (fraction: number) => void
   readonly signal?: AbortSignal
   readonly skipCache?: boolean
   readonly timeout?: number

@@ -100,7 +100,7 @@ export type BlockComponent<T = Record<string, unknown>> = ((
    * An authored flex hint on the instance still wins. The engine memorises no
    * block names: the block declares, the engine obeys.
    */
-  sizing?: BlockSizing
+  sizing?: BlockSizingDeclaration
 }
 
 /**
@@ -115,6 +115,15 @@ export type BlockComponent<T = Record<string, unknown>> = ((
  *   flex share decides, as for any fluid block.
  */
 export type BlockSizing = 'intrinsic' | 'fill'
+
+/**
+ * How a block declares its sizing: one word for every instance, or a function
+ * of the instance's props when the block draws differently by a prop (a
+ * progress `shape: "ring"` keeps its content width, the bar fills the line).
+ * The function must be pure and cheap; it runs at render, and a throw or an
+ * unknown word counts as no declaration.
+ */
+export type BlockSizingDeclaration = BlockSizing | ((props: Readonly<Record<string, unknown>>) => BlockSizing | undefined)
 
 /**
  * Block component registry
@@ -277,7 +286,7 @@ export interface BlockContext {
 /**
  * Surface event types
  */
-export type SurfaceEventType = 'click' | 'submit' | 'change' | 'navigate' | 'custom'
+export type SurfaceEventType = `${string}:${string}`
 
 /**
  * Surface event
@@ -291,8 +300,6 @@ export interface SurfaceEvent {
   readonly payload?: unknown
   /** Original DOM event (if applicable) */
   readonly originalEvent?: Event
-  /** Canonical bus event name (e.g. 'block:click', 'form:submit') — set by the renderer bridge */
-  readonly canonicalType?: string
 }
 
 // ============================================================

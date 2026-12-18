@@ -279,6 +279,13 @@ describe("each page's words", () => {
     expect(after).toBeLessThan(before / 5)
   })
 
+  it('takes an id built from a quoted start as computed: t(\'plan.\' + state.tier)', async () => {
+    const root = await bakery()
+    await writeFile(join(root, 'app', 'surfaces', 'pricing.receipt.json'), JSON.stringify({ title: '{{t(\'pricing.title\')}}', blocks: [{ id: 'h', type: 'heading', props: { text: "{{t('plan.' + state.tier)}}" } }] }))
+    const r = await assemblePwapp(root, { cacheDir: null })
+    expect((parse(r.files.get('pwpack/project.json')) as { pageMessagesDynamic?: string[] }).pageMessagesDynamic).toEqual(['pricing'])
+  })
+
   it('lists a page that reads a word by an id it computes: it fetches the catalogues too', async () => {
     const root = await bakery()
     await put(root, 'app/surfaces/pricing.receipt.json', page('Pricing', { path: { de: 'preise' }, blocks: [{ id: 'x', type: 'title', props: { text: '{{t(state.word)}}' } }] }))

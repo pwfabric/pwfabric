@@ -40,8 +40,8 @@ GitHub Packages stay as they are. See [Registries](#registries).
    so check the settings page.) The workflow does not rely on the tag staying
    put: the `plan` job resolves it to a commit, checks that commit, and
    `publish`, `verify` and `promote` all check out that exact commit. A
-   stable tag has to be on `main`, a core prerelease tag on `main` or `next-major`,
-   a CLI prerelease tag on `main`; anything else fails in `plan`. A tag on
+   stable tag has to be on `main`, a prerelease tag (core or CLI) on `main` or
+   `next-major`; anything else fails in `plan`. A tag on
    `next-major` publishes, so that branch needs the same review rules as
    `main` (founder action).
 4. **The other repository:** `pwfabric/spec` checks this repository out in
@@ -52,20 +52,14 @@ GitHub Packages stay as they are. See [Registries](#registries).
 
 | | packages | version | tag |
 |---|---|---|---|
-| **core** | `contracts`, `core`, `runtime`, `runner`, `compiler`, `pack`, `embed` (a deprecated shim) | one version for all seven | `v<version>` |
+| **core** | `contracts`, `core`, `runtime`, `runner`, `compiler`, `pack` | one version for all six | `v<version>` |
 | **CLI** | `cli` | its own | `cli@<version>` |
 
-Two packages are transitional and go in 5.0 (ADR-231). `@pwfabric/embed` moved
-into `@pwfabric/runner` (`@pwfabric/runner/embed`, `embed.js`, `static.js`) and
-stays as a thin shim that re-exports it; it is part of the core release and
-keeps the core version. `@pwfabric/authoring` is **frozen**: last published
-4.3.0 (its source carries 4.3.1, which was never published): its source stays in `packages/authoring`, it is listed as frozen in
-`scripts/release-set.mjs` (`FROZEN`), and no tag publishes it, checks its
-version or counts it in the lockstep or the CLI floor. Do not bump it.
+The embed entry belongs to the runner. `@pwfabric/embed` and `@pwfabric/authoring` are removed in 5.0 (ADR-231); version 5 ships no browser SDK shim.
 
 The core is released in lockstep. The CLI depends on the core with caret
-ranges inside one major: `"workspace:^4.2.0"` in `packages/cli/package.json`,
-which `pnpm publish` writes as `^4.2.0`. That version is the **floor**, the
+ranges inside one major: `"workspace:^5.0.0"` in `packages/cli/package.json`,
+which `pnpm publish` writes as `^5.0.0`. That version is the **floor**, the
 oldest core the CLI is built and tested against. Raise it by hand, in the same
 change, when the CLI starts to need something a newer core brought. A core
 release therefore does not force a CLI release, and a CLI release works with
@@ -98,15 +92,15 @@ range (`^5.0.0`) picks it up.
    released version under terms that version was not released with.
 2. Create a GitHub Release on that commit and publish it. The tag decides
    what is published (`node scripts/release-set.mjs --tag <tag>` shows it):
-   - `v4.4.0` publishes the seven core packages, all at `4.4.0`;
+   - `v4.4.0` publishes the six core packages, all at `4.4.0`;
    - `cli@4.4.1` publishes `@pwfabric/cli` alone, at `4.4.1`;
    - tick **Pre-release** for `X.Y.Z-next.N` and only then: the workflow
      refuses a mismatch either way.
 3. The `Release` workflow then runs four jobs:
    1. **plan** checks the tag against the packages' versions (every package
       of the group at the tag's version, the CLI's floor consistent with the
-      core), that a stable tag is on `main`, a core prerelease tag on `main` or
-      `next-major` and a CLI prerelease tag on `main`, and pins the commit (`sha`) the other jobs build.
+      core), that a stable tag is on `main`, a prerelease tag (core or CLI) on
+      `main` or `next-major`, and pins the commit (`sha`) the other jobs build.
    2. **publish** (stable: job `publish`, environment `release`, waits for a reviewer; prerelease: job `publish_prerelease`, environment `prerelease`, no reviewer) checks the
       licences, builds, tests, and publishes the group under the dist-tag
       `next` to **one** registry: a stable version to npmjs (with provenance,
@@ -186,14 +180,20 @@ raised to the new major's prerelease (`workspace:^5.0.0-next.0`), because
 the workspace core is no longer in the old major. Pushing the tag
 `v5.0.0-next.1` (a GitHub Release marked Pre-release) from the branch publishes
 the core prereleases to `next`, verifies them in the registry and skips
-promote. The stable `v5.0.0` is cut from `main` after the branch is merged.
+promote; `cli@5.0.0-next.1` from the branch then publishes the CLI, with the
+foundation it carries, against that core. On this branch CI checks out the
+spec's `next-major` branch (the 5.0 specification); point it back at the
+default branch when the major is merged. The stable `v5.0.0` is cut from `main` after the branch is merged.
 
 ## After the engine release
 
-- **Packs:** the Licensor's first-party packs (foundation and widgets,
-  `@pwpack/foundation` and `@pwpack/widgets` on PhiWebs) are not in a public
-  repository; they are released by the Licensor, separately from the engine.
-  A pack that has to follow an engine change gets its own release there.
+- **Packs:** `@pwpack/foundation` (Apache-2.0) lives in this repository
+  (`packs/foundation`) and ships inside the CLI as
+  `packages/cli/foundation/foundation.pwpack`, so a CLI release carries the
+  foundation it was tested with. The Licensor's other packs
+  (`@pwpack/phiwebs/*`) are not in a public repository; they are released by
+  the Licensor, separately from the engine. A pack that has to follow an
+  engine change gets its own release there.
 - **Documentation site:** pwfabric.com lives in its own repository,
   `pwfabric/site`, and is deployed from there; update it there when a release
   changes what the site documents.

@@ -14,6 +14,7 @@ import { judgeCompatibility } from '../dev/sources.js'
 import type { Command, CommandIO, ParsedArgs } from './types.js'
 import { boolFlag, guard, stringFlag } from './lib/flags.js'
 import { cacheDir, cacheRelDir, readCachedPack, resolveFrom } from './lib/project.js'
+import { bundledFoundationPath, FOUNDATION_ID } from './lib/foundation-source.js'
 import { engineRange, engineVersion, pinsOf, readIdentityFile, type IdentityJson, type PackPin } from './lib/identity.js'
 import { isObject, PLAN_FILE, readJsonObject } from './lib/app-files.js'
 import { hashPack, validatePack } from '@pwfabric/pack'
@@ -137,7 +138,7 @@ export async function doctor(root: string, env: StoreOptions['env'], deps: Docto
           severity: 'error',
           code: 'PIN_NOT_CACHED',
           message: `${pin.id}@${pin.version} is pinned but not in ${cacheRelDir(pin.id, pin.version)}/`,
-          fix: /^@pwpack\//.test(pin.id) ? `pwf add ${pin.id}@${pin.version} (from the PhiWebs market, after pwf login), or pwf add <its .pwpack or folder>` : `pwf add <the .pwpack or folder of ${pin.id}@${pin.version}>`,
+          fix: pin.id === FOUNDATION_ID ? `pwf add ${bundledFoundationPath() ?? '<the foundation .pwpack>'} (the foundation shipped with pwf)` : /^@pwpack\//.test(pin.id) ? `pwf add ${pin.id}@${pin.version} (from the PhiWebs market, after pwf login), or pwf add <its .pwpack or folder>` : `pwf add <the .pwpack or folder of ${pin.id}@${pin.version}>`,
         })
         continue
       }

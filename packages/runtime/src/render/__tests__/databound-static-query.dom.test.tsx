@@ -31,7 +31,7 @@ const TextBlock = ({ props }: { props: Record<string, unknown> }) => (
 const PlainButton = ({ context }: { context: { onEvent?: (e: unknown) => void } }) => (
   <button
     data-testid="plain"
-    onClick={() => context.onEvent?.({ type: 'click', canonicalType: 'block:click', surfaceId: 's', blockId: 'plain', timestamp: Date.now() })}
+    onClick={() => context.onEvent?.({ type: 'block:click', surfaceId: 's', blockId: 'plain', timestamp: Date.now() })}
   >
     plain
   </button>

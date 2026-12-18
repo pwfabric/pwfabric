@@ -137,6 +137,7 @@ export async function createDevServer(options: DevServerOptions, internals: DevS
   const root = resolve(options.root)
   const log = options.log ?? ((): void => undefined)
   const hostname = options.hostname ?? DEFAULT_HOSTNAME
+  const allowHosts = (options.allowHosts ?? []).map((h) => h.toLowerCase())
   const cors = corsOriginsOf(options.cors ?? [])
   // The routing a build would be made with (`pwf build --router/--base`); the
   // folder is served under the base, as a host serving that build serves it.
@@ -369,9 +370,14 @@ export async function createDevServer(options: DevServerOptions, internals: DevS
     send(res, found.status, contentTypeOf(found.path), found.body, head, declared)
   }
 
+  // Requests wait for the first build: answered before it, every address is a 404.
+  let firstBuilt!: () => void
+  const built = new Promise<void>((ok) => {
+    firstBuilt = ok
+  })
   const server = createServer((req, res) => {
-    if (refuseForeignHost(req, res, hostname)) return
-    handle(req, res).catch((e: unknown) => {
+    if (refuseForeignHost(req, res, hostname, allowHosts)) return
+    built.then(() => handle(req, res)).catch((e: unknown) => {
       if (!res.headersSent) send(res, 500, CONTENT_TYPES['.txt'] as string, e instanceof Error ? e.message : String(e))
       else res.end()
     })
@@ -390,7 +396,11 @@ export async function createDevServer(options: DevServerOptions, internals: DevS
     log(`local host mounted at ${origin}${HOST_PREFIX} — development only: records in memory, no password checked`)
   }
 
-  await rebuild()
+  try {
+    await rebuild()
+  } finally {
+    firstBuilt()
+  }
 
   let watcher: Watcher | null = null
   if (internals.watch !== false) {

@@ -226,7 +226,7 @@ describe('the runner rewrites none of the app’s text', () => {
     // It used to be found by its English/Turkish prefix and overwritten; an
     // app writes `{{me.name}}` instead.
     const blocks: SurfaceBlockNode[] = [
-      { id: 'n', type: 'navbar', props: { rightInfo: [{ value: 'Welcome, guest' }], avatarName: 'guest' } },
+      { id: 'n', type: 'navbar', props: { logoText: 'Welcome, guest', avatarName: 'guest' } },
     ]
     const out = applyAccountControl(blocks, {
       declaration: undefined,
@@ -261,14 +261,17 @@ function fakeBridge(session?: AuthSession): AuthBridge {
   } as unknown as AuthBridge
 }
 
-const PROJECT: PwappProject = { entrySurfaceId: 'home', surfaceOrder: ['home'] }
+const PROJECT: PwappProject = { entrySurfaceId: 'home', surfaceReceiptFiles: {home:'surfaces/home.receipt.json'}, surfaceOrder: ['home'] }
 
 describe('createAccountController — sign-out', () => {
   it('clears the platform session, the bridge and the data cache, then re-gates and re-renders', async () => {
-    const fetchMock = vi.fn(async () => ({ ok: true }))
+    const order: string[] = []
+    const fetchMock = vi.fn(async (url: string) => {
+      order.push(`revoke ${url}`)
+      return { ok: true }
+    })
     vi.stubGlobal('fetch', fetchMock)
     const bridge = fakeBridge(issuer({ id: 'u' }))
-    const order: string[] = []
     const deps = {
       project: PROJECT,
       auth: { provider: 'password', logoutUrl: 'https://api/x/logout' } as PwappAuth,
@@ -299,8 +302,9 @@ describe('createAccountController — sign-out', () => {
     expect(deps.clearAppSession).toHaveBeenCalled()
     expect(deps.clearCaches).toHaveBeenCalled()
     // The caches are gone BEFORE anything is drawn again — a re-render must
-    // never show the previous visitor's rows.
-    expect(order).toEqual(['session', 'caches', 'regate', 'rerender'])
+    // never show the previous visitor's rows. The page stops using the token
+    // before the server revokes it: nothing goes out with a dead token.
+    expect(order).toEqual(['session', 'caches', 'regate', 'rerender', 'revoke https://api/x/logout', 'revoke /_auth/logout'])
   })
 
   it('a network failure on revoke still signs the visitor out locally', async () => {
@@ -627,7 +631,7 @@ describe('applyAccountControl — the slot is drawn only where there is a door',
 
   it('no door + account declared + a stale visitor: no control, and the page as the app wrote it', () => {
     const tree: SurfaceBlockNode[] = [
-      { id: 'n', type: 'navbar', props: { rightInfo: [{ value: 'Welcome, guest' }] } },
+      { id: 'n', type: 'navbar', props: { logoText: 'Welcome, guest' } },
     ]
     const out = applyAccountControl(tree, {
       ...common,

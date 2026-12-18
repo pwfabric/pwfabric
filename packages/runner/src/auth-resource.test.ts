@@ -196,3 +196,87 @@ describe('a token per resource', () => {
     expect(seam).toHaveBeenCalledWith(API_B)
   })
 })
+
+describe('renewing the session token', () => {
+  it('two callers of an expired token share one renewal: the rotated refresh token is never sent twice', async () => {
+    const { bridge, asked } = await signedIn(AUTH, [
+      { body: { access_token: 'renewed', refresh_token: 'rt-2', expires_in: 3600 } },
+      // A second renewal with the retired rt-1 would be reuse: the issuer revokes the family.
+      { status: 400, body: { error: 'invalid_grant' } },
+    ])
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(Date.now() + 3600_000)
+    const [a, b] = await Promise.all([bridge.getAccessToken(), bridge.getAccessToken()])
+    expect([a, b]).toEqual(['renewed', 'renewed'])
+    const refreshes = asked.filter((body) => body.get('grant_type') === 'refresh_token')
+    expect(refreshes.map((body) => body.get('refresh_token'))).toEqual(['rt-1'])
+    expect(bridge.session?.token?.refreshToken).toBe('rt-2')
+  })
+
+  it('a renewal queued behind a resource redemption uses the refresh token that redemption rotated', async () => {
+    const { bridge, asked } = await signedIn(AUTH, [
+      { body: { access_token: 'token-a', refresh_token: 'rt-2', expires_in: 3600 } },
+      { body: { access_token: 'renewed', refresh_token: 'rt-3', expires_in: 3600 } },
+    ])
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(Date.now() + 3600_000)
+    const [a, own] = await Promise.all([bridge.getAccessToken(API_A), bridge.getAccessToken()])
+    expect([a, own]).toEqual(['token-a', 'renewed'])
+    const sent = asked.filter((body) => body.get('grant_type') === 'refresh_token').map((body) => body.get('refresh_token'))
+    expect(sent).toEqual(['rt-1', 'rt-2'])
+  })
+})
+
+describe('a duplicated tab', () => {
+  const settle = (): Promise<void> => new Promise((resolve) => setTimeout(resolve, 20))
+
+  it('takes the refresh token another tab of the same sign-in rotated, so its own renewal is not reuse', async () => {
+    // Tab A signs in and holds rt-1; the duplicate, tab B, starts from a copy of A's storage.
+    const { bridge: a, asked } = await signedIn(AUTH, [
+      { body: { access_token: 'b-token', refresh_token: 'rt-2', expires_in: 3600 } },
+      { body: { access_token: 'a-renewed', refresh_token: 'rt-3', expires_in: 3600 } },
+    ])
+    ;(g.location as Record<string, unknown>).search = ''
+    const b = createAuthBridge(AUTH)
+    await b.init() // B restores from the copied rt-1 and rotates it to rt-2
+    expect(b.session?.token?.refreshToken).toBe('rt-2')
+    await settle()
+    expect(a.session?.token?.refreshToken).toBe('rt-2')
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(Date.now() + 3600_000)
+    expect(await a.getAccessToken()).toBe('a-renewed')
+    const sent = asked.filter((body) => body.get('grant_type') === 'refresh_token').map((body) => body.get('refresh_token'))
+    expect(sent).toEqual(['rt-1', 'rt-2'])
+  })
+
+  it('ignores a rotation of another sign-in, whose token it does not hold', async () => {
+    const { bridge: a } = await signedIn(AUTH, [])
+    const other = new BroadcastChannel(`pwapp-auth:${authScopeKey(AUTH)}`)
+    other.postMessage({ type: 'rotated', from: 'rt-of-someone-else', to: 'rt-x' })
+    other.postMessage({ type: 'rotated', from: 'rt-1' }) // malformed: no `to`
+    await settle()
+    other.close()
+    expect(a.session?.token?.refreshToken).toBe('rt-1')
+  })
+})
+
+describe('the renewal lock across tabs', () => {
+  it('runs every redemption inside one Web Lock named for the app', async () => {
+    const names: string[] = []
+    const desc = Object.getOwnPropertyDescriptor(globalThis, 'navigator')
+    Object.defineProperty(globalThis, 'navigator', {
+      configurable: true,
+      value: { locks: { request: (name: string, task: () => Promise<unknown>) => (names.push(name), task()) } },
+    })
+    try {
+      const { bridge } = await signedIn(AUTH, [{ body: { access_token: 'renewed', refresh_token: 'rt-2', expires_in: 3600 } }])
+      vi.useFakeTimers({ toFake: ['Date'] })
+      vi.setSystemTime(Date.now() + 3600_000)
+      expect(await bridge.getAccessToken()).toBe('renewed')
+      expect(names).toEqual([`pwapp-auth:${authScopeKey(AUTH)}`])
+    } finally {
+      if (desc) Object.defineProperty(globalThis, 'navigator', desc)
+      else delete (globalThis as { navigator?: unknown }).navigator
+    }
+  })
+})

@@ -20,14 +20,14 @@
  *
  * Usage in this package's tests (the folder is not published):
  *   import { populateTestBlocks } from '../__test-fixtures__/block-fixtures.js'
- *   populateTestBlocks()
+ *   populateTestBlocks(registry)
  *
  * @module @pwfabric/runtime/blocks/__test-fixtures__/block-fixtures
  */
 
 import type { PropShape as Shape } from '@pwfabric/contracts'
 import type { BlockDefinition, BlockCategory } from '@pwfabric/core'
-import { type BlockRegistry, blockRegistry } from '../registry.js'
+import { type BlockRegistry } from '../registry.js'
 
 // ============================================================
 // STUB SCHEMA — every legacy test block accepts arbitrary props
@@ -527,7 +527,7 @@ export const TEST_BLOCK_DEFINITIONS: readonly BlockDefinition[] = [
  * Tests that exercise registry-dependent behaviour call this once at
  * module-load. Production code must use the install pipeline instead.
  */
-export function populateTestBlocks(target: BlockRegistry = blockRegistry): void {
+export function populateTestBlocks(target: BlockRegistry): void {
   for (const def of TEST_BLOCK_DEFINITIONS) {
     if (!target.has(def.type)) target.register(def)
   }

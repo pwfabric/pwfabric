@@ -13,7 +13,12 @@
  */
 import { join } from 'node:path'
 import { checkDarkPalette, checkThemeBlocks, checkThemeReach } from '@pwfabric/pack'
-import { appIconsOf, ambiguousBlockTypeMessage, BLOCK_TYPE_AMBIGUOUS, blockPropDescriptors, blockTypeFirstUses, blockTypeNames, checkBlockIds, resolveBlockType, checkReceiptBlockProps, hashPack, publicReservedReason, publicScriptReason, unknownBlockTypeIssue } from '@pwfabric/pack'
+import { admitDependency, blockExecution, trustPolicyFromEnv, type TrustPolicy } from './isolation.js'
+import { shipCapabilities } from './capabilities.js'
+import { moduleShims } from './module-shims.js'
+import { blockModuleShims } from '@pwfabric/core/host-imports'
+import { createHash as admissionHash } from 'node:crypto'
+import { appIconsOf, sanitizeIconSvg, ambiguousBlockTypeMessage, BLOCK_TYPE_AMBIGUOUS, blockPropDescriptors, blockTypeFirstUses, blockTypeNames, checkBlockIds, resolveBlockType, checkReceiptBlockProps, hashPack, pagesPlacing, publicReservedReason, publicScriptReason, unknownBlockTypeIssue } from '@pwfabric/pack'
 import {
   addressTable,
   catalogueFor,
@@ -58,7 +63,7 @@ import { deriveCsp, engineCachePaths, headersFile } from './csp.js'
 import { documentHead, isRecordPage, pageDocuments, wordedText, publicOriginOf, robotsTxt, SERVED_FOLDERS, sitemapXml, sitemapXmlLocales, type PageDocument } from './documents.js'
 import { CHROME_TRAIT, chromeOf, llmsFullTxt, llmsFullTxtLocales, llmsTxt, llmsTxtLocales, type LlmsPage } from './llms.js'
 import { planHeadersOf, planRedirectsOf, planScriptOrigins, planScriptsOf, redirectsFile } from './plan-site.js'
-import { firstPaintData, framePreloadsAgainstBase, onPageFragmentLinks, paintPages, shareFrameStyles, staticPageFile, staticPageFragment, staticRootHtml, type PaintedPage } from './static-paint.js'
+import { PaintSession, firstPaintData, framePreloadsAgainstBase, onPageFragmentLinks, paintPages, shareFrameStyles, staticPageFile, staticPageFragment, staticRootHtml, type PaintedPage } from './static-paint.js'
 import { assemblePage, RENDERER_MESSAGE_IDS, RUNNER_MESSAGE_IDS, canonicalOf, colorSchemeScript, hashHref, isTitleTemplate, pathHref, pluralProblems } from '@pwfabric/runner'
 import {
   BOOT_FILES,
@@ -125,6 +130,8 @@ export interface AssembleOptions {
   readonly router?: RouterMode
   /** The app's base path under path routing; default `/`. */
   readonly base?: string
+  /** Which pinned packs run natively (isolation.ts); default: the operator's policy from the environment. */
+  readonly trust?: TrustPolicy
 }
 
 export interface AssembleStats {
@@ -458,8 +465,11 @@ function pageWordsOf(
 
 /** `t('<id>')` / `t("<id>")` in a receipt's JSON text (its quotes escaped as JSON writes them). */
 const LITERAL_T = /\bt\(\s*(\\?['"])([^'"\\]+)\1/g
-/** A `t(` whose id is not a literal. */
-const COMPUTED_T = /\{\{[^}]*\bt\(\s*(?![\s\\]*['"])/
+/**
+ * A `t(` whose id is not one literal: `t(key)`, `t(concat('x.', s))` and
+ * `t('x.' + s)` alike (a literal followed by anything but the closing paren).
+ */
+const COMPUTED_T = /\{\{[^}]*\bt\((?!\s*\\?['"][^'"\\]*\\?['"]\s*\))/
 
 /** The locales in the order their sections are written: the default first, then `locales` order. */
 function orderedLocales(locales: LocaleDeclaration): string[] {
@@ -630,6 +640,7 @@ export function wornThemeFontIssues(sources: LoadedSources): AssembleDiagnostic[
   const { app } = sources
   if (!app) return []
   const all: SourcePack[] = [app, ...sources.packs]
+
   const ownThemes: ThemeAtom[] = []
   for (const source of all) {
     for (const ref of source.validation.atoms) {
@@ -777,7 +788,31 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   const plan = jsonOf(app.folder, 'app/plan.json')
 
   // ── compile ──────────────────────────────────────────────────────
-  const all: SourcePack[] = [app, ...sources.packs]
+  const all: SourcePack[] = [app]
+  // Which pinned packs are compiled, and how: the pin, then the build
+  // operator's policy (outside the app tree). See isolation.ts.
+  let policy: TrustPolicy
+  try {
+    policy = options.trust ?? trustPolicyFromEnv()
+  } catch (e) {
+    diagnostics.push({ severity: 'error', code: 'TRUST_POLICY_INVALID', message: (e as Error).message })
+    return done(EMPTY_STATS)
+  }
+  // A refused pack is left out of the build; the build goes on so every
+  // other finding is reported with it, and fails on the refusal.
+  // How each admitted source runs, by its SourcePack (the one compiled): the
+  // app and trusted packs natively, the rest from their view/1 data.
+  const admittedAs = new Map<SourcePack, 'native' | 'view'>([[app, 'native']])
+  for (const dependency of sources.packs) {
+    const admission = admitDependency(dependency, policy)
+    if (admission.ok) {
+      all.push(admission.pack)
+      admittedAs.set(admission.pack, admission.as)
+      if (admission.as === 'view') diagnostics.push({ severity: 'info', code: 'PACK_VIEW_ONLY', message: `${dependency.id}@${dependency.version} is not on the trust list: its blocks are drawn from their view.json only`, path: 'pwpack.json' })
+    } else {
+      diagnostics.push({ severity: 'error', code: admission.code, message: admission.message, path: 'pwpack.json' })
+    }
+  }
   const cache = options.cache ?? createCompileCache(options.cacheDir === undefined ? join(root, PWF_DIR, 'build-cache') : options.cacheDir)
   const atoms = await compileSources(all, cache)
 
@@ -861,8 +896,10 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   const used = new Set<CompiledAtom>()
   const placedBlocks: { atomId: string; origins?: BlockOrigins }[] = []
   const blockManifest: BlockManifestEntry[] = []
+  let appDigest: string | undefined
   const modules = new Map<string, Uint8Array>()
-  for (const [type, page] of blockTypeFirstUses([...pages, ...localed.pages, ...(layoutPage ? [layoutPage] : [])])) {
+  const placingPages = [...pages, ...localed.pages, ...(layoutPage ? [layoutPage] : [])]
+  for (const [type, page] of blockTypeFirstUses(placingPages)) {
     // The layout's page slot is the format's, no block (receipt §4).
     if (type === PAGE_SLOT_TYPE) continue
     const hit = resolveBlockType(type, named)
@@ -874,7 +911,7 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
     const shadowed = hit ? hit.shadowed.map((b) => b.atom) : []
     if (!atom) {
       // The same finding, worded the same, as `pwf validate` (@pwfabric/pack checkBlockTypes).
-      const issue = unknownBlockTypeIssue(type, page)
+      const issue = unknownBlockTypeIssue(type, page, pagesPlacing(placingPages, type).filter((k) => k !== page.key))
       diagnostics.push({ severity: 'error', code: issue.code, message: issue.message, path: page.path })
       continue
     }
@@ -897,6 +934,22 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
       })
       continue
     }
+    // The engine's one execution decision (contracts decideExecution), written
+    // into the manifest for the runner to read.
+    const source = atom.source
+    const decision = blockExecution({
+      appId: app.id,
+      packId: source.id,
+      packVersion: source.version,
+      packDigest: source.origin === 'app' ? (appDigest ??= hashPack(app.folder)) : (source.pinnedHash ?? hashPack(source.folder)),
+      atomId: atom.id,
+      moduleHex: hexOf(atom.hash),
+      as: admittedAs.get(source) ?? 'native',
+    })
+    if (decision.mode === 'blocked') {
+      diagnostics.push({ severity: 'error', code: 'EXECUTION_BLOCKED', message: `block type "${type}" (${atomLabel(atom)}) cannot run: ${decision.reason} (its pack id, version or atom id is not one the execution contract takes)`, path: page.path })
+      continue
+    }
     const file = `blocks/${moduleFileName(type, hexOf(atom.hash))}`
     modules.set(file, enc.encode(atom.code))
     const props = manifestProps(atom.manifest)
@@ -904,6 +957,7 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
       blockType: type,
       moduleUrl: file,
       integrity: hexOf(atom.hash),
+      execution: { mode: decision.mode, profile: decision.pin.profile },
       publisher: publisherOf(atom.source.id),
       publisherVerified: false,
       definition: props ? { name: type, props } : { name: type },
@@ -988,6 +1042,30 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   }
   const engineManifest: EngineManifestEntry[] = engineSlots.filter((e): e is EngineManifestEntry => e !== undefined)
 
+  // ── capabilities (5.0) ──────────────────────────────────────────
+  // The capability modules the app uses, with their integrity and the same
+  // execution decision as a block's (capabilities.ts).
+  const appText = [...app.folder.files].filter(([p]) => p.startsWith('app/') && p.endsWith('.json')).map(([, b]) => new TextDecoder().decode(b)).join('\n')
+  const shipped = shipCapabilities(
+    atoms,
+    appText,
+    (atom) =>
+      blockExecution({
+        appId: app.id,
+        packId: atom.source.id,
+        packVersion: atom.source.version,
+        packDigest: atom.source.origin === 'app' ? (appDigest ??= hashPack(app.folder)) : (atom.source.pinnedHash ?? hashPack(atom.source.folder)),
+        atomId: atom.id,
+        moduleHex: (atom.hash ?? '').replace(/^sha256:/, ''),
+        as: admittedAs.get(atom.source) ?? 'native',
+        kind: 'capability',
+      }),
+    (namespace, hex) => `capabilities/${moduleFileName(namespace, hex)}`
+  )
+  diagnostics.push(...shipped.diagnostics)
+  for (const [file, bytes] of shipped.modules) modules.set(file, bytes)
+  const capabilityManifest = shipped.manifest
+
   // ── atom diagnostics ─────────────────────────────────────────────
   // The app's own atoms and the atoms it uses speak at full volume; an unused
   // atom of a pinned pack cannot break this app, so its errors are warnings.
@@ -1020,7 +1098,27 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   // them before their pack's set (`context.icons`).
   const appIcons = appIconsOf(app.folder.files)
   diagnostics.push(...appIconFindings(appIcons))
-  const icons = Object.keys(appIcons.icons).length > 0 ? appIcons.icons : undefined
+  // A pinned pack's own icon set (`atoms/icons/icons.json`, e.g. a pack of
+  // brand marks): the icons the app names reach the blocks the same way, after
+  // the app's own. Only the names the app's documents use, so a page does not
+  // carry a whole set it never draws.
+  const packIcons: Record<string, readonly string[]> = {}
+  for (const dependency of sources.packs) {
+    const bytes = dependency.folder.files.get('atoms/icons/icons.json')
+    if (!bytes) continue
+    let set: unknown
+    try { set = JSON.parse(new TextDecoder().decode(bytes)) } catch { continue }
+    const table = isRecord(set) && isRecord(set['icons']) ? set['icons'] : undefined
+    if (!table) continue
+    for (const [name, drawing] of Object.entries(table)) {
+      if (name in appIcons.icons || name in packIcons || !appText.includes(`"${name}"`)) continue
+      if (!Array.isArray(drawing) || !drawing.every((d) => typeof d === 'string')) continue
+      const clean = sanitizeIconSvg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">${(drawing as string[]).join('')}</svg>`)
+      if (!clean.unreadable && clean.paths.length > 0) packIcons[name] = clean.paths
+    }
+  }
+  const allIcons = { ...packIcons, ...appIcons.icons }
+  const icons = Object.keys(allIcons).length > 0 ? allIcons : undefined
   // The app in a sentence (`app/plan.json` `description`): every page's
   // <meta name="description"> that states none of its own.
   const appDescription = textOf(plan, 'description')
@@ -1135,7 +1233,9 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
     if (!gated) for (const page of [...routes, ...(notFoundPage ? [notFoundPage] : [])]) own[page.key] = hintsOf(page, lang)
     editions.set(lang, { hinted: own, painted: [] })
   }
-  const bootJs = bootScript({ assets: { ...assets0, boot: '' }, router })
+  const lock = (manifest: unknown) => admissionHash('sha256').update(JSON.stringify(manifest)).digest('hex')
+  const bootJs = bootScript({ assets: { ...assets0, boot: '' }, router,
+    manifestLocks: { blocks: lock(blockManifest), engines: lock(engineManifest), ...(capabilityManifest.length ? { capabilities: lock(capabilityManifest) } : {}) } })
   const assets: ShellAssets = { ...assets0, boot: hashedName('assets/boot.js', bootJs) }
   let painted: readonly PaintedPage[] = []
   // The rules every painted page writes the same, linked from every document (static-paint.ts shareFrameStyles).
@@ -1162,6 +1262,16 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
     : documentsIn(toHref)
   // One document per page under path routing, the one shell under hash
   // routing: each with its page's head and its page's first frame.
+  // The shared module shims (host import `kind: 'module'`, e.g. lit-html) no
+  // block of this app imports: neither their files nor their import map
+  // entries are written.
+  const moduleCode = [...modules.values()].map((bytes) => new TextDecoder().decode(bytes))
+  const unusedShims = new Set(
+    blockModuleShims()
+      .filter(({ packages }) => !packages.some((spec) => moduleCode.some((code) => code.includes(`"${spec}"`) || code.includes(`'${spec}'`))))
+      .map(({ shim }) => shim)
+  )
+  const mapText = importMapText(unusedShims)
   const shell = (doc: (typeof documents)[number], csp?: string): Uint8Array => {
     const edition = doc.locale !== undefined ? editions.get(doc.locale) : undefined
     const docPainted = edition ? edition.painted : painted
@@ -1188,6 +1298,7 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
     })
     return enc.encode(
       buildShellHtml({
+        importMapText: mapText,
         title: head.title,
         ...(head.description !== undefined ? { description: head.description } : {}),
         ...(head.canonical !== undefined ? { canonical: head.canonical } : {}),
@@ -1227,9 +1338,20 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   files.set(assets.theme, themeCss)
   for (const [path, bytes] of fontAssets.files) files.set(path, bytes)
   for (const [name, source] of await shimsFor(runtime.embedJs)) files.set(`shims/${name}`, enc.encode(source))
+  // A shared module file (host import `kind: 'module'`, e.g. lit-html) is
+  // written, with its licence, only when a block of this app imports it.
+  for (const { shim } of blockModuleShims()) {
+    if (unusedShims.has(shim)) continue
+    const built = (await moduleShims()).get(shim)
+    if (!built) continue
+    files.set(`shims/${shim}`, enc.encode(built.browser))
+    const { name, version, spdx, text } = built.licence
+    files.set(`LICENSES/${name.replace(/[^a-z0-9.-]/gi, '-')}-${spdx}.txt`, enc.encode(`${name} ${version} (${spdx}), served as shims/${shim} because a block of this app imports it.\n\n${text}`))
+  }
   for (const [file, bytes] of [...modules].sort((a, b) => (a[0] < b[0] ? -1 : 1))) files.set(file, bytes)
   files.set('blocks/manifest.json', json(blockManifest))
   files.set('engines/manifest.json', json(engineManifest))
+  if (capabilityManifest.length) files.set('capabilities/manifest.json', json(capabilityManifest))
 
   // ── each page's words per locale (envelope §2.3): a page fetches only the
   // ids it, its layout and the runner read, its locale's over the default's;
@@ -1396,6 +1518,8 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
     const project = served('pwpack/project.json')
     const paintable = [...routes, ...(notFoundPage ? [notFoundPage] : [])]
     /** The pages of one locale (the app's, in a single-language app), painted as the runner draws them there. */
+    // One sandbox for the whole build, every locale: warm, and ended below.
+    const paint = new PaintSession()
     const paintIn = async (lang: string | undefined): Promise<{ pages: readonly PaintedPage[]; diagnostics: readonly AssembleDiagnostic[] }> => {
       if (!isRecord(project)) return { pages: [], diagnostics: [] }
       const own = lang !== undefined ? localed.receipts.get(lang) : undefined
@@ -1404,6 +1528,7 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
       return paintPages({
         staticJs: runtime.staticJs as string,
         blockManifest,
+        capabilityManifest,
         files,
         // The project as a page in that locale reads it: its locale and its words.
         project: lang !== undefined && locales ? { ...project, locale: lang, messages: catalogueFor(localed.catalogues, locales, lang) } : project,
@@ -1418,11 +1543,15 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
             : {}),
         })),
         toHref: href,
-      })
+      }, paint)
     }
     const langs: (string | undefined)[] = locales ? drawnLocales : [undefined]
     const results = []
-    for (const lang of langs) results.push({ lang, result: await paintIn(lang) })
+    try {
+      for (const lang of langs) results.push({ lang, result: await paintIn(lang) })
+    } finally {
+      paint.dispose()
+    }
     for (const r of results) diagnostics.push(...r.result.diagnostics)
     // A <style> text two or more pages write, sent once — across every locale.
     const shared = shareFrameStyles(results.flatMap((r) => r.result.pages))
@@ -1480,7 +1609,7 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   }
 
   const csp = deriveCsp({
-    importMapText: importMapText(),
+    importMapText: mapText,
     inlineScripts: [
       ...(Object.keys(hinted).length > 0 ? [locales ? PAGE_HINTS_SCRIPT_LOCALES : PAGE_HINTS_SCRIPT] : []),
       ...(firstPaintJson || [...editions.values()].some((e) => e.firstPaintJson) ? [locales ? FIRST_PAINT_SCRIPT_LOCALES : FIRST_PAINT_SCRIPT] : []),

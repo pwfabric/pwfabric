@@ -1,0 +1,314 @@
+{
+  "id": "layout.container",
+  "kind": "block",
+  "version": "1.1.0",
+  "category": "layout",
+  "name": "container",
+  "state": "stable",
+  "knowledge": {
+    "purpose": "Generic flex layout box that arranges its children in a row or column with gap, padding, and alignment",
+    "useCases": [
+      "Group related blocks horizontally or vertically",
+      "Add consistent spacing between siblings without bespoke CSS",
+      "Wrap a child to apply a background or rounded corner"
+    ],
+    "composesWith": [
+      "layout.section",
+      "layout.grid",
+      "container.card",
+      "form.form"
+    ],
+    "antiPatterns": [
+      "Fixed-column responsive layouts — use layout.grid for those",
+      "Section-level page banding — use layout.section for full-bleed regions",
+      "Nesting containers many levels deep just to add margin — flatten the tree"
+    ],
+    "implementation": "Further anti-patterns:\n- Creating an empty container then filling it in a later step — add the container WITH its children inline in one step (an empty + filled pair renders a blank duplicate)\n\nFurther use cases:\n- Split a screen area into balanced left/right or top/bottom regions\n\nStacking law: on xs a row with two or more non-intrinsic children is drawn as a column; set keepRow: true only for ratio compositions where the side-by-side proportion is the design (mosaics, poster grids).\n\nBreakpoint maps: direction, gap, padding, align, justify, wrap, maxWidth and minHeight may each be written as a breakpoint map ({\"xs\": \"column\", \"md\": \"row\"}); the engine resolves it mobile first for the width the page is drawn at, before the container reads it, and the static first paint carries each breakpoint’s value. A breakpoint named above the one drawn leaves the prop at its default there.\nRepeated rows stack too: a row container whose children come from repeat (cards, stat tiles) is drawn as a column on xs like any other row — intended, so a phone never squeezes N cards side by side. For a row that must stay a row on a phone (a strip of small chips, a 2-up stat pair) set keepRow: true, with wrap: true when the items may run onto a second line; tags or filters are such a row: repeat on the container, keepRow and wrap true. Intrinsic children (buttons, badges, chips, icons) never count toward the stacking."
+  },
+  "definition": {
+    "props": [
+      {
+        "name": "direction",
+        "type": "\"row\" | \"column\" | \"row-reverse\" | \"column-reverse\"",
+        "jsonSchema": {
+          "type": "string",
+          "enum": [
+            "row",
+            "column",
+            "row-reverse",
+            "column-reverse"
+          ],
+          "description": "How the children flow: column (default) or row, and their reversed forms. May be a breakpoint map, resolved mobile first for the width the page is drawn at: {\"xs\": \"column\", \"md\": \"row\"} stacks on a phone and sits side by side from 768px."
+        },
+        "bindable": false,
+        "default": "column"
+      },
+      {
+        "name": "gap",
+        "type": "number | string",
+        "jsonSchema": {
+          "type": [
+            "number",
+            "string"
+          ],
+          "description": "Space between children: a number of pixels or a CSS length. Unset → the theme base spacing. May be a breakpoint map, resolved mobile first for the width the page is drawn at: e.g. {\"xs\": 8, \"lg\": 24}."
+        },
+        "bindable": false
+      },
+      {
+        "name": "padding",
+        "type": "number",
+        "jsonSchema": {
+          "type": "number",
+          "description": "Inner padding in px. Defaults to 16 when the container paints a ground or border, to 0 when it only arranges — a pure layout container adds no space of its own. May be a breakpoint map, resolved mobile first for the width the page is drawn at: e.g. {\"xs\": 8, \"lg\": 24}."
+        },
+        "bindable": false
+      },
+      {
+        "name": "align",
+        "type": "\"start\" | \"center\" | \"end\" | \"stretch\" | \"baseline\"",
+        "jsonSchema": {
+          "type": "string",
+          "enum": [
+            "start",
+            "center",
+            "end",
+            "stretch",
+            "baseline"
+          ],
+          "description": "Cross-axis alignment of the children. May be a breakpoint map, resolved mobile first for the width the page is drawn at: e.g. {\"xs\": \"start\", \"md\": \"center\"}."
+        },
+        "bindable": false
+      },
+      {
+        "name": "justify",
+        "type": "\"start\" | \"center\" | \"end\" | \"between\" | \"around\" | \"evenly\"",
+        "jsonSchema": {
+          "type": "string",
+          "enum": [
+            "start",
+            "center",
+            "end",
+            "between",
+            "around",
+            "evenly"
+          ],
+          "description": "Main-axis distribution of the children. May be a breakpoint map, resolved mobile first for the width the page is drawn at: e.g. {\"xs\": \"start\", \"md\": \"center\"}."
+        },
+        "bindable": false
+      },
+      {
+        "name": "wrap",
+        "type": "boolean",
+        "jsonSchema": {
+          "type": "boolean",
+          "description": "A row wraps its children onto more lines instead of shrinking them. May be a breakpoint map, resolved mobile first for the width the page is drawn at: e.g. {\"xs\": true, \"lg\": false}."
+        },
+        "bindable": false
+      },
+      {
+        "name": "backgroundColor",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": false
+      },
+      {
+        "name": "borderRadius",
+        "type": "number | string",
+        "jsonSchema": {
+          "type": [
+            "number",
+            "string"
+          ]
+        },
+        "bindable": false
+      },
+      {
+        "name": "minHeight",
+        "type": "number | string",
+        "jsonSchema": {
+          "type": [
+            "number",
+            "string"
+          ],
+          "description": "The box at least this tall: px or a CSS length. May be a breakpoint map, resolved mobile first for the width the page is drawn at: e.g. {\"xs\": 240, \"lg\": 480}."
+        },
+        "bindable": false
+      },
+      {
+        "name": "maxWidth",
+        "type": "number | string",
+        "jsonSchema": {
+          "type": [
+            "number",
+            "string"
+          ],
+          "description": "The box at most this wide: px or a CSS length. May be a breakpoint map, resolved mobile first for the width the page is drawn at: e.g. {\"xs\": \"100%\", \"lg\": 960}."
+        },
+        "bindable": false
+      },
+      {
+        "name": "center",
+        "type": "boolean",
+        "description": "With maxWidth set, centre the box in its parent (margin 0 auto). false keeps it at the start edge, or lets the block style place it.",
+        "jsonSchema": {
+          "type": "boolean"
+        },
+        "bindable": false,
+        "default": true
+      },
+      {
+        "name": "aspectRatio",
+        "type": "number | string",
+        "description": "CSS aspect-ratio for the box, e.g. '16/9', '4/3', '1/1', '21/9', '3/2', or a number. Sets the ratio without forcing a fixed height.",
+        "jsonSchema": {
+          "type": [
+            "number",
+            "string"
+          ]
+        },
+        "bindable": false
+      },
+      {
+        "name": "backgroundGradient",
+        "type": "string | { from: string; to: string; via?: string; direction?: string; type?: \"linear\" | \"radial\" | \"conic\"; at?: string; angle?: number }",
+        "description": "A gradient painted over backgroundColor, in either of two shapes (section and container take both). An object { from, to, via?, direction?, type?, at?, angle? } whose colour stops may be theme colour roles (primary/accent/background/…), resolved to var(--pw-color-*) so the gradient follows a theme recolour; linear (default, direction e.g. \"135deg\"), radial (an orb or glow, at e.g. \"50% 40%\") or conic (angle in degrees). Or a CSS gradient string (linear-gradient(135deg, var(--pw-color-primary), var(--pw-color-accent))), written as it is. Prefer either over a pinned block.style gradient.",
+        "jsonSchema": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "from": {
+                  "type": "string"
+                },
+                "to": {
+                  "type": "string"
+                },
+                "via": {
+                  "type": "string"
+                },
+                "direction": {
+                  "type": "string"
+                },
+                "type": {
+                  "type": "string",
+                  "enum": [
+                    "linear",
+                    "radial",
+                    "conic"
+                  ]
+                },
+                "at": {
+                  "type": "string"
+                },
+                "angle": {
+                  "type": "number"
+                }
+              },
+              "required": [
+                "from",
+                "to"
+              ]
+            }
+          ]
+        },
+        "bindable": false
+      },
+      {
+        "name": "borderColor",
+        "type": "string",
+        "description": "Border colour; defaults to var(--pw-color-border) when only borderWidth is given.",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": false
+      },
+      {
+        "name": "borderWidth",
+        "type": "number",
+        "description": "Border width in px; defaults to 1 when only borderColor is given.",
+        "jsonSchema": {
+          "type": "number"
+        },
+        "bindable": false
+      },
+      {
+        "name": "keepRow",
+        "type": "boolean",
+        "description": "Exception that keeps the row from turning into a column on xs screens; for ratio compositions. Applied by the runtime.",
+        "jsonSchema": {
+          "type": "boolean"
+        },
+        "bindable": false
+      },
+      {
+        "name": "landmark",
+        "type": "\"header\" | \"main\" | \"footer\" | \"aside\" | \"nav\"",
+        "jsonSchema": {
+          "type": "string",
+          "enum": [
+            "header",
+            "main",
+            "footer",
+            "aside",
+            "nav"
+          ],
+          "description": "The landmark this box is: header (the bar or brand), main (the page content), footer (the legal line), aside, or nav (a group of links that navigates — give it a label). Unset: a plain box. Shell patterns set it; a page has one main."
+        },
+        "bindable": false
+      },
+      {
+        "name": "label",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string",
+          "description": "The landmark's accessible name (aria-label), e.g. Sections. Only with landmark."
+        },
+        "bindable": true
+      },
+      {
+        "name": "current",
+        "type": "boolean",
+        "jsonSchema": {
+          "type": "boolean",
+          "description": "This box is the current item of a sequence (the step the reader is on). Bindable, e.g. \"{{state.step == index + 1}}\": true renders aria-current (currentKind, default step), so the state is not told by colour alone."
+        },
+        "bindable": true
+      },
+      {
+        "name": "currentKind",
+        "type": "\"step\" | \"page\" | \"location\" | \"true\"",
+        "jsonSchema": {
+          "type": "string",
+          "enum": [
+            "step",
+            "page",
+            "location",
+            "true"
+          ],
+          "description": "The aria-current value when current is true. Default step."
+        },
+        "bindable": false
+      }
+    ],
+    "defaultProps": {
+      "direction": "column",
+      "gap": 16
+    },
+    "canHaveChildren": true,
+    "icon": "▢",
+    "traits": [
+      "form-content",
+      "tab-panel",
+      "modal-content"
+    ]
+  },
+  "tags": [
+    "tier:structure"
+  ]
+}

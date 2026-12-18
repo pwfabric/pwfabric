@@ -189,8 +189,26 @@ export function resolveAppearance(
   path = 'app/definitions/appearance.json'
 ): Record<string, unknown> | undefined {
   if (!isRecord(doc)) return undefined
+  const mixed = mixedAppearanceShape(doc)
+  if (mixed) diagnostics.push({ severity: 'error', code: 'APPEARANCE_SHAPE_MIXED', path, message: mixed })
   if (isRecord(doc['config'])) return { ...doc, config: resolveConfig(doc['config'], themes, diagnostics, path) }
   return resolveConfig(doc, themes, diagnostics, path)
+}
+
+/** The configuration members a reference (`{ config }`) carries inside `config`, never beside it. */
+const CONFIG_MEMBERS = ['use', 'theme', 'darkTheme', 'styleVariables', 'keyframes', 'extensions', 'mode', 'brand']
+
+/**
+ * An appearance written as a reference (`{ "config": … }`) with configuration
+ * members beside `config` as well: only `config` is read, so a `use` (or a
+ * theme) beside it is dropped without a word and the page wears the default
+ * palette. The message names what to move; undefined when the shape is clean.
+ */
+export function mixedAppearanceShape(doc: Record<string, unknown>): string | undefined {
+  if (!isRecord(doc['config'])) return undefined
+  const beside = CONFIG_MEMBERS.filter((m) => doc[m] !== undefined)
+  if (beside.length === 0) return undefined
+  return `appearance.json has "config" and also ${beside.map((m) => `"${m}"`).join(', ')} beside it; with "config" present only "config" is read, so ${beside.join(', ')} is ignored. Move ${beside.length === 1 ? 'it' : 'them'} into "config", or drop "config" and write the configuration at the top level`
 }
 
 /** The configuration inside any of the three appearance shapes. */

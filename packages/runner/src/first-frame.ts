@@ -75,6 +75,11 @@ export interface PageContext {
   readonly door: boolean
   /** Who is signed in; `null` in the first frame. */
   readonly user: AccountUser | null
+  /**
+   * The session is not known ({@link FIRST_FRAME_SESSION_UNKNOWN}): the account
+   * control is drawn as `unknown`, neither signed in nor signed out.
+   */
+  readonly accountUnknown?: boolean
   readonly messages: RunnerMessages
   /**
    * Key of the app's own sign-in screen (`project.json` `signInSurfaceId`), when
@@ -133,6 +138,7 @@ export function pageBlocksOf(
     declaration: ctx.navigation?.account,
     door: ctx.door,
     user: ctx.user,
+    unknown: ctx.accountUnknown === true,
     entry: ctx.entry,
     toHref: ctx.toHref,
     messages: ctx.messages,
@@ -231,6 +237,16 @@ export function firstFrameAuthState(door: FirstFrameDoor): ReturnType<typeof aut
 export function firstFrameLocale(project: PwappProject): string {
   return typeof project.locale === 'string' && project.locale ? project.locale : 'en'
 }
+
+/**
+ * THE FIRST FRAME DRAWS NO SESSION. Who is signed in is not known to the
+ * build, so the account control is drawn as `unknown` (apply-auth.ts): no
+ * "Sign in" for a visitor who is signed in, no visitor for one who is not.
+ * The client fills it once the session is known, in the update after
+ * hydration. The build and the hydrating render both set it on the page
+ * context.
+ */
+export const FIRST_FRAME_SESSION_UNKNOWN = true
 
 /** The first frame's account user: nobody. Named so both sides read it from one place. */
 export const FIRST_FRAME_USER: AccountUser | null = accountUserFrom({ appSession: null, bridgeSession: null })

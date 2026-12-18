@@ -142,9 +142,9 @@ export function sha256(bytes: Uint8Array | string): string {
   return createHash('sha256').update(bytes).digest('hex')
 }
 
-/** The root under which a source keeps its atoms: `atoms/` in the canonical layout, `` in the rootless one. */
-export function atomRootOf(source: SourcePack): string {
-  return [...source.folder.files.keys()].some((p) => p.startsWith('atoms/')) ? 'atoms/' : ''
+/** Canonical atom root shared by all pack sources. */
+export function atomRootOf(_source: SourcePack): string {
+  return 'atoms/'
 }
 
 /** The compiler's view of a source: atom files keyed by their path below the atom root. */
@@ -152,11 +152,7 @@ export function compileTreeOf(source: SourcePack): Record<string, Uint8Array> {
   const root = atomRootOf(source)
   const tree: Record<string, Uint8Array> = {}
   for (const [path, bytes] of source.folder.files) {
-    if (root) {
-      if (path.startsWith(root)) tree[path.slice(root.length)] = bytes
-    } else if (path !== 'pwpack.json' && !path.startsWith('app/')) {
-      tree[path] = bytes
-    }
+    if (path.startsWith(root)) tree[path.slice(root.length)] = bytes
   }
   return tree
 }

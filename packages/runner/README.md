@@ -176,8 +176,7 @@ nothing), then PUTs it with the signed-in user's own token.
 Renders a PWFabric surface anywhere, with the same renderer as `@pwfabric/runtime`. Two modes:
 **thin** fetches the surface and its render grants from an API; **fat** renders
 an inline surface, its block bundles and appearance fully offline, with no
-backend. A `data-pw-surface` auto-loader is wired on load. This is what
-`@pwfabric/embed` was; that package is now a deprecated shim of this one.
+backend. A `data-pw-surface` auto-loader is wired on load. Use `@pwfabric/runner/embed` for the renderer.
 
 ```bash
 pnpm add @pwfabric/runner react react-dom
@@ -188,7 +187,7 @@ pnpm add @pwfabric/runner react react-dom
 | Import | Contents |
 |--------|----------|
 | `@pwfabric/runner/embed` | `PWFabric` (also the default export: `{ render, renderFat, loadThin, autoload }`), `renderFat`, `fatCoreOptions`, `loadThin`, `grantsToDescriptors`, `buildFatHtml`, `loadBlocks`, `mountSurface`, `autoload`, and the types (`EmbedMode`, `EmbedSource`, `RenderFatOptions`, `LoadThinOptions`, …) |
-| `@pwfabric/runner/embed.js` | The self-contained browser bundle `dist/embed.js`, for a `<script>` or a host that ships it as a file. It also seeds the globals blocks import (`__pwfabric_*`), among them the old `@pwfabric/authoring` one, from a compatibility module (`defineBlock`; `@pwfabric/authoring` is frozen and removed in 5.0) |
+| `@pwfabric/runner/embed.js` | The self-contained browser bundle `dist/embed.js`, for a `<script>` or a host that ships it as a file. It also seeds the globals blocks import (`__pwfabric_*`). Since 5.0 there is no `@pwfabric/authoring` global: a block declares its props in `manifest.json` |
 | `@pwfabric/runner/static.js` | The same renderer with React's string renderer, `dist/static.js`: a build evaluates it in an isolated context to write each page's first frame as HTML (`PWFabricStatic.registerBlocks`, `renderStatic`; pwapp-format section 2.5). It never ships to a visitor |
 
 ## Licence

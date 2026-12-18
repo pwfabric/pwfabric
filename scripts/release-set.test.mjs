@@ -2,7 +2,7 @@
 import assert from 'node:assert/strict'
 import { test } from 'node:test'
 import { currentLatest, decide } from './release-promote.mjs'
-import { CLI, FROZEN, cliFloor, compare, floorPlan, tagFromInputs, parseTag, planRelease, readPackages } from './release-set.mjs'
+import { CLI, cliFloor, compare, floorPlan, tagFromInputs, parseTag, planRelease, readPackages } from './release-set.mjs'
 
 const core = (v) =>
   ['contracts', 'core', 'runtime', 'runner', 'compiler', 'pack', 'embed'].map((n) => ({
@@ -78,26 +78,13 @@ test('compare', () => {
   assert.equal(compare('4.2.0', '4.2.0'), 0)
 })
 
-test('a frozen package is in no release and does not hold the lockstep back', () => {
-  const frozen = { name: '@pwfabric/authoring', version: '4.3.1', dir: 'packages/authoring', deps: {} }
-  assert.deepEqual(FROZEN, ['@pwfabric/authoring'])
-  const all = [...pkgs('4.4.0', '4.4.0', '4.4.0'), frozen]
-  const p = planRelease('v4.4.0', false, all)
-  assert.deepEqual(p.packages.sort(), core('4.4.0').map((c) => c.name).sort())
-  assert.equal(p.coreVersion, '4.4.0')
-  assert.equal(cliFloor(all), '4.4.0')
-  assert.deepEqual(planRelease('cli@4.4.0', false, all).packages, ['@pwfabric/cli'])
-  // frozen first in the list changes nothing
-  assert.equal(planRelease('v4.4.0', false, [frozen, ...pkgs('4.4.0', '4.4.0', '4.4.0')]).coreVersion, '4.4.0')
-})
-
 test('this repository: a tag for its own versions plans cleanly', () => {
   const packages = readPackages()
   const coreV = packages.find((p) => p.name === '@pwfabric/core').version
   const cliV = packages.find((p) => p.name === '@pwfabric/cli').version
   const plan = planRelease(`v${coreV}`, coreV.includes('-'), packages)
-  assert.equal(plan.packages.length, packages.length - 2)
-  assert.ok(!plan.packages.includes('@pwfabric/authoring'))
+  assert.equal(plan.packages.length, packages.length - 1)
+  assert.ok(!packages.some((p) => p.name === '@pwfabric/authoring' || p.name === '@pwfabric/embed'))
   assert.ok(!plan.packages.includes(CLI))
   assert.deepEqual(planRelease(`cli@${cliV}`, cliV.includes('-'), packages).packages, ['@pwfabric/cli'])
 })

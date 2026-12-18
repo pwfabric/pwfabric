@@ -1,0 +1,110 @@
+{
+  "id": "feedback.toast",
+  "kind": "block",
+  "version": "1.1.0",
+  "category": "feedback",
+  "name": "toast",
+  "state": "stable",
+  "knowledge": {
+    "purpose": "In-flow notification banner that conveys a success, info, warning, or error message",
+    "useCases": [
+      "Confirmation after a form is saved",
+      "Inline warning about an incomplete step",
+      "Error message on a failed action"
+    ],
+    "composesWith": [
+      "form.form",
+      "container.card",
+      "control.button"
+    ],
+    "antiPatterns": [
+      "Persistent page-top strip — use a layout.section with the line of text at the top of the page",
+      "Blocking confirmation — a toast is transient and never waits for an answer",
+      "Compact status label — use control.badge"
+    ],
+    "implementation": "Further use cases:\n- Informational tip placed within page content"
+  },
+  "definition": {
+    "props": [
+      {
+        "name": "variant",
+        "type": "\"success\" | \"info\" | \"warning\" | \"error\"",
+        "jsonSchema": {
+          "type": "string",
+          "enum": [
+            "success",
+            "info",
+            "warning",
+            "error"
+          ]
+        },
+        "bindable": false,
+        "default": "info"
+      },
+      {
+        "name": "title",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": true,
+        "default": ""
+      },
+      {
+        "name": "message",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": true,
+        "default": ""
+      },
+      {
+        "name": "dismissible",
+        "type": "boolean",
+        "jsonSchema": {
+          "type": "boolean"
+        },
+        "bindable": false,
+        "default": true
+      },
+      {
+        "name": "icon",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string",
+          "description": "Name of a leading icon: one the app draws in app/icons, else the shared icon set. Empty picks a per-variant default: success=check, info/warning=bell, error=x."
+        },
+        "bindable": true,
+        "default": ""
+      }
+    ],
+    "events": [
+      {
+        "name": "block:click",
+        "description": "The visitor pressed the block or one of its items (a link, an action, a choice); the payload names which."
+      }
+    ],
+    "defaultProps": {
+      "variant": "info",
+      "title": "",
+      "message": "",
+      "dismissible": true,
+      "icon": ""
+    },
+    "canHaveChildren": false,
+    "icon": "◧",
+    "traits": [
+      "modal-content"
+    ],
+    "messages": [
+      {
+        "id": "ui.dismiss",
+        "when": "dismissible"
+      }
+    ]
+  },
+  "tags": [
+    "tier:widget"
+  ]
+}

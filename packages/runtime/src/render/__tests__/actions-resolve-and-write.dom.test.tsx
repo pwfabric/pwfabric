@@ -155,6 +155,34 @@ describe('#5 a behavior action is resolved against the page when it fires', () =
     expect(assign).toHaveBeenCalledTimes(1)
     expect(assign).toHaveBeenCalledWith('#/dish?id=4')
   })
+
+  it('a navigate with target "_top" loads the document: the host\'s in-place swap is not asked', async () => {
+    const onNavigateAction = vi.fn(() => true)
+    render(
+      <DataBoundSurfaceRenderer
+        surface={page([{ type: 'navigate', url: '/other/', target: '_top' }])}
+        components={components}
+        onNavigateAction={onNavigateAction}
+      />
+    )
+    await click('go')
+    expect(onNavigateAction).not.toHaveBeenCalled()
+    expect(assign).toHaveBeenCalledWith('/other/')
+  })
+
+  it('a navigate without a target (or "_self") is still offered to the host first', async () => {
+    const onNavigateAction = vi.fn(() => true)
+    render(
+      <DataBoundSurfaceRenderer
+        surface={page([{ type: 'navigate', url: '/other/', target: '_self' }])}
+        components={components}
+        onNavigateAction={onNavigateAction}
+      />
+    )
+    await click('go')
+    expect(onNavigateAction).toHaveBeenCalledWith('/other/')
+    expect(assign).not.toHaveBeenCalled()
+  })
 })
 
 // ============================================================

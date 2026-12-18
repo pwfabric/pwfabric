@@ -59,6 +59,8 @@ export interface RouterHandle {
    * names a page this app does not have. Never guesses.
    */
   current(): string | null
+  /** Check the address without consuming a pending navigation. */
+  isCurrent?(key: string): boolean
   /**
    * The query the current location carries, without the `?` — `location.search`
    * in path mode, the `?…` inside `#/<key>?…` in hash mode. The runner seeds
@@ -394,8 +396,14 @@ function createHashRouter(pages: readonly string[], entry: string, locales?: Rou
    */
   const inPageAddress = (anchor: string): string => (anchor === '' ? shownRoute : `${shownRoute}#${anchor}`)
 
+  let detach: (() => void) | undefined
   return {
     mode: 'hash',
+    isCurrent(key) {
+      if (!location.hash) return key === entry
+      const target = routeOf(location.hash)
+      return resolved === key && (target === null || target === resolvedId())
+    },
     // Hash mode: the pathname IS the shell and never changes per page.
     base: location.pathname,
     current() {
@@ -446,8 +454,10 @@ function createHashRouter(pages: readonly string[], entry: string, locales?: Rou
     },
     anchored: () => anchoredBy(hashAnchorOf(location.hash)),
     follow: followAsLink,
+    stop() { detach?.(); detach = undefined },
     start(onChange) {
-      window.addEventListener('hashchange', () => {
+      detach?.()
+      const onLocation = () => {
         // A BARE in-page anchor (`#contact-form`) that did not come from a
         // click — a `navigate` action's `location.assign`, a typed fragment.
         // It is not a route, so nothing re-renders (that would discard the
@@ -484,8 +494,8 @@ function createHashRouter(pages: readonly string[], entry: string, locales?: Rou
           return
         }
         onChange()
-      })
-      document.addEventListener('click', (ev) => {
+      }
+      const onClick = (ev: MouseEvent) => {
         const link = ownLinkFromClick(ev)
         if (link === null) return
         const written = link.getAttribute('href') ?? ''
@@ -510,7 +520,13 @@ function createHashRouter(pages: readonly string[], entry: string, locales?: Rou
         // that page, and dropping it is how a row link lands at the top of a
         // record the reader asked one section of.
         location.hash = `${locales ? hrefIn(shownLocale, stray.key) : `#/${stray.key}`}${stray.suffix}`
-      })
+      }
+      window.addEventListener('hashchange', onLocation)
+      document.addEventListener('click', onClick)
+      detach = () => {
+        window.removeEventListener('hashchange', onLocation)
+        document.removeEventListener('click', onClick)
+      }
     },
   }
 }
@@ -585,8 +601,10 @@ function createPathRouter(
   /** The page this router last resolved — what the DOM currently shows. */
   let resolved: string | null = null
 
+  let detach: (() => void) | undefined
   return {
     mode: 'path',
+    isCurrent: key => keyOfPath(location.pathname) === key,
     base: base === '' ? '/' : `${base}/`,
     current() {
       const found = pageOfPath(location.pathname)
@@ -606,11 +624,13 @@ function createPathRouter(
     },
     anchored: () => anchoredBy(location.hash.startsWith('#') ? location.hash.slice(1) : null),
     follow: followAsLink,
+    stop() { detach?.(); detach = undefined },
     start(onChange) {
-      window.addEventListener('popstate', () => {
+      detach?.()
+      const onLocation = () => {
         announceLocation()
         onChange()
-      })
+      }
       // Link interception: a same-origin link naming ONE OF THIS APP'S PAGES
       // (or the base itself, the entry page) navigates via pushState instead
       // of a full document load. Any other address is the browser's — even one
@@ -618,7 +638,7 @@ function createPathRouter(
       // site serves (a blog, a sibling app, a file), and taking every path
       // rendered those as this app's not-found page. The host answers them,
       // with its own 404 page when nothing is there.
-      document.addEventListener('click', (ev) => {
+      const onClick = (ev: MouseEvent) => {
         const anchor = ownLinkFromClick(ev)
         if (anchor === null) return
         const written = anchor.getAttribute('href') ?? ''
@@ -677,7 +697,13 @@ function createPathRouter(
           return
         }
         onChange()
-      })
+      }
+      window.addEventListener('popstate', onLocation)
+      document.addEventListener('click', onClick)
+      detach = () => {
+        window.removeEventListener('popstate', onLocation)
+        document.removeEventListener('click', onClick)
+      }
     },
   }
 }

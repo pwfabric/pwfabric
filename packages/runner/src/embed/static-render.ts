@@ -30,7 +30,8 @@
 import './embed-global.js'
 import * as React from 'react'
 import { renderToString } from 'react-dom/server'
-import { BlockModuleLoader } from '@pwfabric/runtime'
+import { BlockModuleLoader, componentFromMount, inlineMountChildrenOf, isMountModule, registerCapability } from '@pwfabric/runtime'
+import type { CapabilityModule } from '@pwfabric/contracts'
 import type { BlockDefinition } from '@pwfabric/core'
 import type { RenderableSurface } from '@pwfabric/runtime'
 import { createSurfaceElement } from './render-core.js'
@@ -60,6 +61,15 @@ export interface StaticRenderResult {
 let failures = new Map<string, string>()
 
 /**
+ * Block types left out of the page's HTML: an empty place the browser fills.
+ * React never needs it (a throw inside the block's `<Suspense>` already leaves
+ * a client-rendered boundary); a string renderer with no such boundary
+ * (preact-render-to-string) throws the whole page, so the page is written
+ * again without the block that threw.
+ */
+let leftOut = new Set<string>()
+
+/**
  * The component, called through a function that records a throw against its
  * block type. Calling the component from inside another function component
  * keeps its hooks where they were; the markup is the component's own.
@@ -70,6 +80,7 @@ function recording(blockType: string, component: unknown): unknown {
   // A class component cannot be called; it is rendered as it is.
   if ((Component as { prototype?: { isReactComponent?: unknown } }).prototype?.isReactComponent) return component
   const wrapped = (props: unknown): React.ReactNode => {
+    if (leftOut.has(blockType)) return null
     try {
       return Component(props)
     } catch (err) {
@@ -82,10 +93,22 @@ function recording(blockType: string, component: unknown): unknown {
   return wrapped
 }
 
+/** Puts each capability module on the page (5.0), so the first frame's expressions can call its helpers. */
+export function registerCapabilities(list: readonly { readonly namespace: string; readonly module: Record<string, unknown> }[]): void {
+  for (const { namespace, module } of list) {
+    try {
+      registerCapability(namespace, module as CapabilityModule)
+    } catch {
+      // A namespace the build refused never reaches here.
+    }
+  }
+}
+
 /** Puts each block module in the block loader, as a browser that loaded it would. */
 export function registerBlocks(blocks: readonly StaticBlock[]): void {
   for (const { blockType, module } of blocks) {
-    const component = module['Component'] ?? module['default'] ?? module['component'] ?? module['render']
+    // A framework-neutral block (`mount`) draws its first frame from `html()`.
+    const component = isMountModule(module) ? componentFromMount(module) : module['Component'] ?? module['default'] ?? module['component'] ?? module['render']
     if (typeof component !== 'function') continue
     const definition = module['definition']
     BlockModuleLoader.register(blockType, {
@@ -93,6 +116,19 @@ export function registerBlocks(blocks: readonly StaticBlock[]): void {
       definition: definition && typeof definition === 'object' ? (definition as BlockDefinition) : null,
     })
   }
+}
+
+/**
+ * A stylesheet's text as written. `<style>` is raw text to the HTML parser:
+ * an entity in it is not decoded, so `[aria-disabled=&quot;true&quot;]` is a
+ * selector that matches nothing. React writes the text as it is; a string
+ * renderer that escapes it (preact-render-to-string) is undone here. `&lt;`
+ * stays escaped, so no text can close the element early.
+ */
+export function rawStyleText(html: string): string {
+  return html.replace(/(<style\b[^>]*>)([^<]*)(<\/style>)/g, (_m, open: string, css: string, close: string) =>
+    open + css.replace(/&quot;|&#39;|&#x27;|&gt;|&amp;/g, (e) => ({ '&quot;': '"', '&#39;': "'", '&#x27;': "'", '&gt;': '>', '&amp;': '&' })[e] as string) + close
+  )
 }
 
 /**
@@ -108,11 +144,24 @@ export function renderStatic(surface: RenderableSurface, options: EmbedOptions):
   // failure is reported once, by block type, in `failed`.
   const error = console.error
   console.error = (): void => {}
+  leftOut = new Set()
   let html: string
   try {
-    html = renderToString(createSurfaceElement(fatCoreOptions(fatOptionsOf(surface, options))))
+    const write = (): string => inlineMountChildrenOf(() => renderToString(createSurfaceElement(fatCoreOptions(fatOptionsOf(surface, options)))))
+    for (;;) {
+      try {
+        html = write()
+        break
+      } catch (err) {
+        // The page threw: written again without each block that did, while that names a new one.
+        const before = leftOut.size
+        for (const blockType of failures.keys()) leftOut.add(blockType)
+        if (leftOut.size === before) throw err
+      }
+    }
   } finally {
     console.error = error
+    leftOut = new Set()
   }
-  return { html, failed: [...failures].map(([blockType, message]) => ({ blockType, message })) }
+  return { html: rawStyleText(html), failed: [...failures].map(([blockType, message]) => ({ blockType, message })) }
 }

@@ -157,10 +157,11 @@ export type SurfaceAction =
   | { readonly type: 'refreshAll' }
   | { readonly type: 'showBlock'; readonly blockId: string }
   | { readonly type: 'hideBlock'; readonly blockId: string }
-  | { readonly type: 'navigate'; readonly url: string }
+  | { readonly type: 'navigate'; readonly url: string; readonly target?: '_self' | '_top' }
   /** Save a file through a connection with the visitor's token (see the contracts schema, `download`). */
   | DownloadAction
   | WriteAction
+  | CapabilityRunAction
   | AuthAction
 
 // ============================================================
@@ -260,8 +261,23 @@ export interface WriteAction {
   readonly op: 'create' | 'update' | 'delete'
   readonly id?: string | number
   readonly values?: Readonly<Record<string, unknown>>
+  /**
+   * The HTTP verb of the write, when the server's is not the default
+   * (`POST` to create, `PATCH` to update, `DELETE` to delete). Over HTTP only:
+   * an `entity` source writes through its store.
+   */
+  readonly method?: 'POST' | 'PUT' | 'PATCH' | 'DELETE'
+  /**
+   * An address under the source's endpoint (`answer`, `/answer?force=1`): the
+   * request goes to `<endpoint>[/<id>]/<path>`, so `POST <endpoint>/<id>/answer`
+   * is `{ op: 'update', id, method: 'POST', path: 'answer' }`. It never leaves
+   * the source's own origin, and a `..` segment is refused.
+   */
+  readonly path?: string
   readonly statusKeys?: {
     readonly loading?: string
+    /** Where the upload's progress goes while a file is sent: a number, 0 to 100. */
+    readonly progress?: string
     readonly success?: string
     readonly error?: string
     readonly reason?: string
@@ -278,6 +294,24 @@ export interface WriteAction {
   readonly onSuccess?: readonly SurfaceAction[]
 }
 
+/** Run an action of a capability module (5.0; see the contracts schema, `capability`). */
+export interface CapabilityRunAction {
+  readonly type: 'capability'
+  /** The capability's namespace. */
+  readonly capability: string
+  /** The action's name in that module. */
+  readonly action: string
+  readonly input?: Readonly<Record<string, unknown>>
+  /** State key set `true` while the action runs. */
+  readonly loadingKey?: string
+  /** State key that receives the reason when it fails; cleared when it starts. */
+  readonly errorKey?: string
+  /** State key that receives the action's JSON result. */
+  readonly resultKey?: string
+  /** Page actions run in order once it succeeded; they may read `result`. */
+  readonly onSuccess?: readonly SurfaceAction[]
+}
+
 /**
  * What a block's `action` prop may hold: one action, or a list run in order
  * on the block's click (`block:click`) — never on its other events.
@@ -286,7 +320,7 @@ export type BlockActionProp = SurfaceAction | readonly SurfaceAction[]
 
 /**
  * A behavior stored on a published surface — maps an event trigger to one or more actions.
- * The `event` field accepts canonical colon form (`block:click`) or legacy dot form
+ * The `event` field accepts canonical colon form (`block:click`) only
  * (`surface.load`) — normalized at match time by `canonicalizeEventType`.
  */
 export interface RuntimeBehavior {

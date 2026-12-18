@@ -1,0 +1,13 @@
+{
+  "v": "1.0",
+  "atom": "quantity_card",
+  "kind": "block",
+  "profile": "compute-js/1",
+  "required": [
+    "quantity_read",
+    "quantity_set"
+  ],
+  "optional": [
+    "quantity_hint"
+  ]
+}

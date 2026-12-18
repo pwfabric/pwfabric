@@ -1,0 +1,198 @@
+{
+  "id": "layout.bottom-bar",
+  "kind": "block",
+  "version": "0.3.0",
+  "category": "layout",
+  "name": "bottom-bar",
+  "state": "experimental",
+  "knowledge": {
+    "purpose": "Shell block: pins the primary destinations — one per real destination, at most five, never padded to fill the bar — to the BOTTOM edge of the screen; every destination carries an icon AND a label. It stays in place while scrolling and reserves its own height in the flow, so it never covers the page's last band.",
+    "useCases": [
+      "Primary navigation in a narrow-screen-first tool (the bottom-bar shell)",
+      "Switching sections in a one-handed field/mobile app",
+      "The form the persistent left rail TURNS INTO on a narrow screen"
+    ],
+    "composesWith": [
+      "layout.container",
+      "layout.grid",
+      "control.link"
+    ],
+    "antiPatterns": [
+      "Adding a sixth destination — the schema stops at 5; six destinations are a menu, not a bar",
+      "Dropping the label and leaving the icon alone — an icon's meaning is a learned assumption; the label declares it",
+      "Using it as a footer — a footer is read and scrolls, a bottom bar navigates and stays fixed",
+      "Authoring `account` in a receipt or pattern — the runner injects the real visitor; a hand-written one is a fake session"
+    ],
+    "implementation": "Further anti-patterns:\n- Repeating the same destination in the top bar — a destination in two places makes it unclear which is right\n\nAccount target: with `account` injected, the bar still holds at most 5 targets and the account is always the last. An item routing to `account.profileHref` (compared as routes: trailing slash, query and in-page anchor ignored; a `#/page` hash route is read as `/page`) is removed and its label reused for the account target and the sheet's Profile entry (precedence for that entry: folded tab label, then account.profileLabel, then \"Profile\"); otherwise, a full bar gives its 5th slot to the account. Tapping opens a bottom sheet (scrim, 44px targets, safe-area padding) with name + email, Profile, links and Sign out — a sheet rather than a jump to the profile page, so sign-out is never hidden behind a page the app may not have. While a fixed bar is mounted it publishes `--pw-bottom-bar-height: <height>px` and `data-pw-bottom-bar-height` on the document root so host overlays can sit above it. Actions: payload.action {type: \"auth:signIn\" | \"auth:signOut\"}.\nSKIP LINK: none, by design. Place the bottom bar AFTER the page in the receipt: it is fixed to the screen's bottom, and in keyboard order it then comes after the page, so a keyboard visitor reaches the page first; there is nothing to skip. The frame's skip link lives on the bar before the page — the navbar's skipTo on wider screens.\nFOCUS NOT OBSCURED: while a fixed bar is shown the document keeps its height as scroll-padding-bottom, so a field or link the keyboard moves to is scrolled into view above the bar, never under it (WCAG 2.4.11)."
+  },
+  "definition": {
+    "props": [
+      {
+        "name": "items",
+        "type": "array",
+        "jsonSchema": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "href": {
+                "type": "string"
+              },
+              "icon": {
+                "type": "string"
+              },
+              "match": {
+                "type": "string",
+                "enum": [
+                  "exact",
+                  "prefix"
+                ],
+                "description": "exact (default): current only on its own address. prefix: also marks the section on every page below it (\"/guides\" on \"/guides/records\"); aria-current=\"page\" stays on the exact page."
+              }
+            },
+            "required": [
+              "label"
+            ]
+          },
+          "description": "Navigation destinations: [{label, href?, icon?}] — 3 to 5, each icon + label. The bar draws the first five."
+        },
+        "bindable": true,
+        "default": []
+      },
+      {
+        "name": "activeHref",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string",
+          "description": "href of the currently active destination — the matching item gets aria-current=\"page\"."
+        },
+        "bindable": true
+      },
+      {
+        "name": "position",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string",
+          "enum": [
+            "fixed",
+            "static"
+          ],
+          "description": "fixed: pinned to the viewport bottom (the real shell behaviour). static: stays in flow — for an editor/preview canvas."
+        },
+        "bindable": false,
+        "default": "fixed"
+      },
+      {
+        "name": "height",
+        "type": "number",
+        "jsonSchema": {
+          "type": "number",
+          "description": "Bar height (px). The space reserved in flow is the same value."
+        },
+        "bindable": false,
+        "default": 60
+      },
+      {
+        "name": "ariaLabel",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string",
+          "description": "Accessible name of the nav element."
+        },
+        "bindable": true
+      },
+      {
+        "name": "account",
+        "type": "{state: 'signed-in' | 'signed-out', name?, email?, avatarSrc?, profileHref?, profileLabel?, links?: [{label, href}], signInLabel?, signOutLabel?}",
+        "jsonSchema": {
+          "type": "object",
+          "properties": {
+            "state": {
+              "type": "string",
+              "enum": [
+                "signed-in",
+                "signed-out",
+                "unknown"
+              ]
+            },
+            "name": {
+              "type": "string"
+            },
+            "email": {
+              "type": "string"
+            },
+            "avatarSrc": {
+              "type": "string"
+            },
+            "profileHref": {
+              "type": "string"
+            },
+            "profileLabel": {
+              "type": "string"
+            },
+            "links": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string"
+                  },
+                  "href": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "label",
+                  "href"
+                ]
+              }
+            },
+            "signInLabel": {
+              "type": "string"
+            },
+            "signOutLabel": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "description": "The published app's visitor, INJECTED BY THE RUNNER — do not author it. Rendered as the LAST target (avatar + label; \"Sign in\" when signed out) and opens a bottom sheet with profile, links and sign out. A destination whose href equals profileHref (trailing slash / query ignored) is folded into it, keeping its label; otherwise the account takes the 5th slot."
+        },
+        "bindable": false
+      }
+    ],
+    "events": [
+      {
+        "name": "block:click",
+        "description": "The visitor pressed the block or one of its items (a link, an action, a choice); the payload names which."
+      }
+    ],
+    "defaultProps": {
+      "items": [],
+      "position": "fixed",
+      "height": 60
+    },
+    "canHaveChildren": false,
+    "messages": [
+      {
+        "id": "ui.nav.bottom",
+        "prop": "ariaLabel"
+      },
+      {
+        "id": "ui.account.menu",
+        "when": "account"
+      }
+    ],
+    "traits": [
+      "chrome"
+    ]
+  },
+  "tags": [
+    "tier:structure"
+  ]
+}

@@ -29,7 +29,7 @@ async function codeOf(p: Promise<unknown>): Promise<string> {
   throw new Error('expected a PackError')
 }
 
-const ID = '{"id":"x","version":"1"}'
+const ID = '{"id":"x","version":"1","runtime":"5","formatVersion":"1.3"}'
 const packOf = (paths: string[]): PackFolder => {
   const files = new Map<string, Uint8Array>([['pwpack.json', new TextEncoder().encode(ID)]])
   for (const p of paths) files.set(p, new Uint8Array([1]))
@@ -120,7 +120,7 @@ describe('validatePack — media provenance that is invalid', () => {
 })
 
 describe('validatePack — documentation files', () => {
-  const id = { id: 'x', version: '1' }
+  const id = { id: 'x', version: '1',runtime:'5',formatVersion:'1.3' }
 
   it('treats Markdown directly in atoms/ or a family directory as documentation', () => {
     const v = withIdentity(id, { 'atoms/README.md': '#', 'atoms/blocks/NOTES.md': '#', 'atoms/blocks/a/b/component.tsx': 'x' })
@@ -131,7 +131,7 @@ describe('validatePack — documentation files', () => {
   it('treats Markdown in a rootless family directory as documentation', () => {
     const v = withIdentity(id, { 'blocks/README.md': '#', 'blocks/a/b/component.tsx': 'x' })
     expect(codes(v, 'info')).toEqual(['DOC_FILE'])
-    expect(codes(v, 'warning')).toEqual(['LAYOUT_ROOTLESS'])
+    expect(codes(v, 'error')).toEqual(['LAYOUT_ROOTLESS'])
   })
 
   it('accepts LICENSE, NOTICE and README.md at the root without a finding', () => {

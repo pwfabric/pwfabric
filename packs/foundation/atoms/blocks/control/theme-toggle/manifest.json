@@ -1,0 +1,96 @@
+{
+  "id": "control.theme-toggle",
+  "kind": "block",
+  "version": "1.2.0",
+  "category": "control",
+  "name": "theme-toggle",
+  "state": "stable",
+  "knowledge": {
+    "purpose": "Lets the visitor choose light, dark or the device scheme for the whole app; the choice is kept for their next visit.",
+    "useCases": [
+      "A light/dark button in the top bar (the default icon form)",
+      "Appearance setting on an account or settings page (segmented, with words)",
+      "Footer control on a documentation site"
+    ],
+    "composesWith": [
+      "layout.navbar",
+      "layout.container",
+      "layout.section"
+    ],
+    "antiPatterns": [
+      "Two theme toggles on one page",
+      "Switching the theme of one section: it sets the whole app",
+      "Writing the choice into state or a form: the host keeps it",
+      "variant select: kept only so older apps validate, it draws the icon button; leave variant unset in a bar"
+    ],
+    "implementation": "DEFAULT (variant icon): ONE ICON BUTTON, 36px square, 44px on a phone or touch screen, so it fits a 390px navbar beside the brand and the menu button at every width. Its icon is the current choice (sun, moon, screen); a press moves to the next (Light → Dark → System → Light; Light ↔ Dark with showSystem: false). Its accessible name and tooltip are the app's words, \"{ui.colorScheme}: {current choice}\" (ui.colorScheme, ui.colorScheme.light / .dark / .system). variant segmented: a group of radios side by side, for a settings page where the words help; showLabels: false draws icons only, and up to 640px the segments are icons anyway. variant select is no longer a list: it draws the icon button, and exists only so apps that set it still validate. It reads context.colorScheme and calls context.setColorScheme; the host stores the choice and applies it before the first paint. The first frame and the hydrating render say \"system\", so the first render never depends on the stored choice. In the editor it shows the current scheme and does not switch."
+  },
+  "definition": {
+    "props": [
+      {
+        "name": "showSystem",
+        "type": "boolean",
+        "jsonSchema": {
+          "type": "boolean",
+          "description": "Offer System (follow the device) beside Light and Dark."
+        },
+        "bindable": false,
+        "default": true
+      },
+      {
+        "name": "showLabels",
+        "type": "boolean",
+        "jsonSchema": {
+          "type": "boolean",
+          "description": "segmented only: write each choice beside its icon. false: icons only; the words stay the accessible names."
+        },
+        "bindable": false,
+        "default": true
+      },
+      {
+        "name": "variant",
+        "type": "\"icon\" | \"segmented\" | \"select\"",
+        "description": "icon (default): one icon button that shows the current choice and moves to the next on a press; fits any bar at any width. segmented: the choices side by side, for a settings page. select: only for older apps, draws the icon button.",
+        "jsonSchema": {
+          "type": "string",
+          "enum": [
+            "icon",
+            "segmented",
+            "select"
+          ],
+          "description": "icon (default): one icon button that shows the current choice and moves to the next on a press; fits any bar at any width. segmented: the choices side by side, for a settings page. select: only for older apps, draws the icon button."
+        },
+        "bindable": false,
+        "default": "icon"
+      }
+    ],
+    "defaultProps": {
+      "showSystem": true,
+      "showLabels": true
+    },
+    "canHaveChildren": false,
+    "icon": "◐",
+    "traits": [
+      "nav-utility",
+      "chrome"
+    ],
+    "messages": [
+      {
+        "id": "ui.colorScheme"
+      },
+      {
+        "id": "ui.colorScheme.light"
+      },
+      {
+        "id": "ui.colorScheme.dark"
+      },
+      {
+        "id": "ui.colorScheme.system",
+        "when": "showSystem"
+      }
+    ]
+  },
+  "tags": [
+    "tier:structure"
+  ]
+}

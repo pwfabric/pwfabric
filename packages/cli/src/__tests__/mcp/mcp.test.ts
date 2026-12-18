@@ -48,10 +48,10 @@ describe('pwf mcp', () => {
   it('tells every client what it is and lists the tools with their schemas', async () => {
     const client = await connect()
     expect(client.getInstructions()).toBe(SERVER_INSTRUCTIONS)
-    // No download address for a foundation: the first-party packs are not published openly.
-    expect(SERVER_INSTRUCTIONS).toContain('pass its id @pwpack/foundation')
+    // The foundation (Apache-2.0) ships with pwf: no download to look for.
+    expect(SERVER_INSTRUCTIONS).toContain('ships with pwf: leave foundation out')
     expect(SERVER_INSTRUCTIONS).not.toContain('github.com/pwfabric/packs')
-    expect(SERVER_INSTRUCTIONS).toContain('instead of searching for a download')
+    expect(SERVER_INSTRUCTIONS).toContain('the pwf tools and the foundation pack (@pwpack/foundation) are open source (Apache-2.0)')
     expect(SERVER_INSTRUCTIONS).toContain('writes every word')
     expect(SERVER_INSTRUCTIONS).toContain('pwf dev')
     // The licence as it is: Apache-2.0 tools, a source-available engine, no check made here.
@@ -60,7 +60,7 @@ describe('pwf mcp', () => {
     expect(SERVER_INSTRUCTIONS).not.toMatch(/open engine/i)
     expect(SERVER_INSTRUCTIONS).not.toMatch(/open packs/i)
     // Packs are separate works: the first-party ones are proprietary, never called BSL.
-    expect(SERVER_INSTRUCTIONS).toContain('the licensor\'s first-party packs (@pwpack/foundation, @pwpack/widgets) are proprietary and available only to PhiWebs subscribers and commercial licensees, not under the grant below')
+    expect(SERVER_INSTRUCTIONS).toContain('the licensor\'s other first-party packs (such as @pwpack/phiwebs/widgets) come from the PhiWebs market under their own terms')
     expect(SERVER_INSTRUCTIONS).not.toMatch(/packs[^.]*are source-available/i)
     // The licence never stops the work; a commercial production use is told once what it needs.
     expect(SERVER_INSTRUCTIONS).toContain('the licence is never a reason to stop that work')

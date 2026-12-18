@@ -7,7 +7,6 @@
  *  - `errors.ts`              — `PWFabricError` hierarchy
  *  - `observability/logger.ts`— `ConsoleLogger` structured logger
  *  - `observability/tracer.ts`— trace context + spans + header propagation
- *  - `monitoring/metrics.ts`  — metrics state + Web-Vital ratings
  *  - `blocks/layout-schema.ts`— responsive layout schema + cascade helpers
  *
  * @module @pwfabric/core/__tests__/core-breadth
@@ -20,7 +19,6 @@ import { // logger.ts
   PWFabricError, CoreValidationError, NotFoundError, UnauthorizedError, ForbiddenError, // observability
   ConsoleLogger, createObservabilityLogger, createTraceContext, createChildContext, createSpan, extractTraceId, injectTraceId, // blocks/layout-schema
   resolveResponsiveValue, resolveSpanAtBreakpoint, getColumnsAtBreakpoint, getBreakpointForWidth } from '../index.js'
-import { DEFAULT_BUDGET, createMetricsState, getRating } from '../monitoring/index.js'
 import { responsiveNumberSchema, responsiveBooleanSchema, blockLayoutSchema } from '../schemas.js'
 
 // ============================================================
@@ -313,38 +311,6 @@ describe('tracer', () => {
   })
 })
 
-// ============================================================
-// monitoring/metrics.ts
-// ============================================================
-
-describe('monitoring metrics', () => {
-  it('createMetricsState seeds null web vitals and the default budget', () => {
-    const state = createMetricsState()
-    expect(state.webVitals.LCP).toBeNull()
-    expect(state.timings).toEqual([])
-    expect(state.renders).toEqual([])
-    expect(state.budget).toEqual(DEFAULT_BUDGET)
-  })
-
-  it('createMetricsState merges a partial budget override', () => {
-    const state = createMetricsState({ LCP: 1000 })
-    expect(state.budget.LCP).toBe(1000)
-    // Non-overridden keys keep their defaults.
-    expect(state.budget.CLS).toBe(DEFAULT_BUDGET.CLS)
-  })
-
-  it('getRating classifies LCP values across all three bands', () => {
-    expect(getRating('LCP', 2000)).toBe('good')
-    expect(getRating('LCP', 3000)).toBe('needs-improvement')
-    expect(getRating('LCP', 5000)).toBe('poor')
-  })
-
-  it('getRating classifies CLS and INP correctly', () => {
-    expect(getRating('CLS', 0.05)).toBe('good')
-    expect(getRating('CLS', 0.2)).toBe('needs-improvement')
-    expect(getRating('INP', 600)).toBe('poor')
-  })
-})
 
 // ============================================================
 // blocks/layout-schema.ts

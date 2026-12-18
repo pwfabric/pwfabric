@@ -1,2 +1,4 @@
 packages:
   - 'packages/*'
+  - 'packs'
+  - 'tools/isolated-block'

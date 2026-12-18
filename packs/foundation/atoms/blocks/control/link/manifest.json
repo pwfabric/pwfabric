@@ -1,0 +1,180 @@
+{
+  "id": "control.link",
+  "kind": "block",
+  "version": "1.2.0",
+  "category": "control",
+  "name": "link",
+  "state": "stable",
+  "knowledge": {
+    "purpose": "Inline hyperlink for text-flow navigation (internal route or external URL)",
+    "useCases": [
+      "In-line cross-reference inside a paragraph",
+      "Footer link list",
+      "Breadcrumb segment"
+    ],
+    "composesWith": [
+      "text.text",
+      "text.heading",
+      "control.breadcrumb",
+      "layout.navbar"
+    ],
+    "antiPatterns": [
+      "Primary call-to-action — use control.button",
+      "Form submit — use control.button (type=submit)",
+      "Block-level clickable area — wrap a layout.container with a navigation rule"
+    ],
+    "implementation": "Further use cases:\n- External documentation pointer"
+  },
+  "definition": {
+    "props": [
+      {
+        "name": "href",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": true
+      },
+      {
+        "name": "text",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": true,
+        "default": ""
+      },
+      {
+        "name": "target",
+        "type": "\"_self\" | \"_blank\" | \"_parent\" | \"_top\"",
+        "jsonSchema": {
+          "type": "string",
+          "enum": [
+            "_self",
+            "_blank",
+            "_parent",
+            "_top"
+          ]
+        },
+        "bindable": false,
+        "default": "_self"
+      },
+      {
+        "name": "color",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": false
+      },
+      {
+        "name": "underline",
+        "type": "\"always\" | \"hover\" | \"none\"",
+        "jsonSchema": {
+          "type": "string",
+          "enum": [
+            "always",
+            "hover",
+            "none"
+          ]
+        },
+        "bindable": false,
+        "default": "always"
+      },
+      {
+        "name": "fontSize",
+        "type": "number",
+        "jsonSchema": {
+          "type": "number",
+          "minimum": 8,
+          "maximum": 96
+        },
+        "bindable": false
+      },
+      {
+        "name": "fontWeight",
+        "type": "\"normal\" | \"medium\" | \"semibold\" | \"bold\"",
+        "jsonSchema": {
+          "type": "string",
+          "enum": [
+            "normal",
+            "medium",
+            "semibold",
+            "bold"
+          ]
+        },
+        "bindable": false
+      },
+      {
+        "name": "external",
+        "type": "boolean",
+        "jsonSchema": {
+          "type": "boolean",
+          "description": "true → opens in a new tab (target=_blank + rel)."
+        },
+        "bindable": false
+      },
+      {
+        "name": "icon",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string",
+          "description": "Icon name, drawn beside the text: one the app draws in app/icons, else the shared icon set."
+        },
+        "bindable": true
+      },
+      {
+        "name": "ariaLabel",
+        "type": "string",
+        "description": "Screen-reader label, for when the visible text is not enough.",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": true
+      },
+      {
+        "name": "current",
+        "type": "boolean",
+        "jsonSchema": {
+          "type": "boolean",
+          "description": "This link names the page in view (a nav item): aria-current=\"page\", drawn semibold on a tint of its own ink. Bindable: \"{{item.active}}\"."
+        },
+        "bindable": true
+      },
+      {
+        "name": "display",
+        "type": "\"inline\" | \"block\"",
+        "description": "inline (default): the link sits in the line of text around it. block: the link is a line of its own, as tall as its own line height — a standalone link in a column (a table of contents, a footer list).",
+        "jsonSchema": {
+          "type": "string",
+          "enum": [
+            "inline",
+            "block"
+          ]
+        },
+        "bindable": false,
+        "default": "inline"
+      }
+    ],
+    "events": [
+      {
+        "name": "block:click",
+        "description": "The visitor pressed the block or one of its items (a link, an action, a choice); the payload names which."
+      }
+    ],
+    "defaultProps": {
+      "text": "",
+      "target": "_self",
+      "underline": "always"
+    },
+    "canHaveChildren": false,
+    "icon": "🔗",
+    "traits": [
+      "inline",
+      "nav-action"
+    ]
+  },
+  "tags": [
+    "tier:content"
+  ]
+}

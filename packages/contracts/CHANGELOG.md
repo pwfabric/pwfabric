@@ -1,5 +1,33 @@
 # @pwfabric/contracts
 
+## 5.0.0
+
+### Breaking changes
+
+- Surface blocks take `repeatEmpty` and `repeatLoading` beside `repeat`.
+
+- `pwpack.json` `category` is one of seven kinds of pack (`PWPACK_CATEGORIES`: foundation, widgets, themes, patterns, connectors, capabilities, solutions); any other value is invalid.
+- `RUNTIME_CONTRACT` is `"5.0"`. A pack binds with `pwpack.json` `"runtime": "5"`; a pack of runtime 4 is refused (`RUNTIME_UNSUPPORTED`).
+- `classifyAtom` and `classifyPackPath` read the canonical layout only: atoms under `atoms/`, shared code under `atoms/lib/`. The rootless layout (`blocks/…`, root `lib/`) classifies as nothing.
+- A behavior's `event` is `<namespace>:<name>` only (`block:click`); the dotted 4.x form is refused by the schema.
+
+### Added
+
+- The capability module (`capability-module.ts`): a capability atom names a `namespace` and exports `helpers` (pure functions called as `{{<namespace>.<helper>(…)}}`) and `actions` (run by `{ "type": "capability", "capability", "action", "input", "resultKey", "loadingKey", "errorKey", "onSuccess" }`, a new surface action). `CapabilityModuleDescriptor` is what a build ships.
+- A capability atom's id is `capability.<name>` (it was `platform/<name>`).
+- `ExecutionProfile` gains `native` (the host's own realm, only with `mode: 'trusted'`); execution identities take real pack and atom names (`@pwpack/<publisher>/<name>`, `form.file-dropzone`) and prerelease versions. `DynamicBlockDescriptor.execution` carries the build's decision.
+- `InteractionRequest.key`: the idempotency key of a write.
+- The framework-neutral block module (`block-module.ts`): `BlockMount` (`mount(el, props, ctx)` returning `{ update?, unmount? }`), `BlockFirstFrame` (`html(props, ctx)`), `BlockMountContext` (`blockId`, `blockType`, `locale`, `interactive`, `word`, `emit`, `signal`, `placeChildren`). A block need not be a React component.
+- `definition.events` in a block manifest (`BlockEvent`: `name`, `description`, `payload?`): the events a block emits.
+- `AppInteraction` and its types (`app-interaction.ts`): the Interaction 1.0 contract an app instance offers an agent (observe, invoke at a revision, subscribe).
+- `decideExecution` and the execution types (`isolation.ts`): a host-owned, fail-closed decision (`trusted`, `isolated`, `blocked`) for executable pack content against exact host pins.
+- The `navigate` action takes an optional `target`: `"_top"` loads the address as a document (a page's own document, with its own head and policy) instead of swapping the page in place; `"_self"` or absent keeps the existing behaviour.
+- The `write` action takes `method` and `path`, and its `statusKeys` take `progress` (see `@pwfabric/runtime`).
+
+### Fixed
+
+- A page that binds `platform/entities` no longer drops the layout's `formBindings`: they are concatenated, the layout's first, and the page's binding of a form id both declare wins. The layout's write-only sources were fetched (POSTed) at every load.
+
 ## 4.4.0
 
 Prereleases 4.4.0-next.1 and -next.2 were published to GitHub Packages.

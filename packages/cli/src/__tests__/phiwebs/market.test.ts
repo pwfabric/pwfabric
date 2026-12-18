@@ -35,7 +35,7 @@ const update = (a: ParsedArgs, io: CommandIO, d?: PacksDeps) => guard('update', 
 async function version(id: string, v: string, releasedAt: string, extra: Record<string, unknown> = {}, files: Record<string, string> = {}): Promise<FakeVersion & { hash: string }> {
   const listed = (extra['engines'] as { pwfabric?: string } | undefined)?.pwfabric
   const pack = packFromRecord({
-    'pwpack.json': JSON.stringify({ id, version: v, ...extra }),
+    'pwpack.json': JSON.stringify({ id, version: v, runtime:'5',formatVersion:'1.3', ...extra }),
     'atoms/blocks/content/card/component.tsx': 'export default 1\n',
     ...files,
   })
@@ -286,6 +286,21 @@ describe('pwf update', () => {
     expect(w.market.downloads.map((d) => d.version)).toEqual(['1.0.0', '1.0.5'])
   })
 
+  it('judges a listed runtime before engines: a version for another runtime is skipped, even when engines admits all', async () => {
+    const packs = {
+      [CARDS]: [
+        await version(CARDS, '1.0.0', '2026-01-01T00:00:00.000Z'),
+        await version(CARDS, '1.0.5', '2026-02-01T00:00:00.000Z'),
+        { ...(await version(CARDS, '1.1.0', '2026-03-01T00:00:00.000Z')), engines: '*', runtime: '99' },
+      ],
+    }
+    const w = await world({ packs })
+    expect(await add(args([`${CARDS}@1.0.0`]), capture(w.app, w.env).io)).toBe(0)
+    const c = capture(w.app, w.env)
+    expect(await update(args(), c.io), c.text()).toBe(0)
+    expect((await identityOf(w)).packs.find((p) => p.id === CARDS)?.version).toBe('1.0.5')
+  })
+
   it('leaves the pin and says why when no newer licensed version runs on this engine', async () => {
     const excl = { engines: { pwfabric: '>=99 <100' } }
     const packs = { [CARDS]: [await version(CARDS, '1.0.0', '2026-01-01T00:00:00.000Z'), await version(CARDS, '1.1.0', '2026-03-01T00:00:00.000Z', excl)] }
@@ -338,7 +353,7 @@ describe('pwf update', () => {
     const manifest = (id: string) => JSON.stringify({ id, definition: { props: [{ name: 'title' }] } })
     const packs = {
       [CARDS]: [
-        await version(CARDS, '1.0.0', '2026-01-01T00:00:00.000Z', {}, { 'atoms/blocks/content/card/manifest.json': manifest('content.card'), 'atoms/blocks/content/old/manifest.json': manifest('content.old') }),
+        await version(CARDS, '1.0.0', '2026-01-01T00:00:00.000Z', {}, { 'atoms/blocks/content/card/manifest.json': manifest('content.card'), 'atoms/blocks/content/old/manifest.json': manifest('content.old'), 'atoms/blocks/content/old/component.tsx': 'export default 1\n' }),
         await version(CARDS, '1.1.0', '2026-03-01T00:00:00.000Z', {}, { 'atoms/blocks/content/card/manifest.json': manifest('content.card') }),
       ],
     }

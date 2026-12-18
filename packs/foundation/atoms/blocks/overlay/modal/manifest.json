@@ -1,0 +1,197 @@
+{
+  "id": "overlay.modal",
+  "kind": "block",
+  "version": "1.2.0",
+  "category": "overlay",
+  "name": "modal",
+  "state": "stable",
+  "knowledge": {
+    "purpose": "Centered dialog overlay that traps focus and obscures the page until dismissed",
+    "useCases": [
+      "Confirm a destructive action (delete, leave page)",
+      "Quick create / edit form without leaving the page",
+      "Image lightbox"
+    ],
+    "composesWith": [
+      "form.form",
+      "control.button",
+      "text.heading",
+      "text.text",
+      "media.image",
+      "layout.container",
+      "text.alert"
+    ],
+    "antiPatterns": [
+      "Long browsing flow — navigate to a dedicated surface",
+      "Inline notification — use text.alert or a toast",
+      "Persistent side panel — use overlay.drawer"
+    ],
+    "implementation": "Further use cases:\n- Onboarding step dialog\nON A PHONE: presentation \"auto\" (the default) draws the dialog as a bottom sheet up to 640px — the drawer's bottom placement, full width, rounded top corners, at most 90% of the screen tall — and a centred dialog above. Focus trap, Escape, the scrim and the close button are the same in both. Set \"dialog\" to keep it centred everywhere (a short confirmation).\nOPENED BY A LINK: openOnQuery \"new\" keeps the dialog open while the address has ?new=1, so a menu action or a pasted link opens a short create task over its list page (an in-app link to ?new=1 opens it without a reload). Closing it (Escape, the close button, the scrim) takes the parameter out of the address; other parameters and the hash stay."
+  },
+  "definition": {
+    "props": [
+      {
+        "name": "title",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": true
+      },
+      {
+        "name": "size",
+        "type": "\"sm\" | \"md\" | \"lg\" | \"xl\" | \"full\"",
+        "jsonSchema": {
+          "type": "string",
+          "enum": [
+            "sm",
+            "md",
+            "lg",
+            "xl",
+            "full"
+          ]
+        },
+        "bindable": false,
+        "default": "md"
+      },
+      {
+        "name": "presentation",
+        "type": "\"auto\" | \"dialog\" | \"sheet\"",
+        "jsonSchema": {
+          "type": "string",
+          "enum": [
+            "auto",
+            "dialog",
+            "sheet"
+          ],
+          "description": "auto (default): on a phone (up to 640px) the dialog is a sheet rising from the bottom edge, full width, within the thumb's reach; above, a centred dialog. sheet: a sheet at every width. dialog: always centred. A full-size modal is never a sheet."
+        },
+        "bindable": false,
+        "default": "auto"
+      },
+      {
+        "name": "closeOnOverlayClick",
+        "type": "boolean",
+        "jsonSchema": {
+          "type": "boolean"
+        },
+        "bindable": false,
+        "default": true
+      },
+      {
+        "name": "closeOnEscape",
+        "type": "boolean",
+        "jsonSchema": {
+          "type": "boolean"
+        },
+        "bindable": false,
+        "default": true
+      },
+      {
+        "name": "showCloseButton",
+        "type": "boolean",
+        "jsonSchema": {
+          "type": "boolean"
+        },
+        "bindable": false,
+        "default": true
+      },
+      {
+        "name": "defaultOpen",
+        "type": "boolean",
+        "jsonSchema": {
+          "type": "boolean",
+          "description": "Whether it starts open on first render."
+        },
+        "bindable": false,
+        "default": false
+      },
+      {
+        "name": "triggerLabel",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string",
+          "description": "Text of the button that opens the dialog. Falls back to the title; no button is drawn without either. With a bound open (the dialog is opened from elsewhere) only an explicit triggerLabel draws a button."
+        },
+        "bindable": true
+      },
+      {
+        "name": "triggerVariant",
+        "type": "\"primary\" | \"secondary\" | \"accent\" | \"outline\" | \"ghost\" | \"destructive\"",
+        "jsonSchema": {
+          "type": "string",
+          "enum": [
+            "primary",
+            "secondary",
+            "accent",
+            "outline",
+            "ghost",
+            "destructive"
+          ],
+          "description": "Look of the built-in trigger button — the same variants as control.button (a secondary action beside a primary one)."
+        },
+        "bindable": false,
+        "default": "primary"
+      },
+      {
+        "name": "open",
+        "type": "boolean",
+        "jsonSchema": {
+          "type": [
+            "boolean",
+            "string"
+          ],
+          "description": "Open state from the page: bind {{state.<key>}} (the same key as stateKey). A button elsewhere opens the dialog with {type:\"setState\", key, value:true}; writing false (e.g. after a form saves) closes it."
+        },
+        "bindable": true
+      },
+      {
+        "name": "openOnQuery",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string",
+          "description": "An address parameter that opens the dialog: with openOnQuery \"new\" it is open while the page address has ?new=1 (any value), also when the parameter appears later (back/forward; an in-app link). Closing removes the parameter from the address and keeps the other parameters and the hash. Unset, the address plays no part."
+        },
+        "bindable": false
+      },
+      {
+        "name": "stateKey",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string",
+          "description": "State key the modal writes true on open and false on close (its own trigger, close button, Escape, overlay click) — so {{state.<key>}} always matches what the visitor sees."
+        },
+        "bindable": false
+      }
+    ],
+    "events": [
+      {
+        "name": "block:click",
+        "description": "The visitor pressed the block or one of its items (a link, an action, a choice); the payload names which."
+      }
+    ],
+    "defaultProps": {
+      "size": "md",
+      "closeOnOverlayClick": true,
+      "closeOnEscape": true,
+      "showCloseButton": true,
+      "triggerVariant": "primary",
+      "presentation": "auto"
+    },
+    "canHaveChildren": true,
+    "icon": "◻",
+    "traits": [],
+    "allowedChildTraits": [
+      "modal-content"
+    ],
+    "messages": [
+      {
+        "id": "ui.close",
+        "when": "showCloseButton"
+      }
+    ]
+  },
+  "tags": [
+    "tier:widget"
+  ]
+}

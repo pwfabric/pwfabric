@@ -13,6 +13,15 @@ import {
 const page = (key: string, blocks: unknown[]) => ({ key, path: `app/surfaces/${key}.receipt.json`, receipt: { blocks } })
 
 describe('checkBlockIds', () => {
+  it('refuses a repeat that is a list or anything but an expression', () => {
+    const page = (repeat: unknown) => ({ path: 'app/surfaces/home.receipt.json', receipt: { blocks: [{ id: 'list', type: 'container', repeat, children: [{ id: 'row', type: 'text', props: {} }] }] } })
+    const listed = checkBlockIds(page([{ title: 'a' }, { title: 'b' }]))
+    expect(listed.map((i) => i.code)).toEqual(['BLOCK_REPEAT_INVALID'])
+    expect(listed[0]?.message).toContain('blocks[0].repeat is a list')
+    expect(checkBlockIds(page(null)).map((i) => i.code)).toEqual(['BLOCK_REPEAT_INVALID'])
+    expect(checkBlockIds(page('{{state.items}}'))).toEqual([])
+  })
+
   it('finds an id used twice on one page, nested and as written, naming both paths', () => {
     const issues = checkBlockIds(
       page('home', [
@@ -45,7 +54,7 @@ describe('checkBlockTypes', () => {
     expect(blockTypeFirstUses(pages).map(([t, p]) => `${t}@${p.key}`)).toEqual(['alpha@about', 'text@home', 'zeta@home'])
     expect(checkBlockTypes(pages, (t) => t === 'text')).toEqual([
       { severity: 'error', code: UNKNOWN_BLOCK_TYPE, path: 'app/surfaces/about.receipt.json', message: 'page "about" places a block of type "alpha", which neither the app nor its pinned packs define' },
-      { severity: 'error', code: UNKNOWN_BLOCK_TYPE, path: 'app/surfaces/home.receipt.json', message: 'page "home" places a block of type "zeta", which neither the app nor its pinned packs define' },
+      { severity: 'error', code: UNKNOWN_BLOCK_TYPE, path: 'app/surfaces/home.receipt.json', message: 'page "home" places a block of type "zeta", which neither the app nor its pinned packs define (so do 1 other page: "about")' },
     ])
   })
 

@@ -92,7 +92,7 @@ function isPlatformOrigin(url: string, platformApiOrigin: string | undefined): b
   if (!platformApiOrigin) return false
   try {
     // A relative endpoint is same-document, which is our own by definition.
-    if (!/^[a-z][a-z0-9+.-]*:\/\//i.test(url)) return true
+    if (isHostless(url)) return true
     return new URL(url).origin === new URL(platformApiOrigin).origin
   } catch {
     return false
@@ -100,23 +100,112 @@ function isPlatformOrigin(url: string, platformApiOrigin: string | undefined): b
 }
 
 /**
+ * Does `url` name no host: a path (`/api/x`, `x`, `?q=1`) the document's own
+ * origin answers? A scheme (`https:`) or `//host` names one.
+ */
+function isHostless(url: string): boolean {
+  return !/^[a-z][a-z0-9+.-]*:/i.test(url) && !/^[/\\]{2}/.test(url)
+}
+
+/**
+ * The fetch credentials mode of one request. The platform's own origin
+ * authenticates by cookie (`include`). An address with no host is the page's
+ * own origin, and a cookie the host set for it (an HttpOnly session, say)
+ * must ride along: `same-origin`. Every other origin never receives one.
+ */
+function credentialsFor(url: string, platformApiOrigin: string | undefined): RequestCredentials {
+  if (isPlatformOrigin(url, platformApiOrigin)) return 'include'
+  return isHostless(url) ? 'same-origin' : 'omit'
+}
+
+/**
  * What a non-OK response says about itself: `{ error: { code, message } }`
- * when it is our API (or anyone keeping the same envelope), nothing when the
- * body is absent, not JSON, or not that shape. Never throws — a refusal
- * without a readable body is still a refusal with a status.
+ * when it is our API (or anyone keeping the same envelope), `{ error: "text" }`
+ * when the server keeps it short, nothing when the body is absent, not JSON,
+ * or not that shape. Never throws — a refusal without a readable body is
+ * still a refusal with a status.
  */
 async function readRefusal(response: Response): Promise<{ code?: string; message?: string }> {
   try {
-    const body = (await response.json()) as { error?: { code?: unknown; message?: unknown } } | null
+    const body = (await response.json()) as { error?: unknown } | null
     const error = body?.error
+    if (typeof error === 'string') return error.trim() ? { message: error.trim() } : {}
     if (!error || typeof error !== 'object') return {}
+    const fields = error as { code?: unknown; message?: unknown }
     return {
-      ...(typeof error.code === 'string' ? { code: error.code } : {}),
-      ...(typeof error.message === 'string' && error.message ? { message: error.message } : {}),
+      ...(typeof fields.code === 'string' ? { code: fields.code } : {}),
+      ...(typeof fields.message === 'string' && fields.message ? { message: fields.message } : {}),
     }
   } catch {
     return {}
   }
+}
+
+/**
+ * A request with a `FormData` body sent over `XMLHttpRequest`, the one way a
+ * browser reports how much of an upload has gone, and its answer as a
+ * `Response` so the caller reads it like any other. Cookies follow the
+ * request's `credentials` mode; an abort of `signal` cancels the request.
+ */
+function uploadWithProgress(url: string, init: RequestInit, onProgress: (fraction: number) => void): Promise<Response> {
+  return new Promise<Response>((resolve, reject) => {
+    const xhr = new XMLHttpRequest()
+    const signal = init.signal ?? undefined
+    const aborted = (): Error => Object.assign(new Error('Request was aborted'), { name: 'AbortError' })
+    if (signal?.aborted) return reject(aborted())
+    xhr.open(init.method ?? 'POST', url)
+    xhr.withCredentials = init.credentials === 'include'
+    for (const [name, value] of Object.entries((init.headers ?? {}) as Record<string, string>)) xhr.setRequestHeader(name, value)
+    xhr.responseType = 'text'
+    if (xhr.upload) {
+      xhr.upload.onprogress = (e: ProgressEvent) => {
+        if (e.lengthComputable && e.total > 0) onProgress(Math.min(1, e.loaded / e.total))
+      }
+    }
+    const onAbort = (): void => xhr.abort()
+    signal?.addEventListener('abort', onAbort, { once: true })
+    const done = (): void => signal?.removeEventListener('abort', onAbort)
+    xhr.onload = () => {
+      done()
+      onProgress(1)
+      const headers = new Headers()
+      for (const line of xhr.getAllResponseHeaders().trim().split(/\r?\n/)) {
+        const at = line.indexOf(':')
+        if (at > 0) headers.append(line.slice(0, at).trim(), line.slice(at + 1).trim())
+      }
+      const bodiless = xhr.status === 204 || xhr.status === 205 || xhr.status === 304
+      resolve(new Response(bodiless ? null : xhr.responseText, { status: xhr.status, statusText: xhr.statusText, headers }))
+    }
+    xhr.onerror = () => {
+      done()
+      reject(new TypeError('Network request failed'))
+    }
+    xhr.ontimeout = xhr.onerror
+    xhr.onabort = () => {
+      done()
+      reject(aborted())
+    }
+    xhr.send(init.body as XMLHttpRequestBodyInit)
+  })
+}
+
+/**
+ * `path` under `base` (a write that names its own address). It stays under the
+ * source's address: `..` or `.` as a segment is refused, as is a path that
+ * names a host. A query string in `path` is kept, and one already on `base` is
+ * moved behind it.
+ */
+export function underAddress(base: string, path: string): string {
+  const tail = path.replace(/^\/+/, '')
+  const [segments = ''] = tail.split(/[?#]/, 1)
+  if (/^[a-z][a-z0-9+.-]*:/i.test(segments) || segments.split('/').some((s) => s === '..' || s === '.' || s.toLowerCase() === '%2e%2e')) {
+    throw new Error(`The write's path "${path}" must stay under the source's address`)
+  }
+  const at = base.search(/[?#]/)
+  const head = (at >= 0 ? base.slice(0, at) : base).replace(/\/+$/, '')
+  const rest = at >= 0 ? base.slice(at) : ''
+  const suffix = tail.slice(segments.length)
+  return `${head}/${segments}${suffix}${suffix === '' ? rest : suffix.startsWith('?') && rest.startsWith('?') ? `&${rest.slice(1)}` : ''}`
 }
 
 function pluck(body: unknown, path: string | undefined): unknown {
@@ -399,17 +488,21 @@ export class DataService implements DataServiceInterface {
     // One record of the collection, when the call names it. The source's
     // address is the collection; `<collection>/<id>` is how the platform (and
     // every REST API worth the name) addresses a row of it.
-    const url =
+    const recordUrl =
       options?.recordId !== undefined
         ? `${collection.replace(/\/+$/, '')}/${encodeURIComponent(options.recordId)}`
         : serverQuery
           ? withListParams(collection, source.query)
           : collection
+    const url = options?.path !== undefined ? underAddress(recordUrl, options.path) : recordUrl
     const headers: Record<string, string> = {
       'Content-Type': 'application/json',
       ...source.headers,
       ...options?.headers,
     }
+    // A multipart body names its own boundary: the browser writes the header.
+    const multipart = typeof FormData !== 'undefined' && options?.body instanceof FormData
+    if (multipart) for (const name of Object.keys(headers)) if (name.toLowerCase() === 'content-type') delete headers[name]
 
     // call it AS THE SIGNED-IN USER.
     //
@@ -435,16 +528,16 @@ export class DataService implements DataServiceInterface {
     const requestInit: RequestInit = {
       method,
       headers,
-      // Explicit on both sides. Our own API authenticates by cookie and is
-      // cross-origin from a published app, so it needs `include`; anyone
-      // else's endpoint must never receive one, and leaving this to fetch's
-      // `'same-origin'` default would be a decision nobody wrote down.
-      credentials: isPlatformOrigin(url, this.config.platformApiOrigin) ? 'include' : 'omit',
+      // Explicit on every side. Our own API authenticates by cookie and is
+      // cross-origin from a published app, so it needs `include`; an address
+      // with no host is the page's own origin and gets `same-origin`; anyone
+      // else's endpoint must never receive a cookie.
+      credentials: credentialsFor(url, this.config.platformApiOrigin),
       ...(options?.signal ? { signal: options.signal } : {}),
     }
 
     if (options?.body && method !== 'GET') {
-      requestInit.body = JSON.stringify(options.body)
+      requestInit.body = multipart ? (options.body as FormData) : JSON.stringify(options.body)
     }
 
     // Apply timeout if configured and no external signal provided
@@ -452,7 +545,10 @@ export class DataService implements DataServiceInterface {
       requestInit.signal = AbortSignal.timeout(timeout)
     }
 
-    const response = await fetch(url, requestInit)
+    const response =
+      multipart && options?.onProgress && typeof XMLHttpRequest !== 'undefined'
+        ? await uploadWithProgress(url, requestInit, options.onProgress)
+        : await fetch(url, requestInit)
 
     if (!response.ok) {
       // The server's own words travel with the refusal. Our API answers

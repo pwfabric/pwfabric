@@ -1,0 +1,74 @@
+{
+  "id": "layout.spacer",
+  "kind": "block",
+  "version": "1.0.0",
+  "category": "layout",
+  "name": "spacer",
+  "state": "stable",
+  "knowledge": {
+    "purpose": "Empty block that holds a set amount of space, vertically or horizontally, on the theme's spacing scale",
+    "useCases": [
+      "One larger pause between two groups in a column whose gap is otherwise even",
+      "Push a trailing item away from the one before it in a row by a fixed amount",
+      "A breathing space above a closing call to action that differs by screen width"
+    ],
+    "composesWith": [
+      "layout.container",
+      "layout.section",
+      "container.card"
+    ],
+    "antiPatterns": [
+      "Even space between every child — set gap on the parent container instead",
+      "Pushing an item to the far end of a row — use justify on the container (between, end)",
+      "Inner space of a box — use padding on the container, section or card",
+      "A visible line between groups — use control.divider"
+    ],
+    "implementation": "Size: a spacing token of the theme — xs, sm, md, lg, xl, xxl (the appearance spacing scale, --pw-space-*) or base (--pw-spacing-base, the space every layout block falls back to) — or a number of pixels, or a CSS length (\"2.5rem\"). Prefer a token: it follows the theme. The same scale the theme's spacing group declares; container, section and grid gap/padding take numbers and lengths the same way.\nAxis: vertical (default) holds height and takes the width of its line; horizontal holds width and is exactly that wide in a row (block sizing: fill for vertical, intrinsic for horizontal). The other dimension is 0, so the block never adds a line of its own; a flex parent cannot shrink it.\nResponsive: size and axis may be a breakpoint map, resolved mobile first for the width the page is drawn at, e.g. {\"xs\": \"md\", \"lg\": \"xxl\"}; the static first paint carries each breakpoint's value.\nIt is aria-hidden and draws no word: a screen reader skips it."
+  },
+  "definition": {
+    "props": [
+      {
+        "name": "size",
+        "type": "\"xs\" | \"sm\" | \"md\" | \"lg\" | \"xl\" | \"xxl\" | \"base\" | number | string",
+        "jsonSchema": {
+          "type": [
+            "number",
+            "string"
+          ],
+          "minimum": 0,
+          "description": "The space held: a theme spacing token (xs, sm, md, lg, xl, xxl, base), a number of pixels or a CSS length. May be a breakpoint map, resolved mobile first for the width the page is drawn at: e.g. {\"xs\": \"md\", \"lg\": \"xxl\"}."
+        },
+        "bindable": false,
+        "default": "md"
+      },
+      {
+        "name": "axis",
+        "type": "\"vertical\" | \"horizontal\"",
+        "jsonSchema": {
+          "type": "string",
+          "enum": [
+            "vertical",
+            "horizontal"
+          ],
+          "description": "vertical (default) holds height between blocks above and below; horizontal holds width between blocks side by side. May be a breakpoint map, e.g. {\"xs\": \"vertical\", \"md\": \"horizontal\"} for a row that stacks on a phone."
+        },
+        "bindable": false,
+        "default": "vertical"
+      }
+    ],
+    "defaultProps": {
+      "size": "md",
+      "axis": "vertical"
+    },
+    "canHaveChildren": false,
+    "icon": "↕",
+    "traits": [
+      "form-content",
+      "tab-panel",
+      "modal-content"
+    ]
+  },
+  "tags": [
+    "tier:structure"
+  ]
+}

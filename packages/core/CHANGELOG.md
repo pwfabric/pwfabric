@@ -1,5 +1,13 @@
 # @pwfabric/core
 
+## 5.0.0
+
+### Breaking changes
+
+- `@pwfabric/core/monitoring` (Web Vitals observers, metric budgets) is removed: no page or host used it; an app that reports Web Vitals adds a plan script.
+- Host imports have a second kind, `module`: a library served as one shared file the browser fetches only when a block imports it (`HostImport.package`, `blockModuleShims()`, `blockGlobalShimFiles()`). The first is `lit-html` with `class-map`, `style-map`, `repeat`, `if-defined`, `live` and `ref` (no `unsafe-html`).
+- `BLOCK_HOST_IMPORTS` no longer lists `@pwfabric/authoring`: no page seeds `__pwfabric_sdk`. A block declares its props in `manifest.json`.
+
 ## 4.4.0
 
 Prereleases 4.4.0-next.1 and -next.2 were published to GitHub Packages.

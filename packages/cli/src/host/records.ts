@@ -117,12 +117,17 @@ function prepared(
   return result.fields
 }
 
-/** The words of a rule: verbs and `own`; anything else is ignored. */
+/**
+ * The words of a rule: verbs and `own`; anything else is ignored. `none`
+ * grants nothing: it names a model no visitor may touch (a host may still let
+ * its owners in), so the model is not reported as missing a rule.
+ */
 export function parseRule(rule: string): { verbs: Verb[]; own: boolean; unknown: string[] } {
   const verbs = new Set<Verb>()
   const unknown: string[] = []
   let own = false
   for (const word of rule.toLowerCase().split(/[\s,]+/).filter(Boolean)) {
+    if (word === 'none') continue
     if (word === 'own') own = true
     else if (VERBS[word]) for (const v of VERBS[word]) verbs.add(v)
     else unknown.push(word)

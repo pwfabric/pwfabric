@@ -108,7 +108,7 @@ export default defineConfig([
     // Bundle EVERYTHING — React, react-dom, runtime, contracts — so the
     // emitted file has no external dependency whatsoever.
     noExternal: [/.*/],
-    // What no visitor needs (zod's message locales, next/image); see
+    // What no visitor needs (zod, any framework's code); see
     // visitor-bundle.ts.
     esbuildPlugins: visitorBundlePlugins,
     define: {

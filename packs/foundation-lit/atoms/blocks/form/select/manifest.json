@@ -1,0 +1,265 @@
+{
+  "id": "form.select",
+  "kind": "block",
+  "version": "1.1.0",
+  "category": "form",
+  "name": "select",
+  "state": "stable",
+  "knowledge": {
+    "purpose": "Dropdown picker for choosing one option from a fixed list",
+    "useCases": [
+      "Country, currency, or category selector",
+      "Filter dropdown bound to a column",
+      "Status assignment (Active / Inactive)"
+    ],
+    "composesWith": [
+      "form.form",
+      "platform/entities"
+    ],
+    "antiPatterns": [
+      "Multiple selection — a select holds one value",
+      "Action menu — a select chooses a value; actions belong on control.button",
+      "Yes/no choice — use form.segmented-control, where both answers stay visible"
+    ],
+    "implementation": "Further use cases:\n- Group or owner picker"
+  },
+  "definition": {
+    "props": [
+      {
+        "name": "name",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": false
+      },
+      {
+        "name": "label",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": true
+      },
+      {
+        "name": "hideLabel",
+        "type": "boolean",
+        "jsonSchema": {
+          "type": "boolean",
+          "description": "Keep the label as the accessible name but do not draw it (a sort control in a toolbar). With no label at all the select is named by its placeholder, else its name."
+        },
+        "bindable": false
+      },
+      {
+        "name": "placeholder",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string",
+          "description": "The first, empty option's text (value \"\"), e.g. Choose a kit. The empty option is drawn when a placeholder is given or when no option is chosen yet; a select with a chosen value and no placeholder lists only its options."
+        },
+        "bindable": true
+      },
+      {
+        "name": "options",
+        "type": "[{label, value}] | string[] | rows",
+        "jsonSchema": {
+          "type": "array",
+          "items": {
+            "anyOf": [
+              {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string"
+                  },
+                  "value": {
+                    "type": "string"
+                  }
+                },
+                "description": "{label, value}: label is shown, value is submitted; either alone stands for both"
+              },
+              {
+                "type": "string"
+              },
+              {
+                "type": "number"
+              },
+              {
+                "type": "object",
+                "description": "a bound row — labelKey / valueKey name its fields; without them value falls back to id, label to name then title"
+              }
+            ]
+          },
+          "description": "The choices. Accepted shapes: {label, value} objects (label shown, value submitted — an object with only one of them uses it for both); plain strings or numbers (each is both label and value); or rows bound from a source ({{records}}), whose fields labelKey and valueKey name (a dotted path reaches a nested field). Without the keys a row's value falls back to id and its label to name, then title."
+        },
+        "bindable": true,
+        "default": []
+      },
+      {
+        "name": "labelKey",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string",
+          "description": "Bound rows: the field shown as each option's label (e.g. \"name\", or \"data.name\"). Same as optionLabelField."
+        },
+        "bindable": false
+      },
+      {
+        "name": "valueKey",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string",
+          "description": "Bound rows: the field submitted as each option's value (e.g. \"id\"). Same as optionValueField."
+        },
+        "bindable": false
+      },
+      {
+        "name": "disabledKey",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string",
+          "description": "Bound rows: the field that, when truthy, draws that option disabled — shown but not choosable (e.g. \"soldOut\", or \"stock.out\"). Unset: every option can be chosen."
+        },
+        "bindable": false
+      },
+      {
+        "name": "enabledKey",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string",
+          "description": "Bound rows: the field that must be truthy for that option to be enabled; 0, false, an empty string, null or a missing field draws it disabled, shown but not choosable (e.g. \"stock\", or \"inventory.count\"). With disabledKey too, an option is disabled when either says so. Unset: no effect."
+        },
+        "bindable": false
+      },
+      {
+        "name": "disabledSuffix",
+        "type": "string",
+        "copy": true,
+        "jsonSchema": {
+          "type": "string",
+          "description": "Words appended to the label of every disabled option, so the reason is read, not only seen faded (\" — sold out\"). Written in the app's language; include the separator. Unset: nothing is appended."
+        },
+        "bindable": true,
+        "default": ""
+      },
+      {
+        "name": "optionValueField",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string",
+          "description": "Data-bound options: the field holding each item's VALUE (e.g. \"id\"). Mirrors form.radio; same as valueKey."
+        },
+        "bindable": false
+      },
+      {
+        "name": "optionLabelField",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string",
+          "description": "Data-bound options: the field holding each item's VISIBLE LABEL (e.g. \"name\"). Same as labelKey."
+        },
+        "bindable": false
+      },
+      {
+        "name": "defaultValue",
+        "type": "string | string[]",
+        "jsonSchema": {
+          "anyOf": [
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            },
+            {
+              "type": "array",
+              "items": {
+                "type": [
+                  "string",
+                  "number"
+                ]
+              }
+            }
+          ],
+          "description": "The option selected when the field mounts — expression-bindable ({{record.status}}, {{state.sort}}); applied by remount once the data resolves. A multi-select takes an array or a comma-separated string."
+        },
+        "bindable": true
+      },
+      {
+        "name": "required",
+        "type": "boolean",
+        "jsonSchema": {
+          "type": "boolean"
+        },
+        "bindable": false,
+        "default": false
+      },
+      {
+        "name": "disabled",
+        "type": "boolean",
+        "jsonSchema": {
+          "type": "boolean"
+        },
+        "bindable": true,
+        "default": false
+      },
+      {
+        "name": "multiple",
+        "type": "boolean",
+        "jsonSchema": {
+          "type": "boolean"
+        },
+        "bindable": false,
+        "default": false
+      },
+      {
+        "name": "autocomplete",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string",
+          "description": "What the browser may fill in: the HTML autocomplete token, for a field about the visitor (\"country\", \"address-level1\"). WCAG 1.3.5."
+        },
+        "bindable": false
+      },
+      {
+        "name": "stateKey",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string",
+          "description": "Surface state key the choice writes, so a bound list re-queries. Mirrors form.segmented-control."
+        },
+        "bindable": false
+      }
+    ],
+    "events": [
+      {
+        "name": "input:change",
+        "description": "The visitor changed the value; the payload carries the new value and the field name."
+      }
+    ],
+    "defaultProps": {
+      "options": [],
+      "required": false,
+      "disabled": false,
+      "multiple": false
+    },
+    "canHaveChildren": false,
+    "allowedParents": [
+      "form",
+      "container"
+    ],
+    "icon": "▼",
+    "traits": [
+      "form-field"
+    ],
+    "messages": [
+      {
+        "id": "ui.form.select",
+        "when": "required"
+      }
+    ]
+  },
+  "tags": [
+    "tier:widget"
+  ]
+}

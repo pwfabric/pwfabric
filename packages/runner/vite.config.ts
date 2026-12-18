@@ -8,9 +8,12 @@ import { defineConfig, transformWithEsbuild, type Plugin } from 'vite'
  */
 const minifyChunk: Plugin = {
   name: 'pwfabric-minify-runner',
-  async renderChunk(code, chunk) {
-    const out = await transformWithEsbuild(code, chunk.fileName, { minify: true, format: 'esm', sourcemap: true })
-    return { code: out.code, map: out.map }
+  renderChunk: {
+    order: 'post',
+    async handler(code, chunk) {
+      const out = await transformWithEsbuild(code, chunk.fileName, { minify: true, format: 'esm', sourcemap: true })
+      return { code: out.code, map: out.map }
+    },
   },
 }
 

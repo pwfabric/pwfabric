@@ -31,7 +31,6 @@
 import { readFileSync, readdirSync, existsSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { isFrozen } from './release-set.mjs'
 
 const ROOT = join(dirname(fileURLToPath(import.meta.url)), '..')
 const at = process.argv.indexOf('--release')
@@ -60,7 +59,7 @@ for (const dir of readdirSync(join(ROOT, 'packages'))) {
   const manifest = join(ROOT, 'packages', dir, 'package.json')
   if (existsSync(manifest)) {
     const pkg = JSON.parse(readFileSync(manifest, 'utf8'))
-    if (!pkg.private && groupOf(pkg.name) === 'core' && !isFrozen(pkg.name)) coreVersions.set(pkg.name, pkg.version)
+    if (!pkg.private && groupOf(pkg.name) === 'core') coreVersions.set(pkg.name, pkg.version)
   }
   const licence = join(ROOT, 'packages', dir, 'LICENSE')
   if (!existsSync(licence)) continue

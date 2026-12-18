@@ -1,7 +1,7 @@
 // End-to-end: the round-trip apps of the spec, through the built `pwf`
 // binary, rendered in a real headless Chrome driven over CDP.
 //
-//   node test/e2e/run-e2e.mjs [--only l1,l1-path,l2,l3,l3-dev,l3-loop,csp-probe,sdk-block,foundation] [--foundation <dir>]
+//   node test/e2e/run-e2e.mjs [--only l1,l1-path,l2,l3,l3-dev,l3-loop,csp-probe,sdk-block,mount-block,lit-block,foundation] [--foundation <dir>]
 //
 // For each round-trip app (spec/roundtrip/<app>/input, copied to a temp dir):
 //   pwf add <the fixture foundation>  (the pin must equal the spec's)
@@ -39,7 +39,7 @@ const flag = (name) => {
   return i >= 0 ? argv[i + 1] : undefined
 }
 const foundationDir = flag('foundation') ?? process.env.PWF_E2E_FOUNDATION
-const only = new Set((flag('only') ?? `l1,l1-path,l2,l3,l3-dev,l3-loop,csp-probe,sdk-block${foundationDir ? ',foundation' : ''}`).split(','))
+const only = new Set((flag('only') ?? `l1,l1-path,l2,l3,l3-dev,l3-loop,csp-probe,sdk-block,mount-block,lit-block,capability${foundationDir ? ',foundation' : ''}`).split(','))
 const log = (line) => process.stdout.write(`${line}\n`)
 const finish = (summary, code = 0) => {
   process.stdout.write(`${JSON.stringify(summary)}\n`)
@@ -686,25 +686,16 @@ async function cspProbe(browser, s) {
   return
 }
 
-// L2 with one more app block written the documented way: `defineBlock` from
-// `@pwfabric/authoring`, exporting only the definition, on a page that runs
-// only the renderer and the runner — as every published app does.
-const SDK_BLOCK = `import { defineBlock } from '@pwfabric/authoring'
-
-export const QuoteCard = defineBlock({
-  type: 'quote-card',
-  name: 'Quote card',
-  category: 'text',
-  props: [{ name: 'quote', type: 'string', required: false, default: 'A great product to work with.', bindable: true }],
-  defaultProps: { quote: 'A great product to work with.' },
-  component: ({ props, block }) => (
-    <blockquote data-block-id={block?.id ?? 'quote'} data-block-type="quote-card">{props.quote}</blockquote>
-  ),
-})
+// L2 with one more app block written the 5.0 way: its props are declared in
+// manifest.json, the component is a default export, and the page runs only
+// the renderer and the runner, with no authoring kit — as every published app does.
+const SDK_BLOCK = `export default function QuoteCard({ props, block }) {
+  return <blockquote data-block-id={block?.id ?? 'quote'} data-block-type="quote-card">{props.quote}</blockquote>
+}
 `
 
 async function sdkBlock(browser, s) {
-  s.rename('sdk block: defineBlock() renders under the renderer and the runner alone (pwf run)')
+  s.rename('manifest block: a default-export block renders under the renderer and the runner alone (pwf run)')
   const app = await prepare(s, 'l2-custom-block')
   try {
     const receiptPath = join(app.root, 'app', 'surfaces', 'home.receipt.json')
@@ -721,8 +712,8 @@ async function sdkBlock(browser, s) {
     if (!(await validateAndBuild(s, app.root))) return
     const { server, page } = await openBuilt(s, browser, app.root, textOf('[data-block-type="quote-card"]'))
     try {
-      s.check('the defineBlock() block renders', (await page.evaluate(textOf('[data-block-type="quote-card"]'))) === 'It just rendered.')
-      s.check('the renderer seeded the authoring kit', (await page.evaluate('typeof globalThis.__pwfabric_sdk?.defineBlock')) === 'function')
+      s.check('the manifest block renders', (await page.evaluate(textOf('[data-block-type="quote-card"]'))) === 'It just rendered.')
+      s.check('no authoring kit is seeded (removed in 5.0)', (await page.evaluate('typeof globalThis.__pwfabric_sdk')) === 'undefined')
       s.check('the greeting still renders', (await page.evaluate(textOf('[data-block-id="greeting"]'))) === 'Hello, visitor!')
       await checkClean(s, page, 'home')
     } finally {
@@ -730,6 +721,185 @@ async function sdkBlock(browser, s) {
     }
   } finally {
     await app.cleanup()
+  }
+  return
+}
+
+// L2 with an app block that uses no React at all: `mount(el, props, ctx)`
+// draws with the DOM, `html()` gives its first frame, and a click sends a
+// namespaced event through ctx.emit.
+const MOUNT_BLOCK = `export const sizing = 'intrinsic'
+export function html(props) {
+  return '<span data-mount-first>' + String(props.label ?? '') + '</span>'
+}
+export function mount(el, props, ctx) {
+  const button = document.createElement('button')
+  button.type = 'button'
+  button.setAttribute('data-mount-button', '')
+  let n = 0
+  const draw = () => { button.textContent = String(props.label ?? '') + ' ' + n }
+  draw()
+  button.addEventListener('click', () => { n += 1; draw(); ctx.emit('block:click', { n }) }, { signal: ctx.signal })
+  el.replaceChildren(button)
+  return { update(next) { props = next; draw() } }
+}
+`
+
+async function mountBlock(browser, s) {
+  s.rename('mount block: a block with no React draws, keeps its state and clicks (pwf run)')
+  const app = await prepare(s, 'l2-custom-block')
+  try {
+    const receiptPath = join(app.root, 'app', 'surfaces', 'home.receipt.json')
+    const receipt = JSON.parse(await readFile(receiptPath, 'utf8'))
+    receipt.blocks[0].children.push({ id: 'counter', type: 'counter', props: { label: 'Clicked' } })
+    await writeFile(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`)
+    const dir = join(app.root, 'atoms', 'blocks', 'custom', 'counter')
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'component.tsx'), MOUNT_BLOCK)
+    await writeFile(
+      join(dir, 'manifest.json'),
+      `${JSON.stringify({ id: 'custom.counter', kind: 'block', version: '1.0.0', category: 'custom', name: 'counter', state: 'stable', knowledge: { purpose: 'Counts clicks', useCases: [], composesWith: [], antiPatterns: [] }, definition: { props: [{ name: 'label', type: 'string', required: false, default: 'Clicked', bindable: true }], defaultProps: { label: 'Clicked' }, canHaveChildren: false, traits: [], events: [{ name: 'block:click', description: 'The counter was pressed.' }] } }, null, 2)}\n`
+    )
+    if (!(await validateAndBuild(s, app.root))) return
+    const index = await readFile(join(app.root, '.pwf', 'out', 'index.html'), 'utf8').catch(() => '')
+    s.check('the first frame carries the html() of the block', index.includes('data-mount-first'))
+    const { server, page } = await openBuilt(s, browser, app.root, textOf('[data-mount-button]'))
+    try {
+      s.check('the mount block drew its button', (await page.evaluate(textOf('[data-mount-button]'))) === 'Clicked 0')
+      await page.evaluate(`document.querySelector('[data-mount-button]').click()`)
+      await page.evaluate(`document.querySelector('[data-mount-button]').click()`)
+      s.check('it keeps its own state across clicks', (await page.evaluate(textOf('[data-mount-button]'))) === 'Clicked 2')
+      s.check('it sits in a host element with its block id', (await page.evaluate(`document.querySelector('[data-pw-mount][data-block-id="counter"]') !== null`)) === true)
+      s.check('the greeting still renders', (await page.evaluate(textOf('[data-block-id="greeting"]'))) === 'Hello, visitor!')
+      await checkClean(s, page, 'home')
+    } finally {
+      await server.stop()
+    }
+  } finally {
+    await app.cleanup()
+  }
+  return
+}
+
+// L2 with a block drawn by Lit's templates through mount(): lit-html comes
+// from the app's one shared module (shims/lit-html.mjs), which only an app
+// whose blocks import it carries.
+const LIT_BLOCK = `import { html, render } from 'lit-html'
+import { classMap } from 'lit-html/directives/class-map.js'
+export function mount(el, props, ctx) {
+  let n = 0
+  const draw = () => render(html\`<button type="button" data-lit-button class=\${classMap({ on: n > 0 })} @click=\${() => { n += 1; draw(); ctx.emit('block:click', { n }) }}>\${String(props.label ?? '')} \${n}</button>\`, el)
+  draw()
+  return { update(next) { props = next; draw() } }
+}
+`
+
+async function litBlock(browser, s) {
+  s.rename('lit block: a mount block drawn with lit-html from the shared module (pwf run)')
+  const app = await prepare(s, 'l2-custom-block')
+  try {
+    const receiptPath = join(app.root, 'app', 'surfaces', 'home.receipt.json')
+    const receipt = JSON.parse(await readFile(receiptPath, 'utf8'))
+    receipt.blocks[0].children.push({ id: 'litc', type: 'lit-counter', props: { label: 'Lit' } })
+    await writeFile(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`)
+    const dir = join(app.root, 'atoms', 'blocks', 'custom', 'lit-counter')
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'component.tsx'), LIT_BLOCK)
+    await writeFile(
+      join(dir, 'manifest.json'),
+      `${JSON.stringify({ id: 'custom.lit-counter', kind: 'block', version: '1.0.0', category: 'custom', name: 'lit-counter', state: 'stable', knowledge: { purpose: 'Counts clicks with Lit', useCases: [], composesWith: [], antiPatterns: [] }, definition: { props: [{ name: 'label', type: 'string', required: false, default: 'Lit', bindable: true }], defaultProps: { label: 'Lit' }, canHaveChildren: false, traits: [], events: [{ name: 'block:click', description: 'The counter was pressed.' }] } }, null, 2)}\n`
+    )
+    if (!(await validateAndBuild(s, app.root))) return
+    const out = join(app.root, '.pwf', 'out')
+    s.check('the app carries the shared Lit module', existsSync(join(out, 'shims', 'lit-html.mjs')))
+    s.check('and its licence', existsSync(join(out, 'LICENSES', 'lit-html-BSD-3-Clause.txt')))
+    const { server, page } = await openBuilt(s, browser, app.root, textOf('[data-lit-button]'))
+    try {
+      s.check('the Lit block drew its button', (await page.evaluate(textOf('[data-lit-button]'))) === 'Lit 0')
+      await page.evaluate(`document.querySelector('[data-lit-button]').click()`)
+      await page.evaluate(`document.querySelector('[data-lit-button]').click()`)
+      s.check('Lit updates it in place on each click', (await page.evaluate(textOf('[data-lit-button]'))) === 'Lit 2')
+      s.check('a directive (classMap) took effect', (await page.evaluate(`document.querySelector('[data-lit-button]').classList.contains('on')`)) === true)
+      s.check('the greeting still renders', (await page.evaluate(textOf('[data-block-id="greeting"]'))) === 'Hello, visitor!')
+      await checkClean(s, page, 'home')
+    } finally {
+      await server.stop()
+    }
+  } finally {
+    await app.cleanup()
+  }
+  // An app with no Lit block carries no Lit.
+  const plain = await prepare(s, 'l2-custom-block')
+  try {
+    if (await validateAndBuild(s, plain.root)) {
+      s.check('an app with no Lit block carries no Lit module', !existsSync(join(plain.root, '.pwf', 'out', 'shims', 'lit-html.mjs')))
+    }
+  } finally {
+    await plain.cleanup()
+  }
+  return
+}
+
+// L2 with a capability of the app's own (5.0): a helper in an expression,
+// drawn in the first frame, and an action a click runs.
+const IBAN_HANDLER = `export const helpers = {
+  format: (v) => String(v ?? '').replace(/\\s+/g, '').replace(/(.{4})/g, '$1 ').trim(),
+}
+export const actions = {
+  validate: async (input) => ({ ok: /^TR[0-9]{24}$/.test(String(input.iban ?? '').replace(/\\s+/g, '')) }),
+}
+`
+const IBAN_MANIFEST = { id: 'capability.iban', kind: 'capability', version: '1.0.0', name: 'iban', state: 'stable',
+  knowledge: { purpose: 'Formats and checks a Turkish IBAN', useCases: [], composesWith: [], antiPatterns: [] },
+  namespace: 'iban', helpers: [{ name: 'format', description: 'Groups an IBAN by four.' }], actions: [{ name: 'validate', description: 'Checks an IBAN.' }] }
+
+async function capabilityScenario(browser, s) {
+  s.rename('capability: a helper in the first frame and an action on click (pwf run)')
+  const app = await prepare(s, 'l2-custom-block')
+  try {
+    const receiptPath = join(app.root, 'app', 'surfaces', 'home.receipt.json')
+    const receipt = JSON.parse(await readFile(receiptPath, 'utf8'))
+    receipt.blocks[0].children.push(
+      { id: 'formatted', type: 'text', props: { content: 'IBAN {{iban.format(state.iban)}}' } },
+      { id: 'counter', type: 'counter', props: { label: 'Check' } },
+      { id: 'verdict', type: 'text', props: { content: 'valid={{state.check.ok}}' } },
+    )
+    receipt.capabilities = [{ capability: 'platform/persistence', config: {
+      initialState: { iban: 'TR330006100519786457841326' },
+      behaviors: [{ id: 'check', event: 'block:click', targetBlockId: 'counter', actions: [{ type: 'capability', capability: 'iban', action: 'validate', input: { iban: '{{state.iban}}' }, resultKey: 'check' }] }],
+    } }]
+    await writeFile(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`)
+    const blockDir = join(app.root, 'atoms', 'blocks', 'custom', 'counter')
+    await mkdir(blockDir, { recursive: true })
+    await writeFile(join(blockDir, 'component.tsx'), MOUNT_BLOCK)
+    await writeFile(join(blockDir, 'manifest.json'), `${JSON.stringify({ id: 'custom.counter', kind: 'block', version: '1.0.0', category: 'custom', name: 'counter', state: 'stable', knowledge: { purpose: 'Counts clicks', useCases: [], composesWith: [], antiPatterns: [] }, definition: { props: [{ name: 'label', type: 'string', required: false, default: 'Clicked', bindable: true }], defaultProps: { label: 'Clicked' }, canHaveChildren: false, traits: [], events: [{ name: 'block:click', description: 'The counter was pressed.' }] } }, null, 2)}\n`)
+    const capDir = join(app.root, 'atoms', 'capabilities', 'iban')
+    await mkdir(capDir, { recursive: true })
+    await writeFile(join(capDir, 'handler.ts'), IBAN_HANDLER)
+    await writeFile(join(capDir, 'manifest.json'), `${JSON.stringify(IBAN_MANIFEST, null, 2)}\n`)
+    if (!(await validateAndBuild(s, app.root))) return
+    const out = join(app.root, '.pwf', 'out')
+    s.check('the app ships the capability it uses', existsSync(join(out, 'capabilities', 'manifest.json')))
+    const index = await readFile(join(out, 'index.html'), 'utf8').catch(() => '')
+    s.check('the first frame carries the helper\'s result', index.includes('IBAN TR33 0006 1005 1978 6457 8413 26'))
+    const { server, page } = await openBuilt(s, browser, app.root, textOf('[data-mount-button]'))
+    try {
+      s.check('the helper draws in the browser too', (await page.evaluate(textOf('[data-block-id="formatted"]'))).includes('TR33 0006 1005'))
+      await page.evaluate(`document.querySelector('[data-mount-button]').click()`)
+      await page.evaluate('new Promise((r) => setTimeout(r, 300))')
+      s.check('the action ran and wrote its result', (await page.evaluate(textOf('[data-block-id="verdict"]'))).includes('valid=true'))
+      await checkClean(s, page, 'home')
+    } finally {
+      await server.stop()
+    }
+  } finally {
+    await app.cleanup()
+  }
+  const plain = await prepare(s, 'l2-custom-block')
+  try {
+    if (await validateAndBuild(s, plain.root)) s.check('an app that uses no capability ships none', !existsSync(join(plain.root, '.pwf', 'out', 'capabilities')))
+  } finally {
+    await plain.cleanup()
   }
   return
 }
@@ -796,7 +966,7 @@ async function describePage(page) {
 
 // ── main ─────────────────────────────────────────────────────────────
 
-const SCENARIOS = { l1, 'l1-path': l1Path, l2, l3, 'l3-dev': l3Dev, 'l3-loop': l3Loop, 'csp-probe': cspProbe, 'sdk-block': sdkBlock, foundation: realFoundation }
+const SCENARIOS = { l1, 'l1-path': l1Path, l2, l3, 'l3-dev': l3Dev, 'l3-loop': l3Loop, 'csp-probe': cspProbe, 'sdk-block': sdkBlock, 'mount-block': mountBlock, 'lit-block': litBlock, capability: capabilityScenario, foundation: realFoundation }
 const browser = await launchChrome({ chrome: chromePath })
 log(`chrome: ${browser.version} (${chromePath})`)
 const results = []

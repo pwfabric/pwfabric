@@ -5,7 +5,8 @@
  * pwf keeps no registry of pack versions: the newer builds are the ones
  * `--from` names (a `.pwpack`, a pack folder, or a folder holding several).
  * For each pinned pack with a newer build there, it reports whether the
- * build's `engines.pwfabric` admits this engine, whether its major changed,
+ * build runs on this engine (its `runtime`, or `engines.pwfabric` when it
+ * declares no runtime), whether its major changed,
  * the blocks and props the newer build no longer has (by comparing the two
  * builds' manifests) and where the app's receipts still use them, and the
  * build's CHANGELOG between the two versions when it carries one. Without
@@ -15,7 +16,7 @@
 import { readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { validatePack, type PackFolder } from '@pwfabric/pack'
-import { satisfiesSemverRange } from '@pwfabric/contracts/pack'
+import { judgeCompatibility } from '../dev/sources.js'
 import type { Command, CommandIO, ParsedArgs } from './types.js'
 import { boolFlag, guard, stringFlag, stringFlags, UsageError } from './lib/flags.js'
 import { CommandFailure } from './lib/failure.js'
@@ -28,7 +29,6 @@ import { isObject, receiptRel, surfaceOrderOf, readJsonObject } from './lib/app-
 
 export { compareVersions }
 
-const releaseOf = (version: string): string => version.replace(/-.*$/, '')
 
 /** A block's props from its manifest: `definition.props[].name`. */
 function blockProps(pack: PackFolder): Map<string, Set<string>> {
@@ -95,6 +95,7 @@ export interface Candidate {
   /** The `.pwpack` or folder it was read from (absolute). */
   readonly source: string
   readonly engines?: string
+  readonly runtime?: string
   readonly runsOnThisEngine: boolean
   readonly major: boolean
   readonly removedBlocks: readonly string[]
@@ -117,13 +118,13 @@ export interface PackUpgrade {
 }
 
 /** Every pack build under the `--from` paths: a `.pwpack` / `.tgz`, a pack folder, or a folder of either. */
-async function sourcesOf(paths: readonly string[]): Promise<{ path: string; pack: PackFolder; id: string; version: string; engines?: string }[]> {
-  const out: { path: string; pack: PackFolder; id: string; version: string; engines?: string }[] = []
+async function sourcesOf(paths: readonly string[]): Promise<{ path: string; pack: PackFolder; id: string; version: string; engines?: string; runtime?: string }[]> {
+  const out: { path: string; pack: PackFolder; id: string; version: string; engines?: string; runtime?: string }[] = []
   const read = async (path: string): Promise<boolean> => {
     const pack = await readPackSource(path).catch(() => null)
     const identity = pack ? validatePack(pack).identity : undefined
     if (!pack || !identity) return false
-    out.push({ path, pack, id: identity.id, version: identity.version, ...(identity.engines?.pwfabric ? { engines: identity.engines.pwfabric } : {}) })
+    out.push({ path, pack, id: identity.id, version: identity.version, ...(identity.engines?.pwfabric ? { engines: identity.engines.pwfabric } : {}), ...(identity.runtime ? { runtime: identity.runtime } : {}) })
     return true
   }
   for (const p of paths) {
@@ -193,7 +194,9 @@ export async function upgradePacks(root: string, options: UpgradeOptions): Promi
         version: b.version,
         source: b.path,
         ...(b.engines ? { engines: b.engines } : {}),
-        runsOnThisEngine: !b.engines || satisfiesSemverRange(releaseOf(engine), b.engines),
+        ...(b.runtime ? { runtime: b.runtime } : {}),
+        // `runtime` decides when declared (5.0); `engines.pwfabric` only for a build without it.
+        runsOnThisEngine: judgeCompatibility({ ...(b.runtime ? { runtime: b.runtime } : {}), ...(b.engines ? { engines: { pwfabric: b.engines } } : {}) }, engine).ok,
         major: parseVersion(b.version)?.[0] !== parseVersion(pin.version)?.[0],
         removedBlocks,
         removedProps,
@@ -209,7 +212,9 @@ export async function upgradePacks(root: string, options: UpgradeOptions): Promi
       chosen = candidates.find((c) => c.version === wanted)
       if (!chosen) note = compareVersions(wanted, pin.version) <= 0 ? `${wanted} is not newer than the pinned ${pin.version}` : `no build of ${pin.id}@${wanted} under --from`
       else if (!chosen.runsOnThisEngine) {
-        note = `${pin.id}@${wanted} declares engines.pwfabric "${chosen.engines}", which excludes this engine (${engine})`
+        note = chosen.runtime
+          ? `${pin.id}@${wanted} declares runtime "${chosen.runtime}", which this engine does not implement (${engine})`
+          : `${pin.id}@${wanted} declares engines.pwfabric "${chosen.engines}", which excludes this engine (${engine})`
         chosen = undefined
       }
     } else {
@@ -241,7 +246,7 @@ export function printUpgrades(real: CommandIO, results: readonly PackUpgrade[], 
     io.out(`${r.id}@${r.pinned}`)
     if (r.candidates.length === 0) io.out(`  no newer build${where}`)
     for (const c of r.candidates) {
-      io.out(`  ${c.version}${c.major ? ' (new major: expect breaking changes)' : ''}${c.runsOnThisEngine ? '' : ` — excludes this engine (engines.pwfabric "${c.engines}")`}`)
+      io.out(`  ${c.version}${c.major ? ' (new major: expect breaking changes)' : ''}${c.runsOnThisEngine ? '' : c.runtime ? ` — not for this engine (runtime "${c.runtime}")` : ` — excludes this engine (engines.pwfabric "${c.engines}")`}`)
       if (!r.compared) io.out(`    the pinned build is not cached, so nothing was compared (pwf add ${r.id}@${r.pinned})`)
       for (const id of c.removedBlocks) io.out(`    block removed: ${id}`)
       if (c.usedRemovedBlocks.length > 0) io.out(`      used at ${c.usedRemovedBlocks.join(', ')}`)
@@ -289,7 +294,8 @@ export const upgrade: Command = {
 pwf upgrade looks at no registry: the newer builds are the ones --from
 names. Packs of the PhiWebs market are checked with \`pwf outdated\` and
 moved (with these same checks) by \`pwf update\`. For each pinned pack with a newer
-build: whether its engines.pwfabric admits this engine, whether its major
+build: whether it runs on this engine (its runtime, or engines.pwfabric
+when it declares no runtime), whether its major
 changed, the blocks, props (definition.props) and patterns the pinned build
 has and the newer one does not, with the receipts that still use them (e.g.
 a navbar's sticky), and the build's CHANGELOG.md between the two versions

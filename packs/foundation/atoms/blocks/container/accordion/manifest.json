@@ -1,0 +1,117 @@
+{
+  "id": "container.accordion",
+  "kind": "block",
+  "version": "1.2.0",
+  "category": "container",
+  "name": "accordion",
+  "state": "stable",
+  "knowledge": {
+    "purpose": "Vertical stack of collapsible items where each header toggles its body",
+    "useCases": [
+      "FAQ list",
+      "Settings sections that hide rare options",
+      "Mobile navigation collapse"
+    ],
+    "composesWith": [
+      "layout.section",
+      "layout.container",
+      "container.card"
+    ],
+    "antiPatterns": [
+      "Top-level page navigation — use layout.navbar",
+      "Single collapsible block — show the content plainly instead",
+      "Carousel of slides — an accordion folds its panels, it does not page through them"
+    ],
+    "implementation": "Further use cases:\n- Long product spec breakdown"
+  },
+  "definition": {
+    "props": [
+      {
+        "name": "items",
+        "type": "[{id, title, content, disabled}]",
+        "jsonSchema": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string"
+              },
+              "title": {
+                "type": "string"
+              },
+              "content": {
+                "type": "string"
+              },
+              "disabled": {
+                "type": "boolean"
+              }
+            },
+            "required": [
+              "id",
+              "title",
+              "content"
+            ]
+          }
+        },
+        "bindable": true,
+        "default": []
+      },
+      {
+        "name": "allowMultiple",
+        "type": "boolean",
+        "jsonSchema": {
+          "type": "boolean"
+        },
+        "bindable": false,
+        "default": false
+      },
+      {
+        "name": "defaultOpen",
+        "type": "string[]",
+        "jsonSchema": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "bindable": false
+      },
+      {
+        "name": "openAll",
+        "type": "boolean",
+        "description": "Every item starts open (a FAQ read top to bottom). Each can still be closed; opening one never closes another. Wins over defaultOpen.",
+        "jsonSchema": {
+          "type": "boolean"
+        },
+        "bindable": false,
+        "default": false
+      },
+      {
+        "name": "variant",
+        "type": "\"default\" | \"bordered\" | \"separated\"",
+        "jsonSchema": {
+          "type": "string",
+          "enum": [
+            "default",
+            "bordered",
+            "separated"
+          ]
+        },
+        "bindable": false,
+        "default": "default"
+      }
+    ],
+    "defaultProps": {
+      "items": [],
+      "allowMultiple": false,
+      "variant": "default"
+    },
+    "canHaveChildren": false,
+    "icon": "▾",
+    "traits": []
+  },
+  "tags": [
+    "tier:widget"
+  ]
+}

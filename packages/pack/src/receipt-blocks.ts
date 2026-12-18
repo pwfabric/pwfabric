@@ -17,6 +17,8 @@ import type { PackIssue } from './types.js'
 
 export const UNKNOWN_BLOCK_TYPE = 'UNKNOWN_BLOCK_TYPE'
 export const BLOCK_ID_DUPLICATE = 'BLOCK_ID_DUPLICATE'
+/** A block's `repeat` is not an expression string: the list was written in place of one. */
+export const BLOCK_REPEAT_INVALID = 'BLOCK_REPEAT_INVALID'
 
 /** One page of an app: its key, its receipt's path in the app folder, and the parsed receipt. */
 export interface PageReceipt {
@@ -83,12 +85,13 @@ export function blockTypeFirstUses<P extends PageReceipt>(pages: readonly P[]): 
 }
 
 /** The `UNKNOWN_BLOCK_TYPE` finding for a type no source defines, at the first page that places it. */
-export function unknownBlockTypeIssue(type: string, page: Pick<PageReceipt, 'key' | 'path'>): PackIssue {
+export function unknownBlockTypeIssue(type: string, page: Pick<PageReceipt, 'key' | 'path'>, others: readonly string[] = []): PackIssue {
+  const more = others.length === 0 ? '' : ` (so do ${others.length} other page${others.length === 1 ? '' : 's'}: ${others.slice(0, 8).map((k) => `"${k}"`).join(', ')}${others.length > 8 ? ', …' : ''})`
   return {
     severity: 'error',
     code: UNKNOWN_BLOCK_TYPE,
     path: page.path,
-    message: `page "${page.key}" places a block of type "${type}", which neither the app nor its pinned packs define`,
+    message: `page "${page.key}" places a block of type "${type}", which neither the app nor its pinned packs define${more}`,
   }
 }
 
@@ -96,7 +99,20 @@ export function unknownBlockTypeIssue(type: string, page: Pick<PageReceipt, 'key
 export function checkBlockTypes(pages: readonly PageReceipt[], isKnown: (type: string) => boolean): PackIssue[] {
   return blockTypeFirstUses(pages)
     .filter(([type]) => !isKnown(type))
-    .map(([type, page]) => unknownBlockTypeIssue(type, page))
+    .map(([type, page]) => unknownBlockTypeIssue(type, page, pagesPlacing(pages, type).filter((k) => k !== page.key)))
+}
+
+/** The keys of the pages that place a block of `type`, in page order. */
+export function pagesPlacing(pages: readonly PageReceipt[], type: string): string[] {
+  const keys: string[] = []
+  for (const page of pages) {
+    let found = false
+    walkReceiptBlocks(page.receipt, (node) => {
+      if (node['type'] === type) found = true
+    })
+    if (found) keys.push(page.key)
+  }
+  return keys
 }
 
 /**
@@ -108,6 +124,17 @@ export function checkBlockIds(page: Pick<PageReceipt, 'path' | 'receipt'>): Pack
   const issues: PackIssue[] = []
   const seen = new Map<string, string>()
   walkReceiptBlocks(page.receipt, (node, at) => {
+    // `repeat` names a list by an expression (`{{items}}`). A list written in
+    // its place (a pattern slot filled with JSON) draws the template once.
+    const repeat = node['repeat']
+    if (repeat !== undefined && typeof repeat !== 'string') {
+      issues.push({
+        severity: 'error',
+        code: BLOCK_REPEAT_INVALID,
+        path: page.path,
+        message: `${at}.repeat is ${Array.isArray(repeat) ? 'a list' : `a ${repeat === null ? 'null' : typeof repeat}`}, not an expression: write the list into the page's state or a source and repeat over it ("repeat": "{{state.items}}")`,
+      })
+    }
     const id = node['id']
     if (typeof id !== 'string' || id === '') return
     const first = seen.get(id)

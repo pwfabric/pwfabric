@@ -1,0 +1,112 @@
+{
+  "id": "control.icon",
+  "kind": "block",
+  "version": "1.0.0",
+  "category": "control",
+  "name": "icon",
+  "state": "stable",
+  "knowledge": {
+    "purpose": "Single inline SVG icon, used as a glyph or decoration: an icon the app draws itself in app/icons/<name>.svg, else one from the bundled icon set. It takes the text colour (currentColor), so it follows the theme and dark mode",
+    "useCases": [
+      "Leading or trailing icon inside a button",
+      "Visual cue beside a list item",
+      "Status indicator next to text"
+    ],
+    "composesWith": [
+      "control.button",
+      "control.link",
+      "control.badge",
+      "data.list",
+      "text.alert"
+    ],
+    "antiPatterns": [
+      "A picture for a glyph (media.image of an svg or png): it does not take the text colour, does not follow dark mode and is not sized like an icon. When the set has no icon for it, draw one in app/icons/<name>.svg",
+      "Custom illustrations — use media.image",
+      "Logo display — use the logo prop on layout.navbar",
+      "Large hero artwork — use media.image"
+    ],
+    "implementation": "Further use cases:\n- Accessibility-marked decorative glyph\n\nAPP ICONS. When the set has no icon that fits (a QR code, a wallet, a brand glyph), draw it as app/icons/<name>.svg, named in kebab-case (qr-code), and use the name here or in any block that takes an icon name (a button's icon, a link's icon, a bar or rail item's icon, a navbar link's icon, a table column's icon, a toast's icon, an input's leadingIcon). The app's icons are read before the set, so an app icon with a set name replaces that icon. Draw it like the set: viewBox=\"0 0 24 24\", fill=\"none\", stroke=\"currentColor\", stroke-width=\"2\", stroke-linecap=\"round\", stroke-linejoin=\"round\"; only path, circle, rect, line, polyline, polygon, ellipse and g, with geometry and no colour of its own. Anything else (script, style, image, use, links, event attributes) is removed by the build, and pwf validate warns (APP_ICON_INVALID), as it does for a viewBox other than 24×24, a filled drawing or a hard colour. When an app needs several icons the set lacks, draw them together as one series: the same 2px stroke, about 2px of air inside the 24 box, the same corner radius and level of detail, so they sit with each other and with the set. Never use an image for a glyph."
+  },
+  "definition": {
+    "props": [
+      {
+        "name": "name",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": true,
+        "default": "circle"
+      },
+      {
+        "name": "size",
+        "type": "\"xs\" | \"sm\" | \"md\" | \"lg\" | \"xl\" | number | string",
+        "jsonSchema": {
+          "anyOf": [
+            {
+              "type": "string",
+              "enum": [
+                "xs",
+                "sm",
+                "md",
+                "lg",
+                "xl"
+              ]
+            },
+            {
+              "type": "string"
+            },
+            {
+              "type": "number"
+            }
+          ]
+        },
+        "bindable": false,
+        "description": "A named size (xs 12px, sm 16px, md 20px, lg 24px, xl 32px), a number of pixels, or any CSS length ('2rem').",
+        "default": "md"
+      },
+      {
+        "name": "color",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": false
+      },
+      {
+        "name": "strokeWidth",
+        "type": "number",
+        "jsonSchema": {
+          "type": "number",
+          "minimum": 0.5,
+          "maximum": 4
+        },
+        "bindable": false,
+        "default": 2
+      },
+      {
+        "name": "label",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string",
+          "description": "What the icon means when it stands alone (a status glyph with no text beside it): the icon becomes role=\"img\" with this accessible name. Omit for a decorative icon next to text — it is then aria-hidden."
+        },
+        "bindable": true
+      }
+    ],
+    "defaultProps": {
+      "name": "circle",
+      "size": "md",
+      "strokeWidth": 2
+    },
+    "canHaveChildren": false,
+    "icon": "◈",
+    "traits": [
+      "inline",
+      "modal-content"
+    ]
+  },
+  "tags": [
+    "tier:content"
+  ]
+}

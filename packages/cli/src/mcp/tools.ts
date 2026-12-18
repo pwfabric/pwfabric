@@ -24,6 +24,7 @@ import { z } from 'zod'
 import { addPackFrom } from '../commands/add.js'
 import { buildProject, buildRouting, buildSummary, routingLine } from '../commands/build.js'
 import { createApp, foundationArg } from '../commands/create.js'
+import { bundledFoundationPath } from '../commands/lib/foundation-source.js'
 import { packProject } from '../commands/pack.js'
 import { CommandFailure } from '../commands/lib/failure.js'
 import { UsageError } from '../commands/lib/flags.js'
@@ -61,8 +62,8 @@ const FIXES: Readonly<Record<string, string>> = {
   PATH_OUTSIDE_PROJECT: 'Give a path inside projectDir, or leave it out for the default.',
   NOT_A_PROJECT: 'projectDir must be a pwpack folder (it has pwpack.json). Create one with pwf_create_app or pwf_create_pack.',
   FOUNDATION_MISSING:
-    "Pass foundation: the PhiWebs pack id @pwpack/foundation (the user signs in with `pwf login` to a PhiWebs organisation that has a subscription or a commercial licence), or the path of a foundation .pwpack or folder the user has. PWFabric's own foundation pack is available only to PhiWebs subscribers and commercial licensees; ask the user for it or for a foundation pack of their own.",
-  FOUNDATION_INVALID: 'The foundation has the errors listed. Use @pwpack/foundation from PhiWebs (needs `pwf login`) or a released foundation .pwpack, unchanged, or fix the listed errors in a foundation of your own.',
+    'Leave foundation out to use the one shipped with pwf (@pwpack/foundation), or pass the path of a foundation .pwpack or folder. This pwf was built without its foundation: pass one.',
+  FOUNDATION_INVALID: 'The foundation has the errors listed. Leave foundation out to use the one shipped with pwf, use a released foundation .pwpack unchanged, or fix the listed errors in a foundation of your own.',
   FOUNDATION_NO_STARTER_BLOCKS: 'This pack is not a foundation (it has no heading, text or button block). Pass a foundation pack.',
   FOLDER_NOT_EMPTY: 'Choose a new or empty projectDir, or pass force: true to write into it (generated files are overwritten, others kept).',
   PACK_INVALID: 'The pack has the errors listed. Fix them in its folder and pack it again, or use a released .pwpack.',
@@ -248,7 +249,7 @@ export function addPackTool(phiwebs?: AddPackDeps): ToolDefinition {
     name: ADD_PACK_TOOL,
     title: 'Add a pack to a project',
     description:
-      'Install a pack into an app or pack folder: its content is copied to .pwf/packs/<id>@<version>/, pinned in pwpack.json by content hash and required at ^<major>.0.0. The pack is a local .pwpack or pack folder, or the id @pwpack/[<handle>/]<name>[@<version>] of a pack of the PhiWebs market the signed-in organisation is licensed for (foundation and widgets are @pwpack/foundation and @pwpack/widgets) (needs `pwf login`): downloaded, checked against its sha256, and installed the same way.',
+      'Install a pack into an app or pack folder: its content is copied to .pwf/packs/<id>@<version>/, pinned in pwpack.json by content hash and required at ^<major>.0.0. The pack is a local .pwpack or pack folder, or the id @pwpack/<handle>/<name>[@<version>] of a pack of the PhiWebs market the signed-in organisation is licensed for, such as @pwpack/phiwebs/widgets (needs `pwf login`): downloaded, checked against its sha256, and installed the same way. The foundation (@pwpack/foundation) ships with pwf; an app made with pwf_create_app already pins it.',
     inputSchema: {
       projectDir,
       pack: z
@@ -281,12 +282,13 @@ export function createAppTool(phiwebs?: AddPackDeps): ToolDefinition {
     name: 'pwf_create_app',
   title: 'Create an app',
   description:
-    'Create a new PWFabric app folder standing on a foundation pack: pwpack.json, a plan, appearance and navigation, and a home page placing a heading, a text and a button from the foundation. The foundation is copied into the folder and pinned by content hash, so everything after works offline. Foundation is a PhiWebs pack, for PhiWebs subscribers and commercial licensees: with the user signed in (`pwf login`) to an organisation licensed for it, pass its id @pwpack/foundation (optionally @<version>) and it is downloaded from the PhiWebs market; or pass the path of a copy the user is licensed to use.',
+    'Create a new PWFabric app folder standing on a foundation pack: pwpack.json, a plan, appearance and navigation, and a home page placing a heading, a text and a button from the foundation. The foundation is copied into the folder and pinned by content hash, so everything after works offline. Leave foundation out to use the one shipped with pwf (@pwpack/foundation, Apache-2.0); pass a path or a PhiWebs pack id only for another.',
   inputSchema: {
     projectDir: projectDir.describe('The new app folder, as an absolute path (created if missing).'),
     foundation: z
       .string()
-      .describe('The foundation pack: the PhiWebs pack id @pwpack/foundation[@<version>] (needs `pwf login`), or a .pwpack file or pack folder (absolute, or relative to projectDir).'),
+      .optional()
+      .describe('Leave out for the foundation shipped with pwf. Otherwise a .pwpack file or pack folder (absolute, or relative to projectDir), or a PhiWebs pack id such as @pwpack/foundation@<version> (needs `pwf login`).'),
     name: z
       .string()
       .optional()
@@ -300,7 +302,7 @@ export function createAppTool(phiwebs?: AddPackDeps): ToolDefinition {
       const created = await createApp({
         name: (input['name'] as string | undefined) ?? basename(dir),
         dir,
-        foundation: foundationArg(dir, input['foundation'] as string),
+        foundation: typeof input['foundation'] === 'string' && input['foundation'] !== '' ? foundationArg(dir, input['foundation']) : bundledFoundationPath(),
         ...(phiwebs ? { phiwebs } : {}),
         force: input['force'] === true,
       })

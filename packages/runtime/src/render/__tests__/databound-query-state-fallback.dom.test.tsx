@@ -50,8 +50,7 @@ const NextButton = ({ context }: { context: { onEvent?: (e: unknown) => void } }
     data-testid="next"
     onClick={() =>
       context.onEvent?.({
-        type: 'click',
-        canonicalType: 'block:click',
+        type: 'block:click',
         surfaceId: 's',
         blockId: 'next',
         timestamp: Date.now(),
@@ -66,7 +65,7 @@ const NextButton = ({ context }: { context: { onEvent?: (e: unknown) => void } }
 const PlainButton = ({ context }: { context: { onEvent?: (e: unknown) => void } }) => (
   <button
     data-testid="plain"
-    onClick={() => context.onEvent?.({ type: 'click', canonicalType: 'block:click', surfaceId: 's', blockId: 'plain', timestamp: Date.now() })}
+    onClick={() => context.onEvent?.({ type: 'block:click', surfaceId: 's', blockId: 'plain', timestamp: Date.now() })}
   >
     plain
   </button>

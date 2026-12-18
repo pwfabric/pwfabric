@@ -120,16 +120,20 @@ describe('pwf validate', () => {
     await mkdir(join(cwd, 'blocks', 'x', 'y'), { recursive: true })
     await writeFile(join(cwd, 'blocks', 'x', 'y', 'component.tsx'), '')
     await writeFile(join(cwd, 'package.json'), '{}')
-    await writeFile(join(cwd, 'pwpack.json'), JSON.stringify({ id: '@pwpack/a/b', version: '1.0.0', app: { entry: 'home', surfaceOrder: ['home'] } }))
+    await writeFile(join(cwd, 'blocks', 'README.md'), '# Blocks')
+    // A name one letter from a pack folder: likely mistyped, so a warning (tooling is only a note).
+    await mkdir(join(cwd, 'atom'), { recursive: true })
+    await writeFile(join(cwd, 'atom', 'x.txt'), 'x')
+    await writeFile(join(cwd, 'pwpack.json'), JSON.stringify({ runtime:'5',formatVersion:'1.3',id: '@pwpack/a/b', version: '1.0.0', app: { entry: 'home', surfaceOrder: ['home'] } }))
     const c = capture(cwd)
     expect(await main(['validate'], c.io)).toBe(1)
-    expect(c.err[0]).toBe('Errors (2):')
+    expect(c.err[0]).toBe('Errors (3):')
     expect(c.err.join(' ')).toContain('APP_SURFACE_MISSING app/surfaces/home.receipt.json')
     // No plan, so no words: the runner's not-found page would be blank (E-4).
     expect(c.err.join(' ')).toContain('MESSAGES_MISSING app/plan.json')
     expect(c.out).toContain('Warnings (1):')
     expect(c.out).toContain('Notes (1):')
-    expect(c.err.at(-1)).toContain('@pwpack/a/b@1.0.0: invalid (2 errors, 1 warning; layout rootless; 1 atoms)')
+    expect(c.err.at(-1)).toContain('@pwpack/a/b@1.0.0: invalid (3 errors, 1 warning; layout rootless; 0 atoms)')
   })
 
   it('warns about block props that do not fit the manifests of the app and its packs', async () => {
@@ -289,13 +293,13 @@ describe('pwf validate', () => {
       return JSON.parse(c.out.join('\n')).issues.map((i: { code: string }) => i.code).filter((code: string) => code.startsWith('BLOCK_PROP_'))
     }
     expect(await blockCodes()).toEqual([])
-    await writeFile(join(cwd, 'pwpack.json'), JSON.stringify({ id: '@pwpack/a/b', version: '1.0.0' }))
+    await writeFile(join(cwd, 'pwpack.json'), JSON.stringify({ runtime:'5',formatVersion:'1.3',id: '@pwpack/a/b', version: '1.0.0' }))
     expect(await blockCodes()).toEqual(['BLOCK_PROP_UNKNOWN'])
   })
 
   it('reports an unusable pin id as an error', async () => {
     const cwd = await tempDir()
-    await writeFile(join(cwd, 'pwpack.json'), JSON.stringify({ id: '@pwpack/a/b', version: '1.0.0', packs: [{ id: '../x', version: '1.0.0', hash: 'h' }] }))
+    await writeFile(join(cwd, 'pwpack.json'), JSON.stringify({ runtime:'5',formatVersion:'1.3',id: '@pwpack/a/b', version: '1.0.0', packs: [{ id: '../x', version: '1.0.0', hash: 'h' }] }))
     const c = capture(cwd)
     expect(await main(['validate', '--json'], c.io)).toBe(1)
     expect(JSON.parse(c.out.join('\n')).issues[0]).toMatchObject({ code: 'PIN_INVALID', severity: 'error' })
@@ -436,7 +440,8 @@ describe('pwf pack', () => {
 
   it('prints warnings but still packs', async () => {
     const { root } = await created()
-    await writeFile(join(root, 'notes.txt'), 'x')
+    await mkdir(join(root, 'Media'), { recursive: true })
+    await writeFile(join(root, 'Media', 'x.txt'), 'x')
     const c = capture(root)
     expect(await main(['pack', '--out', 'out/x.pwpack'], c.io)).toBe(0)
     expect(c.out[0]).toBe('Warnings (1):')
@@ -532,13 +537,13 @@ describe('pwf validate: the runtime contract', () => {
     expect((await issuesOf(root)).map((i) => i.code)).toEqual(['DOC_FILE'])
   })
 
-  it('warns, and does not fail, when a folder declares only engines', async () => {
+  it('rejects a folder declaring only engines', async () => {
     const { root } = await created()
-    await rewrite(root, { runtime: undefined, engines: { pwfabric: '>=4.0 <5' } })
+    await rewrite(root, { runtime: undefined, engines: { pwfabric: '>=5.0 <6' } })
     const issue = (await issuesOf(root)).find((i) => i.code === 'RUNTIME_NOT_DECLARED')
     expect(issue).toMatchObject({ severity: 'warning' })
-    expect(issue?.message).toContain('add "runtime": "4"')
-    expect(await main(['validate'], capture(root).io)).toBe(0)
+    expect(issue?.message).toContain('add "runtime": "5"')
+    expect(await main(['validate'], capture(root).io)).toBe(1)
   })
 
   it('refuses a runtime this engine does not implement; runtime wins over a range that would pass', async () => {
@@ -555,5 +560,17 @@ describe('pwf validate: the runtime contract', () => {
     const { root } = await created()
     await rewrite(root, { runtime: '^4' })
     expect((await issuesOf(root)).find((i) => i.code === 'IDENTITY_INVALID')?.message).toContain('runtime must be the runtime contract')
+  })
+})
+
+describe('pwf pack --out a folder', () => {
+  it('writes <name>-<version>.pwpack into a folder that exists', async () => {
+    const cwd = await tempDir()
+    expect(await main(['create', 'demo', '--foundation', FIXTURE_FOUNDATION], capture(cwd).io)).toBe(0)
+    const out = join(cwd, 'archives')
+    await mkdir(out)
+    expect(await main(['pack', 'demo', '--out', out], capture(cwd).io)).toBe(0)
+    const pack = JSON.parse(await readFile(join(cwd, 'demo', 'pwpack.json'), 'utf8')) as { id: string; version: string }
+    expect(existsSync(join(out, archiveName(pack.id, pack.version)))).toBe(true)
   })
 })

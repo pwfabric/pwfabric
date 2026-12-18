@@ -31,7 +31,7 @@ const future = new Date(Date.now() + 60_000).toISOString()
 const PROJECT: PwappProject = {
   id: APP,
   entrySurfaceId: 'home',
-  surfaceOrder: ['home'],
+  surfaceReceiptFiles: {home:'surfaces/home.receipt.json'}, surfaceOrder: ['home'],
   identity: { required: true, topology: 'app', methods: ['alpha'] },
 }
 const AUTH = { provider: 'password', providers: [{ method: 'alpha' }] } as unknown as PwappAuth

@@ -4,7 +4,10 @@
  *
  * @module @pwfabric/pack/validate
  */
+import { containerQueryOnSelf } from './container-query.js'
 import {
+  isRuntimeCompatible,
+  RUNTIME_CONTRACT,
   addressTable,
   checkPropValue,
   FONT_FALLBACKS,
@@ -32,12 +35,14 @@ import { svgUnsafeReason } from './svg.js'
 import { blockPropDescriptors } from './block-props.js'
 import { MEDIA_PROVENANCE_FILE as MEDIA_PROVENANCE, mediaDeclarations, readMediaProvenance } from './media.js'
 
-/** The `formatVersion` major this reader understands. A newer one gets a warning. */
+/** The pwpack format this reader understands: 1.3 and every later 1.x. */
 export const SUPPORTED_FORMAT_MAJOR = 1
+/** The oldest 1.x minor this reader accepts. */
+export const SUPPORTED_FORMAT_MINOR = 3
 
 /**
  * Atom families as directory names: under `atoms/` in the canonical folder,
- * at the root in the legacy rootless layout. `lib` holds shared code and
+ * with root-level families rejected. `lib` holds shared code and
  * `test` the pack's own tests; neither is an atom, both are expected.
  */
 export const ATOM_FAMILIES: ReadonlySet<string> = new Set([
@@ -54,8 +59,39 @@ export const ATOM_FAMILIES: ReadonlySet<string> = new Set([
   'test',
 ])
 
+/** The pack root folder `name` is one edit (or a case) away from, if any. */
+function nearPackRoot(name: string): string | undefined {
+  const lower = name.toLowerCase()
+  for (const root of ['app', 'atoms', 'media', 'public']) {
+    if (lower === root || editDistanceAtMostOne(lower, root)) return root
+  }
+  return undefined
+}
+
+function editDistanceAtMostOne(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 1) return false
+  let i = 0
+  let j = 0
+  let edits = 0
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) {
+      i++
+      j++
+      continue
+    }
+    if (++edits > 1) return false
+    if (a.length > b.length) i++
+    else if (a.length < b.length) j++
+    else {
+      i++
+      j++
+    }
+  }
+  return edits + (a.length - i) + (b.length - j) <= 1
+}
+
 /** Family directories that may sit at the root of either layout. */
-const NEUTRAL_ROOT_DIRS: ReadonlySet<string> = new Set(['lib', 'test'])
+const NEUTRAL_ROOT_DIRS: ReadonlySet<string> = new Set(['test'])
 
 /** Which layout the folder's paths use. */
 export type PackLayout =
@@ -92,6 +128,8 @@ const RECEIPT_WIRING: readonly (readonly [string, string])[] = [
   ['behaviors', 'platform/persistence'],
   ['formBindings', 'platform/entities'],
 ]
+/** A behavior's event, as the surface schema has it: `<namespace>:<name>`. */
+const BEHAVIOR_EVENT = /^[^.:\s]+:[^\s]+$/
 /** The app's appearance, whose theme names its fonts. */
 const APPEARANCE_FILE = 'app/definitions/appearance.json'
 /** The generic families a font stack may name without files (appearance §3.3). */
@@ -320,6 +358,20 @@ export function validatePack(pack: PackFolder): PackValidation {
         path
       )
     }
+    // A behavior listens to a block event by its `<namespace>:<name>` (5.0); the
+    // dotted 4.x name (`block.click`) never fires, so the behavior would be dead.
+    const capabilities = Array.isArray(receipt['capabilities']) ? receipt['capabilities'] : []
+    for (const binding of capabilities) {
+      if (!isRecord(binding) || !isRecord(binding['config'])) continue
+      const behaviors = binding['config']['behaviors']
+      if (!Array.isArray(behaviors)) continue
+      behaviors.forEach((behavior, i) => {
+        const event = isRecord(behavior) ? behavior['event'] : undefined
+        if (typeof event === 'string' && !BEHAVIOR_EVENT.test(event)) {
+          add('error', 'BEHAVIOR_EVENT_INVALID', `${path} behaviors[${i}].event "${event}" is not a block event: write <namespace>:<name>, such as "block:click" (the dotted 4.x form never fires)`, path)
+        }
+      })
+    }
   }
 
   // ---- collisions ----
@@ -356,7 +408,6 @@ export function validatePack(pack: PackFolder): PackValidation {
       continue
     }
     if (path === 'package.json') {
-      add('info', 'LEGACY_PACKAGE_JSON', 'package.json at the root is legacy identity; pwpack.json is read instead', path)
       continue
     }
     if (PACK_DOC_FILES.has(path)) continue
@@ -375,25 +426,28 @@ export function validatePack(pack: PackFolder): PackValidation {
     }
     if (parts.length > 1 && ATOM_FAMILIES.has(top)) {
       if (isDocFile(parts, 2)) add('info', 'DOC_FILE', `${path} is documentation, not an atom`, path)
-      // Atom families at the root are the rootless layout. Root `lib/` and
-      // `test/` are expected in both layouts (shared code on the legacy wire,
-      // a source folder's own tests), so they do not decide the layout.
       if (!NEUTRAL_ROOT_DIRS.has(top)) rootless = true
       continue
     }
     unknownTop.add(parts.length > 1 ? `${top}/` : top)
   }
+  // A folder's own tooling (scripts/, config/, test/, vendor/, …) is not pack
+  // content: pwf pack and the content hash leave it out (content.ts). Said as
+  // a note. A name one letter from a pack folder (`atom/`, `Media/`) is most
+  // likely that folder mistyped, whose content would be left out: a warning.
   for (const name of unknownTop) {
-    add('warning', 'UNKNOWN_TOP_LEVEL', `${name} is not part of the pwpack folder (pwpack.json, app/, atoms/, media/, public/)`, name)
+    const near = nearPackRoot(name.replace(/\/$/, ''))
+    if (near) add('warning', 'UNKNOWN_TOP_LEVEL', `${name} is not part of the pwpack folder and is left out of the pack; did you mean ${near}/?`, name)
+    else add('info', 'UNKNOWN_TOP_LEVEL', `${name} is not pack content (pwpack.json, app/, atoms/, media/, public/): pwf pack leaves it out`, name)
   }
   for (const family of unknownFamily) {
     add('warning', 'UNKNOWN_ATOM_FAMILY', `atoms/${family} is not a known atom family`, `atoms/${family}`)
   }
   const layout: PackLayout = canonical && rootless ? 'mixed' : canonical ? 'canonical' : rootless ? 'rootless' : 'empty'
   if (layout === 'mixed') {
-    add('warning', 'LAYOUT_MIXED', 'the folder mixes atoms/ with atom families at the root')
+    add('error', 'LAYOUT_MIXED', 'the folder mixes atoms/ with atom families at the root')
   } else if (layout === 'rootless') {
-    add('warning', 'LAYOUT_ROOTLESS', 'atom families sit at the root; the canonical folder keeps them under atoms/')
+    add('error', 'LAYOUT_ROOTLESS', 'atom families sit at the root; the canonical folder keeps them under atoms/')
   }
 
   // ---- identity ----
@@ -414,16 +468,18 @@ export function validatePack(pack: PackFolder): PackValidation {
       }
     }
   }
-  if (identity?.formatVersion !== undefined) {
-    const major = Number(identity.formatVersion.split('.')[0])
-    if (major > SUPPORTED_FORMAT_MAJOR) {
-      add(
-        'warning',
-        'FORMAT_VERSION_NEWER',
-        `pwpack.json formatVersion ${identity.formatVersion} is newer than this reader (${SUPPORTED_FORMAT_MAJOR}.x); parts of it may be ignored`,
-        IDENTITY_FILE
-      )
+  if (identity) {
+    // 5.x reads format 1.3 and any later 1.x (a minor only adds); an older
+    // 1.x, a newer major or a malformed version is refused.
+    const m = /^(0|[1-9]\d*)\.(0|[1-9]\d*)$/.exec(identity.formatVersion ?? '')
+    const major = m ? Number(m[1]) : NaN
+    const minor = m ? Number(m[2]) : NaN
+    if (major !== SUPPORTED_FORMAT_MAJOR || minor < SUPPORTED_FORMAT_MINOR) {
+      add('error', 'FORMAT_VERSION_UNSUPPORTED', `pwpack.json formatVersion ${JSON.stringify(identity.formatVersion ?? null)} is not read by PWFabric 5: write "${SUPPORTED_FORMAT_MAJOR}.${SUPPORTED_FORMAT_MINOR}" (or a later ${SUPPORTED_FORMAT_MAJOR}.x)`, IDENTITY_FILE)
     }
+  }
+  if (identity && !isRuntimeCompatible(identity.runtime ?? '')) {
+    add('error', 'RUNTIME_UNSUPPORTED', `Specify runtime compatible with ${RUNTIME_CONTRACT}`, IDENTITY_FILE)
   }
 
   // ---- app ----
@@ -834,15 +890,33 @@ export function validatePack(pack: PackFolder): PackValidation {
   // ---- atoms ----
   const firstDir = new Map<string, string>()
   const blockDirs = new Set<string>()
+  const capabilityDirs = new Set<string>()
   for (const { ref, dir } of atomOccurrences(pack)) {
     const key = `${ref.kind}:${ref.id}`
     if (ref.kind === 'block') blockDirs.add(dir)
+    if (ref.kind === 'capability') capabilityDirs.add(dir)
     const seenDir = firstDir.get(key)
     if (seenDir === undefined) firstDir.set(key, dir)
     else if (seenDir !== dir) {
       add('error', 'DUPLICATE_ATOM', `${key} comes from both ${seenDir} and ${dir}`, ref.relPath)
     }
   }
+  // A block folder with a manifest but no entry the engine reads
+  // (`component.tsx`, or a prebuilt `bundle.mjs`) defines no block: placing it
+  // fails later as an unknown type, with nothing naming the file.
+  for (const path of paths) {
+    if (!/^atoms\/blocks\/.+\/manifest\.json$/.test(path)) continue
+    const dir = path.slice(0, -'manifest.json'.length)
+    if (pack.files.has(`${dir}component.tsx`) || pack.files.has(`${dir}bundle.mjs`)) continue
+    const other = ['component.ts', 'component.jsx', 'component.js', 'index.tsx', 'index.ts'].find((name) => pack.files.has(`${dir}${name}`))
+    add(
+      'error',
+      'BLOCK_ENTRY_MISSING',
+      `${dir} has a manifest.json but no component.tsx${other ? ` (it has ${other}; rename it to component.tsx)` : ''}: the engine reads a block from component.tsx, or a prebuilt bundle.mjs`,
+      path
+    )
+  }
+
   // A block's declared origins go into every app's Content Security Policy
   // that places it; a malformed one would open the policy wider than meant,
   // or not at all.
@@ -857,6 +931,38 @@ export function validatePack(pack: PackFolder): PackValidation {
     if (!result.ok) {
       for (const issue of result.issues) add('error', 'BLOCK_ORIGIN_INVALID', `${path} definition.origins — ${issue}`, path)
     }
+  }
+
+  // ---- capability modules (5.0): what an app can call ----
+  const namespaces = new Map<string, string>()
+  for (const dir of capabilityDirs) {
+    const path = `${dir}manifest.json`
+    const bytes = pack.files.get(path)
+    const parsed = bytes ? parseJson(bytes) : undefined
+    if (!parsed?.ok || !isRecord(parsed.value)) continue
+    const m = parsed.value
+    if (m['namespace'] === undefined) {
+      add('warning', 'CAPABILITY_NOT_CALLABLE', `${path} declares no namespace: no app can call it (5.0 capabilities export helpers and actions under a namespace)`, path)
+      continue
+    }
+    for (const problem of capabilityManifestProblems(m)) add('error', 'CAPABILITY_INVALID', `${path} — ${problem}`, path)
+    const ns = m['namespace']
+    if (typeof ns === 'string') {
+      const other = namespaces.get(ns)
+      if (other) add('error', 'CAPABILITY_NAMESPACE_DUPLICATE', `namespace "${ns}" is claimed by ${other} and ${path}`, path)
+      else namespaces.set(ns, path)
+    }
+  }
+
+  // ---- block events (5.0): what a behavior can listen to ----
+  for (const dir of blockDirs) {
+    const path = `${dir}manifest.json`
+    const bytes = pack.files.get(path)
+    const parsed = bytes ? parseJson(bytes) : undefined
+    if (!parsed?.ok || !isRecord(parsed.value) || !isRecord(parsed.value['definition'])) continue
+    const events = parsed.value['definition']['events']
+    if (events === undefined) continue
+    for (const problem of blockEventProblems(events)) add('error', 'BLOCK_EVENT_INVALID', `${path} definition.events — ${problem}`, path)
   }
 
   // ---- block props: the manifest is their only definition ----
@@ -886,6 +992,15 @@ export function validatePack(pack: PackFolder): PackValidation {
     const line = zodImportLine(text)
     if (line !== undefined) {
       add('error', 'BLOCK_IMPORTS_ZOD', `${path}:${line} imports zod. ${ZOD_REMEDY}`, path)
+    }
+  }
+
+  // ---- container queries: a rule on the container itself never applies ----
+  for (const path of paths) {
+    if (!(SOURCE_FILE.test(path) || /\.css$/.test(path)) || TEST_FILE.test(path)) continue
+    const found = containerQueryOnSelf(new TextDecoder().decode(pack.files.get(path) as Uint8Array))
+    if (found) {
+      add('warning', 'CONTAINER_QUERY_ON_SELF', `${path}:${found.line} an @container rule styles \`${found.selector}\`, the element that declares the container. A container query is measured on the nearest ANCESTOR container, never on the element itself, so this rule never applies. Put the rule on an inner element, or declare the container on a wrapper around \`${found.selector}\``, path)
     }
   }
 
@@ -929,4 +1044,56 @@ export function validatePack(pack: PackFolder): PackValidation {
     layout,
     atoms: deriveAtoms(pack),
   }
+}
+
+const EVENT_NAME = /^[a-z][a-z0-9-]*:[a-z][a-z0-9-]*$/
+
+/** What is wrong with a block manifest's `definition.events`: a list of `{ name, description, payload? }`, names `<namespace>:<name>` and unique. */
+export function blockEventProblems(events: unknown): string[] {
+  if (!Array.isArray(events)) return ['is not a list']
+  const problems: string[] = []
+  const seen = new Set<string>()
+  events.forEach((event: unknown, i) => {
+    if (!isRecord(event)) {
+      problems.push(`[${i}] is not an object`)
+      return
+    }
+    const extra = Object.keys(event).filter((k) => !['name', 'description', 'payload'].includes(k))
+    if (extra.length) problems.push(`[${i}] has unknown member${extra.length > 1 ? 's' : ''} ${extra.join(', ')}`)
+    const name = event['name']
+    if (typeof name !== 'string' || !EVENT_NAME.test(name)) problems.push(`[${i}].name ${JSON.stringify(name ?? null)} is not <namespace>:<name> (e.g. block:click)`)
+    else if (seen.has(name)) problems.push(`[${i}].name ${name} is declared twice`)
+    else seen.add(name)
+    if (typeof event['description'] !== 'string' || event['description'].trim() === '') problems.push(`[${i}].description is missing`)
+    if (event['payload'] !== undefined && !isRecord(event['payload'])) problems.push(`[${i}].payload is not a JSON Schema object`)
+  })
+  return problems
+}
+
+const CAPABILITY_NAMESPACE = /^[a-z][a-z0-9_]{0,31}$/
+const CAPABILITY_MEMBER = /^[a-z][A-Za-z0-9_]{0,63}$/
+
+/** What is wrong with a 5.0 capability manifest: a namespace, and helpers and actions as `[{ name, description }]` with unique names. */
+export function capabilityManifestProblems(m: Record<string, unknown>): string[] {
+  const problems: string[] = []
+  const ns = m['namespace']
+  if (typeof ns !== 'string' || !CAPABILITY_NAMESPACE.test(ns)) problems.push(`namespace ${JSON.stringify(ns ?? null)} is not one an app can write (a-z, 0-9, _; a letter first; at most 32)`)
+  const seen = new Set<string>()
+  for (const list of ['helpers', 'actions'] as const) {
+    const value = m[list]
+    if (value === undefined) continue
+    if (!Array.isArray(value)) {
+      problems.push(`${list} is not a list`)
+      continue
+    }
+    value.forEach((entry: unknown, i) => {
+      const name = isRecord(entry) ? entry['name'] : undefined
+      if (typeof name !== 'string' || !CAPABILITY_MEMBER.test(name)) problems.push(`${list}[${i}].name ${JSON.stringify(name ?? null)} is not a name (a lower-case letter, then letters, digits, _)`)
+      else if (seen.has(name)) problems.push(`${list}[${i}].name ${name} is declared twice`)
+      else seen.add(name)
+      if (!isRecord(entry) || typeof entry['description'] !== 'string' || entry['description'].trim() === '') problems.push(`${list}[${i}].description is missing`)
+    })
+  }
+  if (m['helpers'] === undefined && m['actions'] === undefined) problems.push('declares neither helpers nor actions')
+  return problems
 }

@@ -1,0 +1,13 @@
+{
+  "kind": "stack",
+  "children": [
+    {
+      "kind": "text",
+      "text": "100"
+    },
+    {
+      "kind": "control",
+      "action": "quantity_set"
+    }
+  ]
+}

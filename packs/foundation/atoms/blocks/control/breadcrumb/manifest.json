@@ -1,0 +1,102 @@
+{
+  "id": "control.breadcrumb",
+  "kind": "block",
+  "version": "1.1.0",
+  "category": "control",
+  "name": "breadcrumb",
+  "state": "stable",
+  "knowledge": {
+    "purpose": "Hierarchical trail of links showing the user position inside a nested surface tree",
+    "useCases": [
+      "Documentation site page header",
+      "Admin dashboard nested route indicator",
+      "File or folder navigation path"
+    ],
+    "composesWith": [
+      "layout.section",
+      "control.link"
+    ],
+    "antiPatterns": [
+      "Linear step indicator — badges or a progress line for the steps",
+      "Tab navigation — use form.segmented-control for sibling views",
+      "Breadcrumb on a single-page surface (no hierarchy)"
+    ],
+    "implementation": "Further use cases:\n- Multi-step onboarding step trail"
+  },
+  "definition": {
+    "props": [
+      {
+        "name": "items",
+        "type": "[{label, href}]",
+        "jsonSchema": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "href": {
+                "type": "string"
+              }
+            }
+          }
+        },
+        "bindable": true,
+        "default": [],
+        "description": "An item whose label is empty or missing (its data still loading) is not drawn until it has one."
+      },
+      {
+        "name": "separator",
+        "type": "\"/\" | \"›\" | \">\"",
+        "jsonSchema": {
+          "type": "string",
+          "enum": [
+            "/",
+            "›",
+            ">"
+          ]
+        },
+        "bindable": false,
+        "default": "/"
+      }
+    ],
+    "events": [
+      {
+        "name": "block:click",
+        "description": "The visitor pressed the block or one of its items (a link, an action, a choice); the payload names which."
+      }
+    ],
+    "defaultProps": {
+      "items": [],
+      "separator": "/"
+    },
+    "canHaveChildren": false,
+    "icon": "›",
+    "traits": [
+      "chrome"
+    ],
+    "messages": [
+      {
+        "id": "ui.breadcrumb"
+      }
+    ],
+    "tokens": [
+      {
+        "name": "linkInk",
+        "type": "color",
+        "default": "var(--pw-color-primary-ink, #18181b)",
+        "description": "Ink of a link to a page above this one."
+      },
+      {
+        "name": "currentInk",
+        "type": "color",
+        "default": "var(--pw-color-text)",
+        "description": "Ink of the current page’s name."
+      }
+    ]
+  },
+  "tags": [
+    "tier:content"
+  ]
+}

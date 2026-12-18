@@ -13,6 +13,8 @@ import {
   blockBundleExternals,
   blockImportMap,
   blockShimFiles,
+  blockGlobalShimFiles,
+  blockModuleShims,
   blockHostGlobals,
   unseededHostGlobals,
   specifiersForShim,
@@ -76,7 +78,7 @@ describe('BLOCK_HOST_IMPORTS', () => {
     expect(specifiers).not.toContain('zod')
     expect(specifiers).toContain('@pwfabric/contracts')
     expect(specifiers).toContain('@pwfabric/runtime')
-    expect(specifiers).toContain('@pwfabric/authoring')
+    expect(specifiers).not.toContain('@pwfabric/authoring')
   })
 })
 
@@ -106,7 +108,7 @@ describe('derivations', () => {
     expect(new Set(files).size).toBe(files.length)
     expect([...files]).toEqual([...files].sort())
     // A shim file appears once however many specifiers it serves.
-    expect(files.filter((f) => f === 'sdk@v1.mjs')).toHaveLength(1)
+    expect(files.filter((f) => f === 'sdk@v1.mjs')).toHaveLength(0)
   })
 
   it('lists each host global once, sorted', () => {
@@ -122,7 +124,7 @@ describe('derivations', () => {
     // lists agree — the app host's may only ever be the larger.
     const appHost = blockHostGlobals('app-host')
     const standalone = blockHostGlobals('standalone')
-    expect(standalone).toContain('__pwfabric_sdk')
+    expect(standalone).not.toContain('__pwfabric_sdk')
     for (const g of standalone) expect(appHost).toContain(g)
   })
 
@@ -153,18 +155,34 @@ describe('derivations', () => {
     expect(jsx?.global).toBe('__pwfabric_jsx_runtime')
   })
 
-  it('gives every entry a global and a seeding status', () => {
-    // Every specifier here is resolved through a shim that reads a global, so
-    // an entry without one describes a shim that cannot be written.
+  it('gives every global entry a global and a seeding status, and every module entry its package', () => {
+    // A global shim reads a seeded global, so a global entry without one
+    // describes a shim that cannot be written; a module entry is built from
+    // its package and seeds nothing.
     for (const entry of BLOCK_HOST_IMPORTS) {
-      expect(entry.global, entry.specifier).toBeTruthy()
-      expect(entry.seeding, entry.specifier).toBeTruthy()
+      if (entry.kind === 'global') {
+        expect(entry.global, entry.specifier).toBeTruthy()
+        expect(entry.seeding, entry.specifier).toBeTruthy()
+      } else {
+        expect(entry.kind).toBe('module')
+        expect(entry.package, entry.specifier).toBeTruthy()
+        expect(entry.global, entry.specifier).toBeUndefined()
+      }
     }
+  })
+
+  it('serves lit-html and its directives as one shared module, built only from the listed packages', () => {
+    expect(blockModuleShims()).toEqual([{ shim: 'lit-html.mjs', packages: expect.arrayContaining(['lit-html', 'lit-html/directives/class-map.js', 'lit-html/directives/ref.js']) }])
+    expect(blockModuleShims()[0]?.packages).not.toContain('lit-html/directives/unsafe-html.js')
+    expect(blockGlobalShimFiles()).not.toContain('lit-html.mjs')
+    expect(blockShimFiles()).toContain('lit-html.mjs')
+    // A module entry seeds no global for a host to provide.
+    expect(blockHostGlobals()).not.toContain(undefined)
   })
 
   it('reverses the shim alias', () => {
     const viaSdk = specifiersForShim('sdk@v1.mjs')
-    expect(viaSdk).toEqual(['@pwfabric/authoring'])
+    expect(viaSdk).toEqual([])
     expect(specifiersForShim('does-not-exist.mjs')).toEqual([])
   })
 
@@ -231,17 +249,17 @@ describe('shim sources', () => {
   })
 
   it('re-exports the seeded instance', async () => {
-    const defineBlock = (): void => undefined
-    const mod = await load(shimSource('sdk@v1.mjs', '__pwfabric_sdk', ['defineBlock']), {
-      __pwfabric_sdk: { defineBlock },
+    const defineCapability = (): void => undefined
+    const mod = await load(shimSource('core.mjs', '__pwfabric_core', ['defineCapability']), {
+      __pwfabric_core: { defineCapability },
     })
-    expect(mod['defineBlock']).toBe(defineBlock)
-    expect((mod['default'] as { defineBlock: unknown }).defineBlock).toBe(defineBlock)
+    expect(mod['defineCapability']).toBe(defineCapability)
+    expect((mod['default'] as { defineCapability: unknown }).defineCapability).toBe(defineCapability)
   })
 
   it('throws a readable error when a global every host must seed is missing', async () => {
-    await expect(load(shimSource('sdk@v1.mjs', '__pwfabric_sdk', ['defineBlock']), {})).rejects.toThrow(
-      /globalThis\.__pwfabric_sdk is not seeded, so @pwfabric\/authoring cannot be imported by a block/
+    await expect(load(shimSource('core.mjs', '__pwfabric_core', ['defineCapability']), {})).rejects.toThrow(
+      /globalThis\.__pwfabric_core is not seeded, so @pwfabric\/core cannot be imported by a block/
     )
   })
 
@@ -261,9 +279,9 @@ describe('shim sources', () => {
     )
   })
 
-  it('seeds the authoring kit on every host: a documented block calls defineBlock() when it loads', () => {
+  it('excludes the retired authoring shim', () => {
     const sdk = BLOCK_HOST_IMPORTS.find((i) => i.specifier === '@pwfabric/authoring')
-    expect(sdk?.seeding).toBe('every-host')
-    expect(blockHostGlobals('standalone')).toContain('__pwfabric_sdk')
+    expect(sdk).toBeUndefined()
+    expect(blockHostGlobals('standalone')).not.toContain('__pwfabric_sdk')
   })
 })

@@ -4,8 +4,11 @@
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
+import { bundledFoundationPath, FOUNDATION_ID } from './foundation-source.js'
 import {
   blockPropsCatalog,
+  checkReceiptBlockProps,
+  readPwpack,
   checkBlockIds,
   checkBlockProps,
   checkAmbiguousBlockTypes,
@@ -30,11 +33,12 @@ import { IdentityProviderSchema } from '@pwfabric/contracts/schemas'
 import { isTitleTemplate, pluralProblems, RENDERER_MESSAGE_IDS, RUNNER_MESSAGE_IDS } from '@pwfabric/runner'
 import { localesOf, PAGE_SLOT_TYPE, RUNTIME_CONTRACT } from '@pwfabric/contracts'
 import { checkLook, servedPages } from './look.js'
+import { checkPageData } from './page-data.js'
 import { cacheDir, cacheRelDir, readCachedPack } from './project.js'
 import { engineVersion, pinsOf } from './identity.js'
 import { faviconOf } from '../../dev/favicon.js'
 import { wornThemeFontIssues } from '../../dev/assemble.js'
-import { appearanceConfigOf, missingThemeMessage, THEME_NOT_FOUND, themeAtomOf, type ThemeAtom } from '../../dev/theme.js'
+import { appearanceConfigOf, missingThemeMessage, mixedAppearanceShape, THEME_NOT_FOUND, themeAtomOf, type ThemeAtom } from '../../dev/theme.js'
 import { bodyFontOf, fontAssetsOf, themeFontsOf, unreadableMetricsMessage } from '../../dev/fonts.js'
 import { engineRangeDiagnostics, isRecord, jsonOf, loadSources, type LoadedSources } from '../../dev/sources.js'
 import { servedPageKeys } from '../../dev/envelope.js'
@@ -74,7 +78,14 @@ export async function checkPins(root: string, identity: PackValidation['identity
       })
       continue
     }
-    const actual = hashPack(await readCachedPack(dir))
+    const cached = await readCachedPack(dir)
+    const actual = hashPack(cached)
+    // A cached pack this engine cannot read (an older format, a category it
+    // does not know): build refuses it, so validate says so, with each finding.
+    for (const i of validatePack(cached).issues) {
+      if (i.severity !== 'error') continue
+      issues.push({ ...i, path: `${rel}/${i.path ?? 'pwpack.json'}`, message: `${pin.id}@${pin.version}: ${i.message} (build refuses this pack; add a version made for this engine)` })
+    }
     if (actual !== pin.hash) {
       issues.push({
         severity: 'error',
@@ -118,21 +129,16 @@ export function checkRequiresAgainstPins(identity: PackValidation['identity']): 
 
 /**
  * A block's value import the compiler refuses (`NOT_A_COMPANION`): the entry
- * may reach shared code only in `atoms/lib/` (`lib/` rootless) or a
+ * may reach shared code only in `atoms/lib/` or a
  * `_shared-*` file. `pwf dev` reports it as a SCREEN warning and the build
  * fails on it; here it is an error before either (`BLOCK_IMPORT_NOT_COMPANION`),
  * with the same words as the compiler's screen.
  */
 export function checkCompanionImports(pack: PackFolder, atoms: PackValidation['atoms']): PackIssue[] {
-  const files = [...pack.files.keys()]
-  const root = files.some((p) => p.startsWith('atoms/')) ? 'atoms/' : ''
+  const root = 'atoms/'
   const tree: Record<string, Uint8Array> = {}
   for (const [path, bytes] of pack.files) {
-    if (root) {
-      if (path.startsWith(root)) tree[path.slice(root.length)] = bytes
-    } else if (path !== 'pwpack.json' && !path.startsWith('app/')) {
-      tree[path] = bytes
-    }
+    if (path.startsWith(root)) tree[path.slice(root.length)] = bytes
   }
   const issues: PackIssue[] = []
   for (const ref of atoms) {
@@ -270,7 +276,7 @@ function connectionNamesOf(root: string): Set<string> | undefined {
 }
 
 /** The members a `statusKeys` may name (data-protocol §4.2). */
-export const STATUS_KEY_MEMBERS: readonly string[] = ['loading', 'success', 'error', 'reason', 'fields', 'detail']
+export const STATUS_KEY_MEMBERS: readonly string[] = ['loading', 'progress', 'success', 'error', 'reason', 'fields', 'detail']
 
 /**
  * STATUS_KEY_UNKNOWN (a warning): a form binding's or a `write` action's
@@ -418,7 +424,7 @@ export function checkAccess(root: string): PackIssue[] {
       message:
         `model "${e.typeId}" has no access rule (${where}), so a published app serves its records to nobody. ` +
         `Add one to access.rules, e.g. { "subject": "public", "model": "${e.typeId}", "rule": "read" } for public data, ` +
-        `or { "subject": "member", "model": "${e.typeId}", "rule": "create, read own" } for each visitor's own records`,
+        `{ "subject": "member", "model": "${e.typeId}", "rule": "create, read own" } for each visitor's own records, or { "subject": "public", "model": "${e.typeId}", "rule": "none" } for a model no visitor may touch`,
     })
   }
   return issues
@@ -963,6 +969,7 @@ export function checkPages(loaded: LoadedSources): PackIssue[] {
   const { pages, layout, layoutPath, problems } = servedPages(loaded)
   const issues: PackIssue[] = []
   for (const page of pages) issues.push(...checkBlockIds({ path: page.path, receipt: page.drawn }))
+  issues.push(...checkPageData(pages))
   for (const problem of problems) {
     if (problem.kind === 'source') issues.push({ severity: 'error', code: 'SOURCE_ID_DUPLICATE', path: problem.page.path, message: `${problem.message} (${layoutPath})` })
   }
@@ -989,7 +996,14 @@ export async function validateProject(root: string, pack: PackFolder): Promise<P
   const pinIssues = await checkPins(root, result.identity)
   const loaded = result.identity ? await loadSources(root) : null
   const sources = loaded ? blockSourcesOf(loaded) : []
+  // A block a theme names may belong to a pack the folder requires but does
+  // not pin here (a theme pack styling foundation's blocks): unknown names are
+  // judged only when every required pack is read.
+  const pinnedIds = new Set((loaded?.packs ?? []).map((p) => p.id))
+  const requiredIds = (result.identity?.requires ?? []).map((r) => (typeof r === 'string' ? r : r.id))
+  const themeNamesJudged = requiredIds.every((id) => pinnedIds.has(id))
   const fieldIssues = checkRowFields(pack, connectionFieldSets(pack, sources))
+  const patternIssues = await checkPatternProps(pack, sources.length > 0 ? sources : [{ folder: pack, atoms: result.atoms }], requiredIds, pinnedIds)
   const engineIssues: PackIssue[] = loaded
     ? engineRangeDiagnostics(loaded, engineVersion()).map((d) => ({ severity: d.severity, code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }))
     : []
@@ -1002,8 +1016,63 @@ export async function validateProject(root: string, pack: PackFolder): Promise<P
       message: `pwpack.json declares engines.pwfabric "${result.identity.engines.pwfabric}" and no runtime; add "runtime": "${RUNTIME_CONTRACT.split('.')[0]}" (the runtime contract the ${result.identity.app ? 'app' : 'pack'} is made for) and remove engines`,
     })
   }
-  const issues = [...result.issues, ...pinIssues, ...checkRequiresAgainstPins(result.identity), ...checkCompanionImports(pack, result.atoms), ...engineIssues, ...checkSeeds(root), ...checkEntities(root), ...checkAccess(root), ...checkSignIn(root), ...checkSignedOutSources(root), ...checkMessages(root, placedBlockWords(sources, injectedProps(root))), ...checkTitleTemplate(root), ...checkPlanScripts(root), ...checkFavicon(root, pack), ...checkFontMetrics(root, pack), ...checkReservedSources(root), ...checkSourceLimits(root), ...checkStatusKeys(root), ...(loaded ? checkPages(loaded) : []), ...propIssues(sources), ...(loaded ? checkThemeBlocks(pack, sources) : []), ...(loaded ? checkDarkPalette(pack, sources) : []), ...checkThemeReach(pack), ...(loaded ? checkConnectionPaths(pack, sources) : []), ...(loaded ? checkThemeNames(loaded) : []), ...(loaded ? wornThemeFontIssues(loaded).map((d) => ({ severity: d.severity, code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }) as PackIssue) : []), ...fieldIssues, ...(loaded ? checkLook(loaded) : [])]
+  const appearanceDoc = readJsonFile(join(root, 'app', 'definitions', 'appearance.json'))
+  const mixedShape = isRecord(appearanceDoc) ? mixedAppearanceShape(appearanceDoc) : undefined
+  const shapeIssues: PackIssue[] = mixedShape ? [{ severity: 'error', code: 'APPEARANCE_SHAPE_MIXED', path: 'app/definitions/appearance.json', message: mixedShape }] : []
+  const issues = [...result.issues, ...shapeIssues, ...pinIssues, ...checkRequiresAgainstPins(result.identity), ...checkCompanionImports(pack, result.atoms), ...engineIssues, ...checkSeeds(root), ...checkEntities(root), ...checkAccess(root), ...checkSignIn(root), ...checkSignedOutSources(root), ...checkMessages(root, placedBlockWords(sources, injectedProps(root))), ...checkTitleTemplate(root), ...checkPlanScripts(root), ...checkFavicon(root, pack), ...checkFontMetrics(root, pack), ...checkReservedSources(root), ...checkSourceLimits(root), ...checkStatusKeys(root), ...(loaded ? checkPages(loaded) : []), ...propIssues(sources), ...(loaded ? checkThemeBlocks(pack, sources, { judgeNames: themeNamesJudged }) : []), ...(loaded ? checkDarkPalette(pack, sources) : []), ...checkThemeReach(pack), ...(loaded ? checkConnectionPaths(pack, sources) : []), ...(loaded ? checkThemeNames(loaded) : []), ...(loaded ? wornThemeFontIssues(loaded).map((d) => ({ severity: d.severity, code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }) as PackIssue) : []), ...fieldIssues, ...patternIssues, ...(loaded ? checkLook(loaded) : [])]
   return { ...result, issues, ok: !issues.some((i) => i.severity === 'error') }
+}
+
+const PATTERN_FILE = /^atoms\/patterns\/[^/]+\.json$/
+const PATTERN_PROP_CODES = new Set(['BLOCK_PROP_UNKNOWN', 'BLOCK_PROP_ENUM', 'BLOCK_PROP_TYPE'])
+
+/**
+ * A pack's patterns judged as a page placing them would be: each snippet's
+ * props against the blocks the pack and the packs it requires define
+ * (BLOCK_PROP_UNKNOWN, _ENUM, _TYPE), so a wrong prop is found in the pack,
+ * not later in an app. A required foundation the folder does not pin is
+ * judged by the one shipped with pwf. A prop a placeholder fills is not
+ * judged (the app's value is not known yet); a block type nobody here
+ * defines is not judged either.
+ */
+async function checkPatternProps(pack: PackFolder, sources: readonly BlockSource[], requiredIds: readonly string[], pinnedIds: ReadonlySet<string>): Promise<PackIssue[]> {
+  const paths = [...pack.files.keys()].filter((p) => PATTERN_FILE.test(p)).sort()
+  if (paths.length === 0 || sources.length === 0) return []
+  const all: BlockSource[] = [...sources]
+  const bundled = bundledFoundationPath()
+  if (requiredIds.includes(FOUNDATION_ID) && !pinnedIds.has(FOUNDATION_ID) && bundled) {
+    try {
+      const folder = await readPwpack(new Uint8Array(readFileSync(bundled)))
+      all.push({ folder, atoms: validatePack(folder).atoms, label: 'the foundation shipped with pwf' })
+    } catch {
+      // Unreadable: those blocks stay unjudged, as an unpinned pack's are.
+    }
+  }
+  const catalog = blockPropsCatalog(all)
+  const issues: PackIssue[] = []
+  for (const path of paths) {
+    let pattern: unknown
+    try { pattern = JSON.parse(new TextDecoder().decode(pack.files.get(path))) } catch { continue }
+    if (!pattern || typeof pattern !== 'object') continue
+    const p = pattern as { snippet?: unknown; placeholders?: unknown }
+    const holes = new Set(p.placeholders && typeof p.placeholders === 'object' ? Object.keys(p.placeholders) : [])
+    const fills = (v: unknown): boolean => typeof v === 'string' && [...holes].some((h) => v.includes(h))
+    const strip = (v: unknown): unknown => {
+      if (Array.isArray(v)) return v.map(strip)
+      if (!v || typeof v !== 'object') return v
+      const out: Record<string, unknown> = {}
+      for (const [k, x] of Object.entries(v)) {
+        if (k === 'props' && x && typeof x === 'object' && !Array.isArray(x)) {
+          out[k] = Object.fromEntries(Object.entries(x).filter(([, y]) => !fills(y) && !JSON.stringify(y ?? null).match(/\{\{[A-Z][A-Z0-9_]*\}\}/)).map(([n, y]) => [n, strip(y)]))
+        } else out[k] = strip(x)
+      }
+      return out
+    }
+    const snippet = strip(p.snippet)
+    const blocks = Array.isArray(snippet) ? snippet : [snippet]
+    for (const i of checkReceiptBlockProps({ blocks }, catalog, path)) if (PATTERN_PROP_CODES.has(i.code)) issues.push(i)
+  }
+  return issues
 }
 
 // Printing lives in ./issues.ts (light: `guard` uses it); re-exported for the commands.

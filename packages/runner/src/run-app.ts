@@ -15,6 +15,7 @@ import { fetchJson, withVersion } from './helpers.js'
 import { withAbsoluteModuleUrls } from './load-envelope.js'
 import { createRouter, resolveRouterMode } from './router.js'
 import type { PwappEngineManifest } from './types.js'
+import type { CapabilityModuleDescriptor } from '@pwfabric/contracts'
 
 export { projectAppearanceRef } from './appearance-ref.js'
 
@@ -35,18 +36,43 @@ export async function runApp(opts: RunAppOptions = {}): Promise<void> {
     createRouter(resolveRouterMode(opts.router ?? 'hash'), pages, entry, { basePath: declaredBase, ...(locales ? { locales } : {}) })
 
   const engineManifestAt = `${enginesBase}/manifest.json`
-  await mountApp({
+  const locks = opts.manifestLocks && { ...opts.manifestLocks }
+  async function checked<T>(url: string, key: 'blocks' | 'engines' | 'capabilities'): Promise<T> {
+    const value = await fetchJson<T>(url)
+    if (locks) {
+      const bytes = new TextEncoder().encode(JSON.stringify(value))
+      const hash = await crypto.subtle.digest('SHA-256', bytes)
+      const actual = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2,'0')).join('')
+      if (actual !== locks[key]) throw Error('[pwapp] unapproved ' + key + ' manifest')
+    }
+    return value
+  }
+  // An optional missing manifest may degrade. A locked manifest must verify before mount.
+  const verifiedEngines = locks ? await checked<PwappEngineManifest>(engineManifestAt, 'engines') : null
+  // Capability modules (5.0): their manifest is written only when the app uses one, and locked then.
+  const capabilitiesAt = new URL('./capabilities/manifest.json', document.baseURI).href
+  const capabilities = async (): Promise<readonly CapabilityModuleDescriptor[] | null> => {
+    if (!locks?.capabilities) return null
+    const list = await checked<CapabilityModuleDescriptor[]>(capabilitiesAt, 'capabilities')
+    return list.map((d) => ({ ...d, moduleUrl: new URL(d.moduleUrl, document.baseURI).href }))
+  }
+  const instance = await mountApp({
     target: found,
+    ...(opts.interaction ? { interaction: opts.interaction } : {}),
     source: { read: <T,>(file: string, headers?: Record<string, string>) => fetchJson<T>(withVersion(`${source}/${file}`, opts.version), headers) },
-    blocks: dynamicBlocks(blocksBase, document.baseURI, fetchJson),
-    engines: () =>
-      fetchJson<PwappEngineManifest>(engineManifestAt).then(
+    blocks: dynamicBlocks(blocksBase, document.baseURI, url => checked(url, 'blocks')),
+    ...(opts.authorizeBlock ? { authorizeBlock: opts.authorizeBlock } : {}),
+    capabilities,
+    engines: () => verifiedEngines
+      ? Promise.resolve(withAbsoluteModuleUrls(verifiedEngines, new URL(engineManifestAt, document.baseURI).href))
+      : checked<PwappEngineManifest>(engineManifestAt, 'engines').then(
         (m) => withAbsoluteModuleUrls(m, new URL(engineManifestAt, document.baseURI).href),
-        () => null
+        (error) => { if (locks) throw error; return null }
       ),
     address,
     renderer: rendererUrl,
     ...(opts.version !== undefined ? { version: opts.version } : {}),
     page: { document, ...(opts.previewBridge ? { previewBridge: opts.previewBridge } : {}) },
   })
+  try { opts.onInstance?.(instance) } catch (error) { instance.unmount(); throw error }
 }

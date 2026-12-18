@@ -24,26 +24,19 @@ is not the same as open source for every package; see [Licence](#licence).
 | `@pwfabric/pack` | Reads, validates, hashes and writes `pwpack` folders and archives | Apache-2.0 |
 | `@pwfabric/cli` | `pwf` — create, validate, pack, build and run apps from the command line | Apache-2.0 |
 
-Two more packages remain for a while, and both go in 5.0:
-
-| Package | Status |
-|---|---|
-| `@pwfabric/embed` | Deprecated shim. Since 4.4.0 its code is `@pwfabric/runner/embed`; the shim re-exports it, and its `embed.js` and `static.js` are copies of the runner's. Released with the core. |
-| `@pwfabric/authoring` | Frozen; last published 4.3.0. A block declares its props in `manifest.json`; the renderer still resolves `import { defineBlock } from '@pwfabric/authoring'` for blocks written that way. The source stays in `packages/authoring` and no release publishes it. |
-
-The core (contracts, core, runtime, runner, compiler, pack and the embed shim)
-is released as one version; the CLI has its own line.
+Version 5 uses six core packages and a separately versioned CLI. See [the 5.0 migration guide](MIGRATION-5.md) before rebuilding older apps.
 
 ## Licence
 
 PWFabric is licensed in two parts.
 
-**The interface and the tools are open source (Apache-2.0)**: `contracts`,
-`pack` and `cli` (and the frozen `authoring`). Anything that has to agree with PWFabric should
-be free to do so without asking.
+**The interface, the tools and the foundation blocks are open source
+(Apache-2.0)**: `contracts`, `pack`, `cli` and the foundation pack
+(`packs/foundation`). Anything that has to agree with PWFabric should be free
+to do so without asking.
 
 **The engine is source-available (Business Source License 1.1), not open
-source**: `core`, `runtime`, `runner`, `compiler` (and the `embed` shim).
+source**: `core`, `runtime`, `runner`, `compiler`.
 
 - **Non-production use is open to everyone**, businesses included: read it,
   change it, redistribute it, build apps with it, evaluate it and test with it.
@@ -84,66 +77,28 @@ releases) and, for internal prereleases, on GitHub Packages.
 
 ```bash
 npm install -g @pwfabric/cli
-pwf login        # sign in to PhiWebs (subscription or commercial licence)
-pwf create my-app --foundation @pwpack/foundation
+pwf create my-app
 cd my-app
 pwf dev          # serves the app and reloads on every change
 pwf build        # writes the static app to .pwf/out/
 ```
 
 An app's blocks and themes come from packs, and every app stands on a
-foundation pack: a pack that carries the basic blocks, shells and themes.
-`--foundation` takes its `.pwpack` file or its folder, or the PhiWebs pack id
-`@pwpack/foundation`. The Licensor's own packs (`foundation`, and `widgets`
-for the occasional blocks) are not part of this repository and are not open
-source: they are proprietary and available only to PhiWebs subscribers and
-commercial licensees, from the Licensor's service, with a signed-in account
-(`pwf login`). Signed in to a [PhiWebs](https://phiwebs.com) workspace that
-has a subscription or a commercial licence,
-`pwf create my-app --foundation @pwpack/foundation` and
-`pwf add @pwpack/widgets` download them from it. They are not available
-anonymously or under the community grant (see
-[LICENCE.md](./LICENCE.md#packs)). The engine itself stays usable under the
-community grant: a foundation pack you wrote yourself works the same way.
+foundation pack: the basic blocks, one theme with its dark mode, the icons and
+the REST connector. `@pwpack/foundation` is open source (Apache License 2.0),
+lives in this repository (`packs/foundation`) and ships inside `pwf`, so
+`pwf create` needs no download and no account. `--foundation` takes another
+foundation's `.pwpack` file or folder instead. More packs (widgets, themes,
+patterns, connectors, solutions) are added with `pwf add`, from a `.pwpack`,
+a folder or, signed in with `pwf login`, a pack id of the PhiWebs market.
 
-Without `--foundation`, `pwf create` looks for the foundation pack itself:
-signed in, it downloads `@pwpack/foundation` from your PhiWebs workspace;
-otherwise, or when that fails, it takes the highest version found in the packs
-folder of pwf's config folder, where a subscriber or licensee who received the
-pack as a `.pwpack` file puts it:
-
-| System | Folder |
-|---|---|
-| Windows | `%APPDATA%\pwfabric\packs` |
-| macOS, Linux | `$XDG_CONFIG_HOME/pwfabric/packs`, or `~/.config/pwfabric/packs` |
-
-Blocks written before 4.4 take one function. `@pwfabric/authoring` is frozen (last published 4.3.0) and removed in 5.0; a block now declares its props in its `manifest.json`, and `pwf` and the renderer still run blocks written this way. Their props are declared once, as
-data (the same list its `manifest.json` carries in `definition.props`); the
-runtime fills in defaults and checks shapes before the block renders:
+A block of your own lives in the app folder. Declare it in `atoms/blocks/content/price/manifest.json`. Put its prop declarations in `definition.props`. The adjacent `component.tsx` can use a default export. The compiler emits the named `Component` binding used by the runtime loader.
 
 ```tsx
-import { defineBlock } from '@pwfabric/authoring'
-
-interface PriceTagProps extends Record<string, unknown> {
-  readonly amount: number
-  readonly currency: string
+export default function Price({ props }: { props: { amount: number, currency: string } }) {
+  return <b>{props.amount} {props.currency}</b>
 }
-
-export const priceTag = defineBlock<PriceTagProps>({
-  type: 'price-tag',
-  name: 'Price tag',
-  props: [
-    { name: 'amount', default: 0, jsonSchema: { type: 'number' } },
-    { name: 'currency', default: 'EUR', jsonSchema: { type: 'string', minLength: 3, maxLength: 3 } },
-  ],
-  component: ({ props }) => <b>{props.amount} {props.currency}</b>,
-})
 ```
-
-Coming from 2.x? See
-[Upgrading to 3.0](https://pwfabric.com/upgrading-to-3). Coming from 4.2 or earlier? A value a query supplies in place of a declared connector's connection config is now encoded by the engine (one segment each): pass raw values, do not pre-encode (see the runtime changelog, 4.4.0). The packages are ES
-modules only: a project that imports them sets `"type": "module"`. A block
-needs no validation library, and a block that imports `zod` is refused.
 
 ### Installing
 
@@ -178,6 +133,10 @@ pnpm typecheck
 Clone the spec into `spec/` to run `pnpm spec:conformance`, the CLI smoke
 (`pnpm smoke:cli`) and the CLI's schema assertions; without it those are
 skipped or have nothing to read.
+
+## Trust and isolation
+
+The [third-party code isolation design](./design/isolation-v1/README.md) (Turkish) describes the trust boundary and its acceptance tests. A build compiles a pinned pack only when its content matches its pin; a build operator narrows what runs natively with `PWF_TRUSTED_PACKS` or `PWF_TRUSTED_PACKS_FILE` (reviewed pack digests), and an unlisted pack is drawn from its `view/1` data only, or refused. The app's own source and the trusted packs run as trusted code. The generated boot script locks the block and engine manifests; `mountApp` and `runApp` load a module only with an integrity the renderer verifies, and a host may decide per module with `authorizeBlock`. See [isolated placements](tools/isolated-block/README.md) for the restricted Node profiles and their limits.
 
 ## Contributing
 

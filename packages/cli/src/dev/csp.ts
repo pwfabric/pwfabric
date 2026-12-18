@@ -65,6 +65,12 @@ export interface CspUnresolved {
   /** The template or address as written. */
   readonly value: string
   readonly reason: string
+  /**
+   * The policy directives a host that learns the value at run time extends
+   * (`frame-src`, `img-src`, …), when the entry names one. The policy
+   * does not allow the value until the host does it.
+   */
+  readonly directives?: readonly string[]
 }
 
 export interface AppCsp {
@@ -160,7 +166,16 @@ export function engineHostOrigin(host: string, config: Record<string, unknown> |
 /** A prop that names where a link goes (navigation is not governed by CSP). */
 const LINK_PROP = /^(?:href|to|link|url|.*Href|.*Link)$/
 
-/** Every absolute URL a receipt's block props carry, except links. */
+/**
+ * Props that hold WORDS, not an address: a field's `placeholder`, a `label`,
+ * a `title`, an `alt`. A placeholder like `https://api.example.com/v1` is an
+ * example for the reader; it used to open `img-src`, `media-src` and
+ * `frame-src` for that origin. A prop that holds an address (`src`, `poster`,
+ * `image`, `embedUrl`, …) is not on this list.
+ */
+const TEXT_PROP = /^(?:placeholder|alt|label|title|text|caption|description|helpText|hint|tooltip|message|name|defaultValue|value|ariaLabel|aria-label|emptyText|errorText|legend|summary|body|content|heading|subtitle|eyebrow)$/i
+
+/** Every absolute URL a receipt's block props carry, except links and words. */
 function mediaUrlsOf(blocks: unknown, out: string[]): void {
   if (!Array.isArray(blocks)) return
   for (const block of blocks) {
@@ -175,7 +190,8 @@ function collectUrls(value: Record<string, unknown> | unknown[], out: string[]):
   const entries: [string, unknown][] = Array.isArray(value) ? value.map((v, i) => [String(i), v]) : Object.entries(value)
   for (const [key, v] of entries) {
     if (typeof v === 'string') {
-      if (!LINK_PROP.test(key) && /^https?:\/\//i.test(v.trim())) out.push(v.trim())
+      // The whole value is one address: a sentence that starts with one is words.
+      if (!LINK_PROP.test(key) && !TEXT_PROP.test(key) && /^https?:\/\/\S+$/i.test(v.trim())) out.push(v.trim())
     } else if (Array.isArray(v) || isRecord(v)) {
       collectUrls(v, out)
     }
@@ -258,7 +274,7 @@ export function deriveCsp(input: CspInputs): AppCsp {
     for (const url of urls) {
       const o = originOf(url)
       if (o) media.add(o)
-      else if (o === undefined) unresolved.push({ source: `page:${key}`, value: url, reason: 'a media address with an expression in its origin' })
+      else if (o === undefined) unresolved.push({ source: `page:${key}`, value: url, reason: 'a media address with an expression in its origin', directives: ['img-src', 'media-src', 'frame-src'] })
     }
   }
 
@@ -402,6 +418,7 @@ export function headersFile(
   add('/assets/*', '! Cache-Control', `Cache-Control: ${IMMUTABLE}`)
   add('/blocks/*.mjs', '! Cache-Control', `Cache-Control: ${IMMUTABLE}`)
   add('/engines/*.mjs', '! Cache-Control', `Cache-Control: ${IMMUTABLE}`)
+  add('/capabilities/*.mjs', '! Cache-Control', `Cache-Control: ${IMMUTABLE}`)
   add('/pwpack/media/*', '! Content-Security-Policy', `Content-Security-Policy: ${mediaPolicy}`, '! Cache-Control', `Cache-Control: ${MEDIA}`)
   const nameOf = (line: string): string | undefined => (line.startsWith('!') ? undefined : line.slice(0, line.indexOf(':')).toLowerCase())
   for (const r of extra) {
@@ -423,5 +440,5 @@ export function headersFile(
  */
 export function engineCachePaths(documents: readonly string[]): string[] {
   const pages = documents.flatMap((f) => (f === 'index.html' ? ['/', '/index.html'] : f.endsWith('/index.html') ? [`/${f.slice(0, -'index.html'.length)}`, `/${f}`] : [`/${f}`]))
-  return [...pages, '/assets/*', '/blocks/*.mjs', '/engines/*.mjs', '/blocks/manifest.json', '/engines/manifest.json', '/shims/*', '/pwpack/*']
+  return [...pages, '/assets/*', '/blocks/*.mjs', '/engines/*.mjs', '/blocks/manifest.json', '/engines/manifest.json', '/capabilities/*', '/shims/*', '/pwpack/*']
 }

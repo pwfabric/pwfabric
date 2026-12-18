@@ -110,45 +110,32 @@ describe('embed.js, the visitor bundle', () => {
     expect(named).toEqual(thirdParty)
   })
 
-  it('does not carry next/image', () => {
-    // The stand-in that says why, not Next's image component.
-    expect(code.includes('next/image is not in embed.js')).toBe(true)
+  it('carries no Next.js code, not even a stand-in (5.0)', () => {
     expect(code.includes('data-nimg')).toBe(false)
+    expect(code.includes('NextImage')).toBe(false)
   })
 
   it('seeds every global a block imports, so the shell needs no seed script', () => {
-    for (const g of ['__pwfabric_react', '__pwfabric_jsx_runtime', '__pwfabric_react_dom', '__pwfabric_core', '__pwfabric_sdk', '__pwfabric_runtime', '__pwfabric_contracts']) {
+    for (const g of ['__pwfabric_react', '__pwfabric_jsx_runtime', '__pwfabric_react_dom', '__pwfabric_core', '__pwfabric_runtime', '__pwfabric_contracts']) {
       expect(seeded[g], g).toBeTruthy()
     }
   })
 
   // Module → why a visitor's page has no use for it, and where it lives now.
   const NOT_ON_A_PAGE: Record<string, string> = {
-    'runtime/entity/postgres-connector': "a server's database connector (@pwfabric/runtime/entity/postgres)",
-    'runtime/seo/generator': 'SEO tags are written at build and by the runner (@pwfabric/runtime/seo)',
-    'runtime/analytics/tracker': 'no page draws it (@pwfabric/runtime/analytics)',
-    'runtime/perf/reporter': 'no page reports through it (@pwfabric/runtime/perf)',
-    'runtime/perf/web-vitals': 'no page reports through it (@pwfabric/runtime/perf)',
-    'runtime/capability/platform-capabilities': "a host registry's declarations (@pwfabric/runtime/platform-capabilities)",
-    'runtime/blocks/rule-engine': 'composition checks, reached only by defineFactory',
-    'runtime/blocks/composition-rules': 'composition checks, reached only by defineFactory',
+    'runtime/blocks/rule-engine': 'composition checks for an editor (@pwfabric/runtime/blocks)',
+    'runtime/blocks/composition-rules': 'composition checks for an editor (@pwfabric/runtime/blocks)',
     'core/config-schema-builder': 'builds declarations for tooling (@pwfabric/core/config-schema)',
-    'core/monitoring/web-vitals': 'no page reports through it (@pwfabric/core/monitoring)',
-    'core/monitoring/metrics': 'no page reports through it (@pwfabric/core/monitoring)',
     'core/blocks/host-imports': "the compiler's and a host's list (@pwfabric/core/host-imports)",
     'contracts/fabric/pack-requires': 'install-time (@pwfabric/contracts/pack)',
     'contracts/fabric/atom': 'reads pack files: compiler, pack tools, install (@pwfabric/contracts/pack)',
     'contracts/fabric/record-write': "a session server's (@pwfabric/contracts/record-write)",
-    'authoring/index': 'the whole authoring kit; a page seeds @pwfabric/authoring/block',
-    'authoring/define-factory': 'composes blocks in tooling',
-    'authoring/registry': 'registers blocks in tooling',
-    'authoring/validation': 'checks props in tooling',
   }
 
   it('carries no build-, install-, server- or tooling-only module', () => {
     // Positive control: the path parsing sees the modules that ARE there.
     expect(bundled).toContain('runtime/render/renderer')
-    expect(bundled).toContain('authoring/define-block')
+    expect(bundled).not.toContain('authoring/define-block')
     expect(bundled).toContain('contracts/fabric/appearance-cascade')
     const present = Object.keys(NOT_ON_A_PAGE).filter((m) => bundled.includes(m))
     expect(present.map((m) => `${m}: ${NOT_ON_A_PAGE[m]}`)).toEqual([])
@@ -157,19 +144,18 @@ describe('embed.js, the visitor bundle', () => {
   it('exposes none of them to blocks, and still everything a block calls', () => {
     const runtime = seeded['__pwfabric_runtime'] as Record<string, unknown>
     const core = seeded['__pwfabric_core'] as Record<string, unknown>
-    const sdk = seeded['__pwfabric_sdk'] as Record<string, unknown>
-    for (const name of ['createPostgresConnector', 'createSeoCapability', 'createAnalyticsCapability', 'createPerformanceReporter', 'platformCapabilities', 'satisfiesSemverRange', 'resolveSiblingEntry', 'prepareRecordWrite']) {
+    expect(seeded['__pwfabric_sdk']).toBeUndefined()
+    for (const name of ['satisfiesSemverRange', 'resolveSiblingEntry', 'prepareRecordWrite']) {
       expect(runtime[name], name).toBeUndefined()
     }
-    for (const name of ['defineConfigSchema', 'observeLCP', 'BLOCK_HOST_IMPORTS']) {
+    for (const name of ['defineConfigSchema', 'BLOCK_HOST_IMPORTS']) {
       expect(core[name], name).toBeUndefined()
     }
     for (const name of ['defineFactory', 'createCustomBlockRegistry', 'validateProps']) {
-      expect(sdk[name], name).toBeUndefined()
+      expect(runtime[name], name).toBeUndefined()
     }
-    // What blocks import today: the authoring global is the runtime plus defineBlock.
-    expect(typeof sdk['defineBlock']).toBe('function')
-    expect(sdk['BehaviorSurfaceProvider']).toBe(runtime['BehaviorSurfaceProvider'])
+    expect(runtime['defineBlock']).toBeUndefined()
+    expect(typeof runtime['BehaviorSurfaceProvider']).toBe('function')
     expect(typeof runtime['DataBoundSurfaceRenderer']).toBe('function')
     expect(typeof runtime['createDataService']).toBe('function')
     expect(typeof core['defineCapability']).toBe('function')
@@ -198,6 +184,13 @@ describe('embed.js, the visitor bundle', () => {
     // 4.4.0 (react and react-dom 19.3.1): 170,681 bytes — React 19.3 itself is
     // +8.7 KB gzip (ViewTransition and the other 19.3 features, react-dom's
     // client build is 89 KB larger before minification); no engine code changed.
-    expect(gzipSync(code, { level: 9 }).length).toBeLessThan(172_500)
+    // 5.0.0: 172,675 bytes — capabilities (helpers in expressions, the
+    // capability action, the verified loader), mount blocks and their first-frame
+    // children, one execution decision, repeat's empty and loading states, the
+    // sortBy and search helpers, a first paint that survives a block that throws.
+    // 5.0.0 with the 4.5 fixes: 174,986 bytes — an unanswered source is unknown
+    // (pending blocks, unknown props), a write's verb, path and multipart upload
+    // with progress, write-only sources named by a write action, navigate _top.
+    expect(gzipSync(code, { level: 9 }).length).toBeLessThan(176_000)
   })
 })

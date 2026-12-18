@@ -344,9 +344,6 @@ const CANONICAL_LIB_ROOT = 'atoms/lib/'
 const CANONICAL_APP_ROOT = 'app/'
 /** The pack identity file at the root of the canonical folder. */
 const PACK_IDENTITY_FILE = 'pwpack.json'
-/** Legacy rootless shared code — the same companions, before the `atoms/` root existed. */
-const ROOTLESS_LIB_ROOT = 'lib/'
-
 /**
  * Which atom a pwpack-relative path becomes, or `null` if it is inert cargo.
  *
@@ -368,17 +365,8 @@ const ROOTLESS_LIB_ROOT = 'lib/'
  * worth reporting rather than dropping.
  */
 export function classifyAtom(relPath: string): AtomClassification | null {
-  // In the canonical pwpack folder every atom sits under
-  // the `atoms/` root. `atoms/` is a ROOT, not part of the id, so
-  // `atoms/<family>/…` classifies exactly as the legacy rootless
-  // `<family>/…` does. Stripped once: `atoms/lib/…` becomes `lib/…`, which no
-  // family rule matches, so shared code stays `null` here (see
-  // {@link classifyPackPath} for what it IS). Every path that does not start
-  // with `atoms/` takes the unchanged rootless rules below.
-  const rootless = relPath.startsWith(CANONICAL_ATOMS_ROOT)
-    ? relPath.slice(CANONICAL_ATOMS_ROOT.length)
-    : relPath
-  return classifyRootlessAtom(rootless)
+  if (!relPath.startsWith(CANONICAL_ATOMS_ROOT)) return null
+  return classifyFamilyPath(relPath.slice(CANONICAL_ATOMS_ROOT.length))
 }
 
 /** What a path in a pwpack folder is. `null` from {@link classifyPackPath} means inert cargo. */
@@ -386,8 +374,7 @@ export type PackPathClassification =
   /** The path becomes an atom; `atom` is exactly `classifyAtom(relPath)`. */
   | { readonly kind: 'atom'; readonly atom: AtomClassification }
   /**
-   * Shared code the compiler takes as companions: `atoms/lib/…` (canonical) or
-   * rootless `lib/…` (legacy). `rel` is the path below that root.
+   * Shared code under `atoms/lib/`. `rel` is the path relative to that directory.
    */
   | { readonly kind: 'lib'; readonly rel: string }
   /** `app/…` — the app declaration, read by ingest. `rel` is the path below `app/`. */
@@ -398,15 +385,7 @@ export type PackPathClassification =
 /**
  * What a pwpack-relative path is in the canonical folder.
  *
- * Accepts both layouts: a legacy rootless atom path (`blocks/…`) and its
- * canonical form (`atoms/blocks/…`) both return `{ kind: 'atom' }` with the
- * identical classification. Shared code is `lib` in both layouts too:
- * `atoms/lib/…` (canonical) and rootless `lib/…` (legacy — the platform's pack
- * transfer still emits it, and blocks import from it) both return `lib` with
- * `rel` below the root; `lib` is not an atom family, so {@link classifyAtom}
- * keeps returning `null` for both. The canonical-only roots are `app/…`
- * (`app`) and a root `pwpack.json` (`identity`); a `package.json` is NOT
- * identity. Everything else is `null`: inert cargo.
+ * Atom families and shared code live under atoms/.
  */
 export function classifyPackPath(relPath: string): PackPathClassification | null {
   if (relPath === PACK_IDENTITY_FILE) return { kind: 'identity' }
@@ -416,15 +395,11 @@ export function classifyPackPath(relPath: string): PackPathClassification | null
   if (relPath.startsWith(CANONICAL_LIB_ROOT) && relPath.length > CANONICAL_LIB_ROOT.length) {
     return { kind: 'lib', rel: relPath.slice(CANONICAL_LIB_ROOT.length) }
   }
-  if (relPath.startsWith(ROOTLESS_LIB_ROOT) && relPath.length > ROOTLESS_LIB_ROOT.length) {
-    return { kind: 'lib', rel: relPath.slice(ROOTLESS_LIB_ROOT.length) }
-  }
   const atom = classifyAtom(relPath)
   return atom ? { kind: 'atom', atom } : null
 }
 
-/** The legacy rootless rules — the body `classifyAtom` had before the `atoms/` root existed, unchanged. */
-function classifyRootlessAtom(relPath: string): AtomClassification | null {
+function classifyFamilyPath(relPath: string): AtomClassification | null {
   const parts = relPath.split('/')
   const last = parts[parts.length - 1] ?? ''
   if (parts[0] === 'blocks' && parts.length >= 3 && last === 'component.tsx') {
@@ -443,7 +418,7 @@ function classifyRootlessAtom(relPath: string): AtomClassification | null {
     return { kind: 'surface', id: [...parts.slice(1, -1), leaf].join('.') }
   }
   if (parts[0] === 'capabilities' && parts.length >= 3 && last === 'handler.ts') {
-    return { kind: 'capability', id: `platform/${parts[1] ?? 'unknown'}` }
+    return { kind: 'capability', id: `capability.${parts[1] ?? 'unknown'}` }
   }
   // ui-appearance: a real, in-use convention (e.g. a first-party pack's appearance/<theme>)
   // that went unclassified for months — walked into the tgz as inert cargo and
@@ -587,9 +562,6 @@ export interface AtomRef {
 
 /**
  * A pwpack manifest — the declarative inventory of atoms inside a pack.
- *
- * This is the canonical form. Historical `PwfPackManifest` (marketplace.ts)
- * is kept for back-compat and will be retired when all consumers migrate.
  *
  * `id` is the marketplace pack identifier: `@pwpack/<publisher>/<name>`.
  * `version` is the pack's semver.
@@ -834,6 +806,23 @@ export interface AtomBlockDefinitionMetadata {
    * app does not set (`MESSAGES_MISSING`).
    */
   readonly messages?: readonly BlockMessage[]
+  /**
+   * The events the block emits (5.0), each under its `<namespace>:<name>`
+   * (`block:click`, `form:submit`), so a builder knows what a behavior can
+   * listen to. A validator checks the names; an event the block emits that is
+   * not declared still reaches behaviors.
+   */
+  readonly events?: readonly BlockEvent[]
+}
+
+/** One event a block emits: its name, what it means, and the shape of its payload. */
+export interface BlockEvent {
+  /** `<namespace>:<name>`, e.g. `block:click`. */
+  readonly name: string
+  /** What happened, in one sentence. */
+  readonly description: string
+  /** JSON Schema of `event.payload`; absent: the event carries none. */
+  readonly payload?: Readonly<Record<string, unknown>>
 }
 
 /** A `ui.*` word a block reads of its own, the prop that replaces it, and the prop it is read under. */
@@ -935,7 +924,7 @@ export type BlockOriginsValidation =
  * `config` is the capability's build-derived config-schema
  * — present on capability atoms once `deriveCapabilityConfig` has run; absent
  * on blocks (which carry `definition`) and legacy capability manifests. The
- * host reads this in lieu of the runtime `platformCapabilities` registry.
+ * host reads this; the engine keeps no capability registry of its own.
  *
  * `theme` is the ui-appearance atom's PAYLOAD — the token
  * set itself. Appearance is a data atom: it ships no bundle, so the manifest is

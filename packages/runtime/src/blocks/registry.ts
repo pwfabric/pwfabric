@@ -109,44 +109,7 @@ export class BlockRegistry {
 }
 
 // ============================================================
-// REGISTRY SINGLETON
-// ============================================================
-
-/**
- * the default block registry is empty. Per-world content
- * comes through the dynamic install pipeline — see
- * `getBlockRegistryForWorld` (browser) / `loadInstalledBlocksForWorld`
- * (server). The empty singleton is kept for legacy callers that just
- * type-check against `BlockRegistry`; production code paths must NOT
- * depend on it being pre-populated.
- */
-function createDefaultRegistry(): BlockRegistry {
-  return new BlockRegistry()
-}
-
-/**
- * Default block registry singleton (intentionally empty post-).
- */
-export const blockRegistry = createDefaultRegistry()
-
-/**
- * Get the default block registry
- *
- * @returns The default block registry instance
- */
-export function getBlockRegistry(): BlockRegistry {
-  return blockRegistry
-}
-
-/**
- * Create a new block registry
- *
- * @param populate - Whether to populate with default blocks
- * @returns New block registry instance
- */
-export function createBlockRegistry(populate = false): BlockRegistry {
-  if (populate) {
-    return createDefaultRegistry()
-  }
+// A registry belongs to its caller.
+export function createBlockRegistry(): BlockRegistry {
   return new BlockRegistry()
 }

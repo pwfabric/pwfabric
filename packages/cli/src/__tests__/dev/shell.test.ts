@@ -1,7 +1,7 @@
 import { describe, expect, it, vi } from 'vitest'
 
 vi.setConfig({ testTimeout: 60_000 })
-import { BLOCK_HOST_IMPORTS, blockShimFiles, isExportableName, shimSource } from '@pwfabric/core/host-imports'
+import { BLOCK_HOST_IMPORTS, blockGlobalShimFiles, isExportableName, shimSource } from '@pwfabric/core/host-imports'
 import {
   BOOT_FILES,
   bootScript,
@@ -35,10 +35,12 @@ describe('import map', () => {
 })
 
 describe('shims', () => {
-  it('writes one file per shim the import map names, reading the seeded globals', async () => {
+  it('writes one file per global shim the import map names, reading the seeded globals', async () => {
     const { embedJs } = await loadRuntimeAssets()
     const shims = await buildShims(embedJs)
-    expect([...shims.keys()].sort()).toEqual([...blockShimFiles()].sort())
+    // A shared module file (kind 'module', lit-html) is built by module-shims.ts, and only for an app that imports it.
+    expect([...shims.keys()].sort()).toEqual([...blockGlobalShimFiles()].sort())
+    expect(shims.has('lit-html.mjs')).toBe(false)
     for (const [file, source] of shims) {
       expect(source).toContain(`globalThis.${shimGlobal(file)}`)
       expect(source).toContain('export default m')
@@ -56,7 +58,7 @@ describe('shims', () => {
     expect(exportsOf(shims.get('react-dom.mjs') as string)).toEqual(expect.arrayContaining(['createPortal', 'flushSync']))
     // Unseeded globals still export the package's names, so blocks link.
     expect(exportsOf(shims.get('core.mjs') as string)).toEqual(expect.arrayContaining(['defineCapability', 'BREAKPOINTS']))
-    expect(exportsOf(shims.get('sdk@v1.mjs') as string)).toContain('defineBlock')
+    expect(shims.has('sdk@v1.mjs')).toBe(false)
     expect(await shimsFor(embedJs)).toBe(await shimsFor(embedJs))
   })
 
@@ -75,18 +77,18 @@ describe('shims', () => {
     expect(runnerJs).not.toMatch(/sourceMappingURL/)
   })
 
-  it('reads core names off the vendor table and sdk names off the global the renderer seeds', async () => {
+  it('reads core names off the vendor table and ignores retired SDK globals', async () => {
     const shims = await buildShims(
       "globalThis.__PW_VENDOR__ = { '@pwfabric/core': { BREAKPOINTS: 1 } }; globalThis.__pwfabric_sdk = { defineBlock() {}, defineFactory() {} }"
     )
     expect(exportsOf(shims.get('core.mjs') as string)).toEqual(['BREAKPOINTS'])
-    expect(exportsOf(shims.get('sdk@v1.mjs') as string)).toEqual(['defineBlock', 'defineFactory'])
+    expect(shims.has('sdk@v1.mjs')).toBe(false)
   })
 
   it('degrades when the renderer seeds nothing', async () => {
     const shims = await buildShims('/* empty bundle */ throw new Error("needs a document")')
     expect(exportsOf(shims.get('react.mjs') as string)).toEqual([])
-    expect(exportsOf(shims.get('sdk@v1.mjs') as string)).toContain('defineBlock')
+    expect(shims.has('sdk@v1.mjs')).toBe(false)
     expect(seededGlobals('globalThis.__pwfabric_x = { a: 1 }; globalThis.other = 1')).toEqual({ __pwfabric_x: { a: 1 } })
   })
 
@@ -114,8 +116,9 @@ describe('shell', () => {
     for (const [base, prefix] of [[undefined, '/'], ['/', '/'], ['/myapp/', '/myapp/'], ['/myapp', '/myapp/']] as const) {
       const html = buildShellHtml({ title: 'x', router: 'path', ...(base !== undefined ? { base } : {}), ...font })
       const hints = hintsOf(html)
-      // The runner, every shim, every boot file and the font: all of them, all on the base.
-      expect(hints).toHaveLength(1 + new Set(Object.values(importMap().imports)).size + BOOT_FILES.length + 1)
+      // The runner, every global shim, every boot file and the font: all of them, all on the base.
+      expect(hints).toHaveLength(1 + blockGlobalShimFiles().length + BOOT_FILES.length + 1)
+      expect(hints).not.toContain(`${prefix}shims/lit-html.mjs`)
       for (const h of hints) expect(h.startsWith(prefix) && !h.startsWith(`${prefix}.`), h).toBe(true)
       expect(hints).toContain(`${prefix}assets/runner.js`)
       expect(hints).toContain(`${prefix}shims/react.mjs`)
@@ -156,7 +159,10 @@ describe('shell', () => {
     // Nothing that holds the parser: the import map, the renderer (async), the boot module.
     expect(html.match(/<script\b[^>]*>/g)).toEqual(['<script type="importmap">', '<script async src="./assets/embed.js">', '<script type="module" src="./assets/boot.js">'])
     expect(html).toContain(`<script type="importmap">${importMapText()}</script>`)
-    for (const shim of new Set(Object.values(importMap().imports))) expect(html).toContain(`<link rel="modulepreload" href="${shim}" />`)
+    for (const shim of blockGlobalShimFiles()) expect(html).toContain(`<link rel="modulepreload" href="./shims/${shim}" />`)
+    // A shared module is in the import map but never preloaded: only a page that draws a block importing it fetches it.
+    expect(html).toContain('"lit-html":"./shims/lit-html.mjs"')
+    expect(html).not.toContain('<link rel="modulepreload" href="./shims/lit-html.mjs" />')
     for (const f of BOOT_FILES) expect(html).toContain(`<link rel="preload" as="fetch" href="./${f}" crossorigin />`)
     expect(html).toContain('<title>A &lt;b&gt;</title>')
     expect(html).toContain('<meta name="description" content="A &quot;café&quot;." />')

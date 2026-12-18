@@ -1,0 +1,562 @@
+{
+  "id": "layout.navbar",
+  "kind": "block",
+  "version": "3.0.0",
+  "category": "layout",
+  "name": "navbar",
+  "state": "stable",
+  "knowledge": {
+    "purpose": "Top-of-page navigation bar: the brand (logo and name), the link list, and an optional right-aligned utility cluster (search box, account). The persistent top chrome of a surface. A call to action is a child button (control.button, nav-action trait), kept beside the menu button on a phone or, named in drawerChildren, moved to the end of the drawer. A marketing header (a call to action, a secondary one, social links) is this navbar with button and link children.",
+    "useCases": [
+      "Primary site header: the brand and the main destinations",
+      "App shell top bar with main nav links and the visitor's account menu",
+      "A header with presence (look stacked or centered): the brand on its own row, larger, the links under it — for an editorial site, a shop or a venue where the name carries the page",
+      "A bilingual site whose bar is full on a phone: name the language switch in menuChildren so it goes in the menu (after the links on a wide screen, in the drawer on a phone)",
+      "A documentation site whose phone drawer lists the page tree (drawerLinks) that the wide bar leaves to its sidebar",
+      "A site whose header carries one call to action (Get started, Book): a button child; drawerChildren: [its id] when the phone bar has no room for it"
+    ],
+    "composesWith": [
+      "layout.section",
+      "control.link",
+      "control.button"
+    ],
+    "antiPatterns": [
+      "Side navigation — navbar is horizontal-only; use a layout.container with vertical links instead",
+      "Embedding full forms inside the navbar — keep it lean (the built-in showSearch box is the only field that belongs here)",
+      "Multiple navbars on the same surface",
+      "Authoring `account` in a receipt or pattern — the runner injects the real visitor; a hand-written one is a fake session",
+      "Rebuilding a stacked or centered header by hand from a heading and a row of links over a bare navbar — set look instead; the hand-built one loses the phone drawer, the skip link and the current-page mark",
+      "Faking a language switch as drawerLinks to get it into the phone menu — the links lose each page's other-language address (the switch reads it per page); place the switch as a child and name its id in menuChildren",
+      "Faking a call to action as one of the links — it reads as a destination, not an action; place a control.button as a child of the bar (drawerChildren when a phone has no room for it)"
+    ],
+    "implementation": "Top-of-page navigation bar with the brand (logo picture and/or name, a link home when logoHref is set), the link list and an optional right-aligned utility cluster (search box, avatar or account) — sticky-capable: to keep it at the top while the page scrolls, give the block `style: {position: \"sticky\", top: \"0\", zIndex: \"var(--pw-z-sticky, var(--pw-z-nav))\"}` (the engine places these on the block’s wrapper, the element that can stick; the bar then publishes its height so in-page anchors land below it). One painted frame is right at every width: CSS shows the wide row from 768px and the menu button with its drawer below it. Each link may carry EITHER a flat dropdown submenu (items: [{label, href}]) OR a multi-column mega-panel (megaColumns: [{heading?, items: [{label, href?, icon?, description?}]}] plus an optional trailing feature tile {title, description?, href?, icon?}).\n\nFurther use cases:\n- Sticky navbar that follows on scroll for long pages\n- Corporate intranet / portal top bar with search and the account menu\n- Product/solutions mega-menu: a top-level link opening a wide multi-column panel of grouped destinations plus a highlighted feature tile\n\nAccount control: when the runner injects `account`, the decorative avatar is replaced by the shared account menu (blocks/_shared-account-menu.tsx) — a WAI-ARIA menu button (aria-haspopup/expanded, arrow keys, Escape returns focus, outside press closes) opening a card with name + email, Profile (profileHref), `links`, a divider and Sign out. Signed out it renders a \"Sign in\" button. Sign in/out are emitted as block:click with payload.action {type: \"auth:signIn\" | \"auth:signOut\"}; the runner handles them (inert renders report the click without the action). `avatarName`/`avatarSrc` still work for static mock-ups without an account.\n\nChildren: a block that carries the nav-utility trait (control.language-switch, control.theme-toggle) or the nav-action trait (control.button, control.link: a call to action, a social link) placed as a child of the bar draws inside the band, after the bar's own controls, at every width — on a phone beside the menu button — place the language switch there, not as a row beside the bar, where it draws as a band of its own under it. MENU CHILDREN: name a child's block id in menuChildren (menuChildren: [\"lang\"]) and it belongs to the menu instead: on a wide screen it is drawn in the links row, right after the links; in the narrow form (below 768px, or when the links do not fit one row) it leaves the bar and is drawn in the drawer after the links, under a rule, as 44px touch targets. Use it when the bar runs out of room on a phone (logo + language switch + theme toggle + menu button wraps to two rows at 320–375px): move the language switch or the theme toggle to the menu. Each child is drawn once, in one place at a time. DRAWER CHILDREN: name a child in drawerChildren (a call to action whose label does not fit a 320–390px phone bar beside a long brand) and it stays in the bar's right cluster on a wide screen and, in the narrow form, is drawn at the END of the drawer, full width, a 44px target. Children named in neither list stay in the bar; unset, every child does. A call to action keeps a short label (one or two words) when it stays in the phone bar.\nSKIP LINK: in every frame, set skipTo to the main landmark's id (\"landmark\": \"main\" on the box holding the page): the link is the first keyboard stop. One per page — when an app rail follows the navbar, only the navbar carries skipTo.\nON A PHONE the bar keeps the brand, the children placed in it, the account and the menu button; the links, drawerLinks, the search box, the menu children and (last) the drawer children go into the drawer. TOO MANY LINKS: when the links do not fit on one row at the width drawn (six long links at 1440), the bar draws its menu form at that width instead of wrapping onto a second line; it returns to the row when there is room. Fewer, shorter links keep the row."
+  },
+  "definition": {
+    "props": [
+      {
+        "name": "logoText",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": true,
+        "default": ""
+      },
+      {
+        "name": "logoSrc",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": true
+      },
+      {
+        "name": "logoCarriesName",
+        "type": "boolean",
+        "description": "The logo image already shows the name (a wordmark): with a logo, the name (logoText) becomes its alt text and is not drawn beside it; with no logo, the name is drawn. Unset: the name is drawn beside the logo.",
+        "jsonSchema": {
+          "type": "boolean"
+        },
+        "bindable": false
+      },
+      {
+        "name": "logoHeight",
+        "type": "number | string",
+        "description": "Height of the logo picture. A number is px; a string is a CSS length (\"2.5rem\") or a var() with a fallback. Unset: 28px. The width follows the picture.",
+        "jsonSchema": {
+          "type": [
+            "number",
+            "string"
+          ]
+        },
+        "bindable": false
+      },
+      {
+        "name": "links",
+        "type": "[{label, href, icon?, items?: [{label, href}], megaColumns?: [{heading?, items: [{label, href?, icon?, description?}]}], feature?: {title, description?, href?, icon?}}]",
+        "jsonSchema": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "href": {
+                "type": "string"
+              },
+              "icon": {
+                "type": "string",
+                "description": "An icon name, for the bottom bar a shell feeds the same list to; the top bar draws the label alone."
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "href": {
+                      "type": "string"
+                    },
+                    "match": {
+                      "type": "string",
+                      "enum": [
+                        "exact",
+                        "prefix"
+                      ],
+                      "description": "exact (default): current only on its own address. prefix: also marks the section on every page below it (\"/guides\" on \"/guides/records\"); aria-current=\"page\" stays on the exact page."
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "href"
+                  ]
+                }
+              },
+              "megaColumns": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "heading": {
+                      "type": "string"
+                    },
+                    "items": {
+                      "default": [],
+                      "type": "array",
+                      "items": {
+                        "type": "object",
+                        "properties": {
+                          "label": {
+                            "type": "string"
+                          },
+                          "href": {
+                            "type": "string"
+                          },
+                          "icon": {
+                            "type": "string"
+                          },
+                          "description": {
+                            "type": "string"
+                          }
+                        },
+                        "required": [
+                          "label"
+                        ]
+                      }
+                    }
+                  }
+                }
+              },
+              "feature": {
+                "type": "object",
+                "properties": {
+                  "title": {
+                    "type": "string"
+                  },
+                  "description": {
+                    "type": "string"
+                  },
+                  "href": {
+                    "type": "string"
+                  },
+                  "icon": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "title"
+                ]
+              },
+              "match": {
+                "type": "string",
+                "enum": [
+                  "exact",
+                  "prefix"
+                ],
+                "description": "exact (default): current only on its own address. prefix: also marks the section on every page below it (\"/guides\" on \"/guides/records\"); aria-current=\"page\" stays on the exact page."
+              }
+            },
+            "required": [
+              "label",
+              "href"
+            ]
+          }
+        },
+        "bindable": true,
+        "default": []
+      },
+      {
+        "name": "activeHref",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string",
+          "description": "href of the page being viewed — the top-level link that routes there (or whose dropdown holds it) gets aria-current=\"page\" and an underline. Compared as routes (trailing slash, query and in-page anchor ignored; a #/page hash route is read as /page), the same matcher as app-rail and bottom-bar."
+        },
+        "bindable": true
+      },
+      {
+        "name": "lang",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string",
+          "description": "The language of the bar’s words (BCP 47, e.g. \"en\") when it differs from the page’s, written as the element’s lang so uppercase text follows that language’s case rules."
+        },
+        "bindable": false
+      },
+      {
+        "name": "alignment",
+        "type": "\"left\" | \"center\" | \"right\"",
+        "jsonSchema": {
+          "type": "string",
+          "enum": [
+            "left",
+            "center",
+            "right"
+          ]
+        },
+        "bindable": false,
+        "default": "right"
+      },
+      {
+        "name": "look",
+        "type": "\"bar\" | \"stacked\" | \"centered\"",
+        "description": "How the bar is laid out on a wide screen. bar (default): brand, links and actions on one row. stacked: the brand on a row of its own, larger (token --pw-navbar-logo-size-large), the links and actions under it: a magazine, a shop with a strong name, a portfolio. centered: the brand centred, the links centred under it: a restaurant, a hotel, an event. stacked starts the links at the brand's edge and centered centres them, whatever alignment says. A phone draws the same menu button and drawer for every look.",
+        "jsonSchema": {
+          "type": "string",
+          "enum": [
+            "bar",
+            "stacked",
+            "centered"
+          ]
+        },
+        "bindable": false,
+        "default": "bar"
+      },
+      {
+        "name": "backgroundColor",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": false
+      },
+      {
+        "name": "avatarName",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": true
+      },
+      {
+        "name": "avatarSrc",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": true
+      },
+      {
+        "name": "showSearch",
+        "type": "boolean",
+        "jsonSchema": {
+          "type": "boolean"
+        },
+        "bindable": false,
+        "default": false
+      },
+      {
+        "name": "searchPlaceholder",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": true
+      },
+      {
+        "name": "searchStateKey",
+        "type": "string",
+        "jsonSchema": {
+          "type": "string",
+          "description": "State key the search query is written to when the visitor presses Enter — a data source filtering on {{state.<key>}} re-queries. The submit also emits a block:click event with payload {action:\"search\", value}."
+        },
+        "bindable": false
+      },
+      {
+        "name": "skipTo",
+        "type": "string",
+        "description": "The id of the page's main content (its main landmark). A \"Skip to content\" link becomes the first keyboard stop, hidden until it is focused.",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": false
+      },
+      {
+        "name": "skipLinkLabel",
+        "type": "string",
+        "copy": true,
+        "description": "The skip link's word. Unset: the app's ui.skipToContent. Write it in the app's language.",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": true
+      },
+      {
+        "name": "drawerLinks",
+        "type": "[{label, href, items?: [{label, href}]}]",
+        "description": "Destinations listed only in the phone drawer, before links — a documentation site's page tree, which the wide bar leaves to its sidebar. Same shape as links; a link with items is drawn with its pages under it.",
+        "jsonSchema": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "label": {
+                "type": "string"
+              },
+              "href": {
+                "type": "string"
+              },
+              "items": {
+                "type": "array",
+                "items": {
+                  "type": "object",
+                  "properties": {
+                    "label": {
+                      "type": "string"
+                    },
+                    "href": {
+                      "type": "string"
+                    }
+                  },
+                  "required": [
+                    "label",
+                    "href"
+                  ]
+                }
+              }
+            },
+            "required": [
+              "label"
+            ]
+          }
+        },
+        "bindable": true,
+        "default": []
+      },
+      {
+        "name": "menuChildren",
+        "type": "string[]",
+        "description": "Block ids of the bar's children (a language switch, a theme toggle) that belong in the menu rather than the bar. On a wide screen each is drawn in the links row, right after the links; in the narrow form (below 768px, or when the links do not fit one row) it leaves the bar and is drawn in the drawer after the links, under a rule. Children not named stay in the bar. Unset: every child stays in the bar. Use it to keep a phone bar on one row: move the language switch to the menu.",
+        "jsonSchema": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "bindable": false,
+        "default": []
+      },
+      {
+        "name": "drawerChildren",
+        "type": "string[]",
+        "description": "Block ids of the bar's children (a call-to-action button) that stay in the bar on a wide screen and, in the narrow form (below 768px, or when the links do not fit one row), leave the bar for the end of the drawer, full width, each a 44px target. Drawn once. A child in neither menuChildren nor drawerChildren stays in the bar at every width, beside the menu button on a phone.",
+        "jsonSchema": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        }
+      },
+      {
+        "name": "contentMaxWidth",
+        "type": "number | string",
+        "description": "Keep the bar's contents within this width, centred, while its background and bottom line stay full width — set it to the page's own width so the logo lines up with the content. A number is px; a string is a CSS length (\"90rem\", \"72ch\", \"100dvw\"), a var() with or without a fallback (\"var(--pw-layout-container-max-width, 1280px)\"), or calc(), min(), max() or clamp() of those. Any other string is ignored. Unset: the contents span the bar.",
+        "jsonSchema": {
+          "type": [
+            "number",
+            "string"
+          ]
+        },
+        "bindable": false
+      },
+      {
+        "name": "logoHref",
+        "type": "string",
+        "description": "Destination for the logo link; omitted, the logo renders unlinked.",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": true
+      },
+      {
+        "name": "account",
+        "type": "{state: 'signed-in' | 'signed-out', name?, email?, avatarSrc?, profileHref?, profileLabel?, links?: [{label, href}], signInLabel?, signOutLabel?}",
+        "jsonSchema": {
+          "type": "object",
+          "properties": {
+            "state": {
+              "type": "string",
+              "enum": [
+                "signed-in",
+                "signed-out",
+                "unknown"
+              ]
+            },
+            "name": {
+              "type": "string"
+            },
+            "email": {
+              "type": "string"
+            },
+            "avatarSrc": {
+              "type": "string"
+            },
+            "profileHref": {
+              "type": "string"
+            },
+            "profileLabel": {
+              "type": "string"
+            },
+            "links": {
+              "type": "array",
+              "items": {
+                "type": "object",
+                "properties": {
+                  "label": {
+                    "type": "string"
+                  },
+                  "href": {
+                    "type": "string"
+                  }
+                },
+                "required": [
+                  "label",
+                  "href"
+                ]
+              }
+            },
+            "signInLabel": {
+              "type": "string"
+            },
+            "signOutLabel": {
+              "type": "string"
+            }
+          },
+          "required": [
+            "state"
+          ],
+          "description": "The published app's visitor, INJECTED BY THE RUNNER — do not author it. Signed in: an avatar menu button (name beside it on wide screens) opening profile, links and sign out. Signed out: a \"Sign in\" button. Actions leave as payload.action {type:\"auth:signIn\"|\"auth:signOut\"}. Supersedes avatarName/avatarSrc."
+        },
+        "bindable": false
+      }
+    ],
+    "events": [
+      {
+        "name": "block:click",
+        "description": "The visitor pressed the block or one of its items (a link, an action, a choice); the payload names which."
+      },
+      {
+        "name": "input:change",
+        "description": "The visitor changed the value; the payload carries the new value and the field name."
+      }
+    ],
+    "defaultProps": {
+      "logoText": "",
+      "links": [],
+      "alignment": "right",
+      "showSearch": false,
+      "searchPlaceholder": "Search…"
+    },
+    "canHaveChildren": true,
+    "icon": "☰",
+    "traits": [
+      "chrome"
+    ],
+    "allowedChildTraits": [
+      "nav-utility",
+      "nav-action"
+    ],
+    "messages": [
+      {
+        "id": "ui.menu.open"
+      },
+      {
+        "id": "ui.menu.close"
+      },
+      {
+        "id": "ui.nav.main"
+      },
+      {
+        "id": "ui.skipToContent",
+        "prop": "skipLinkLabel",
+        "when": "skipTo"
+      },
+      {
+        "id": "ui.account.menu",
+        "when": "account"
+      }
+    ],
+    "tokens": [
+      {
+        "name": "paddingTop",
+        "type": "length",
+        "default": "12px",
+        "description": "Space above the bar’s contents."
+      },
+      {
+        "name": "paddingBottom",
+        "type": "length",
+        "default": "12px",
+        "description": "Space below the bar’s contents."
+      },
+      {
+        "name": "paddingInline",
+        "type": "length",
+        "default": "max(16px, var(--pw-layout-surface-padding, 24px))",
+        "description": "Space left and right of the bar’s contents. Unset, the page’s own inset (16px on a phone), so the brand starts where the page does."
+      },
+      {
+        "name": "logoSize",
+        "type": "length",
+        "default": "var(--pw-font-size-lg)",
+        "description": "Size of the brand’s name."
+      },
+      {
+        "name": "logoWeight",
+        "type": "fontWeight",
+        "default": "700",
+        "description": "Weight of the brand’s name."
+      },
+      {
+        "name": "logoInk",
+        "type": "color",
+        "default": "var(--pw-color-text)",
+        "description": "Ink of the brand’s name."
+      },
+      {
+        "name": "logoLetterSpacing",
+        "type": "length",
+        "default": "0px",
+        "description": "Letter spacing of the brand’s name."
+      },
+      {
+        "name": "searchRadius",
+        "type": "length",
+        "default": "var(--pw-border-radius)",
+        "description": "Corner radius of the search box."
+      },
+      {
+        "name": "logoSizeLarge",
+        "type": "length",
+        "default": "clamp(1.75rem, 1.2rem + 1.6vw, 2.5rem)",
+        "description": "Brand size on a stacked or centered bar (look), wide screens only."
+      }
+    ]
+  },
+  "tags": [
+    "tier:structure"
+  ]
+}

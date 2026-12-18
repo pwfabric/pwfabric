@@ -30,8 +30,7 @@ export interface FoundPattern {
 /**
  * The pattern `ref` names: `<name>`, or `<pack id>/<name>` for one pack's.
  * Looked up in the folder's own `atoms/patterns/` first, then in each pinned
- * pack's cached build (`atoms/patterns/<name>.json`, or rootless
- * `patterns/<name>.json`). A name two packs ship is ambiguous.
+ * pack's cached build (`atoms/patterns/<name>.json`). A name two packs ship is ambiguous.
  */
 export async function findPattern(root: string, pins: readonly PackPin[], ref: string): Promise<FoundPattern> {
   const slash = ref.lastIndexOf('/')
@@ -51,12 +50,10 @@ export async function findPattern(root: string, pins: readonly PackPin[], ref: s
     } catch {
       continue
     }
-    for (const rel of [`atoms/patterns/${name}.json`, `patterns/${name}.json`]) {
-      if (!existsSync(inFolder(dir, rel))) continue
-      const pattern = await readJsonObject(dir, rel)
-      if (pattern) found.push({ pattern, from: `${pin.id}@${pin.version}` })
-      break
-    }
+    const rel = `atoms/patterns/${name}.json`
+    if (!existsSync(inFolder(dir, rel))) continue
+    const pattern = await readJsonObject(dir, rel)
+    if (pattern) found.push({ pattern, from: `${pin.id}@${pin.version}` })
   }
   if (found.length === 0) {
     throw new CommandFailure('PATTERN_NOT_FOUND', `no pattern "${name}" in atoms/patterns/ or in a pinned pack${packId ? ` named ${packId}` : ''} (is the pack added? pwf add <pack>)`)
@@ -232,7 +229,8 @@ pattern-format §4 says: every required slot needs a value (PATTERN_SLOT_MISSING
 lists each with its description — none is invented), an optional slot left
 out leaves out the prop or member it fills (the pattern's own default), and
 its wiring goes into the
-page's platform/persistence and platform/entities capabilities. Refused,
+page's data configuration: the receipt's persistence and entities entries,
+engine services, not atoms of a pack. Refused,
 writing nothing: a key that exists (PAGE_EXISTS), one named like a folder of
 the served app (PAGE_KEY_RESERVED), and addresses that break the rules of
 envelope §2.3 (APP_ADDRESS_CONFLICT: a path another page has, a locale

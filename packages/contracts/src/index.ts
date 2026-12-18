@@ -15,6 +15,9 @@ export * from './core/index.js'
 
 // Fabric types (fabric, capability, contract, surface, manifestation, domain)
 export * from './fabric/index.js'
+export * from './fabric/app-interaction.js'
+export * from './fabric/block-module.js'
+export * from './fabric/capability-module.js'
 
 // Capability authoring (fluent builder: CapabilityBuilder, defineCapability)
 export * from './capability/index.js'

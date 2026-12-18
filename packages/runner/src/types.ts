@@ -17,9 +17,7 @@ import type { PreviewBridgeOptions } from './preview-bridge.js'
 // ============================================================
 
 /**
- * `project.json` — ideal form carries `surfaceReceiptFiles`; legacy envelopes
- * omit it (the runner falls back to `surfaces/<key>.receipt.json`, see
- * `receiptFilesOf`).
+ * Explicit surface receipt locations are required in every published app.
  */
 export interface PwappProject {
   readonly schemaVersion?: string | number
@@ -101,7 +99,7 @@ export interface PwappProject {
   readonly publicFiles?: readonly string[]
   readonly entrySurfaceId: string
   readonly surfaceOrder: readonly string[]
-  readonly surfaceReceiptFiles?: Readonly<Record<string, string>>
+  readonly surfaceReceiptFiles: Readonly<Record<string, string>>
   /**
    * Key of the app's own not-found page — its receipt is in
    * `surfaceReceiptFiles`, and it is not in `surfaceOrder` (not a route).
@@ -206,7 +204,12 @@ export interface PwappNavigation {
  * already in the active router's form; labels in the app's content locale.
  */
 export interface AccountProp {
-  readonly state: 'signed-in' | 'signed-out'
+  /**
+   * `unknown`: the page is drawn before the session is known (the static first
+   * frame and the render that adopts it). The prop then carries nothing else: a
+   * block draws no sign-in and no visitor, and may keep the control's space.
+   */
+  readonly state: 'signed-in' | 'signed-out' | 'unknown'
   readonly name?: string
   readonly email?: string
   readonly avatarSrc?: string
@@ -266,13 +269,6 @@ export interface PwappAuth {
   readonly doorScope?: string
   /** The resource a host-supplied token (`window.__pwfabric_getToken`) is asked for when the caller names none. */
   readonly resource?: string
-  /**
-   * Legacy server-callback path (e.g. '/auth/callback'). The runner does NOT
-   * use it as redirect_uri (the shell itself is the redirect target so the
-   * app works on any static host) — it is only honored for backward compat
-   * when the current URL already equals it during a callback.
-   */
-  readonly redirectPath?: string
   /**
    * THE PLATFORM DOOR, as addresses.
    *
@@ -450,6 +446,8 @@ export interface PWFabricGlobal {
    * settles when they are in (or a cap has passed); never rejects.
    */
   loadBlocks(blocks: unknown, descriptors: BlockManifest): Promise<void>
+  /** Loads, verifies and registers the app's capability modules (5.0). */
+  loadCapabilities?(list: readonly import('@pwfabric/contracts').CapabilityModuleDescriptor[]): Promise<void>
 }
 
 declare global {
@@ -472,6 +470,18 @@ declare global {
 export type RouterMode = 'hash' | 'path' | 'auto'
 
 export interface RunAppOptions {
+  readonly manifestLocks?: { readonly blocks: string; readonly engines: string; readonly capabilities?: string }
+  /**
+   * Host-owned trust decision for each fetched executable block. Default
+   * (`defaultBlockDecision`): a module with an integrity is trusted (the
+   * renderer verifies the bytes before evaluating them), one without is
+   * blocked. `isolated` is treated as blocked until an isolation adapter is
+   * integrated. With `manifestLocks`, the manifest itself is verified first.
+   */
+  readonly authorizeBlock?: (descriptor: import('@pwfabric/contracts').DynamicBlockDescriptor) => import('./block-registry.js').BlockLoadDecision | Promise<import('./block-registry.js').BlockLoadDecision>
+  readonly interaction?: import('./interaction/controller.js').InteractionOptions
+  /** Trusted boot caller receives the mounted handle, not a global. */
+  readonly onInstance?: (instance: import('./host-types.js').AppInstance) => void
   /** pwpack folder path OR absolute URL. Default `'./pwpack'`. */
   readonly source?: string
   /**
