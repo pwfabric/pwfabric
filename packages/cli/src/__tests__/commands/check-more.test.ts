@@ -274,6 +274,11 @@ describe('pwf check --hydration', () => {
     const skipped = JSON.parse(j.out.join('\n')).hydration
     expect(skipped).toMatchObject({ ok: true, status: 'skipped' })
     expect(skipped.reason).toMatch(/requires sign-in/)
+    // Skipped from the build alone: no browser is looked for (finding one could hang).
+    const never = capture(root)
+    let looked = false
+    expect(await runCheck(parseArgs(['check', out, '--hydration']).args, never.io, { loadPlaywright: async () => ((looked = true), chromium([])) as never })).toBe(0)
+    expect(looked).toBe(false)
     // Positive controls: a page that hydrates passes, one that does not fails, with a status each.
     const withPaint = await built('path')
     const p = capture(withPaint.root)
