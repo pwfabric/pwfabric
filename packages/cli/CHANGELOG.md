@@ -1,6 +1,10 @@
 # @pwfabric/cli
 
-## 5.0.0-next.1
+## 5.0.0
+
+### Since 5.0.0-next.1
+
+- Ships foundation 4.1.3 (progress takes the `info` tone in place of `accent`).
 
 ### Since 5.0.0-next.0
 

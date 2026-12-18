@@ -1,6 +1,6 @@
 # @pwfabric/pack
 
-## 5.0.0-next.1
+## 5.0.0
 
 ### Since 5.0.0-next.0
 

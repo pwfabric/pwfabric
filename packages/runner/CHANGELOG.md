@@ -1,6 +1,10 @@
 # @pwfabric/runner
 
-## 5.0.0-next.1
+## 5.0.0
+
+### Since 5.0.0-next.1
+
+- The built-in `navigate_page` interaction reports a navigation that happened as done (`{ ok: true, value: { page } }`); it ran inside the call and came back `outcome_unknown`.
 
 ### Since 5.0.0-next.0
 
