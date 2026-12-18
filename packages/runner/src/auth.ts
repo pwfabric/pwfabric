@@ -246,6 +246,30 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
     sessionStorage.setItem(rtKey, rt)
   }
 
+  // The other tabs of this app: a rotated refresh token is told to them (see `serially`).
+  const tabs = typeof BroadcastChannel === 'function' ? new BroadcastChannel(`pwapp-auth:${scopeKey}`) : null
+  tabs?.addEventListener('message', (event: MessageEvent) => {
+    const m = event.data as { type?: unknown; from?: unknown; to?: unknown } | null
+    if (!m || m.type !== 'rotated' || typeof m.from !== 'string' || typeof m.to !== 'string') return
+    // Only the tab that still holds the replaced token is the same sign-in.
+    if (!session?.token || session.token.refreshToken !== m.from) return
+    session = { ...session, token: { ...session.token, refreshToken: m.to } }
+    try {
+      persistRefreshToken(session)
+    } catch {
+      /* no storage to write: the token is kept in memory */
+    }
+  })
+  /** Tells the other tabs that `from` was replaced by `to`. A host that brokers the tokens keeps them to itself. */
+  const announceRotation = (from: string | undefined, to: string | undefined): void => {
+    if (!from || !to || from === to || hostBrokersTokens()) return
+    try {
+      tabs?.postMessage({ type: 'rotated', from, to })
+    } catch {
+      /* a closed channel: the other tabs renew on their own */
+    }
+  }
+
   /** The status of the last token request the issuer REFUSED (a 4xx), or 0 when it answered or was not reached. */
   let lastRefusal = 0
 
@@ -307,6 +331,7 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
     const next = toSession(token, session)
     persistRefreshToken(next)
     setSession(next)
+    announceRotation(refreshToken, token.refreshToken)
     return true
   }
 
@@ -326,8 +351,10 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
   /** The refresh token was rotated by an answer: keep the new one, without touching the data token. */
   function adoptRotatedRefreshToken(data: TokenEndpointResponse): void {
     if (data.refresh_token && session?.token && data.refresh_token !== session.token.refreshToken) {
+      const previous = session.token.refreshToken
       session = { ...session, token: { ...session.token, refreshToken: data.refresh_token } }
       persistRefreshToken(session)
+      announceRotation(previous, data.refresh_token)
     }
   }
 
@@ -335,9 +362,31 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
   // rotates refresh tokens retires the one it was given, so two requests for
   // two resources (or the door and a resource) racing on the same token would
   // burn it: the second would be refused and the visitor signed out.
+  //
+  // AND ACROSS TABS. A duplicated tab starts with a copy of this tab's
+  // sessionStorage, so two tabs hold one refresh token. When one redeems it,
+  // the other's copy is retired, and its next renewal would be reuse: an
+  // issuer that detects reuse revokes the session in both. So every tab of an
+  // app takes one lock (the Web Locks API) around a redemption, and a tab that
+  // rotates the token tells the others (BroadcastChannel); a tab still holding
+  // the token it replaced takes the new one. A tab of another sign-in holds
+  // another token and ignores the message.
   let redeemChain: Promise<unknown> = Promise.resolve()
+  const lockName = `pwapp-auth:${scopeKey}`
+  const locks = typeof navigator !== 'undefined' ? (navigator as { locks?: { request<T>(name: string, task: () => Promise<T>): Promise<T> } }).locks : undefined
+  const acrossTabs = <T>(task: () => Promise<T>): Promise<T> =>
+    locks
+      ? locks.request(lockName, async () => {
+          // A message the last holder posted before letting go is read first.
+          await new Promise((resolve) => setTimeout(resolve, 0))
+          return task()
+        })
+      : task()
   const serially = <T>(task: () => Promise<T>): Promise<T> => {
-    const run = redeemChain.then(task, task)
+    const run = redeemChain.then(
+      () => acrossTabs(task),
+      () => acrossTabs(task)
+    )
     redeemChain = run.catch(() => undefined)
     return run
   }
