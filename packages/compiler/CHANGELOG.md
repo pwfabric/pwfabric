@@ -1,5 +1,9 @@
 # @pwfabric/compiler
 
+## 5.0.1
+
+No changes in this package; released with the rest of the engine.
+
 ## 5.0.0
 
 - A block that exports `mount` compiles to `mount`, `html` and `sizing` with `Component` null; a React block's `mount` is null. The wrapper's bytes changed, so every block module's hash does.
