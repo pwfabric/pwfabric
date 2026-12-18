@@ -24,6 +24,7 @@ import type { EntityConnector } from '../entity/connector.js'
 import type { EntityFacade } from '../entity/facade.js'
 import type { EntityMutationResult } from '../entity/types.js'
 import { entityKeyFor } from '../entity/entity-key.js'
+import { uploadDirect } from './direct-upload.js'
 import { toFormWriteError } from '../forms/form-write-target.js'
 import type { SurfaceDataSourceDefinition } from './data-binding-types.js'
 
@@ -123,7 +124,8 @@ function asFieldType(type: string, value: unknown): unknown {
  * named; a file goes through an upload (media), and the record stores what it
  * answered. A plain `rest` source is the exception: it is the author's own
  * server, and the write sends the file to it as `multipart/form-data`
- * ({@link multipartOf}).
+ * ({@link multipartOf}), or straight to storage when the source declares
+ * `upload` ({@link uploadDirect}).
  */
 function fileFieldOf(values: Readonly<Record<string, unknown>>): string | undefined {
   const isFile = (v: unknown): boolean =>
@@ -184,7 +186,7 @@ export function createSourceWriter(deps: {
     // A file a rest source takes is never dropped as "not a field": it was chosen on purpose.
     const sent = recordFieldsOf(write.values ?? {}, source?.fields)
     const files = file !== undefined ? Object.fromEntries(Object.entries(write.values ?? {}).filter(([k, v]) => k !== FILES_KEY && k !== IMAGES_KEY && isFileValue(v))) : {}
-    const values = { ...sent, ...files }
+    let values: Record<string, unknown> = { ...sent, ...files }
     if ((write.op === 'update' || write.op === 'delete') && !write.id) {
       return refused('validation', `A ${write.op} of "${sourceId}" names no record id.`)
     }
@@ -224,12 +226,20 @@ export function createSourceWriter(deps: {
     if (!dataService) {
       return refused('connector', `This page writes to "${sourceId}", but has no data layer to write through.`)
     }
+    // The bytes go to storage first; the record is then written as JSON, naming what was stored.
+    const direct = file !== undefined ? source.upload : undefined
+    if (direct) {
+      const stored = await uploadDirect(dataService, sourceId, direct, files, write.onProgress)
+      if (!stored.ok) return stored.failure
+      values = { ...Object.fromEntries(Object.entries(sent).filter(([k]) => !(k in files))), ...stored.values }
+    }
+    const multipart = file !== undefined && !direct
     const method = write.method ?? (write.op === 'create' ? 'POST' : write.op === 'delete' ? 'DELETE' : (write.updateMethod ?? 'PATCH'))
-    const payload = method === 'DELETE' || (write.op === 'delete' && write.method === undefined) ? undefined : file !== undefined ? multipartOf(values) : values
+    const payload = method === 'DELETE' || (write.op === 'delete' && write.method === undefined) ? undefined : multipart ? multipartOf(values) : values
     const res = await dataService.fetchData(sourceId, {
       method,
       ...(payload !== undefined ? { body: payload } : {}),
-      ...(file !== undefined && write.onProgress ? { onProgress: write.onProgress } : {}),
+      ...(multipart && write.onProgress ? { onProgress: write.onProgress } : {}),
       ...(write.id !== undefined && write.op !== 'create' ? { recordId: write.id } : {}),
       ...(write.path !== undefined ? { path: write.path } : {}),
     })

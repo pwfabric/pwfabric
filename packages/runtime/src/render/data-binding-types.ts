@@ -95,6 +95,11 @@ export interface SurfaceDataSourceDefinition {
    */
   readonly fields?: Readonly<Record<string, string>>
   /**
+   * Contract parity with `dataSourceSchema.upload`: a written file goes
+   * straight to storage, at an address `<endpoint>/<path>` signs.
+   */
+  readonly upload?: { readonly path: string; readonly origins?: readonly string[] }
+  /**
    * Contract parity with `dataSourceSchema.aggregate`: ask for ONE
    * NUMBER over the collection instead of its rows. The source binds
    * `{ fn, field?, value, count }` — `{{<id>.value}}` — and is exempt from

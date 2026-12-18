@@ -47,7 +47,7 @@ describe('content security policy', () => {
               config: {
                 dataSources: [
                   { id: 'a', kind: 'rest', endpoint: 'https://api.example.com/v1/items?x=1' },
-                  { id: 'b', kind: 'rest', endpoint: '/relative/path' },
+                  { id: 'b', kind: 'rest', endpoint: '/relative/path', upload: { path: 'uploads', origins: ['https://files.example.org'] } },
                   { id: 'c', kind: 'rest', endpoint: 'https://{{state.tenant}}.example.net/items' },
                   { id: 'd', kind: 'entity', entityType: 'Thing' },
                 ],
@@ -75,6 +75,7 @@ describe('content security policy', () => {
       "'self'",
       'http://localhost:8787',
       'https://api.example.com',
+      'https://files.example.org',
       'https://login.example.com',
       'https://session.example.com',
       'https://shop.example.com',

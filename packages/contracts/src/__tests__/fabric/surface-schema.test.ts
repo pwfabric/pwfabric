@@ -262,6 +262,18 @@ describe('surfaceDocumentSchema', () => {
   // are validated at the capability config level.
 })
 
+describe('dataSourceSchema — upload', () => {
+  const upload = (value: unknown) => dataSourceSchema.safeParse({ id: 'r', kind: 'rest', endpoint: '/r', upload: value }).success
+  it('takes a path and storage origins, and refuses anything else', () => {
+    expect(upload({ path: 'uploads' })).toBe(true)
+    expect(upload({ path: 'uploads', origins: ['https://files.example.com', 'https://*.example.com'] })).toBe(true)
+    expect(upload({ origins: ['https://files.example.com'] })).toBe(false)
+    expect(upload({ path: 'uploads', origins: ['https://files.example.com/bucket'] })).toBe(false)
+    expect(upload({ path: 'uploads', origins: ['*'] })).toBe(false)
+    expect(upload({ path: 'uploads', token: 'x' })).toBe(false)
+  })
+})
+
 describe('dataSourceSchema — dialect unification', () => {
   it('should accept connector + authProviderRef and preserve them in parse output', () => {
     const result = dataSourceSchema.safeParse({

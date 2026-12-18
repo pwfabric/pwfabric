@@ -5,6 +5,7 @@
 import { BLOCK_NAME, BLOCK_TOKEN_NAME } from './block-tokens.js'
 import { FONT_FALLBACKS } from './surface-theme.js'
 import { z } from 'zod'
+import { blockOriginProblem } from './atom.js'
 import { SurfaceAppearanceRefSchema } from './surface-appearance.schema.js'
 import { findDuplicateBlockIds } from './surface-schema.js'
 import { CAPABILITY_MEMBER_PATTERN, CAPABILITY_NAMESPACE_PATTERN } from './capability-module.js'
@@ -318,6 +319,27 @@ export const dataSourceSchema = z.object({
    * author MAY write it on any source.
    */
   fields: z.record(z.string(), z.string()).optional(),
+  /**
+   * `rest`: A FILE GOES STRAIGHT TO STORAGE (data-protocol §4.5). A write
+   * that carries a file asks `<endpoint>/<path>` for a signed address, PUTs
+   * the bytes there and sends the record with the answer's `value` in the
+   * file's place. `origins` are the storage's, for the app's policy. Absent:
+   * the write is sent as `multipart/form-data`.
+   */
+  upload: z
+    .object({
+      path: z.string().min(1),
+      origins: z
+        .array(
+          z.string().superRefine((value, ctx) => {
+            const problem = blockOriginProblem(value, 'connect')
+            if (problem) ctx.addIssue({ code: 'custom', message: `"${value}" — ${problem}` })
+          })
+        )
+        .optional(),
+    })
+    .strict()
+    .optional(),
   /**
    * Ask for ONE NUMBER over the collection instead of its rows. The
    * source binds `{ fn, field?, value, count }` — `{{<id>.value}}` is the

@@ -142,12 +142,12 @@ async function readRefusal(response: Response): Promise<{ code?: string; message
 }
 
 /**
- * A request with a `FormData` body sent over `XMLHttpRequest`, the one way a
+ * A request with a file in its body (a `FormData`, or the file itself) sent over `XMLHttpRequest`, the one way a
  * browser reports how much of an upload has gone, and its answer as a
  * `Response` so the caller reads it like any other. Cookies follow the
  * request's `credentials` mode; an abort of `signal` cancels the request.
  */
-function uploadWithProgress(url: string, init: RequestInit, onProgress: (fraction: number) => void): Promise<Response> {
+export function uploadWithProgress(url: string, init: RequestInit, onProgress: (fraction: number) => void): Promise<Response> {
   return new Promise<Response>((resolve, reject) => {
     const xhr = new XMLHttpRequest()
     const signal = init.signal ?? undefined
