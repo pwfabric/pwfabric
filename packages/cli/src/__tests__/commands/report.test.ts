@@ -1,3 +1,4 @@
+import { parseRule } from '../../host/index.js'
 import { describe, expect, it } from 'vitest'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
@@ -163,6 +164,21 @@ describe('checkAccess', () => {
     expect(issues[0]).toMatchObject({ severity: 'error', path: 'app/definitions/auth.json' })
     expect(issues[0]!.message).toContain('"Product"')
     expect(issues[0]!.message).toContain('{ "subject": "public", "model": "Product", "rule": "read" }')
+  })
+
+  it('takes a "none" rule as a model no visitor may touch: named, granting nothing', async () => {
+    const root = await project({
+      'app/definitions/entities.json': entities,
+      'app/definitions/auth.json': {
+        required: false,
+        topology: 'app',
+        methods: ['password'],
+        access: { roles: [], rules: [{ subject: 'member', model: 'Order', rule: 'read own' }, { subject: 'public', model: 'Product', rule: 'none' }] },
+      },
+    })
+    expect(checkAccess(root)).toEqual([])
+    expect(parseRule('none')).toEqual({ verbs: [], own: false, unknown: [] })
+    expect(checkAccess(await project({ 'app/definitions/entities.json': entities, 'app/definitions/auth.json': { required: false, topology: 'app', methods: ['password'] } }))[0]!.message).toContain('"rule": "none" } for a model no visitor may touch')
   })
 
   it('is an error for every model when there is no access block or no auth.json at all', async () => {

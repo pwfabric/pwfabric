@@ -424,7 +424,7 @@ export function checkAccess(root: string): PackIssue[] {
       message:
         `model "${e.typeId}" has no access rule (${where}), so a published app serves its records to nobody. ` +
         `Add one to access.rules, e.g. { "subject": "public", "model": "${e.typeId}", "rule": "read" } for public data, ` +
-        `or { "subject": "member", "model": "${e.typeId}", "rule": "create, read own" } for each visitor's own records`,
+        `{ "subject": "member", "model": "${e.typeId}", "rule": "create, read own" } for each visitor's own records, or { "subject": "public", "model": "${e.typeId}", "rule": "none" } for a model no visitor may touch`,
     })
   }
   return issues
