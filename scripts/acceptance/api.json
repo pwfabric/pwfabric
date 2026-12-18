@@ -121,7 +121,7 @@
         "dist/host/query.d.ts": "b954731795bedd7cbbcebeb38a1a46ffee5f5f95e8463f9ade74653eb50112e6",
         "dist/host/receipts.d.ts": "0c5923b3e6933434d046c0a7f9a0d041842d0d7247a05e0fe6f694bde69aa26b",
         "dist/host/record-fields.d.ts": "d274a9e452c987310236fda836030c3cb27e4fbbd9a10927a1743b5471109733",
-        "dist/host/records.d.ts": "598b2981eae70e176c719c080238b593e9bbb309d865c853ca9d2e8aebef1cbb",
+        "dist/host/records.d.ts": "66b43e655cac0710f1360a6ce3402ed868acd5e0e56005c2dad9b7cb99092fc3",
         "dist/host/session-sources.d.ts": "3014ad27b6af84801f8de2b507b65b34f93035a940cf296673f8fc0d0c664c9f",
         "dist/host/tokens.d.ts": "eaa757a74cb6aadcab354e74b25d7925ade9a62e11bf43bfe65129b513b13afa",
         "dist/host/types.d.ts": "ea1f5acfbde01917d51c96a1a87395d6b42bc6071a4b6c7382588ce8c2b6264b",
