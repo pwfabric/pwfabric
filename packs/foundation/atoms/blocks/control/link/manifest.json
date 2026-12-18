@@ -16,8 +16,7 @@
       "text.text",
       "text.heading",
       "control.breadcrumb",
-      "layout.navbar",
-      "platform/navigation"
+      "layout.navbar"
     ],
     "antiPatterns": [
       "Primary call-to-action — use control.button",

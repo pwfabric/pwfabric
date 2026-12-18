@@ -13,9 +13,7 @@
       "Dark mode preference"
     ],
     "composesWith": [
-      "form.form",
-      "platform/entities",
-      "platform/persistence"
+      "form.form"
     ],
     "antiPatterns": [
       "Multi-option choice — use form.radio",

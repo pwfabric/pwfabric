@@ -16,8 +16,7 @@
       "layout.container",
       "form.form",
       "data.list",
-      "control.button",
-      "platform/interaction"
+      "control.button"
     ],
     "antiPatterns": [
       "Confirmation dialog — use overlay.modal",

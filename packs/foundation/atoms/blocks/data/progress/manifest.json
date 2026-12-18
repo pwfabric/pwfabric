@@ -17,7 +17,6 @@
     "composesWith": [
       "form.form",
       "container.card",
-      "platform/entities",
       "text.heading"
     ],
     "antiPatterns": [

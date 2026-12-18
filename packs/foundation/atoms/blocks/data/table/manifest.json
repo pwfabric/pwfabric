@@ -17,8 +17,6 @@
     "composesWith": [
       "layout.section",
       "control.pagination",
-      "platform/persistence",
-      "platform/entities",
       "control.badge",
       "data.skeleton"
     ],

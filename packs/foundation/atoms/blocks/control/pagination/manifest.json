@@ -15,8 +15,7 @@
     "composesWith": [
       "data.table",
       "data.list",
-      "layout.section",
-      "platform/navigation"
+      "layout.section"
     ],
     "antiPatterns": [
       "Infinite scroll affordance — handle in data binding instead",

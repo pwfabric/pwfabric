@@ -13,8 +13,7 @@
       "Layout variant picker"
     ],
     "composesWith": [
-      "form.form",
-      "platform/entities"
+      "form.form"
     ],
     "antiPatterns": [
       "Long option list — use form.select instead",

@@ -13,8 +13,7 @@
       "Long-form note entry"
     ],
     "composesWith": [
-      "form.form",
-      "platform/entities"
+      "form.form"
     ],
     "antiPatterns": [
       "Single-line input — use form.input",

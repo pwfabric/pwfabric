@@ -18,8 +18,7 @@
     "composesWith": [
       "layout.section",
       "control.link",
-      "control.button",
-      "platform/navigation"
+      "control.button"
     ],
     "antiPatterns": [
       "Side navigation — navbar is horizontal-only; use a layout.container with vertical links instead",

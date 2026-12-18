@@ -14,8 +14,7 @@
     ],
     "composesWith": [
       "layout.section",
-      "control.link",
-      "platform/navigation"
+      "control.link"
     ],
     "antiPatterns": [
       "Linear step indicator — badges or a progress line for the steps",

@@ -16,9 +16,7 @@
     "composesWith": [
       "form.form",
       "layout.container",
-      "layout.section",
-      "platform/navigation",
-      "platform/interaction"
+      "layout.section"
     ],
     "antiPatterns": [
       "Plain text styled as a button — use control.link for navigation",

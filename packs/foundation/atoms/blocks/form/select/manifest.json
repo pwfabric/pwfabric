@@ -13,8 +13,7 @@
       "Status assignment (Active / Inactive)"
     ],
     "composesWith": [
-      "form.form",
-      "platform/entities"
+      "form.form"
     ],
     "antiPatterns": [
       "Multiple selection — a select holds one value",

@@ -16,8 +16,7 @@
     ],
     "composesWith": [
       "form.form",
-      "data.table",
-      "platform/entities"
+      "data.table"
     ],
     "antiPatterns": [
       "Free-text date entry in a plain input — date-input submits ISO text the backend can parse",

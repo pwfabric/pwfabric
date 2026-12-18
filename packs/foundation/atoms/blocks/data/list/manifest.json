@@ -14,9 +14,7 @@
     ],
     "composesWith": [
       "layout.container",
-      "container.card",
-      "platform/persistence",
-      "platform/entities"
+      "container.card"
     ],
     "antiPatterns": [
       "Tabular data with multiple comparable columns — a list is one column of items, with no header row",

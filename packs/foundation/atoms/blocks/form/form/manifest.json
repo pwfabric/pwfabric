@@ -17,9 +17,7 @@
       "form.input",
       "form.textarea",
       "form.select",
-      "control.button",
-      "platform/entities",
-      "platform/persistence"
+      "control.button"
     ],
     "antiPatterns": [
       "Wizard with explicit step navigation — wrap form inside panel.stepper",

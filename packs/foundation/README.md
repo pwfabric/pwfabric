@@ -94,6 +94,10 @@ Newest first.
   carries it (`app/icons/<name>.svg`).
 - The pack version is left to the engine owner (this section is 5.0's).
 
+### 4.1.1
+
+- Knowledge only: no block lists a `platform/*` capability under `composesWith` any more. Those were the 4.x capability atoms, which foundation no longer carries; a composer read them as atoms to place. No component, prop or theme changed.
+
 ### 4.1.0
 
 - New `layout.spacer`: an empty block that holds space. `size` is a theme

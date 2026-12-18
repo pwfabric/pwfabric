@@ -15,8 +15,7 @@
     "composesWith": [
       "form.form",
       "data.list",
-      "data.table",
-      "platform/entities"
+      "data.table"
     ],
     "antiPatterns": [
       "On/off setting that reads as a live switch — a checkbox reads as selection or consent, applied on submit",

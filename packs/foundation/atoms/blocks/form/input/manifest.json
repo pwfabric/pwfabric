@@ -14,8 +14,7 @@
     ],
     "composesWith": [
       "form.form",
-      "control.button",
-      "platform/entities"
+      "control.button"
     ],
     "antiPatterns": [
       "Multi-line text — use form.textarea",

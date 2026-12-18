@@ -100,10 +100,9 @@ gate requires it.
 A thing is a **block** only if it has runtime behaviour, render logic JSON
 cannot express (array→N, cell types, a chart, a ticking clock), or an
 a11y/theme contract that must live in one place. Pure
-arrangement is a **pattern**: from engine 5.0 the patterns are the PhiWebs
-patterns pack's (`@pwpack/phiwebs/patterns`), not foundation's. A list is any
-block with `repeat` (with `repeatEmpty` and `repeatLoading`); widgets has no
-repeater from 5.0.
+arrangement is a **pattern**: patterns live in pattern packs, not in
+foundation (from engine 5.0). A list is any block with `repeat` (with
+`repeatEmpty` and `repeatLoading`); there is no repeater block.
 
 ## Label weight follows the theme voice
 
