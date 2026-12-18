@@ -88,9 +88,17 @@
         "name": "color",
         "type": "string",
         "jsonSchema": {
-          "type": "string"
+          "type": "string",
+          "enum": [
+            "primary",
+            "accent",
+            "success",
+            "warning",
+            "error"
+          ]
         },
-        "bindable": false
+        "bindable": false,
+        "description": "The fill's theme tone: primary (default), accent, success, warning or error. A literal colour is not taken: the bar follows the theme and its dark mode."
       },
       {
         "name": "animated",

@@ -1042,6 +1042,9 @@ export const NavbarBlock: BlockComponent = ({ props, block, context, children })
     ['--pw-color-text-muted' as string]: isPrimaryBg
       ? 'color-mix(in srgb, var(--pw-color-text-on-primary, var(--pw-color-text)) 72%, transparent)'
       : 'var(--pw-color-text-muted-on-card, var(--pw-color-text-muted))',
+    // The ink a child that inherits its colour reads (a language switch, a
+    // theme toggle, the menu button): the same token the bar re-pointed above.
+    color: 'var(--pw-color-text)',
     display: 'flex',
     alignItems: 'center',
     justifyContent: 'space-between',

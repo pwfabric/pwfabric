@@ -93,11 +93,14 @@ Newest first.
 
 ### 4.1.2
 
+- `navbar`, `app-rail` and `bottom-bar` accept the account state `unknown`, which the runner gives in the first frame (who is signed in is not known to the build); the account control draws nothing in it.
+- `navbar` sets `color` from the text token it re-points, so a child that inherits its colour (a language switch, a theme toggle, the menu button) is drawn in the bar's ink.
+- `progress` declares the tones its `color` takes (primary, accent, success, warning, error). Any other value fell back to primary without a word; validate now names it (BLOCK_PROP_ENUM).
+
 - Knowledge, READMEs and comments only: foundation's texts name no other pack,
   its blocks or its themes, and no atom that is gone (`panel.*`, the repeater,
   `radial-progress`, the announcement bar, the callout and bento patterns);
-  the notes on engines before 5.0 are out. No component, prop or theme value
-  changed.
+  the notes on engines before 5.0 are out. Those were text changes; the two above touch code.
 
 ### 4.1.1
 

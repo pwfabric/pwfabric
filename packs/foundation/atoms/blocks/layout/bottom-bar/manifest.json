@@ -114,7 +114,8 @@
               "type": "string",
               "enum": [
                 "signed-in",
-                "signed-out"
+                "signed-out",
+                "unknown"
               ]
             },
             "name": {
