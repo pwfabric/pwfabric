@@ -465,8 +465,11 @@ function pageWordsOf(
 
 /** `t('<id>')` / `t("<id>")` in a receipt's JSON text (its quotes escaped as JSON writes them). */
 const LITERAL_T = /\bt\(\s*(\\?['"])([^'"\\]+)\1/g
-/** A `t(` whose id is not a literal. */
-const COMPUTED_T = /\{\{[^}]*\bt\(\s*(?![\s\\]*['"])/
+/**
+ * A `t(` whose id is not one literal: `t(key)`, `t(concat('x.', s))` and
+ * `t('x.' + s)` alike (a literal followed by anything but the closing paren).
+ */
+const COMPUTED_T = /\{\{[^}]*\bt\((?!\s*\\?['"][^'"\\]*\\?['"]\s*\))/
 
 /** The locales in the order their sections are written: the default first, then `locales` order. */
 function orderedLocales(locales: LocaleDeclaration): string[] {

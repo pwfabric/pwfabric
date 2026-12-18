@@ -38,7 +38,7 @@ import { cacheDir, cacheRelDir, readCachedPack } from './project.js'
 import { engineVersion, pinsOf } from './identity.js'
 import { faviconOf } from '../../dev/favicon.js'
 import { wornThemeFontIssues } from '../../dev/assemble.js'
-import { appearanceConfigOf, missingThemeMessage, THEME_NOT_FOUND, themeAtomOf, type ThemeAtom } from '../../dev/theme.js'
+import { appearanceConfigOf, missingThemeMessage, mixedAppearanceShape, THEME_NOT_FOUND, themeAtomOf, type ThemeAtom } from '../../dev/theme.js'
 import { bodyFontOf, fontAssetsOf, themeFontsOf, unreadableMetricsMessage } from '../../dev/fonts.js'
 import { engineRangeDiagnostics, isRecord, jsonOf, loadSources, type LoadedSources } from '../../dev/sources.js'
 import { servedPageKeys } from '../../dev/envelope.js'
@@ -1016,7 +1016,10 @@ export async function validateProject(root: string, pack: PackFolder): Promise<P
       message: `pwpack.json declares engines.pwfabric "${result.identity.engines.pwfabric}" and no runtime; add "runtime": "${RUNTIME_CONTRACT.split('.')[0]}" (the runtime contract the ${result.identity.app ? 'app' : 'pack'} is made for) and remove engines`,
     })
   }
-  const issues = [...result.issues, ...pinIssues, ...checkRequiresAgainstPins(result.identity), ...checkCompanionImports(pack, result.atoms), ...engineIssues, ...checkSeeds(root), ...checkEntities(root), ...checkAccess(root), ...checkSignIn(root), ...checkSignedOutSources(root), ...checkMessages(root, placedBlockWords(sources, injectedProps(root))), ...checkTitleTemplate(root), ...checkPlanScripts(root), ...checkFavicon(root, pack), ...checkFontMetrics(root, pack), ...checkReservedSources(root), ...checkSourceLimits(root), ...checkStatusKeys(root), ...(loaded ? checkPages(loaded) : []), ...propIssues(sources), ...(loaded ? checkThemeBlocks(pack, sources, { judgeNames: themeNamesJudged }) : []), ...(loaded ? checkDarkPalette(pack, sources) : []), ...checkThemeReach(pack), ...(loaded ? checkConnectionPaths(pack, sources) : []), ...(loaded ? checkThemeNames(loaded) : []), ...(loaded ? wornThemeFontIssues(loaded).map((d) => ({ severity: d.severity, code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }) as PackIssue) : []), ...fieldIssues, ...patternIssues, ...(loaded ? checkLook(loaded) : [])]
+  const appearanceDoc = readJsonFile(join(root, 'app', 'definitions', 'appearance.json'))
+  const mixedShape = isRecord(appearanceDoc) ? mixedAppearanceShape(appearanceDoc) : undefined
+  const shapeIssues: PackIssue[] = mixedShape ? [{ severity: 'error', code: 'APPEARANCE_SHAPE_MIXED', path: 'app/definitions/appearance.json', message: mixedShape }] : []
+  const issues = [...result.issues, ...shapeIssues, ...pinIssues, ...checkRequiresAgainstPins(result.identity), ...checkCompanionImports(pack, result.atoms), ...engineIssues, ...checkSeeds(root), ...checkEntities(root), ...checkAccess(root), ...checkSignIn(root), ...checkSignedOutSources(root), ...checkMessages(root, placedBlockWords(sources, injectedProps(root))), ...checkTitleTemplate(root), ...checkPlanScripts(root), ...checkFavicon(root, pack), ...checkFontMetrics(root, pack), ...checkReservedSources(root), ...checkSourceLimits(root), ...checkStatusKeys(root), ...(loaded ? checkPages(loaded) : []), ...propIssues(sources), ...(loaded ? checkThemeBlocks(pack, sources, { judgeNames: themeNamesJudged }) : []), ...(loaded ? checkDarkPalette(pack, sources) : []), ...checkThemeReach(pack), ...(loaded ? checkConnectionPaths(pack, sources) : []), ...(loaded ? checkThemeNames(loaded) : []), ...(loaded ? wornThemeFontIssues(loaded).map((d) => ({ severity: d.severity, code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }) as PackIssue) : []), ...fieldIssues, ...patternIssues, ...(loaded ? checkLook(loaded) : [])]
   return { ...result, issues, ok: !issues.some((i) => i.severity === 'error') }
 }
 

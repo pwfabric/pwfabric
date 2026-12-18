@@ -1,5 +1,5 @@
 /**
- * `pwf media add <file|https-url>` — puts an image into the folder's
+ * `pwf media add <file|https-url>` — puts an image (or a file the app links to, declared `kind: "file"`) into the folder's
  * `media/`, records where it came from in `media/provenance.json`
  * (pwpack-format §1.3) and, in an app, declares it in `app/media/<key>.json`.
  *
@@ -115,13 +115,19 @@ export async function addMedia(root: string, cwd: string, options: MediaAddOptio
   }
 
   const format = sniffImage(bytes)
-  if (!format) throw new CommandFailure('MEDIA_TYPE_UNSUPPORTED', `${url?.href ?? options.source} is not a PNG, JPEG, GIF, WebP, AVIF or SVG image`)
-  const type = IMAGE_TYPES[format] as (typeof IMAGE_TYPES)[string]
   let name = options.name ?? (url ? nameFromUrl(url) : basename(options.source))
   const ext = extname(name)
-  if (!ext) name = `${name}${type.ext}`
+  // Not a picture: a file the app links to (a CSV, a PDF, captions), declared
+  // as `kind: "file"`. A name that says picture with bytes that are not one is
+  // refused, as is a file with no extension to tell what it is.
+  const type = format ? (IMAGE_TYPES[format] as (typeof IMAGE_TYPES)[string]) : undefined
+  if (!format) {
+    if (ext && formatOfExtension(ext)) throw new CommandFailure('MEDIA_TYPE_MISMATCH', `${name} is named as ${ext.slice(1).toUpperCase()}, and its bytes are not that image`)
+    if (!ext) throw new UsageError(`${name} has no extension; give the file one (with --name) so its type is known`)
+    if (options.decorative) throw new UsageError('--decorative is for a picture; this file is not one')
+  } else if (!ext) name = `${name}${(type as { ext: string }).ext}`
   else if (formatOfExtension(ext) !== format) {
-    throw new CommandFailure('MEDIA_TYPE_MISMATCH', `${name} is named as ${ext.slice(1).toUpperCase()}, and its bytes are ${format.toUpperCase()}; name it ${basename(name, ext)}${type.ext}`)
+    throw new CommandFailure('MEDIA_TYPE_MISMATCH', `${name} is named as ${ext.slice(1).toUpperCase()}, and its bytes are ${format.toUpperCase()}; name it ${basename(name, ext)}${(type as { ext: string }).ext}`)
   }
   if (!MEDIA_NAME.test(name) || name === 'provenance.json') {
     throw new UsageError(`"${name}" is not a media file name: letters, digits, ".", "_" and "-", starting with a letter or digit (give one with --name)`)
@@ -180,14 +186,14 @@ export async function addMedia(root: string, cwd: string, options: MediaAddOptio
     if (was && typeof was['file'] === 'string' && was['file'] !== rel) {
       throw new CommandFailure('MEDIA_KEY_TAKEN', `${declRel} declares ${was['file']}; give this file another name with --name`)
     }
-    const next: JsonObject = { ...(was ?? { kind: 'image', origin: sourceWord === 'generated' ? 'generated' : sourceWord === 'provided' ? 'provided' : 'uploaded' }), file: rel }
+    const next: JsonObject = { ...(was ?? { kind: format ? 'image' : 'file', origin: sourceWord === 'generated' ? 'generated' : sourceWord === 'provided' ? 'provided' : 'uploaded' }), file: rel }
     if (options.alt !== undefined) next['purpose'] = options.alt
     if (options.decorative) next['decorative'] = true
     const written = JSON.stringify(was) !== JSON.stringify(next)
     if (written) await writeJsonFile(root, declRel, next)
     declaration = { path: declRel, written }
   }
-  return { path: rel, bytes: bytes.length, mime: type.mime, hash, wroteFile: !existing, wroteProvenance, ...(declaration ? { declaration } : {}) }
+  return { path: rel, bytes: bytes.length, mime: type?.mime ?? 'application/octet-stream', hash, wroteFile: !existing, wroteProvenance, ...(declaration ? { declaration } : {}) }
 }
 
 function validFrom(value: string | undefined): string | undefined {
@@ -250,11 +256,11 @@ export async function runMedia(args: ParsedArgs, io: CommandIO, deps: MediaDeps 
 
 export const media: Command = {
   name: 'media',
-  summary: 'Add an image to media/, with its provenance and (in an app) its declaration',
+  summary: 'Add an image or a file to media/, with its provenance and (in an app) its declaration',
   usage: `pwf media add <file|https-url>... [--name <file>] [--alt <text>] [--source <url|generated|uploaded|provided>]
               [--licence <id>] [--decorative] [--dir <project>] [--json]
 
-  <file>         an image on disk; one already in media/ (a picture the app
+  <file>         an image or a file (CSV, PDF, captions) on disk; one already in media/ (a picture the app
                  drew there) is recorded where it is, not copied
   <https-url>    an image to download (https only; nothing is sent but the GET)
                  Several may be given (pwf media add media/*.svg --source
