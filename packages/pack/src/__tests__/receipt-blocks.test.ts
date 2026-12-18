@@ -22,6 +22,15 @@ describe('checkBlockIds', () => {
     expect(checkBlockIds(page('{{state.items}}'))).toEqual([])
   })
 
+  it('warns on a block that repeats with no children: it is drawn once, with no item', () => {
+    const leaf = (children?: unknown[]) => ({ path: 'app/surfaces/home.receipt.json', receipt: { blocks: [{ id: 'row', type: 'text', repeat: '{{state.files}}', props: { content: '{{item.name}}' }, ...(children ? { children } : {}) }] } })
+    const issues = checkBlockIds(leaf())
+    expect(issues.map((i) => `${i.severity} ${i.code}`)).toEqual(['warning BLOCK_REPEAT_INVALID'])
+    expect(issues[0]?.message).toContain('blocks[0] repeats but has no children')
+    expect(checkBlockIds(leaf([])).map((i) => i.code)).toEqual(['BLOCK_REPEAT_INVALID'])
+    expect(checkBlockIds(leaf([{ id: 'n', type: 'text' }]))).toEqual([])
+  })
+
   it('finds an id used twice on one page, nested and as written, naming both paths', () => {
     const issues = checkBlockIds(
       page('home', [

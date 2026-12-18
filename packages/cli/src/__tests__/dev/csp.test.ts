@@ -47,7 +47,7 @@ describe('content security policy', () => {
               config: {
                 dataSources: [
                   { id: 'a', kind: 'rest', endpoint: 'https://api.example.com/v1/items?x=1' },
-                  { id: 'b', kind: 'rest', endpoint: '/relative/path' },
+                  { id: 'b', kind: 'rest', endpoint: '/relative/path', upload: { path: 'uploads', origins: ['https://files.example.org'] } },
                   { id: 'c', kind: 'rest', endpoint: 'https://{{state.tenant}}.example.net/items' },
                   { id: 'd', kind: 'entity', entityType: 'Thing' },
                 ],
@@ -75,6 +75,7 @@ describe('content security policy', () => {
       "'self'",
       'http://localhost:8787',
       'https://api.example.com',
+      'https://files.example.org',
       'https://login.example.com',
       'https://session.example.com',
       'https://shop.example.com',
@@ -90,6 +91,18 @@ describe('content security policy', () => {
       ['engine:Acme', 'engines/Acme.12345678.mjs'],
       ['auth', 'https://login.example.com/tenant/v2.0'],
     ])
+  })
+
+  it("a connection's origins open the directive each names, and only that one", () => {
+    const csp = deriveCsp({
+      ...base,
+      connections: { connections: [{ name: 'market', origins: { img: ['https://media.example.com'], media: ['https://video.example.com'], frame: ['https://embed.example.com'] } }] },
+    })
+    expect(csp.directives['img-src']).toContain('https://media.example.com')
+    expect(csp.directives['img-src']).not.toContain('https://video.example.com')
+    expect(csp.directives['media-src']).toContain('https://video.example.com')
+    expect(csp.directives['frame-src']).toEqual(['https://embed.example.com'])
+    expect(csp.directives['connect-src']).toEqual(["'self'"])
   })
 
   it('adds the hosts authenticated media may be redirected to (media.hosts), filled from config', () => {

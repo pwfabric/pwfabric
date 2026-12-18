@@ -134,6 +134,15 @@ export function checkBlockIds(page: Pick<PageReceipt, 'path' | 'receipt'>): Pack
         path: page.path,
         message: `${at}.repeat is ${Array.isArray(repeat) ? 'a list' : `a ${repeat === null ? 'null' : typeof repeat}`}, not an expression: write the list into the page's state or a source and repeat over it ("repeat": "{{state.items}}")`,
       })
+    } else if (typeof repeat === 'string' && repeat.trim() !== '' && !(Array.isArray(node['children']) && node['children'].length > 0)) {
+      // `repeat` draws the block's children once per item. With none, the
+      // block itself is drawn once, with no item: one empty row.
+      issues.push({
+        severity: 'warning',
+        code: BLOCK_REPEAT_INVALID,
+        path: page.path,
+        message: `${at} repeats but has no children: repeat draws a block's children once per item, so this block is drawn once with no item. Put the row's blocks in its "children", or move "repeat" to the block that holds them`,
+      })
     }
     const id = node['id']
     if (typeof id !== 'string' || id === '') return

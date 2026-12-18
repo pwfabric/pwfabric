@@ -28,7 +28,7 @@ import type { BlockComponentRegistry } from '../types.js'
 
 const L = DEFAULT_BLOCK_LAYOUT
 
-type P = { block: Block; props: Record<string, unknown> }
+type P = { block: Block; props: Record<string, unknown>; children?: React.ReactNode }
 const Text = ({ block, props }: P) => <div data-testid={block.id}>{String(props.text ?? '')}</div>
 const Btn = ({ block }: P) => {
   const { emit } = useSurfaceEvents()
@@ -63,7 +63,8 @@ const Form = ({ block }: P) => {
     </button>
   )
 }
-const components: Partial<BlockComponentRegistry> = { text: Text as never, button: Btn as never, form: Form as never }
+const Box = ({ block, children }: P) => <div data-testid={block.id}>{children}</div>
+const components: Partial<BlockComponentRegistry> = { text: Text as never, button: Btn as never, form: Form as never, box: Box as never }
 const text = (id: string, t: string): Block => ({ id, type: 'text', layout: L, props: { text: t } }) as Block
 const button = (id: string, action?: unknown): Block =>
   ({ id, type: 'button', layout: L, props: action === undefined ? {} : { action } }) as Block
@@ -461,6 +462,20 @@ describe('#18 the write action', () => {
     // onSuccess action emptied it; `{{result.id}}` is the new record's id.
     await waitFor(() => expect(screen.getByTestId('s').textContent).toBe('last=[l2] was=[s9] note=[like l2 for s9]'))
   })
+
+  // Market's publisher centre (5.0.0): a list from the write's answer, kept in
+  // state and drawn with repeat, showed one empty row.
+  for (const how of ['op', 'path'] as const) {
+    it(`onSuccess keeps a list from result as a list, for repeat (${how} write)`, async () => {
+      const files = [{ name: 'a.zip', size: 1 }, { name: 'b.pdf', size: 2 }]
+      const write = { type: 'write', sourceId: 'likes', op: 'create', ...(how === 'path' ? { method: 'POST', path: 'files' } : {}), values: { files }, onSuccess: [{ type: 'setState', key: 'files', value: '{{result.files}}' }] }
+      const row = { id: 'list', type: 'box', layout: L, repeat: '{{state.files}}', children: [{ id: 'row', type: 'text', layout: L, props: { text: '{{item.name}}: ({{item.size}})' } }] } as unknown as Block
+      render(<DataBoundSurfaceRenderer surface={page([button('up', write), row])} components={components} interactionMode="live" />)
+      await waitFor(() => expect(screen.getByTestId('n').textContent).toContain('likes=1'))
+      await click('up')
+      await waitFor(() => expect(screen.queryAllByTestId(/^row(--|$)/).map((e) => e.textContent)).toEqual(['a.zip: (1)', 'b.pdf: (2)']))
+    })
+  }
 
   it('onSuccess of a behavior write reads result too', async () => {
     render(

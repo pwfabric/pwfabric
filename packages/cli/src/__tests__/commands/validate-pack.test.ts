@@ -345,6 +345,21 @@ describe('pwf validate', () => {
     expect(d.out.join('\n')).not.toContain('FIELD_UNKNOWN')
   })
 
+  it('refuses what the build refuses in connections.json: a name twice, origins that are not origins', async () => {
+    const { root } = await created()
+    await mkdir(join(root, 'app', 'definitions'), { recursive: true })
+    const run = async (connections: unknown): Promise<{ code: number; lines: string[] }> => {
+      await writeFile(join(root, 'app', 'definitions', 'connections.json'), JSON.stringify({ connections }))
+      const c = capture(root)
+      const code = await main(['validate'], c.io)
+      return { code, lines: c.text().split('\n').filter((l) => /CONNECTION_(INVALID|DUPLICATE)|CREDENTIAL_DROPPED/.test(l)) }
+    }
+    expect(await run([{ name: 'm' }, { name: 'm' }])).toEqual({ code: 1, lines: [expect.stringContaining('CONNECTION_DUPLICATE')] })
+    expect(await run([{ name: 'm', origins: { img: ['https://media.example.com/x'] } }])).toEqual({ code: 1, lines: [expect.stringContaining('CONNECTION_INVALID')] })
+    expect(await run([{ name: 'm', config: { apiKey: 'k' } }])).toEqual({ code: 0, lines: [expect.stringContaining('CREDENTIAL_DROPPED')] })
+    expect((await run([{ name: 'm', origins: { img: ['https://media.example.com'] } }])).lines).toEqual([])
+  })
+
   it('knows a connector-served source by the entities its engine declares', async () => {
     const { root } = await created()
     await mkdir(join(root, 'app', 'definitions'), { recursive: true })

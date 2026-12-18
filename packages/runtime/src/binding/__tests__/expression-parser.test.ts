@@ -49,6 +49,18 @@ describe('shared grammar — arithmetic and precedence', () => {
     expect(ok('items[state.page]')).toBe(3)
   })
 
+  it('object literals build objects: names or quoted keys, any value', () => {
+    expect(ok('{ n: state.page, "a key": [1], who: user.name }')).toEqual({ n: 2, 'a key': [1], who: 'Ada' })
+    expect(ok('{}')).toEqual({})
+    expect(ok('{ a: { b: 1 } }.a.b')).toBe(1)
+    const proto = ok('{ __proto__: 1 }') as Record<string, unknown>
+    expect(Object.getPrototypeOf(proto)).toBe(Object.prototype)
+    expect(Object.keys(proto)).toEqual(['__proto__'])
+    expect(fails('{ 1: 2 }')).toBe(true)
+    expect(fails('{ a 1 }')).toBe(true)
+    expect(fails('{ a: 1')).toBe(true)
+  })
+
   it('&&, || and ?? short-circuit — the unevaluated side may even be invalid at runtime', () => {
     expect(ok('false && noSuchHelper(1)')).toBe(false)
     expect(ok('true || noSuchHelper(1)')).toBe(true)

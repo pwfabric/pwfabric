@@ -84,6 +84,18 @@ describe('checkEntities', () => {
     expect(codes(checkEntities(none))).toEqual(['ENTITY_UNDECLARED'])
   })
 
+  it('reads no entity type from what an action sends, nor from an expression', async () => {
+    const page = (values: unknown) => ({
+      blocks: [{ id: 'f', type: 'form', props: { action: { type: 'write', sourceId: 'profile', op: 'update', id: 'me', values } } }],
+      capabilities: [{ capability: 'platform/persistence', config: { dataSources: [{ id: 'profile', kind: 'entity', entityType: 'Profile' }] } }],
+    })
+    const declared = { entities: [{ typeId: 'Profile', fields: [] }] }
+    expect(checkEntities(await project({ 'app/definitions/entities.json': declared, 'app/surfaces/home.receipt.json': page({ account: { entityType: '{{state.app_entity}}' } }) }))).toEqual([])
+    expect(checkEntities(await project({ 'app/definitions/entities.json': declared, 'app/surfaces/home.receipt.json': page({ entityType: 'company' }) }))).toEqual([])
+    // The source's own type is still judged.
+    expect(codes(checkEntities(await project({ 'app/surfaces/home.receipt.json': page({}) })))).toEqual(['ENTITY_UNDECLARED'])
+  })
+
   it('does not ask entities.json to declare a type a connection serves, but still asks for own records', async () => {
     const sources = (...dataSources: unknown[]) => ({ blocks: [], capabilities: [{ capability: 'platform/persistence', config: { dataSources } }] })
     const shop = { connections: [{ name: 'shop', connector: 'rest', config: { baseUrl: 'api.shop.test/v1' } }] }

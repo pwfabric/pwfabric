@@ -1,5 +1,12 @@
 # @pwfabric/runtime
 
+## 5.0.1
+
+- A `rest` source with `upload` sends a written file straight to storage: it asks `<endpoint>/<path>` for a signed address, `PUT`s the bytes there with progress, and writes the record as JSON with the answer's `value` in the file's place. Any store that signs a `PUT` works. Without `upload` the write stays `multipart/form-data`.
+- Expressions take object literals, `{ n: items.length, 'a key': b }`: a message gets its values as `{{t('cart.count', { n: items.length })}}`. A `}` right before the closing `}}` needs a space between.
+- A mount block's `ctx.perform(action)` runs one surface action through the page's dispatcher, without an event and as written, and resolves when it finished: a `write` to the record it wrote (with its id) once its status keys, `onSuccess` and the refetch ran, or to its failure reason, fields and detail; an inert page or a value that is no action to `refused`. It never rejects. An interaction handler can await it to report a write's outcome.
+- `executeSurfaceAction` returns what a `write`, `download` or `capability` effect returned (the write's promise of its outcome); the `write` action's runner resolves to `{ ok, record | reason, fields, detail }`.
+
 ## 5.0.0
 
 ### Breaking changes

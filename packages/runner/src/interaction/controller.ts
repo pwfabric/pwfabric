@@ -1,5 +1,5 @@
 import type {
-  AppInteraction, InteractionDescriptor, InteractionInputSchema, InteractionObject,
+  AppInteraction, InteractionDescriptor, InteractionField, InteractionInputSchema, InteractionObject,
   InteractionRequest, InteractionResult, InteractionSnapshot, InteractionValue,
 } from '@pwfabric/contracts'
 
@@ -17,7 +17,12 @@ export interface InteractionOptions {
 /** What a handler learns about the call besides its input: the write's idempotency key, to hand the backend. */
 export interface InteractionCall { readonly key?: string }
 export type InteractionHandler = (input: InteractionObject, signal: AbortSignal, onCommit?: (publish: () => void) => void, call?: InteractionCall) => InteractionValue | Promise<InteractionValue>
-export type RegisterInteraction = (descriptor: InteractionDescriptor, handler: InteractionHandler) => () => void
+/**
+ * `accept` checks an input beyond its schema (a value's form, say): a refusal is
+ * `invalid_input`, and the call stops there. It must be synchronous and pure.
+ */
+export interface RegisterOptions { readonly accept?: (input: InteractionObject) => boolean }
+export type RegisterInteraction = (descriptor: InteractionDescriptor, handler: InteractionHandler, options?: RegisterOptions) => () => void
 export interface InteractionController extends AppInteraction {
   project(id: string, content: InteractionObject): () => void
   subscribe(listener: (revision: number) => void): () => void
@@ -67,6 +72,27 @@ function matches(value: unknown, type: unknown): boolean {
   if (type === 'number') return typeof value === 'number' && Number.isFinite(value)
   return (type === 'string' || type === 'boolean') && typeof value === type
 }
+const SCALARS = ['string','number','integer','boolean']
+/** The most values an array input may declare (and so carry). */
+const MAX_ITEMS = 64
+const bound = (n: unknown, min: number): n is number => Number.isSafeInteger(n) && (n as number) >= min && (n as number) <= MAX_ITEMS
+/** A scalar's or an array's items' `type` and `enum`; `keys` are the keywords it may carry. */
+function checkValues(f: Record<string, unknown>, keys: readonly string[]): void {
+  if (Object.keys(f).some(k => !keys.includes(k))) throw new Error('unsupported field keyword')
+  if (!SCALARS.includes(f['type'] as string)) throw new Error('invalid field')
+  const list = f['enum']
+  if (list !== undefined && (!Array.isArray(list) || list.length === 0 || !list.every(x => matches(x, f['type'])))) throw new Error('invalid enum')
+}
+function checkField(f: Record<string, unknown>): void {
+  if (f['description'] !== undefined && typeof f['description'] !== 'string') throw new Error('invalid field description')
+  if (f['type'] !== 'array') return checkValues(f, ['type','description','enum'])
+  // An array (5.0.1): of one scalar type, bounded, one level deep.
+  if (Object.keys(f).some(k => !['type','description','items','minItems','maxItems'].includes(k))) throw new Error('unsupported field keyword')
+  if (!plain(f['items'])) throw new Error('invalid items')
+  checkValues(f['items'], ['type','enum'])
+  if (!bound(f['maxItems'], 1)) throw new Error('invalid maxItems')
+  if (f['minItems'] !== undefined && (!bound(f['minItems'], 0) || f['minItems'] > f['maxItems'])) throw new Error('invalid minItems')
+}
 function descriptorOf(d: InteractionDescriptor): InteractionDescriptor {
   const v = copyJson(d) as unknown as InteractionDescriptor
   if (!plain(v) || Object.keys(v).some(k => !['id','description','effect','inputSchema'].includes(k)) || typeof v.id !== 'string' || !name.test(v.id) || forbidden.has(v.id) || typeof v.description !== 'string' || !v.description.trim() || v.description.length > 4000 || !['read','ui','write'].includes(v.effect)) throw new Error('invalid descriptor')
@@ -74,13 +100,18 @@ function descriptorOf(d: InteractionDescriptor): InteractionDescriptor {
   if (!s || s.type !== 'object' || s.additionalProperties !== false || !plain(s.properties)) throw new Error('invalid schema')
   if (Object.keys(s).some(k => !['type','properties','required','additionalProperties'].includes(k))) throw new Error('unsupported schema keyword')
   for (const [k, f] of Object.entries(s.properties)) {
-    if (!fieldName.test(k) || forbidden.has(k) || !plain(f) || !['string','number','integer','boolean'].includes(f.type)) throw new Error('invalid field')
-    if (Object.keys(f).some(k => !['type','description','enum'].includes(k))) throw new Error('unsupported field keyword')
-    if (f.description !== undefined && typeof f.description !== 'string') throw new Error('invalid field description')
-    if (f.enum !== undefined && (!Array.isArray(f.enum) || f.enum.length === 0 || !f.enum.every(x => matches(x, f.type)))) throw new Error('invalid enum')
+    if (!fieldName.test(k) || forbidden.has(k) || !plain(f)) throw new Error('invalid field')
+    checkField(f)
   }
   if (s.required !== undefined && (!Array.isArray(s.required) || !s.required.every(k => typeof k === 'string' && Object.hasOwn(s.properties,k)) || new Set(s.required).size !== s.required.length)) throw new Error('invalid required')
   return freezeJson(v)
+}
+/** Whether one value fits its declared field: its type and enum; an array, its bounds and each item. */
+function fits(v: unknown, f: InteractionField): boolean {
+  if (f.type !== 'array') return matches(v, f.type) && (!f.enum || f.enum.some(x => x === v))
+  if (!Array.isArray(v) || v.length > f.maxItems || v.length < (f.minItems ?? 0)) return false
+  const items = f.items
+  return v.every(x => matches(x, items.type) && (!items.enum || items.enum.some(e => e === x)))
 }
 function inputOf(schema: InteractionInputSchema, raw: unknown): InteractionObject {
   const input = copyJson(raw)
@@ -88,13 +119,13 @@ function inputOf(schema: InteractionInputSchema, raw: unknown): InteractionObjec
   for (const k of schema.required ?? []) if (!Object.hasOwn(input,k)) throw new Error('required')
   for (const [k,v] of Object.entries(input)) {
     const f = schema.properties[k]
-    if (!Object.hasOwn(schema.properties,k) || !f || !matches(v,f.type) || (f.enum && !f.enum.some(x => x === v))) throw new Error('field')
+    if (!Object.hasOwn(schema.properties,k) || !f || !fits(v,f)) throw new Error('field')
   }
   return freezeJson(input as InteractionObject)
 }
 /** Scoped to one live app. No transport, no DOM scraping, no raw action injection. */
 export function createInteractionController(instanceId: string, options: InteractionOptions, context: () => { page: string | null; available: boolean }): InteractionController {
-  const actions = new Map<string, { descriptor: InteractionDescriptor; handler: InteractionHandler }>()
+  const actions = new Map<string, { descriptor: InteractionDescriptor; handler: InteractionHandler; accept?: (input: InteractionObject) => boolean }>()
   let revision = 0
   let disposed = false
   let active: AbortController | null = null
@@ -137,11 +168,12 @@ export function createInteractionController(instanceId: string, options: Interac
       invalidate()
       return () => { if (projections.delete(id)) invalidate() }
     },
-    register(descriptor, handler) {
+    register(descriptor, handler, extra) {
       if (disposed) throw new Error('disposed')
       const d = descriptorOf(descriptor)
       if (actions.has(d.id)) throw new Error('duplicate interaction')
-      const item = { descriptor: d, handler }
+      const accept = extra?.accept
+      const item = { descriptor: d, handler, ...(typeof accept === 'function' ? { accept } : {}) }
       actions.set(d.id,item)
       invalidate()
       return () => { if (actions.get(d.id) === item) { actions.delete(d.id); invalidate() } }
@@ -158,7 +190,10 @@ export function createInteractionController(instanceId: string, options: Interac
       const item = actions.get(req.id)
       if (!item || !discover(item.descriptor)) return fail('denied')
       let input: InteractionObject
-      try { input = inputOf(item.descriptor.inputSchema, req.input) } catch { return fail('invalid_input') }
+      try {
+        input = inputOf(item.descriptor.inputSchema, req.input)
+        if (item.accept && item.accept(input) !== true) return fail('invalid_input')
+      } catch { return fail('invalid_input') }
       // Idempotency (writes): a completed write retried with its key returns its first result.
       const key = req.key
       if (key !== undefined && (typeof key !== 'string' || !KEY.test(key))) return fail('invalid_input')

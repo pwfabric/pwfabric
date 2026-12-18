@@ -1,5 +1,11 @@
 # @pwfabric/contracts
 
+## 5.0.1
+
+- A `rest` data source takes `upload: { path, origins? }`: a written file goes straight to storage (data-protocol §4.5).
+- Interaction: an input field may be an array (`InteractionArrayField`: `type: "array"`, `items` of one scalar type with an optional `enum`, `maxItems` 1–64 required, optional `minItems`). `InteractionField` is the union of it and `InteractionScalarField` (the 5.0 field).
+- `BlockMountContext.perform?(action)`: a mount block runs one surface action and gets a promise of how it ended (`BlockActionOutcome`): a write `{ ok: true, record }` or `{ ok: false, reason, fields?, detail? }`, any other action `{ ok: true }`, a refused one `{ ok: false, reason: "refused" }`.
+
 ## 5.0.0
 
 ### Breaking changes

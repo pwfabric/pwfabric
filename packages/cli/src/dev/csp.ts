@@ -222,8 +222,8 @@ function framesOwnMedia(blocks: unknown): boolean {
   return blocks.some((block) => isRecord(block) && (inValue(block['props']) || framesOwnMedia(block['children'])))
 }
 
-/** `rest` data sources of a receipt's persistence capability. */
-function restEndpointsOf(receipt: unknown): string[] {
+/** Where a receipt's `rest` data sources reach: their endpoints, and the storage their uploads go to. */
+function restAddressesOf(receipt: unknown): string[] {
   if (!isRecord(receipt) || !Array.isArray(receipt['capabilities'])) return []
   const out: string[] = []
   for (const cap of receipt['capabilities']) {
@@ -231,7 +231,11 @@ function restEndpointsOf(receipt: unknown): string[] {
     const sources = cap['config']['dataSources']
     if (!Array.isArray(sources)) continue
     for (const s of sources) {
-      if (isRecord(s) && s['kind'] === 'rest' && typeof s['endpoint'] === 'string') out.push(s['endpoint'])
+      if (isRecord(s) && s['kind'] === 'rest' && typeof s['endpoint'] === 'string') {
+        out.push(s['endpoint'])
+        const origins = isRecord(s['upload']) ? s['upload']['origins'] : undefined
+        if (Array.isArray(origins)) out.push(...origins.filter((o): o is string => typeof o === 'string'))
+      }
     }
   }
   return out
@@ -267,7 +271,7 @@ export function deriveCsp(input: CspInputs): AppCsp {
 
   // Data: absolute `rest` endpoints in the receipts. Relative ones are 'self'.
   for (const [key, receipt] of input.receipts) {
-    for (const endpoint of restEndpointsOf(receipt)) addConnect(endpoint, `page:${key}`)
+    for (const endpoint of restAddressesOf(receipt)) addConnect(endpoint, `page:${key}`)
     const urls: string[] = []
     if (isRecord(receipt)) mediaUrlsOf(receipt['blocks'], urls)
     if (isRecord(receipt) && framesOwnMedia(receipt['blocks'])) ownFrames = true
@@ -326,6 +330,16 @@ export function deriveCsp(input: CspInputs): AppCsp {
         value: issuer['issuer'],
         reason: "the token endpoint is discovered at run time; the policy allows the issuer's own origin only",
       })
+    }
+  }
+
+  // Where the addresses in a connection's data point (connections.json `origins`).
+  for (const c of input.connections?.connections ?? []) {
+    const declared = c['origins']
+    if (!isRecord(declared)) continue
+    for (const [directive, origins] of Object.entries(declared)) {
+      const into = directive === 'img' ? img : directive === 'media' ? mediaOnly : directive === 'frame' ? frame : undefined
+      if (into && Array.isArray(origins)) for (const o of origins) if (typeof o === 'string') into.add(o)
     }
   }
 

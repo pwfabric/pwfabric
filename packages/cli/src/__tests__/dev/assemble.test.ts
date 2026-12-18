@@ -30,6 +30,34 @@ const asset = (r: { files: Map<string, Uint8Array> }, name: 'runner' | 'embed' |
   return hit
 }
 
+describe('assemblePwapp with a host hook (app/host.mjs, 5.0.1)', () => {
+  it('serves the compiled hook beside the boot, which imports it; the policy needs no new hash', async () => {
+    const root = await app()
+    const plain = await assembleRepinned(root, { publishedAt: '2026-10-06T00:00:00.000Z' })
+    await writeFile(join(root, 'app', 'host.mjs'), "export const interaction = { pages: ['home'], discover: () => true, authorize: () => true }\n")
+    const r = await assembleRepinned(root, { publishedAt: '2026-10-06T00:00:00.000Z' })
+    expect(r.ok, codes(r).join()).toBe(true)
+    const host = [...r.files.keys()].find((k) => /^assets\/host\.[0-9a-f]{8}\.js$/.test(k))
+    expect(host).toBeDefined()
+    expect(text(r.files.get(host as string))).toContain('interaction')
+    const boot = text(r.files.get(asset(r, 'boot')))
+    expect(boot).toContain(`import * as host from "./${(host as string).slice('assets/'.length)}"`)
+    expect([...plain.files.keys()].some((k) => k.startsWith('assets/host.'))).toBe(false)
+    expect(text(plain.files.get(asset(plain, 'boot')))).not.toContain('host')
+    const policy = (parse(r.files.get('publish.json')) as { csp?: { policy?: string } }).csp?.policy
+    expect(policy).toContain("script-src 'self'")
+    expect(policy).toBe((parse(plain.files.get('publish.json')) as { csp?: { policy?: string } }).csp?.policy)
+  })
+
+  it('a hook that does not compile fails the build', async () => {
+    const root = await app()
+    await writeFile(join(root, 'app', 'host.mjs'), 'export const interaction = (\n')
+    const r = await assembleRepinned(root, { publishedAt: '2026-10-06T00:00:00.000Z' })
+    expect(r.ok).toBe(false)
+    expect(codes(r)).toContain('HOST_MODULE_INVALID')
+  })
+})
+
 describe('assemblePwapp', () => {
   it('lays out a static pwapp from the app and its pinned pack', async () => {
     const root = await app()

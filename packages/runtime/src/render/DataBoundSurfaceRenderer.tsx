@@ -62,7 +62,8 @@ import { writeFailureDetail, writeFailureFields, writeFailureReason } from '../f
 import type { EntityFacade } from '../entity/facade.js'
 import type { EntityAggregate, EntityFilter, EntityQuery, EntityTypeId } from '../entity/types.js'
 import type { SurfaceConnectionsValue } from '../connectors/types.js'
-import { applyBlockProps, PLATFORM_PERSISTENCE_CAPABILITY_ID, type DynamicBlockDescriptor } from '@pwfabric/contracts'
+import { applyBlockProps, PLATFORM_PERSISTENCE_CAPABILITY_ID, type BlockActionOutcome, type DynamicBlockDescriptor } from '@pwfabric/contracts'
+import { REFUSED, SurfacePerformContext, type SurfacePerform } from './surface-perform-context.js'
 import { isCapability } from '../capability/type-mapping.js'
 import { writeOnlySourceIds } from './write-only-sources.js'
 import { failureCodeOf, sourceFailureReason, type SourceFailureCode, type SourceFailureReason } from './source-failure.js'
@@ -1856,9 +1857,11 @@ function DataBoundInner({
   // The dispatcher, for a write's `onSuccess` (it is declared below and calls
   // runWrite itself).
   const dispatchRef = React.useRef<((action: SurfaceAction) => void) | null>(null)
-  const runWriteRef = React.useRef<((action: WriteAction) => Promise<void>) | null>(null)
+  const runWriteRef = React.useRef<((action: WriteAction) => Promise<BlockActionOutcome>) | null>(null)
+  // Resolves to how the write ended (5.0.1), for `ctx.perform`: a click
+  // that fires it ignores the promise as before.
   const runWrite = React.useCallback(
-    async (action: WriteAction) => {
+    async (action: WriteAction): Promise<BlockActionOutcome> => {
       const sk = action.statusKeys
       if (sk?.loading) setStateValue(sk.loading, true)
       if (sk?.progress) setStateValue(sk.progress, 0)
@@ -1890,7 +1893,7 @@ function DataBoundInner({
           resolveOptionsRef.current
         )
         for (const next of onSuccess) dispatchRef.current?.(next)
-        return
+        return { ok: true, record: written }
       }
       if (sk?.error) setStateValue(sk.error, true)
       if (sk?.reason) setStateValue(sk.reason, writeFailureReason(result.error))
@@ -1904,6 +1907,7 @@ function DataBoundInner({
           new CustomEvent('pw-write-failed', { detail: { sourceId: action.sourceId, op: action.op, reason: writeFailureReason(result.error), detail, retry: () => void runWriteRef.current?.(action) } })
         )
       }
+      return { ok: false, reason: writeFailureReason(result.error), fields: writeFailureFields(result.error), detail }
     },
     [writeRecord, setStateValue, fetchAllSources]
   )
@@ -2035,8 +2039,8 @@ function DataBoundInner({
   // Shared action dispatcher. `values` are the fields of the form whose
   // submit fired the action — an `auth:*` action hands them to the host.
   const dispatchAction = React.useCallback(
-    (action: SurfaceAction, values?: Readonly<Record<string, unknown>>) => {
-      executeSurfaceAction({
+    (action: SurfaceAction, values?: Readonly<Record<string, unknown>>): unknown => {
+      return executeSurfaceAction({
         persistNow, setStateValue, addToStateList, removeFromStateList, refreshSource, fetchAllSources,
         navigate: (url, target) => {
           // Give the host a chance to handle this in place first (a connected
@@ -2054,6 +2058,29 @@ function DataBoundInner({
     [persistNow, setStateValue, addToStateList, removeFromStateList, refreshSource, fetchAllSources, onNavigateAction, runWrite, runDownload, runCapability, auth]
   )
   dispatchRef.current = dispatchAction
+
+  /**
+   * ONE ACTION, AWAITED (`ctx.perform`, 5.0.1): what a block's payload action
+   * runs, without the event (no behavior fires), resolved when it finished.
+   * A write resolves to its outcome; an action that is no surface action, or
+   * any on a page drawn inert, to `refused`.
+   */
+  const perform = React.useCallback<SurfacePerform>(
+    async (value) => {
+      const named = typeof value === 'object' && value !== null && !Array.isArray(value) ? blockActionsOf(value) : []
+      const action = named[0]
+      if (interactionMode === 'inert' || !action) return REFUSED
+      try {
+        const ran = dispatchAction(action)
+        if (action.type === 'write') return (await ran) as BlockActionOutcome
+        await ran
+        return { ok: true }
+      } catch (err) {
+        return { ok: false, reason: 'error', detail: err instanceof Error ? err.message : String(err) }
+      }
+    },
+    [interactionMode, dispatchAction]
+  )
 
   /**
    * A BEHAVIOR'S ACTIONS ARE RESOLVED AT DISPATCH, against the page scope as
@@ -2194,7 +2221,9 @@ function DataBoundInner({
     <SurfaceDataContext.Provider value={expressionData}>
       <SurfaceLinkHrefContext.Provider value={linkHref ?? null}>
         {/* A split shell's selection is page state too (`state.<selectionKey>`). */}
-        <SurfaceRenderer surface={resolvedSurface} onEvent={handleEvent} {...rendererProps} onSelection={setStateValue} />
+        <SurfacePerformContext.Provider value={perform}>
+          <SurfaceRenderer surface={resolvedSurface} onEvent={handleEvent} {...rendererProps} onSelection={setStateValue} />
+        </SurfacePerformContext.Provider>
       </SurfaceLinkHrefContext.Provider>
     </SurfaceDataContext.Provider>
   )

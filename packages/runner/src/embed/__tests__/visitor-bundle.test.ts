@@ -191,6 +191,8 @@ describe('embed.js, the visitor bundle', () => {
     // 5.0.0 with the 4.5 fixes: 174,986 bytes — an unanswered source is unknown
     // (pending blocks, unknown props), a write's verb, path and multipart upload
     // with progress, write-only sources named by a write action, navigate _top.
-    expect(gzipSync(code, { level: 9 }).length).toBeLessThan(176_000)
+    // 5.0.1: about 176,100 bytes — object literals in expressions, ctx.perform,
+    // array interaction inputs, and files sent straight to storage.
+    expect(gzipSync(code, { level: 9 }).length).toBeLessThan(177_000)
   })
 })

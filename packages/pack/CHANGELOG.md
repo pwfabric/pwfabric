@@ -1,5 +1,9 @@
 # @pwfabric/pack
 
+## 5.0.1
+
+- A block that repeats with no `children` is warned about (`BLOCK_REPEAT_INVALID`): `repeat` draws a block's children once per item, so such a block is drawn once with no item.
+
 ## 5.0.0
 
 ### Since 5.0.0-next.0

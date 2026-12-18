@@ -234,8 +234,13 @@ export function checkEntities(root: string): PackIssue[] {
       const served = typeof connector === 'string' && connector !== ''
       if (served && typeof (v as Record<string, unknown>).entityType === 'string') connectors.add(connector)
       for (const [k, x] of Object.entries(v)) {
+        // What an action sends (`values`, `input`) is data, not a source: an
+        // `entityType` key in it (a publisher's legal entity type) names no
+        // record type. Nor does an expression, whose value is known only when
+        // the page runs.
+        if (k === 'values' || k === 'input') continue
         if (k === 'entityType' && typeof x === 'string' && x) {
-          if (!served) used.add(x)
+          if (!served && !x.includes('{{')) used.add(x)
         } else walk(x)
       }
     }
@@ -892,8 +897,12 @@ export function checkThemeNames(loaded: LoadedSources): PackIssue[] {
  */
 export function checkConnectionPaths(pack: PackFolder, sources: readonly BlockSource[]): PackIssue[] {
   // The same inputs the build reads: the connections without credential-like keys …
-  const connections = buildConnections(jsonOf(pack, 'app/definitions/connections.json'), [])?.connections ?? []
-  if (connections.length === 0) return []
+  // What the build refuses in the file itself (a name declared twice, origins
+  // that are not origins) is reported here too: validate refuses what build does.
+  const declared: AssembleDiagnostic[] = []
+  const connections = buildConnections(jsonOf(pack, 'app/definitions/connections.json'), declared)?.connections ?? []
+  const fileIssues: PackIssue[] = declared.map((d) => ({ severity: d.severity === 'error' ? 'error' : 'warning', code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }))
+  if (connections.length === 0) return fileIssues
   // … every page a visitor can be served (and its locale receipts), and the layout …
   const identity = jsonOf(pack, 'pwpack.json')
   const app = isRecord(identity) && isRecord(identity['app']) ? identity['app'] : {}
@@ -923,7 +932,7 @@ export function checkConnectionPaths(pack: PackFolder, sources: readonly BlockSo
   }
   const found: AssembleDiagnostic[] = []
   withConnectionPaths(connections, receipts, layout, engineOf, found)
-  return found.map((d) => ({ severity: d.severity === 'error' ? 'error' : 'warning', code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }))
+  return [...fileIssues, ...found.map((d): PackIssue => ({ severity: d.severity === 'error' ? 'error' : 'warning', code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }))]
 }
 
 const LAYOUT_RECEIPT = 'app/layout.receipt.json'
