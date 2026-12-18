@@ -1,5 +1,9 @@
 # @pwfabric/contracts
 
+## 5.0.1
+
+- Interaction: an input field may be an array (`InteractionArrayField`: `type: "array"`, `items` of one scalar type with an optional `enum`, `maxItems` 1–64 required, optional `minItems`). `InteractionField` is the union of it and `InteractionScalarField` (the 5.0 field).
+
 ## 5.0.0
 
 ### Breaking changes

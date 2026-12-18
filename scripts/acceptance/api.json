@@ -214,7 +214,7 @@
         "dist/core/result.d.ts": "cedd31ca497abcd8f90fe14feffd6f7b4ae8286f58129f6ed1aa0c9376b055a9",
         "dist/core/schema.d.ts": "fb4e6037b0dc5f15f8c52538b54f1300f73fdc2e42eaa06266758a5215793729",
         "dist/core/version.d.ts": "b86ceef4180ad9b76a21fa06695b5da4bb33ec1777ca0dafe8bf895de89ce2a1",
-        "dist/fabric/app-interaction.d.ts": "e5c54286548168f12f3ac473583f562bfff371161ca56fe67c42430fdce7ab4c",
+        "dist/fabric/app-interaction.d.ts": "5e5b6d158929856e26290c485073a13455b2f0032f42abdca2c5c286af4b2135",
         "dist/fabric/app-layout.d.ts": "69fe802c8429d0bdb5e2a7010c967e4d99d27bdb7a234aef2c663b10923c3b72",
         "dist/fabric/app-locales.d.ts": "4242e2d114ff81aeef83130ec4c8b59709e8df04d930d3ea011adf8932ac8d40",
         "dist/fabric/appearance-cascade.d.ts": "3cb1ceaa91bb0f4e352fdbc554f629649449c3400a8a655b41eeec19690b924b",

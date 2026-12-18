@@ -319,3 +319,65 @@ describe('the controller refuses what is not plain, bounded JSON', () => {
     expect(runs).toBe(258)
   })
 })
+
+describe('array inputs (5.0.1)', () => {
+  const base = { id: 'pick', description: 'Pick solutions', effect: 'ui' as const }
+  const schema = (properties: Record<string, unknown>, extra: Record<string, unknown> = {}) =>
+    ({ type: 'object', properties, additionalProperties: false, ...extra }) as unknown as InteractionDescriptor['inputSchema']
+  const ids = { type: 'array', description: 'Solution ids', items: { type: 'string', enum: ['bpm', 'crm', 'erp'] }, minItems: 1, maxItems: 3 }
+
+  it('registers an array of one scalar type with its bounds, and lists it as JSON Schema', () => {
+    const { c } = setup()
+    c.register({ ...base, inputSchema: schema({ ids, counts: { type: 'array', items: { type: 'integer' }, maxItems: 64 } }, { required: ['ids'] }) }, () => null)
+    const listed = createMcpToolAdapter(c).listTools().tools[0]
+    expect(listed?.inputSchema).toEqual({ type: 'object', properties: { ids, counts: { type: 'array', items: { type: 'integer' }, maxItems: 64 } }, required: ['ids'], additionalProperties: false })
+  })
+
+  it('refuses an array field that is unbounded, nested, or carries other keywords', () => {
+    const { c } = setup()
+    const bad: unknown[] = [
+      { type: 'array', items: { type: 'string' } }, // no maxItems
+      { type: 'array', items: { type: 'string' }, maxItems: 65 },
+      { type: 'array', items: { type: 'string' }, maxItems: 0 },
+      { type: 'array', items: { type: 'string' }, maxItems: 1.5 },
+      { type: 'array', items: { type: 'string' }, maxItems: 2, minItems: 3 },
+      { type: 'array', items: { type: 'string' }, maxItems: 2, minItems: -1 },
+      { type: 'array', maxItems: 2 }, // no items
+      { type: 'array', items: [{ type: 'string' }], maxItems: 2 },
+      { type: 'array', items: { type: 'array', items: { type: 'string' }, maxItems: 2 }, maxItems: 2 },
+      { type: 'array', items: { type: 'object' }, maxItems: 2 },
+      { type: 'array', items: { type: 'string', description: 'x' }, maxItems: 2 },
+      { type: 'array', items: { type: 'string', enum: [1] }, maxItems: 2 },
+      { type: 'array', items: { type: 'string', enum: [] }, maxItems: 2 },
+      { type: 'array', items: { type: 'string' }, maxItems: 2, uniqueItems: true },
+      { type: 'array', items: { type: 'string' }, maxItems: 2, enum: [['a']] },
+      { type: 'array', items: { type: 'string' }, maxItems: 2, description: 1 },
+    ]
+    for (const f of bad) expect(() => c.register({ ...base, inputSchema: schema({ a: f }) } as InteractionDescriptor, () => null), JSON.stringify(f)).toThrow()
+  })
+
+  it('checks an array input: a list, within its bounds, each item of its type and enum', async () => {
+    const handler = vi.fn((input: Record<string, unknown>) => input['ids'] ?? null)
+    const { c } = setup()
+    c.register({ ...base, inputSchema: schema({ ids }) }, handler as never)
+    const revision = c.observe().revision
+    const call = (input: unknown) => c.invoke({ id: 'pick', revision, input: input as never })
+    expect(await call({ ids: ['bpm', 'crm'] })).toEqual({ ok: true, value: ['bpm', 'crm'] })
+    expect(Object.isFrozen(handler.mock.calls[0]?.[0]['ids'])).toBe(true)
+    for (const input of [{ ids: [] }, { ids: ['bpm', 'crm', 'erp', 'bpm'] }, { ids: 'bpm' }, { ids: ['hr'] }, { ids: [1] }, { ids: [['bpm']] }, { ids: [{ id: 'bpm' }] }, { ids: [null] }]) {
+      expect(await call(input), JSON.stringify(input)).toEqual({ ok: false, code: 'invalid_input' })
+    }
+    expect(handler).toHaveBeenCalledTimes(1)
+  })
+
+  it('an array without minItems may be empty; numbers stay finite and integers safe', async () => {
+    const { c } = setup()
+    c.register({ ...base, inputSchema: schema({ n: { type: 'array', items: { type: 'number' }, maxItems: 4 }, i: { type: 'array', items: { type: 'integer' }, maxItems: 4 }, b: { type: 'array', items: { type: 'boolean' }, maxItems: 1 } }) }, () => 'ok')
+    const revision = c.observe().revision
+    const call = (input: unknown) => c.invoke({ id: 'pick', revision, input: input as never })
+    expect(await call({ n: [], i: [1, 2], b: [true] })).toEqual({ ok: true, value: 'ok' })
+    for (const input of [{ n: [Infinity] }, { i: [1.5] }, { i: [2 ** 60] }, { b: [true, false] }, { b: ['true'] }]) {
+      expect(await call(input), JSON.stringify(input)).toEqual({ ok: false, code: 'invalid_input' })
+    }
+  })
+})

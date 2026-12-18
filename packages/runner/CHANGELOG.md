@@ -1,5 +1,9 @@
 # @pwfabric/runner
 
+## 5.0.1
+
+- Interaction: an action may take array inputs (`{ type: "array", items: { type, enum? }, minItems?, maxItems }`, at most 64 values of one scalar type). The descriptor check refuses an unbounded, nested or extra-keyword array; the input check refuses a value out of its bounds, type or enum. The tool projection lists it as the same JSON Schema.
+
 ## 5.0.0
 
 ### Since 5.0.0-next.1
