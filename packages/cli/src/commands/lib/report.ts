@@ -234,8 +234,13 @@ export function checkEntities(root: string): PackIssue[] {
       const served = typeof connector === 'string' && connector !== ''
       if (served && typeof (v as Record<string, unknown>).entityType === 'string') connectors.add(connector)
       for (const [k, x] of Object.entries(v)) {
+        // What an action sends (`values`, `input`) is data, not a source: an
+        // `entityType` key in it (a publisher's legal entity type) names no
+        // record type. Nor does an expression, whose value is known only when
+        // the page runs.
+        if (k === 'values' || k === 'input') continue
         if (k === 'entityType' && typeof x === 'string' && x) {
-          if (!served) used.add(x)
+          if (!served && !x.includes('{{')) used.add(x)
         } else walk(x)
       }
     }
