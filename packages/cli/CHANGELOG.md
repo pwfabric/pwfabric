@@ -1,6 +1,16 @@
 # @pwfabric/cli
 
-## 5.0.0-next.0
+## 5.0.0-next.1
+
+### Since 5.0.0-next.0
+
+- An access rule `"rule": "none"` names a model no visitor may touch; it grants nothing and satisfies ACCESS_RULE_MISSING.
+- `pwf check --hydration` decides a build with no first paint is skipped before it looks for a browser.
+- UNKNOWN_TOP_LEVEL is a note for an app folder's own tooling (scripts/, config/, test/ …, never packed); a name one letter from app/, atoms/, media/ or public/ stays a warning and names the folder meant.
+- `t('x.' + expr)` is a computed message id: the page fetches the catalogues.
+- APPEARANCE_SHAPE_MIXED (error): appearance.json with "config" and also "use" (or another member) beside it, which was read as "config" alone.
+- `pwf media add` takes a file that is not a picture (declared `kind: "file"`), as MEDIA_UNDECLARED tells you to.
+- Ships foundation 4.1.2.
 
 Depends on the core with `^5.0.0`.
 

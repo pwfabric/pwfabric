@@ -1,6 +1,10 @@
 # @pwfabric/pack
 
-## 5.0.0-next.0
+## 5.0.0-next.1
+
+### Since 5.0.0-next.0
+
+- UNKNOWN_TOP_LEVEL: tooling beside the pack is a note; a mistyped pack folder stays a warning.
 
 ### Breaking changes
 

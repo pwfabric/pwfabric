@@ -1,6 +1,10 @@
 # @pwfabric/runner
 
-## 5.0.0-next.0
+## 5.0.0-next.1
+
+### Since 5.0.0-next.0
+
+- A duplicated tab keeps its session when another tab rotates the refresh token: every redemption takes one Web Lock named for the app, and a rotated token is posted on a BroadcastChannel to the tabs that still hold the one it replaced.
 
 ### Breaking changes
 
