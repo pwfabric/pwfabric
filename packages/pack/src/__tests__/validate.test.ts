@@ -545,6 +545,14 @@ describe('validatePack — app', () => {
 })
 
 describe('validatePack — layout and paths', () => {
+  it('notes an app folder\'s own tooling as left out, and warns on a name one letter from a pack folder', () => {
+    const v = withIdentity({ id: 'x', version: '1' }, { 'scripts/a.mjs': 'x', 'config/b.json': '{}', 'vendor/c.js': 'x', 'atom/blocks/x.tsx': 'x', 'Media/a.png': 'x' })
+    const top = v.issues.filter((i) => i.code === 'UNKNOWN_TOP_LEVEL')
+    expect(top.filter((i) => i.severity === 'info').map((i) => i.path).sort()).toEqual(['config/', 'scripts/', 'vendor/'])
+    expect(top.filter((i) => i.severity === 'warning').map((i) => i.path).sort()).toEqual(['Media/', 'atom/'])
+    expect(top.find((i) => i.path === 'atom/')?.message).toContain('did you mean atoms/?')
+  })
+
   it('flags unknown top-level entries once per name', () => {
     const v = withIdentity({ id: 'x', version: '1' }, { 'README.md': 'x', 'docs/a.md': 'x', 'docs/b.md': 'x', 'pwfabric.manifest.json': '{}' })
     expect(v.issues.filter((i) => i.code === 'UNKNOWN_TOP_LEVEL').map((i) => i.path)).toEqual([

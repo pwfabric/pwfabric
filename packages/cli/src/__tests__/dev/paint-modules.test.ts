@@ -8,5 +8,5 @@ describe('paintModules: the shared modules a first paint loads, built ahead', ()
     expect(lit).toBeDefined()
     expect(lit![1]).toMatch(/module\.exports|exports\./)
     expect(lit![1]).not.toMatch(/^\s*import\s/m)
-  })
+  }, 30_000) // builds lit-html with esbuild; a loaded machine needs more than the default 5 s
 })

@@ -59,6 +59,37 @@ export const ATOM_FAMILIES: ReadonlySet<string> = new Set([
   'test',
 ])
 
+/** The pack root folder `name` is one edit (or a case) away from, if any. */
+function nearPackRoot(name: string): string | undefined {
+  const lower = name.toLowerCase()
+  for (const root of ['app', 'atoms', 'media', 'public']) {
+    if (lower === root || editDistanceAtMostOne(lower, root)) return root
+  }
+  return undefined
+}
+
+function editDistanceAtMostOne(a: string, b: string): boolean {
+  if (Math.abs(a.length - b.length) > 1) return false
+  let i = 0
+  let j = 0
+  let edits = 0
+  while (i < a.length && j < b.length) {
+    if (a[i] === b[j]) {
+      i++
+      j++
+      continue
+    }
+    if (++edits > 1) return false
+    if (a.length > b.length) i++
+    else if (a.length < b.length) j++
+    else {
+      i++
+      j++
+    }
+  }
+  return edits + (a.length - i) + (b.length - j) <= 1
+}
+
 /** Family directories that may sit at the root of either layout. */
 const NEUTRAL_ROOT_DIRS: ReadonlySet<string> = new Set(['test'])
 
@@ -400,8 +431,14 @@ export function validatePack(pack: PackFolder): PackValidation {
     }
     unknownTop.add(parts.length > 1 ? `${top}/` : top)
   }
+  // A folder's own tooling (scripts/, config/, test/, vendor/, …) is not pack
+  // content: pwf pack and the content hash leave it out (content.ts). Said as
+  // a note. A name one letter from a pack folder (`atom/`, `Media/`) is most
+  // likely that folder mistyped, whose content would be left out: a warning.
   for (const name of unknownTop) {
-    add('warning', 'UNKNOWN_TOP_LEVEL', `${name} is not part of the pwpack folder (pwpack.json, app/, atoms/, media/, public/)`, name)
+    const near = nearPackRoot(name.replace(/\/$/, ''))
+    if (near) add('warning', 'UNKNOWN_TOP_LEVEL', `${name} is not part of the pwpack folder and is left out of the pack; did you mean ${near}/?`, name)
+    else add('info', 'UNKNOWN_TOP_LEVEL', `${name} is not pack content (pwpack.json, app/, atoms/, media/, public/): pwf pack leaves it out`, name)
   }
   for (const family of unknownFamily) {
     add('warning', 'UNKNOWN_ATOM_FAMILY', `atoms/${family} is not a known atom family`, `atoms/${family}`)

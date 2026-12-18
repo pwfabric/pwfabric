@@ -121,7 +121,9 @@ describe('pwf validate', () => {
     await writeFile(join(cwd, 'blocks', 'x', 'y', 'component.tsx'), '')
     await writeFile(join(cwd, 'package.json'), '{}')
     await writeFile(join(cwd, 'blocks', 'README.md'), '# Blocks')
-    await writeFile(join(cwd, 'unrecognized.txt'), 'tooling')
+    // A name one letter from a pack folder: likely mistyped, so a warning (tooling is only a note).
+    await mkdir(join(cwd, 'atom'), { recursive: true })
+    await writeFile(join(cwd, 'atom', 'x.txt'), 'x')
     await writeFile(join(cwd, 'pwpack.json'), JSON.stringify({ runtime:'5',formatVersion:'1.3',id: '@pwpack/a/b', version: '1.0.0', app: { entry: 'home', surfaceOrder: ['home'] } }))
     const c = capture(cwd)
     expect(await main(['validate'], c.io)).toBe(1)
@@ -438,7 +440,8 @@ describe('pwf pack', () => {
 
   it('prints warnings but still packs', async () => {
     const { root } = await created()
-    await writeFile(join(root, 'notes.txt'), 'x')
+    await mkdir(join(root, 'Media'), { recursive: true })
+    await writeFile(join(root, 'Media', 'x.txt'), 'x')
     const c = capture(root)
     expect(await main(['pack', '--out', 'out/x.pwpack'], c.io)).toBe(0)
     expect(c.out[0]).toBe('Warnings (1):')
