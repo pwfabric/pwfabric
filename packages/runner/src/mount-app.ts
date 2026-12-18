@@ -95,6 +95,7 @@ import { localesOf, mergeCatalogues } from '@pwfabric/contracts/app-locales'
 import { mountLocaleSuggestion } from './locale-suggestion.js'
 import { arrive } from './page-arrival.js'
 import { applyDocumentLanguage } from './document-language.js'
+import { isPageQuery } from './interaction/page-query.js'
 import type { RunnerMessages } from './messages.js'
 
 export { projectAppearanceRef } from './appearance-ref.js'
@@ -1505,19 +1506,27 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     const allowed = [...new Set(opts.interaction.pages ?? [])].filter(key => pages.includes(key))
     if (allowed.length) interaction.register({
       id: 'navigate_page', description: 'Navigate to an allowed page of this app', effect: 'ui',
-      inputSchema: { type: 'object', properties: { page: { type: 'string', enum: allowed } }, required: ['page'], additionalProperties: false },
+      inputSchema: {
+        type: 'object',
+        properties: {
+          page: { type: 'string', enum: allowed },
+          query: { type: 'string', description: 'Optional query for the page: key=value pairs joined by & (percent-encoded, at most 256 characters), e.g. id=12' },
+        },
+        required: ['page'], additionalProperties: false,
+      },
     }, (input, _signal, commit) => {
       // The navigation itself changes the page, which ends the call's scope:
       // run it on commit, after the result is taken, so a navigation that
       // happened is reported as done and not as an unknown outcome.
       const page = String(input['page'])
+      const query = typeof input['query'] === 'string' && input['query'] !== '' ? input['query'] : undefined
       const go = (): void => {
-        router.follow(router.toHref(page))
+        router.follow(router.toHref(page) + (query !== undefined ? `?${query}` : ''))
       }
       if (commit) commit(go)
       else go()
-      return { page }
-    })
+      return query !== undefined ? { page, query } : { page }
+    }, { accept: (input) => input['query'] === undefined || isPageQuery(input['query']) })
   }
   const instance: AppInstance = {
     id: instanceId,

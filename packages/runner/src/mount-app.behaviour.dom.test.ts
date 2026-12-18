@@ -964,4 +964,18 @@ describe('the built-in navigate_page interaction', () => {
     expect(result).toEqual({ ok: true, value: { page: 'news' } })
     await vi.waitFor(() => expect(navs.at(-1)).toBe('/news'))
   })
+
+  it('opens a page with a query, and refuses a query that could name another page or anchor', async () => {
+    const { inst, navs } = await boot(baseFiles(), { interaction: { pages: ['home', 'news'], discover: () => true, authorize: () => true } } as Partial<MountAppOptions>)
+    await vi.waitFor(() => expect(draws.length).toBe(1))
+    const api = inst.interaction!
+    const nav = api.observe().actions.find((a) => a.id === 'navigate_page')
+    expect(nav?.inputSchema.properties['query']).toMatchObject({ type: 'string' })
+    for (const query of ['', 'id', 'id=1#top', 'a=/x', 'a=1?b=2', 'a=b c', 'a=\u0001', 'a=%zz', `a=${'x'.repeat(300)}`, '=1', 'a=1&&b=2']) {
+      expect(await api.invoke({ id: 'navigate_page', input: { page: 'news', query }, revision: api.observe().revision }), query).toEqual({ ok: false, code: 'invalid_input' })
+    }
+    const result = await api.invoke({ id: 'navigate_page', input: { page: 'news', query: 'id=bpm&tab=price%20list' }, revision: api.observe().revision })
+    expect(result).toEqual({ ok: true, value: { page: 'news', query: 'id=bpm&tab=price%20list' } })
+    await vi.waitFor(() => expect(navs.at(-1)).toBe('/news?id=bpm&tab=price%20list'))
+  })
 })

@@ -381,3 +381,23 @@ describe('array inputs (5.0.1)', () => {
     }
   })
 })
+
+describe('register accept (5.0.1)', () => {
+  it('an input the action refuses beyond its schema is invalid_input, and the handler does not run', async () => {
+    const handler = vi.fn(() => 'ran')
+    const { c } = setup()
+    c.register({ id: 'go', description: 'Go', effect: 'ui', inputSchema: { type: 'object', properties: { q: { type: 'string' } }, additionalProperties: false } }, handler,
+      { accept: (input) => input['q'] !== 'bad' })
+    const revision = c.observe().revision
+    expect(await c.invoke({ id: 'go', revision, input: { q: 'bad' } })).toEqual({ ok: false, code: 'invalid_input' })
+    expect(handler).not.toHaveBeenCalled()
+    expect(await c.invoke({ id: 'go', revision, input: { q: 'good' } })).toEqual({ ok: true, value: 'ran' })
+  })
+
+  it('an accept that throws refuses the input', async () => {
+    const { c } = setup()
+    c.register({ id: 'go', description: 'Go', effect: 'ui', inputSchema: { type: 'object', properties: {}, additionalProperties: false } }, () => 1,
+      { accept: () => { throw new Error('x') } })
+    expect(await c.invoke({ id: 'go', revision: c.observe().revision, input: {} })).toEqual({ ok: false, code: 'invalid_input' })
+  })
+})

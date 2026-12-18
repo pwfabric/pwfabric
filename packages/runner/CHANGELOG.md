@@ -3,6 +3,8 @@
 ## 5.0.1
 
 - Interaction: an action may take array inputs (`{ type: "array", items: { type, enum? }, minItems?, maxItems }`, at most 64 values of one scalar type). The descriptor check refuses an unbounded, nested or extra-keyword array; the input check refuses a value out of its bounds, type or enum. The tool projection lists it as the same JSON Schema.
+- Interaction: the built-in `navigate_page` takes an optional `query` (`key=value` pairs joined by `&`, percent-encoded ASCII, at most 256 characters; no `#`, `/`, `?`, space or control character) and opens the page with it (`solution?id=bpm`); its value is `{ page, query }`. A malformed query is `invalid_input`.
+- `registerInteraction(descriptor, handler, { accept })`: `accept(input)` checks an input beyond its schema; a refusal is `invalid_input` and the handler does not run (`RegisterOptions`).
 
 ## 5.0.0
 
