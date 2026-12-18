@@ -17,7 +17,7 @@
       "container.card"
     ],
     "antiPatterns": [
-      "A playing YouTube / Vimeo embed inside the page — use an embed block (widgets pack; this block only links to such a page)",
+      "A playing YouTube / Vimeo embed inside the page — this block only links to such a page",
       "Animated GIF — embed via media.image instead"
     ],
     "implementation": "Operational constraints (install, permissions, polling, read-only scope):\n- Audio only — use media.audio\n- src may be a media file (mp4, m4v, webm, ogv, ogg, mov), a blob: address or an own path: it plays in place. An http(s) address that is not a media file (a YouTube, Vimeo, Microsoft Stream or Teams page) is drawn as a frame (the poster behind it) with an open link (openLabel) to that address in a new tab (rel noopener noreferrer). Other schemes (javascript:, data:) draw no link and no player.\n- Empty src: missingLabel is said in the frame; unset, nothing is drawn.\n\nFurther use cases:\n- Short tutorial inside a doc surface"

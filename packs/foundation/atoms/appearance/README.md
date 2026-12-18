@@ -53,7 +53,7 @@ to theme authors that does nothing. The less obvious consumers:
 | `--pw-duration-normal`, `--pw-easing-bounce` | `overlay/modal` transform transition; `--pw-duration-normal` also `overlay/drawer` |
 | `--pw-color-accent-subtle` | `form/segmented-control` active segment |
 | `--pw-color-link-on-card` | `container/card` scopes `--pw-color-link`, `control/link` reads it |
-| `--pw-color-primary-strong` | `feedback/radial-progress` default stroke |
+| `--pw-color-primary-strong` | `data/progress` ring, default stroke |
 
 ## Two modes, both written by hand
 

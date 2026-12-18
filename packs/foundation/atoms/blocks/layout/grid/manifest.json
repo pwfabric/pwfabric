@@ -23,7 +23,7 @@
       "Nested grids as direct children — wrap inner grid in a container first",
       "Tabular data with rows + columns — a grid lays out tiles; it has no header row and no column alignment"
     ],
-    "implementation": "Further use cases:\n- Dashboard tile arrangement that reflows on mobile\nEQUAL CARDS: alignItems \"stretch\" makes every cell's block fill the row's height, repeated cards included (\"repeat\" on the card). Inside such a card, pin the price or footer row to the bottom with style {\"marginTop\": \"auto\"} on that row, so it lines up across the row whatever the title's length.\nSPANS (bento, asymmetric splits): `spans` lists, in child order, how many tracks each child spans — [{\"colSpan\":2,\"rowSpan\":2},{\"colSpan\":2},null,null] for a 2×2 lead tile beside 1×1 tiles in a columns 4 grid. A number applies from a tablet up (a phone stacks); {\"xs\":2} sets the phone too. Never style.gridColumn / gridRow by hand. Pattern `bento` places one."
+    "implementation": "Further use cases:\n- Dashboard tile arrangement that reflows on mobile\nEQUAL CARDS: alignItems \"stretch\" makes every cell's block fill the row's height, repeated cards included (\"repeat\" on the card). Inside such a card, pin the price or footer row to the bottom with style {\"marginTop\": \"auto\"} on that row, so it lines up across the row whatever the title's length.\nSPANS (bento, asymmetric splits): `spans` lists, in child order, how many tracks each child spans — [{\"colSpan\":2,\"rowSpan\":2},{\"colSpan\":2},null,null] for a 2×2 lead tile beside 1×1 tiles in a columns 4 grid. A number applies from a tablet up (a phone stacks); {\"xs\":2} sets the phone too. Never style.gridColumn / gridRow by hand."
   },
   "definition": {
     "props": [

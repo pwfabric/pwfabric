@@ -19,7 +19,7 @@
     ],
     "antiPatterns": [
       "Tooltip-sized hint — put a short line of text next to the control instead",
-      "Promotional callout — use the callout pattern",
+      "Promotional message — use a container.card with a heading and a button",
       "Modal-blocking confirmation — an alert informs inline and never blocks"
     ],
     "implementation": "Further use cases:\n- Warning before a risky action"

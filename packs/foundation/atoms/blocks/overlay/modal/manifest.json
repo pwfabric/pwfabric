@@ -26,7 +26,7 @@
       "Inline notification — use text.alert or a toast",
       "Persistent side panel — use overlay.drawer"
     ],
-    "implementation": "Further use cases:\n- Onboarding step dialog\nON A PHONE: presentation \"auto\" (the default) draws the dialog as a bottom sheet up to 640px — the drawer's bottom placement, full width, rounded top corners, at most 90% of the screen tall — and a centred dialog above. Focus trap, Escape, the scrim and the close button are the same in both. Set \"dialog\" to keep it centred everywhere (a short confirmation).\nOPENED BY A LINK: openOnQuery \"new\" keeps the dialog open while the address has ?new=1, so a menu action or a pasted link opens a short create task over its list page (an in-app link to ?new=1 opens it without a reload on engine 4.2 and later, which announces every in-app navigation as pw-locationchange; on an older engine the dialog still opens from the address on load and on back/forward, but does not follow in-app navigation). Closing it (Escape, the close button, the scrim) takes the parameter out of the address; other parameters and the hash stay."
+    "implementation": "Further use cases:\n- Onboarding step dialog\nON A PHONE: presentation \"auto\" (the default) draws the dialog as a bottom sheet up to 640px — the drawer's bottom placement, full width, rounded top corners, at most 90% of the screen tall — and a centred dialog above. Focus trap, Escape, the scrim and the close button are the same in both. Set \"dialog\" to keep it centred everywhere (a short confirmation).\nOPENED BY A LINK: openOnQuery \"new\" keeps the dialog open while the address has ?new=1, so a menu action or a pasted link opens a short create task over its list page (an in-app link to ?new=1 opens it without a reload). Closing it (Escape, the close button, the scrim) takes the parameter out of the address; other parameters and the hash stay."
   },
   "definition": {
     "props": [
@@ -150,7 +150,7 @@
         "type": "string",
         "jsonSchema": {
           "type": "string",
-          "description": "An address parameter that opens the dialog: with openOnQuery \"new\" it is open while the page address has ?new=1 (any value), also when the parameter appears later (back/forward; an in-app link on engine 4.2+). Closing removes the parameter from the address and keeps the other parameters and the hash. Unset, the address plays no part."
+          "description": "An address parameter that opens the dialog: with openOnQuery \"new\" it is open while the page address has ?new=1 (any value), also when the parameter appears later (back/forward; an in-app link). Closing removes the parameter from the address and keeps the other parameters and the hash. Unset, the address plays no part."
         },
         "bindable": false
       },

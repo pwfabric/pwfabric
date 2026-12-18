@@ -36,7 +36,7 @@ export interface SectionProps {
 /**
  * ONE GAP BETWEEN TWO PLAIN BANDS, NOT TWO. Two unpainted sections in a row
  * each kept the theme's section padding, so the space between them was twice
- * it: 256px at 1440 in ember (clamp(5rem, 10vw, 8rem) × 2), 192px in paper. A
+ * it: 256px at 1440 with a padding of clamp(5rem, 10vw, 8rem). A
  * plain band that follows another plain band, on the theme's padding (no
  * paddingY of its own), drops its top padding: the gap is the band rhythm once.
  * A painted band keeps its padding (it is inside its colour), and so does a

@@ -84,9 +84,9 @@ export const badgeDefinition: BlockDefinition = {
 const edge = (width: number, color: string): string => `inset 0 0 0 ${width}px ${color}`
 /**
  * A soft status/brand variant: a tint of its token, an ink of it, and an edge in the ink.
- * The ink is 35% token: at 45% a stock theme's light secondary and accent read
- * 4.11–4.47:1 on their tint (paper, ember); at 35% every stock theme, light and
- * dark, clears 4.5:1 (lowest 5.56, paper secondary).
+ * The ink is 35% token: at 45% a theme's light secondary and accent were
+ * measured at 4.11–4.47:1 on their tint; at 35% every theme measured, light and
+ * dark, clears 4.5:1 (lowest 5.56).
  */
 const soft = (token: string): React.CSSProperties => {
   const ink = `color-mix(in srgb, ${token} 35%, var(--pw-color-text-on-card, var(--pw-color-text)))`

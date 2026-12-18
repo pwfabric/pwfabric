@@ -18,7 +18,7 @@
       "control.button"
     ],
     "antiPatterns": [
-      "Persistent page-top strip — use the announcement-bar block",
+      "Persistent page-top strip — use a layout.section with the line of text at the top of the page",
       "Blocking confirmation — a toast is transient and never waits for an answer",
       "Compact status label — use control.badge"
     ],

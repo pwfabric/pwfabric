@@ -20,7 +20,7 @@
       "control.button"
     ],
     "antiPatterns": [
-      "Wizard with explicit step navigation — wrap form inside panel.stepper",
+      "One form per wizard step — one form wraps every step, and state decides which step shows",
       "Single-input search — input + button is fine without a form wrapper",
       "Wrapping only the first step of a multi-step flow in the form — fields of the later steps are never sent, the record is never written"
     ],

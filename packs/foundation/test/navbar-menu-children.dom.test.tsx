@@ -264,7 +264,7 @@ describe('navbar menuChildren: manifest', () => {
 describe('navbar: a plain navigation block', () => {
   const REMOVED = ['showCTA', 'ctaLabel', 'ctaHref', 'narrowCta', 'secondaryCtaLabel', 'secondaryCtaHref', 'socialLinks', 'secondaryLogoText', 'logoTagline', 'rightInfo']
 
-  it('the manifest declares none of the marketing props and points at the pattern', () => {
+  it('the manifest declares none of the marketing props, says what replaces them and names no other pack', () => {
     const m = JSON.parse(readFileSync(join(HERE, '..', 'atoms', 'blocks', 'layout', 'navbar', 'manifest.json'), 'utf8')) as {
       knowledge: { purpose: string }
       definition: { props: { name: string }[]; defaultProps: Record<string, unknown> }
@@ -274,7 +274,8 @@ describe('navbar: a plain navigation block', () => {
       expect(names, r).not.toContain(r)
       expect(Object.keys(m.definition.defaultProps), r).not.toContain(r)
     }
-    expect(m.knowledge.purpose).toContain('navbar-marketing')
+    expect(m.knowledge.purpose).toContain('this navbar with button and link children')
+    expect(m.knowledge.purpose).not.toMatch(/@pwpack\/|PhiWebs/)
   })
 
   it('a receipt that still sets them draws none of them', () => {

@@ -130,7 +130,7 @@
       {
         "name": "backdropBlur",
         "type": "\"none\" | \"sm\" | \"md\" | \"lg\"",
-        "description": "Frosted-glass backdrop-blur for the section band (mirrors panel.card's glass). sm/md/lg → blur(4px|10px|20px); 'none' = no blur. Use over a gradient/image background.",
+        "description": "Frosted-glass backdrop-blur for the section band (mirrors container.card's glass). sm/md/lg → blur(4px|10px|20px); 'none' = no blur. Use over a gradient/image background.",
         "jsonSchema": {
           "type": "string",
           "enum": [

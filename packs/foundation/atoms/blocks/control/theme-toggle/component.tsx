@@ -93,7 +93,7 @@ const TOGGLE_CSS =
  */
 /**
  * The toggle's edge: a control's edge (3:1 on the ground, WCAG 1.4.11), not the
- * divider colour, which measured 1.46:1 in theme-ember's dark mode.
+ * divider colour, which measured 1.46:1 in a warm theme's dark mode.
  */
 export const TOGGLE_EDGE = CONTROL_BORDER
 

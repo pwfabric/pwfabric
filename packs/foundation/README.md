@@ -6,7 +6,7 @@ other pack requires it, directly or through another pack.
 Foundation is the smallest general-purpose block library an app of any kind
 can be built from. A block that belongs to one line of business, a page
 pattern (hero, pricing, footer…) or a ready solution is not foundation's: it
-lives in widgets or in a pattern pack. What the engine already does is not a
+belongs to another pack. What the engine already does is not a
 block either: repeating items (`repeat` on any block), conditions
 (`visibleWhen`), binding, state, events and behaviours, routing, sign-in and
 languages.
@@ -35,15 +35,14 @@ foundation/
                        surface contexts
 ```
 
-There is no `app/`: complete apps built from foundation are in
-[pwfabric/examples](https://github.com/pwfabric/examples).
+There is no `app/` and there are no patterns: foundation is blocks, one theme,
+icons and a connector.
 
 ## Its place in the catalogue
 
-`pack-map.json` declares the packs. Foundation alone gives a simple site;
-`widgets` adds the occasional blocks. A pack may name the packs below it,
-never the ones above, so foundation names nothing outside itself.
-`tools/check-pack-map.mjs` holds the rule.
+`pack-map.json` declares the packs. Foundation alone gives a simple site. A
+pack may name the packs below it, never the ones above, so foundation names
+nothing outside itself. `tools/check-pack-map.mjs` holds the rule.
 
 ## Building and validating
 
@@ -67,9 +66,8 @@ Newest first.
   `secondaryCtaHref`, `socialLinks`, `secondaryLogoText`, `logoTagline` and
   `rightInfo`, with the `buttonRadius` token (`--pw-navbar-button-radius`)
   that styled only the call-to-action buttons. A marketing header (call to
-  action, secondary call to action, social links, tagline) is the pattern
-  `navbar-marketing` of the PhiWebs patterns pack (`@pwpack/phiwebs/patterns`):
-  the navbar plus foundation buttons and links.
+  action, secondary call to action, social links) is the navbar plus foundation
+  buttons and links as its children.
 - A call to action is a child: `control.button` and `control.link` carry the
   new `nav-action` trait, which the navbar takes as children beside
   `nav-utility`. New navbar prop `drawerChildren` (block ids): such a child sits
@@ -81,18 +79,25 @@ Newest first.
   "size": "small" } }`; `narrowCta: "menu"` → its id in `drawerChildren`;
   `secondaryCtaLabel`/`secondaryCtaHref` → a ghost button child named in
   `menuChildren`; `socialLinks` → `link` children with `icon` and `ariaLabel`
-  named in `menuChildren` (the brand icons are the patterns pack's); `logoTagline`,
+  named in `menuChildren` (draw a brand icon in `app/icons/`); `logoTagline`,
   `secondaryLogoText`, `rightInfo` → no replacement (write the words in the page).
 - No patterns: the 22 frames (shell-*, layout-*, weave-notice, weave-pair) and
-  their tests moved to the PhiWebs patterns pack (`@pwpack/phiwebs/patterns`),
-  with every other composition PhiWebs ships.
+  their tests left foundation.
 - The brand icons (facebook, github, instagram, linkedin, twitter, youtube)
-  left the icon set (`icons.json`, the generated `ICON_PATHS`) for the patterns
-  pack, with their attribution and the brand-marks notice; `NOTICE` keeps the
+  left the icon set (`icons.json`, the generated `ICON_PATHS`), with their
+  attribution and the brand-marks notice; `NOTICE` keeps the
   Lucide (ISC) and Feather (MIT) attribution of the rest. `x` stays: it is the
   close icon. A block given a brand icon name now draws no icon unless the app
   carries it (`app/icons/<name>.svg`).
 - The pack version is left to the engine owner (this section is 5.0's).
+
+### 4.1.2
+
+- Knowledge, READMEs and comments only: foundation's texts name no other pack,
+  its blocks or its themes, and no atom that is gone (`panel.*`, the repeater,
+  `radial-progress`, the announcement bar, the callout and bento patterns);
+  the notes on engines before 5.0 are out. No component, prop or theme value
+  changed.
 
 ### 4.1.1
 

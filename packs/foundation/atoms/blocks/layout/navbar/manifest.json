@@ -6,7 +6,7 @@
   "name": "navbar",
   "state": "stable",
   "knowledge": {
-    "purpose": "Top-of-page navigation bar: the brand (logo and name), the link list, and an optional right-aligned utility cluster (search box, account). The persistent top chrome of a surface. A call to action is a child button (control.button, nav-action trait), kept beside the menu button on a phone or, named in drawerChildren, moved to the end of the drawer. A marketing header (call to action, a secondary one, social links) is the pattern navbar-marketing of the PhiWebs patterns pack (@pwpack/phiwebs/patterns): this navbar with button and link children.",
+    "purpose": "Top-of-page navigation bar: the brand (logo and name), the link list, and an optional right-aligned utility cluster (search box, account). The persistent top chrome of a surface. A call to action is a child button (control.button, nav-action trait), kept beside the menu button on a phone or, named in drawerChildren, moved to the end of the drawer. A marketing header (a call to action, a secondary one, social links) is this navbar with button and link children.",
     "useCases": [
       "Primary site header: the brand and the main destinations",
       "App shell top bar with main nav links and the visitor's account menu",

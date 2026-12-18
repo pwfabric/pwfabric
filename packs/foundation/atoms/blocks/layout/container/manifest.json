@@ -23,7 +23,7 @@
       "Section-level page banding — use layout.section for full-bleed regions",
       "Nesting containers many levels deep just to add margin — flatten the tree"
     ],
-    "implementation": "Further anti-patterns:\n- Creating an empty container then filling it in a later step — add the container WITH its children inline in one step (an empty + filled pair renders a blank duplicate)\n\nFurther use cases:\n- Split a screen area into balanced left/right or top/bottom regions\n\nStacking law: on xs a row with two or more non-intrinsic children is drawn as a column; set keepRow: true only for ratio compositions where the side-by-side proportion is the design (mosaics, poster grids).\n\nBreakpoint maps: direction, gap, padding, align, justify, wrap, maxWidth and minHeight may each be written as a breakpoint map ({\"xs\": \"column\", \"md\": \"row\"}); the engine (3.5) resolves it mobile first for the width the page is drawn at, before the container reads it, and the static first paint carries each breakpoint’s value. A breakpoint named above the one drawn leaves the prop at its default there.\nRepeated rows stack too: a row container whose children come from repeat (cards, stat tiles) is drawn as a column on xs like any other row — intended, so a phone never squeezes N cards side by side. For a row that must stay a row on a phone (a strip of small chips, a 2-up stat pair) set keepRow: true, with wrap: true when the items may run onto a second line; for tags or filters a repeater with layout \"inline\" wraps by itself. Intrinsic children (buttons, badges, chips, icons) never count toward the stacking."
+    "implementation": "Further anti-patterns:\n- Creating an empty container then filling it in a later step — add the container WITH its children inline in one step (an empty + filled pair renders a blank duplicate)\n\nFurther use cases:\n- Split a screen area into balanced left/right or top/bottom regions\n\nStacking law: on xs a row with two or more non-intrinsic children is drawn as a column; set keepRow: true only for ratio compositions where the side-by-side proportion is the design (mosaics, poster grids).\n\nBreakpoint maps: direction, gap, padding, align, justify, wrap, maxWidth and minHeight may each be written as a breakpoint map ({\"xs\": \"column\", \"md\": \"row\"}); the engine resolves it mobile first for the width the page is drawn at, before the container reads it, and the static first paint carries each breakpoint’s value. A breakpoint named above the one drawn leaves the prop at its default there.\nRepeated rows stack too: a row container whose children come from repeat (cards, stat tiles) is drawn as a column on xs like any other row — intended, so a phone never squeezes N cards side by side. For a row that must stay a row on a phone (a strip of small chips, a 2-up stat pair) set keepRow: true, with wrap: true when the items may run onto a second line; tags or filters are such a row: repeat on the container, keepRow and wrap true. Intrinsic children (buttons, badges, chips, icons) never count toward the stacking."
   },
   "definition": {
     "props": [
@@ -38,7 +38,7 @@
             "row-reverse",
             "column-reverse"
           ],
-          "description": "How the children flow: column (default) or row, and their reversed forms. May be a breakpoint map, resolved mobile first for the width the page is drawn at (engine 3.5): {\"xs\": \"column\", \"md\": \"row\"} stacks on a phone and sits side by side from 768px."
+          "description": "How the children flow: column (default) or row, and their reversed forms. May be a breakpoint map, resolved mobile first for the width the page is drawn at: {\"xs\": \"column\", \"md\": \"row\"} stacks on a phone and sits side by side from 768px."
         },
         "bindable": false,
         "default": "column"
@@ -51,7 +51,7 @@
             "number",
             "string"
           ],
-          "description": "Space between children: a number of pixels or a CSS length. Unset → the theme base spacing. May be a breakpoint map, resolved mobile first for the width the page is drawn at (engine 3.5): e.g. {\"xs\": 8, \"lg\": 24}."
+          "description": "Space between children: a number of pixels or a CSS length. Unset → the theme base spacing. May be a breakpoint map, resolved mobile first for the width the page is drawn at: e.g. {\"xs\": 8, \"lg\": 24}."
         },
         "bindable": false
       },
@@ -60,7 +60,7 @@
         "type": "number",
         "jsonSchema": {
           "type": "number",
-          "description": "Inner padding in px. Defaults to 16 when the container paints a ground or border, to 0 when it only arranges — a pure layout container adds no space of its own. May be a breakpoint map, resolved mobile first for the width the page is drawn at (engine 3.5): e.g. {\"xs\": 8, \"lg\": 24}."
+          "description": "Inner padding in px. Defaults to 16 when the container paints a ground or border, to 0 when it only arranges — a pure layout container adds no space of its own. May be a breakpoint map, resolved mobile first for the width the page is drawn at: e.g. {\"xs\": 8, \"lg\": 24}."
         },
         "bindable": false
       },
@@ -76,7 +76,7 @@
             "stretch",
             "baseline"
           ],
-          "description": "Cross-axis alignment of the children. May be a breakpoint map, resolved mobile first for the width the page is drawn at (engine 3.5): e.g. {\"xs\": \"start\", \"md\": \"center\"}."
+          "description": "Cross-axis alignment of the children. May be a breakpoint map, resolved mobile first for the width the page is drawn at: e.g. {\"xs\": \"start\", \"md\": \"center\"}."
         },
         "bindable": false
       },
@@ -93,7 +93,7 @@
             "around",
             "evenly"
           ],
-          "description": "Main-axis distribution of the children. May be a breakpoint map, resolved mobile first for the width the page is drawn at (engine 3.5): e.g. {\"xs\": \"start\", \"md\": \"center\"}."
+          "description": "Main-axis distribution of the children. May be a breakpoint map, resolved mobile first for the width the page is drawn at: e.g. {\"xs\": \"start\", \"md\": \"center\"}."
         },
         "bindable": false
       },
@@ -102,7 +102,7 @@
         "type": "boolean",
         "jsonSchema": {
           "type": "boolean",
-          "description": "A row wraps its children onto more lines instead of shrinking them. May be a breakpoint map, resolved mobile first for the width the page is drawn at (engine 3.5): e.g. {\"xs\": true, \"lg\": false}."
+          "description": "A row wraps its children onto more lines instead of shrinking them. May be a breakpoint map, resolved mobile first for the width the page is drawn at: e.g. {\"xs\": true, \"lg\": false}."
         },
         "bindable": false
       },
@@ -133,7 +133,7 @@
             "number",
             "string"
           ],
-          "description": "The box at least this tall: px or a CSS length. May be a breakpoint map, resolved mobile first for the width the page is drawn at (engine 3.5): e.g. {\"xs\": 240, \"lg\": 480}."
+          "description": "The box at least this tall: px or a CSS length. May be a breakpoint map, resolved mobile first for the width the page is drawn at: e.g. {\"xs\": 240, \"lg\": 480}."
         },
         "bindable": false
       },
@@ -145,7 +145,7 @@
             "number",
             "string"
           ],
-          "description": "The box at most this wide: px or a CSS length. May be a breakpoint map, resolved mobile first for the width the page is drawn at (engine 3.5): e.g. {\"xs\": \"100%\", \"lg\": 960}."
+          "description": "The box at most this wide: px or a CSS length. May be a breakpoint map, resolved mobile first for the width the page is drawn at: e.g. {\"xs\": \"100%\", \"lg\": 960}."
         },
         "bindable": false
       },

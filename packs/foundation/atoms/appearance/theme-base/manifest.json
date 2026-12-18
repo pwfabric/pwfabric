@@ -5,7 +5,7 @@
   "category": "ui",
   "name": "Base",
   "state": "stable",
-  "description": "The plain base every foundation theme builds on, and the engine’s own fallback look: white ground, grey text and borders, one blue, system sans, 6px corners, light shadows; its own dark mode. Wear it to see a page with no character of its own, or extend it to write only what differs.",
+  "description": "The plain base a theme builds on, and the engine’s own fallback look: white ground, grey text and borders, one blue, system sans, 6px corners, light shadows; its own dark mode. Wear it to see a page with no character of its own, or extend it to write only what differs.",
   "tags": [
     "theme",
     "appearance",

@@ -20,7 +20,7 @@
     "antiPatterns": [
       "Top-level page navigation — use layout.navbar",
       "Single collapsible block — show the content plainly instead",
-      "Carousel of slides — use a carousel block (the widgets pack carries one)"
+      "Carousel of slides — an accordion folds its panels, it does not page through them"
     ],
     "implementation": "Further use cases:\n- Long product spec breakdown"
   },

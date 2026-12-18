@@ -16,30 +16,28 @@ change and re-point it. The gate fails any component that calls
 `useConnectorEngine(`, `use*Bridge(` or `fetch(`.
 
 A read-only view of remote data is therefore a data-bound pattern, not a
-block; a control such as `like-button` is pure UI state (`liked`, `count` in,
-`block:click {liked, itemId}` out).
+block; a control is pure UI state: values in through props, `block:click` or
+`input:change` out.
 
 ## Families — by SHAPE, not by domain
 
-The families across the catalogue (foundation carries most of them; heavier
-blocks live in `widgets`):
+The families, with foundation's members. Another pack adds members to the same
+families, never a family of its own:
 
 | family | what it is | members |
 |---|---|---|
 | `text` | reading | heading, text, prose, alert, code |
-| `media` | pictures and sound | image, video, audio (gallery, embed, carousel, interactive-map in widgets) |
+| `media` | pictures and sound | image, video, audio |
 | `layout` | arrangement | container, grid, section, spacer, split-view, navbar, app-rail, bottom-bar, sidebar, table-of-contents |
-| `control` | one action | button, link, icon, badge, avatar, chip, breadcrumb, divider, dropdown, pagination, theme-toggle, language-switch (copy-button, like-button in widgets) |
-| `form` | input | form, field, input, textarea, select, checkbox, radio, toggle, slider, date-input, number-stepper, file-dropzone, segmented-control (combobox, otp-input, tag-input, rich-text-editor in widgets) |
-| `data` | data made visible | table, list, definition-list, progress (bar or ring), skeleton (money, chart, rating, calendar-month, world-clock in widgets) |
-| `feedback` | status | toast, spinner (consent-banner in widgets) |
-| `overlay` | above the page | modal, drawer, popover, tooltip, command-palette |
-| `container` | holds children with a grammar | card, accordion, tabs, tree-view |
+| `control` | one action | button, link, icon, badge, avatar, chip, breadcrumb, divider, dropdown, pagination, theme-toggle, language-switch |
+| `form` | input | form, field, input, textarea, select, checkbox, radio, toggle, slider, date-input, number-stepper, file-dropzone, segmented-control |
+| `data` | data made visible | table, list, definition-list, progress (bar or ring), skeleton |
+| `feedback` | status | toast, spinner |
+| `overlay` | above the page | modal, drawer, popover, tooltip |
+| `container` | holds children with a grammar | card, accordion, tabs |
 
 A family groups blocks by what they ARE: a card, a modal and a calendar view
-are three different things and live in three families. Older knowledge text
-may still say `panel.<name>`; the integrity check resolves that prefix to the
-current family.
+are three different things and live in three families.
 
 Every block is placed by some pattern or surface; the coverage rule exempts
 none.
@@ -85,8 +83,8 @@ gate requires it.
 ## Engine defaults and block declarations
 
 - `sizing: 'intrinsic'` — compact controls (avatar, badge, icon, button, link,
-  like/copy-button, dropdown, pagination, toggle, checkbox, radio,
-  number-stepper, segmented-control, rating, spinner) declare
+  dropdown, pagination, toggle, checkbox, radio,
+  number-stepper, segmented-control, spinner) declare
   it statically on the component, and the runtime gives them `flex: 0 0 auto`
   in a row. The engine memorises no block names.
 - `container` padding — a container that paints a ground (colour / border /
@@ -100,8 +98,7 @@ gate requires it.
 A thing is a **block** only if it has runtime behaviour, render logic JSON
 cannot express (array→N, cell types, a chart, a ticking clock), or an
 a11y/theme contract that must live in one place. Pure
-arrangement is a **pattern**: patterns live in pattern packs, not in
-foundation (from engine 5.0). A list is any block with `repeat` (with
+arrangement is a **pattern**, and foundation carries none. A list is any block with `repeat` (with
 `repeatEmpty` and `repeatLoading`); there is no repeater block.
 
 ## Label weight follows the theme voice

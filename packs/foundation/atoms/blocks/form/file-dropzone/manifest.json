@@ -21,7 +21,7 @@
     "antiPatterns": [
       "Inside a bound form whose record has no file field — the write is refused before sending (validation, naming this field) and the dropzone warns in the console; do not promise the file is kept",
       "Single short text value — use form.input",
-      "Choosing from existing items — use form.select (or a combobox from the widgets pack)",
+      "Choosing from existing items — use form.select",
       "Boolean consent — use form.checkbox"
     ],
     "implementation": "A record write carries the record's fields as JSON, not files (data-protocol §4.1): the foundation form posts JSON, a File serialises to {}, so the form LEAVES FILE FIELDS OUT of its payload and a dropzone placed inside a form logs a one-time console warning for the developer. The picked file names are emitted on input:change (payload.names), so a page may show them, but nothing reaches the record. Keep the dropzone out of bound forms (settings, sign-up), or say on the page that the file is not kept.\n\nFurther use cases:\n- Media asset upload in a content editor that sends the file itself"

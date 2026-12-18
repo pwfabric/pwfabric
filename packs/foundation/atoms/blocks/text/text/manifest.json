@@ -24,7 +24,7 @@
       "Status banner — use text.alert",
       "Code — use text.prose, which renders inline and fenced code"
     ],
-    "implementation": "Further use cases:\n- Footer copyright line\n\nhideWhenSet: a brand name beside an optional logo carries hideWhenSet \"{{LOGO}}\" — drawn only when there is no logo (the shell patterns do this). It is a value, not an expression."
+    "implementation": "Further use cases:\n- Footer copyright line\n\nhideWhenSet: a brand name beside an optional logo carries hideWhenSet \"{{LOGO}}\" — drawn only when there is no logo. It is a value, not an expression."
   },
   "definition": {
     "props": [

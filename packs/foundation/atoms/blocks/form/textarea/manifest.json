@@ -19,7 +19,7 @@
       "Single-line input — use form.input",
       "Displaying code — a textarea is for input; show read-only code as a fenced block in text.prose"
     ],
-    "implementation": "Operational constraints (install, permissions, polling, read-only scope):\n- Rich-text editing — out of scope for core-ui form blocks\n\nFurther use cases:\n- Code snippet entry without syntax highlighting"
+    "implementation": "Operational constraints (install, permissions, polling, read-only scope):\n- Rich-text editing — out of scope: this block edits plain text\n\nFurther use cases:\n- Code snippet entry without syntax highlighting"
   },
   "definition": {
     "props": [

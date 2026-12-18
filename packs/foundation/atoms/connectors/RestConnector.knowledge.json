@@ -44,8 +44,8 @@
     ],
     "configSchema": "connection.config = { baseUrl, itemsPath, idField } — the source name comes from entityType and is appended to the address; itemsPath '$' when the answer is the array itself",
     "antiPatterns": [
-      "Microsoft Graph / SharePoint lists — they have their own engine (GraphListConnector); site resolution and field flattening are not in this atom",
-      "Entities in the platform's own database — that is the platform/entities capability's job; this atom is for external APIs",
+      "An API that resolves its own ids or nests each record's fields — it needs a connector of its own; neither is in this atom",
+      "The app's own records — a source of kind entity without a connector reads those; this atom is for external APIs",
       "Writing credentials such as keys or passwords into the connection settings — credentials live in the project's auth binding and NEVER enter the pack; these fields say WHERE the source is, not WHO we are"
     ]
   },

@@ -23,7 +23,7 @@
       "Placing it in a single-language app: it draws nothing there",
       "A row of its own beside the navbar in the layout: place it as the navbar's child, so it sits inside the bar's band"
     ],
-    "implementation": "A <nav> (named by the app word ui.language; English when unset) of links built from context.locales (order) and context.alternates (the current page address in each locale, written as a link to it is, so used as given). Each link carries hreflang and lang of its language and is named in that language (Deutsch, Türkçe) unless labels names it; the current locale (context.locale) carries aria-current=\"page\". With fewer than two locales the block draws nothing. separator: rule draws a thin rule between links. In the editor a click reports the address instead of leaving. Needs engine 3.5."
+    "implementation": "A <nav> (named by the app word ui.language; English when unset) of links built from context.locales (order) and context.alternates (the current page address in each locale, written as a link to it is, so used as given). Each link carries hreflang and lang of its language and is named in that language (Deutsch, Türkçe) unless labels names it; the current locale (context.locale) carries aria-current=\"page\". With fewer than two locales the block draws nothing. separator: rule draws a thin rule between links. In the editor a click reports the address instead of leaving."
   },
   "definition": {
     "props": [

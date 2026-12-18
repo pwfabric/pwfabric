@@ -22,7 +22,7 @@
     ],
     "antiPatterns": [
       "Simple bulleted list — use data.list",
-      "Visual card grid — use layout.grid + panel.card",
+      "Visual card grid — use layout.grid + container.card",
       "Long single-column item feed — use data.list"
     ],
     "implementation": "Further use cases:\n- Sortable comparison or reporting table\nLOADING FRAME: loadingWhen \"{{__loading.<sourceId>}}\" + loadingRows (the rows the source usually holds). Each skeleton cell takes the shape its column will draw — an image column its imageSize square, an avatar its circle, a button its height — so a loaded row is no taller than its frame. emptyText never shows while loading.\nTOUCH: the sort buttons, the filter box and link cells are at least 24px tall and 44px on a phone or a touch screen (their own box, not only a hit area) — keep sortable and filterable on a phone; nothing needs removing to pass a target-size check. Link cells underline thicker on hover and show the focus ring. A link column with `linkLabel` shows the same word in every row (\"İndir\") instead of the cell value."
