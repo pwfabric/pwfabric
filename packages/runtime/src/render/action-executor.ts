@@ -14,8 +14,12 @@ export interface ActionEffects {
   runCapability(action: Extract<SurfaceAction,{type:'capability'}>): unknown
   performAuth(action: AuthAction, values?: Readonly<Record<string,unknown>>): void
 }
-/** Never expose this raw dispatcher to agents. They invoke registered, authorized operations. */
-export function executeSurfaceAction(e: ActionEffects, action: SurfaceAction, values?: Readonly<Record<string,unknown>>): void {
+/**
+ * Never expose this raw dispatcher to agents. They invoke registered, authorized operations.
+ * Returns what a `write`, `download` or `capability` effect returned (the
+ * write's promise of its outcome, 5.0.1); `undefined` for the other actions.
+ */
+export function executeSurfaceAction(e: ActionEffects, action: SurfaceAction, values?: Readonly<Record<string,unknown>>): unknown {
   e.persistNow(action)
   switch (action.type) {
     case 'setState': e.setStateValue(action.key,action.value); break
@@ -26,11 +30,12 @@ export function executeSurfaceAction(e: ActionEffects, action: SurfaceAction, va
     case 'showBlock': e.setStateValue('__show:' + action.blockId,true); break
     case 'hideBlock': e.setStateValue('__show:' + action.blockId,false); break
     case 'navigate': e.navigate(action.url, action.target); break
-    case 'write': void e.runWrite(action); break
-    case 'download': void e.runDownload(action); break
-    case 'capability': void e.runCapability(action); break
+    case 'write': return e.runWrite(action)
+    case 'download': return e.runDownload(action)
+    case 'capability': return e.runCapability(action)
     case 'auth:signIn':
     case 'auth:register':
     case 'auth:signOut': e.performAuth(action,values); break
   }
+  return undefined
 }

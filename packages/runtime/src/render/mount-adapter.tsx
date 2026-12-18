@@ -18,6 +18,7 @@ import { messageOf } from './messages.js'
 import { isNamespacedEvent, warnLegacyEvent } from './event-names.js'
 import { SurfaceEventContext } from '../blocks/surface-event-context.js'
 import { SurfaceIdContext } from '../blocks/surface-id-context.js'
+import { SurfacePerformContext } from './surface-perform-context.js'
 
 /** The parts of a compiled block module a `mount` block is made of. */
 export interface MountModule {
@@ -127,8 +128,9 @@ export function componentFromMount(mod: MountModule): BlockComponent {
     const locale = React.useContext(AppLocaleContext)
     const ref = React.useRef<HTMLDivElement>(null)
     // What the block's callbacks read: always the latest render's values.
-    const latest = React.useRef({ props, context, messages, locale, bus, surfaceId, block })
-    latest.current = { props, context, messages, locale, bus, surfaceId, block }
+    const perform = React.useContext(SurfacePerformContext)
+    const latest = React.useRef({ props, context, messages, locale, bus, surfaceId, block, perform })
+    latest.current = { props, context, messages, locale, bus, surfaceId, block, perform }
 
     const contextOf = React.useCallback(
       (signal: AbortSignal): BlockMountContext => ({
@@ -150,6 +152,10 @@ export function componentFromMount(mod: MountModule): BlockComponent {
           if (liveBus) liveBus.emit({ type, surfaceId: liveSurface, blockId, ...(payload !== undefined ? { payload: payload as NonNullable<unknown> } : {}), timestamp: Date.now() })
           else liveContext.onEvent?.({ type, blockId, ...(payload !== undefined ? { payload } : {}) })
         },
+        // The page's dispatcher, awaited (5.0.1). Absent where there is none.
+        ...(latest.current.perform
+          ? { perform: (action: unknown) => (latest.current.perform ? latest.current.perform(action) : Promise.resolve({ ok: false as const, reason: 'refused' })) }
+          : {}),
         signal,
         placeChildren: (el, index) => {
           if (signal.aborted) return

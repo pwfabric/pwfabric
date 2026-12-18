@@ -56,6 +56,18 @@ export interface BlockMountContext {
    * `<blockId>-<part>` (a form's secondary button).
    */
   emit(type: BlockEventName, payload?: unknown, options?: { readonly part?: string }): void
+  /**
+   * Runs one surface action on the page, as `emit` with `payload.action`
+   * would but without an event (no behavior listens), and resolves when it
+   * has finished (5.0.1). It runs as written, as a payload action does: no
+   * expression in it is resolved, so a value put into it is never read as one. A `write` resolves to its outcome: `{ ok: true,
+   * record }` with the record the write returned and its id, or `{ ok: false,
+   * reason, fields, detail }`; any other action to `{ ok: true }` once it ran.
+   * A value that is no surface action, or a page drawn inert, resolves to
+   * `{ ok: false, reason: 'refused' }`. Absent where the page has no
+   * dispatcher (the static first paint).
+   */
+  perform?(action: unknown): Promise<BlockActionOutcome>
   /** Aborted when the block leaves the page: listeners, timers and requests should follow it. */
   readonly signal: AbortSignal
   /**
@@ -77,6 +89,18 @@ export interface BlockMountContext {
   /** The current breakpoint (`xs`…`xl`); undefined when the renderer does not know it. */
   readonly viewport: string | undefined
 }
+
+/**
+ * How an action a block ran with `ctx.perform` ended. `record` is a write's
+ * record as the source returned it, with its `id`. `reason` is a write's
+ * failure code (`validation`, `conflict`, `unauthenticated`, `forbidden`,
+ * `server`, `network` or `error`, as a write's `statusKeys.reason` reads it)
+ * or `refused`; `fields` the refused
+ * fields, `detail` the server's word.
+ */
+export type BlockActionOutcome =
+  | { readonly ok: true; readonly record?: Readonly<Record<string, unknown>> }
+  | { readonly ok: false; readonly reason: string; readonly fields?: readonly string[]; readonly detail?: string }
 
 /** What `mount` may return: how the engine reaches the block afterwards. */
 export interface MountedBlock {

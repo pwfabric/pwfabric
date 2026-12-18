@@ -1,5 +1,10 @@
 # @pwfabric/runtime
 
+## 5.0.1
+
+- A mount block's `ctx.perform(action)` runs one surface action through the page's dispatcher, without an event and as written, and resolves when it finished: a `write` to the record it wrote (with its id) once its status keys, `onSuccess` and the refetch ran, or to its failure reason, fields and detail; an inert page or a value that is no action to `refused`. It never rejects. An interaction handler can await it to report a write's outcome.
+- `executeSurfaceAction` returns what a `write`, `download` or `capability` effect returned (the write's promise of its outcome); the `write` action's runner resolves to `{ ok, record | reason, fields, detail }`.
+
 ## 5.0.0
 
 ### Breaking changes
