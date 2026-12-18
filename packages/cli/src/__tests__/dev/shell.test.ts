@@ -197,6 +197,16 @@ describe('shell', () => {
     expect(boot).not.toContain('locale')
     // The boot module links no stylesheet: there is no font service.
     expect(boot).not.toContain('stylesheet')
+    expect(boot).not.toContain('host')
+  })
+  it('with a host hook, imports it and hands runApp only its interaction and onInstance, before the engine options (5.0.1)', () => {
+    const assets = { embed: 'assets/embed.1.js', runner: 'assets/runner.2.js', boot: 'assets/boot.3.js', theme: 'assets/theme.4.css' }
+    const boot = bootScript({ assets, host: 'assets/host.5.js', router: 'path' })
+    expect(boot).toContain('import { runApp, createMcpToolAdapter } from "./runner.2.js"')
+    expect(boot).toContain('import * as host from "./host.5.js"')
+    expect(boot).toContain("hooks.interaction = host.interaction")
+    expect(boot).toContain('host.onInstance(instance, { createMcpToolAdapter })')
+    expect(boot).toMatch(/runApp\(\{ \.\.\.hooks, source: '\.\/pwpack'.*router: "path" \}\)/)
   })
   it('escapes and normalises', () => {
     expect(escapeHtml('<a href="x">&</a>')).toBe('&lt;a href=&quot;x&quot;&gt;&amp;&lt;/a&gt;')

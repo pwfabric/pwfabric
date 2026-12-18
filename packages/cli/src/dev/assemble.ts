@@ -15,6 +15,7 @@ import { join } from 'node:path'
 import { checkDarkPalette, checkThemeBlocks, checkThemeReach } from '@pwfabric/pack'
 import { admitDependency, blockExecution, trustPolicyFromEnv, type TrustPolicy } from './isolation.js'
 import { shipCapabilities } from './capabilities.js'
+import { compileHostModule } from './host-module.js'
 import { moduleShims } from './module-shims.js'
 import { blockModuleShims } from '@pwfabric/core/host-imports'
 import { createHash as admissionHash } from 'node:crypto'
@@ -1234,7 +1235,12 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
     editions.set(lang, { hinted: own, painted: [] })
   }
   const lock = (manifest: unknown) => admissionHash('sha256').update(JSON.stringify(manifest)).digest('hex')
-  const bootJs = bootScript({ assets: { ...assets0, boot: '' }, router,
+  // The app's host hook (app/host.mjs, 5.0.1): compiled, served beside the
+  // boot under its content hash, imported by it.
+  const hostModule = await compileHostModule(app.folder.files, cache)
+  if (hostModule) diagnostics.push(...hostModule.diagnostics)
+  const hostFile = hostModule?.ok ? hashedName('assets/host.js', hostModule.code) : undefined
+  const bootJs = bootScript({ assets: { ...assets0, boot: '' }, router, ...(hostFile !== undefined ? { host: hostFile } : {}),
     manifestLocks: { blocks: lock(blockManifest), engines: lock(engineManifest), ...(capabilityManifest.length ? { capabilities: lock(capabilityManifest) } : {}) } })
   const assets: ShellAssets = { ...assets0, boot: hashedName('assets/boot.js', bootJs) }
   let painted: readonly PaintedPage[] = []
@@ -1332,6 +1338,7 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
     )
   }
   files.set(assets.boot, enc.encode(bootJs))
+  if (hostFile !== undefined && hostModule?.ok) files.set(hostFile, enc.encode(hostModule.code))
   files.set(assets.runner, enc.encode(runnerJs))
   files.set(assets.embed, enc.encode(embedJs))
   for (const [path, bytes] of licenceFiles(licences, sources.packs)) files.set(path, bytes)

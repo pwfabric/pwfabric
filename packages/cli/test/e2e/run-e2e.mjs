@@ -1,7 +1,7 @@
 // End-to-end: the round-trip apps of the spec, through the built `pwf`
 // binary, rendered in a real headless Chrome driven over CDP.
 //
-//   node test/e2e/run-e2e.mjs [--only l1,l1-path,l2,l3,l3-dev,l3-loop,csp-probe,sdk-block,mount-block,lit-block,foundation] [--foundation <dir>]
+//   node test/e2e/run-e2e.mjs [--only l1,l1-path,l2,l3,l3-dev,l3-loop,csp-probe,sdk-block,mount-block,lit-block,capability,host-hook,foundation] [--foundation <dir>]
 //
 // For each round-trip app (spec/roundtrip/<app>/input, copied to a temp dir):
 //   pwf add <the fixture foundation>  (the pin must equal the spec's)
@@ -22,7 +22,7 @@
 // any scenario failed.
 import { execFile, spawn } from 'node:child_process'
 import { existsSync } from 'node:fs'
-import { cp, mkdir, mkdtemp, readFile, rm, writeFile } from 'node:fs/promises'
+import { cp, mkdir, mkdtemp, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -39,7 +39,7 @@ const flag = (name) => {
   return i >= 0 ? argv[i + 1] : undefined
 }
 const foundationDir = flag('foundation') ?? process.env.PWF_E2E_FOUNDATION
-const only = new Set((flag('only') ?? `l1,l1-path,l2,l3,l3-dev,l3-loop,csp-probe,sdk-block,mount-block,lit-block,capability${foundationDir ? ',foundation' : ''}`).split(','))
+const only = new Set((flag('only') ?? `l1,l1-path,l2,l3,l3-dev,l3-loop,csp-probe,sdk-block,mount-block,lit-block,capability,host-hook${foundationDir ? ',foundation' : ''}`).split(','))
 const log = (line) => process.stdout.write(`${line}\n`)
 const finish = (summary, code = 0) => {
   process.stdout.write(`${JSON.stringify(summary)}\n`)
@@ -904,6 +904,101 @@ async function capabilityScenario(browser, s) {
   return
 }
 
+// L2 with a host hook (app/host.mjs, 5.0.1): the generated boot mounts the
+// app with Interaction on and hands the instance to the hook. A mount block
+// publishes an action with an array input; navigate_page takes a query.
+const HOST_HOOK = `export const interaction = {
+  pages: ['home'],
+  allowBlock: (id) => id === 'picker',
+  discover: () => true,
+  authorize: () => true,
+}
+export function onInstance(instance, engine) {
+  const tools = engine.createMcpToolAdapter(instance.interaction)
+  window.__pwHost = { observe: () => instance.interaction.observe(), tools }
+}
+`
+const PICKER_BLOCK = `export function mount(el, props, ctx) {
+  const out = document.createElement('output')
+  out.setAttribute('data-picked', '')
+  el.replaceChildren(out)
+  const descriptor = { id: 'pick', description: 'Pick solutions', effect: 'ui',
+    inputSchema: { type: 'object', properties: { ids: { type: 'array', items: { type: 'string', enum: ['bpm', 'crm', 'erp'] }, minItems: 1, maxItems: 2 } }, required: ['ids'], additionalProperties: false } }
+  const detail = { content: { picked: [] }, actions: [{ descriptor, handler: (input, signal, commit) => { commit(() => { out.textContent = input.ids.join(',') }); return { picked: input.ids } } }] }
+  if (ctx.interactive) el.dispatchEvent(new CustomEvent('pw:publish', { bubbles: true, detail }))
+  return { unmount() { detail.release && detail.release() } }
+}
+`
+
+async function hostHook(browser, s) {
+  s.rename('host hook: app/host.mjs mounts the app with Interaction (pwf run and pwf dev)')
+  const app = await prepare(s, 'l2-custom-block')
+  try {
+    const receiptPath = join(app.root, 'app', 'surfaces', 'home.receipt.json')
+    const receipt = JSON.parse(await readFile(receiptPath, 'utf8'))
+    receipt.blocks[0].children.push({ id: 'picker', type: 'picker', props: {} })
+    await writeFile(receiptPath, `${JSON.stringify(receipt, null, 2)}\n`)
+    const dir = join(app.root, 'atoms', 'blocks', 'custom', 'picker')
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'component.tsx'), PICKER_BLOCK)
+    await writeFile(join(dir, 'manifest.json'), `${JSON.stringify({ id: 'custom.picker', kind: 'block', version: '1.0.0', category: 'custom', name: 'picker', state: 'stable', knowledge: { purpose: 'Shows what an assistant picked', useCases: [], composesWith: [], antiPatterns: [] }, definition: { props: [], defaultProps: {}, canHaveChildren: false, traits: [], events: [] } }, null, 2)}\n`)
+    await writeFile(join(app.root, 'app', 'host.mjs'), HOST_HOOK)
+    if (!(await validateAndBuild(s, app.root))) return
+    const boot = await readFile(join(app.root, '.pwf', 'out', 'index.html'), 'utf8').then((html) => /assets\/(boot\.[a-f0-9]+\.js)/.exec(html)?.[1])
+    const bootJs = boot ? await readFile(join(app.root, '.pwf', 'out', 'assets', boot), 'utf8') : ''
+    s.check('the generated boot imports the compiled hook', /import \* as host from "\.\/host\.[a-f0-9]+\.js"/.test(bootJs), bootJs)
+    const drive = async (page, where) => {
+      await page.waitFor(`window.__pwHost && window.__pwHost.observe().actions.length === 2`, { timeoutMs: 30_000 })
+      const listed = await page.evaluate(`JSON.stringify(window.__pwHost.tools.listTools())`).then(JSON.parse)
+      const names = listed.tools.map((t) => t.name).sort()
+      s.check(`${where}: the tools are navigate_page and the block's pick`, JSON.stringify(names) === '["navigate_page","pick"]', names)
+      const pick = listed.tools.find((t) => t.name === 'pick')
+      s.check(`${where}: an array input is listed as JSON Schema`, pick?.inputSchema.properties.ids.type === 'array' && pick.inputSchema.properties.ids.maxItems === 2, pick)
+      const call = (name, args) => page.evaluate(`window.__pwHost.tools.callTool(${JSON.stringify(name)}, ${JSON.stringify(args)}, window.__pwHost.observe().revision).then((r) => r.content[0].text)`).then(JSON.parse)
+      s.check(`${where}: too many items is invalid_input`, (await call('pick', { ids: ['bpm', 'crm', 'erp'] })).code === 'invalid_input')
+      const picked = await call('pick', { ids: ['bpm', 'erp'] })
+      s.check(`${where}: an array input runs the action`, JSON.stringify(picked) === '{"ok":true,"value":{"picked":["bpm","erp"]}}', picked)
+      s.check(`${where}: and its commit drew it`, (await page.evaluate(textOf('[data-picked]'))) === 'bpm,erp')
+      s.check(`${where}: a query with a / is invalid_input`, (await call('navigate_page', { page: 'home', query: 'a=/x' })).code === 'invalid_input')
+      const nav = await call('navigate_page', { page: 'home', query: 'id=bpm' })
+      s.check(`${where}: navigate_page with a query is done`, JSON.stringify(nav) === '{"ok":true,"value":{"page":"home","query":"id=bpm"}}', nav)
+      await page.waitFor(`location.href.includes('home?id=bpm')`, { timeoutMs: 10_000 })
+      s.check(`${where}: and the address carries the query`, (await page.evaluate('location.href')).includes('home?id=bpm'))
+      await checkClean(s, page, where)
+    }
+    const { server, page } = await openBuilt(s, browser, app.root, `window.__pwHost !== undefined`)
+    try {
+      await drive(page, 'pwf run')
+    } finally {
+      await server.stop()
+    }
+    const dev = await pwfServe(['dev', '--port', '0'], app.root, /pwf dev: serving .* at (http\S+)/)
+    try {
+      const page = await browser.newPage()
+      s.page = page
+      await page.goto(dev.url)
+      await page.waitFor(`window.__pwHost !== undefined`, { timeoutMs: 60_000 })
+      await drive(page, 'pwf dev')
+    } finally {
+      await dev.stop()
+    }
+  } finally {
+    await app.cleanup()
+  }
+  // An app without the file gets the boot it always had.
+  const plain = await prepare(s, 'l2-custom-block')
+  try {
+    if (await validateAndBuild(s, plain.root)) {
+      const out = join(plain.root, '.pwf', 'out', 'assets')
+      const names = await readdir(out)
+      s.check('an app without app/host.mjs ships no host module', !names.some((n) => n.startsWith('host.')), names)
+    }
+  } finally {
+    await plain.cleanup()
+  }
+  return
+}
+
 async function realFoundation(browser, s) {
   s.rename(`real foundation (pwf create + pwf dev): ${foundationDir}`)
   const dir = await mkdtemp(join(tmpdir(), 'pwf-e2e-foundation-'))
@@ -966,7 +1061,7 @@ async function describePage(page) {
 
 // ── main ─────────────────────────────────────────────────────────────
 
-const SCENARIOS = { l1, 'l1-path': l1Path, l2, l3, 'l3-dev': l3Dev, 'l3-loop': l3Loop, 'csp-probe': cspProbe, 'sdk-block': sdkBlock, 'mount-block': mountBlock, 'lit-block': litBlock, capability: capabilityScenario, foundation: realFoundation }
+const SCENARIOS = { l1, 'l1-path': l1Path, l2, l3, 'l3-dev': l3Dev, 'l3-loop': l3Loop, 'csp-probe': cspProbe, 'sdk-block': sdkBlock, 'mount-block': mountBlock, 'lit-block': litBlock, capability: capabilityScenario, 'host-hook': hostHook, foundation: realFoundation }
 const browser = await launchChrome({ chrome: chromePath })
 log(`chrome: ${browser.version} (${chromePath})`)
 const results = []
