@@ -1055,6 +1055,13 @@ export const DEFAULT_BINDING_HELPERS: Record<string, (...args: unknown[]) => unk
     return str.charAt(0).toUpperCase() + str.slice(1)
   },
   concat: (...args: unknown[]) => args.map(String).join(''),
+  /**
+   * One value of an address, percent-encoded (UTF-8), so that `&`, `#`, `=`
+   * or a space a visitor typed stays in the value. A missing value is empty;
+   * half a surrogate pair, which has no UTF-8 form, is U+FFFD.
+   */
+  urlEncode: (v: unknown) =>
+    v === undefined || v === null ? '' : encodeURIComponent(String(v).replace(/[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g, '\uFFFD')),
 
   // Number helpers
   round: (n: unknown, decimals?: unknown) => {

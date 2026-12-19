@@ -1,5 +1,9 @@
 # @pwfabric/runtime
 
+## Unreleased
+
+- Expression helper `urlEncode(v)`: one value of an address, percent-encoded. `"/search?q={{urlEncode(state.q)}}"` keeps `salt & pepper` whole; without it the address is written as before and the value ends at the `&`. A missing value is empty.
+
 ## 5.0.1
 
 - A `rest` source with `upload` sends a written file straight to storage: it asks `<endpoint>/<path>` for a signed address, `PUT`s the bytes there with progress, and writes the record as JSON with the answer's `value` in the file's place. Any store that signs a `PUT` works. Without `upload` the write stays `multipart/form-data`.
