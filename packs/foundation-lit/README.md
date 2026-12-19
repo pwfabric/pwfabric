@@ -31,7 +31,7 @@ foundation in `pwpack.json` (`packs` and `requires`):
 
 ```json
 "packs": [
-  { "id": "@pwpack/foundation-lit", "version": "0.1.0", "hash": "sha256:…" },
+  { "id": "@pwpack/foundation-lit", "version": "0.1.1", "hash": "sha256:…" },
   { "id": "@pwpack/foundation", "version": "4.0.0", "hash": "sha256:…" }
 ]
 ```

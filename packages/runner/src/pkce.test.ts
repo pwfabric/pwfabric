@@ -101,6 +101,28 @@ describe('resolveEndpoints', () => {
     await expect(resolveEndpoints({ ...AUTH, issuer: 'http://localhost:4600/oidc', authorizeUrl: 'http://localhost:4600/oidc/authorize', tokenUrl: 'http://localhost:4600/oidc/token' } as PwappAuth)).resolves.toMatchObject({ tokenUrl: 'http://localhost:4600/oidc/token' })
   })
 
+  it('reads an issuer stated as a path against the page, and refuses it on a plain http page', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ authorization_endpoint: '/_host/oidc/authorize', token_endpoint: '/_host/oidc/token' }),
+    })))
+    const local = { provider: 'oauth2-pkce', issuer: '/_host/oidc', clientId: 'c', scopes: [] }
+    try {
+      vi.stubGlobal('location', { href: 'http://localhost:4600/tr/plans/' })
+      await expect(resolveEndpoints(local)).resolves.toEqual({
+        authorizeUrl: 'http://localhost:4600/_host/oidc/authorize',
+        tokenUrl: 'http://localhost:4600/_host/oidc/token',
+      })
+      vi.stubGlobal('location', { href: 'http://shop.example/' })
+      await expect(resolveEndpoints(local)).rejects.toThrow(/the issuer must be an https address/)
+      // A protocol-relative issuer is another host, not a path of this one.
+      vi.stubGlobal('location', { href: 'http://localhost:4600/' })
+      await expect(resolveEndpoints({ ...local, issuer: '//id.example' })).rejects.toThrow(/the issuer must be an https address/)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('asks the standard address when the binding states only an issuer', async () => {
     // No URL shape is derived from the issuer — this is the hardcode that made
     // one vendor the only identity a published app could have.
@@ -205,6 +227,26 @@ describe('buildAuthorizeUrl', () => {
     expect(url.searchParams.get('state')).toBe('STATE')
     expect(url.searchParams.get('code_challenge')).toBe('CHALLENGE')
     expect(url.searchParams.get('code_challenge_method')).toBe('S256')
+  })
+})
+
+describe('ui_locales on the authorize request', () => {
+  const ask = (authorizeUrl: string, uiLocales?: string) =>
+    new URL(buildAuthorizeUrl(AUTH, { challenge: 'C', state: 'S', redirectUri: 'https://host/app/', authorizeUrl, ...(uiLocales !== undefined ? { uiLocales } : {}) })).searchParams
+
+  it('carries the locale given, and nothing without one', () => {
+    expect(ask(AUTH.authorizeUrl, 'tr').get('ui_locales')).toBe('tr')
+    expect(ask(AUTH.authorizeUrl).has('ui_locales')).toBe(false)
+    expect(ask(AUTH.authorizeUrl, '').has('ui_locales')).toBe(false)
+  })
+
+  it('keeps what the authorize address already asks for, its own ui_locales included', () => {
+    const own = ask(`${AUTH.authorizeUrl}?prompt=login&ui_locales=de%20en`, 'tr')
+    expect(own.getAll('ui_locales')).toEqual(['de en'])
+    expect(own.get('prompt')).toBe('login')
+    expect(own.get('client_id')).toBe('client-abc')
+    const other = ask(`${AUTH.authorizeUrl}?prompt=login`, 'tr')
+    expect([other.get('prompt'), other.get('ui_locales')]).toEqual(['login', 'tr'])
   })
 })
 

@@ -415,7 +415,7 @@
           "additionalProperties": {},
           "description": "One declarative surface action dispatched on submit, carried in the form:submit payload — e.g. {\"type\":\"setState\",\"key\":\"submitted\",\"value\":true} so a success block with visibleWhen \"{{state.submitted}}\" shows."
         },
-        "bindable": false
+        "bindable": true
       }
     ],
     "events": [

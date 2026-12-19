@@ -130,6 +130,23 @@ describe('checkPage', () => {
     expect(own.problems).toEqual([])
   })
 
+  it('takes the receipt a page has in the locale drawn as its own, and any other page’s as another page', async () => {
+    const asked = async (key: string, lang: string | undefined, file: string) =>
+      (await checkPage(browser({ requests: [`o/pwpack/surfaces/${file}`] }), 'o', key, { ...plain, ...(lang ? { lang } : {}) }, 390, '/')).problems
+    const wrong = (key: string) => [`the page drew the not-found page where ${key} was expected`]
+    expect(await asked('plans', 'tr', 'plans.tr.receipt.json')).toEqual([])
+    expect(await asked('plans', 'tr', 'plans.receipt.json')).toEqual([])
+    expect(await asked('docs/intro', 'tr', 'docs/intro.tr.receipt.json')).toEqual([])
+    // Another page, at the top or nested, in any locale; and a page whose key only starts or ends like this one's.
+    expect(await asked('plans', 'tr', 'home.tr.receipt.json')).toEqual(wrong('plans'))
+    expect(await asked('plans', 'tr', 'docs/plans.tr.receipt.json')).toEqual(wrong('plans'))
+    expect(await asked('docs/intro', 'tr', 'docs/other.tr.receipt.json')).toEqual(wrong('docs/intro'))
+    expect(await asked('docs/intro', undefined, 'intro.receipt.json')).toEqual(wrong('docs/intro'))
+    // `plans.old` is a page of its own, not a locale of `plans`.
+    expect(await asked('plans', 'tr', 'plans.old.receipt.json')).toEqual(wrong('plans'))
+    expect(await asked('plans', undefined, 'plans.old.receipt.json')).toEqual(wrong('plans'))
+  })
+
   describe('a record page', () => {
     it('passes when its record was asked for and arrived', async () => {
       const r = await checkPage(browser({ requests: ['o/_host/records/Dish/7'], responses: ['o/_host/records/Dish/7'] }), 'o', 'dish', record, 390, '/dish/')

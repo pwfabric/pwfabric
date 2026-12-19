@@ -1,5 +1,9 @@
 # @pwfabric/contracts
 
+## 5.1.0
+
+- `RUNTIME_CONTRACT` is `"5.1"`. A pack that declares `"runtime": "5"` or `"5.0"` runs as before; one that needs `urlEncode` may declare `"5.1"`.
+
 ## 5.0.1
 
 - A `rest` data source takes `upload: { path, origins? }`: a written file goes straight to storage (data-protocol §4.5).

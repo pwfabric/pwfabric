@@ -132,6 +132,27 @@ describe('buildAccountProp', () => {
     expect(prop('en').links?.map((l) => l.label)).toEqual(['My orders', 'My orders', "{{t('nav.orders')}} extra"])
   })
 
+  it("a link address written as the app's word is read in the visitor's language, then written for the router", () => {
+    const words: Record<string, Record<string, string>> = {
+      en: { 'address.orders': '/orders?tab=open', 'address.help': 'https://help.example.com/en', 'address.me': '/profile/' },
+      tr: { 'address.orders': '/orders?tab=acik', 'address.help': 'https://help.example.com/tr', 'address.me': '/profile/', 'address.bad': 'javascript:alert(1)' },
+    }
+    const links = [
+      { label: 'a', href: "{{t('address.orders')}}" },
+      { label: 'b', href: '{{ t("address.help") }}' },
+      { label: 'c', href: "{{t('address.bad')}}" },
+      { label: 'd', href: "{{t('address.unset')}}" },
+      { label: 'e', href: '/plain/' },
+    ]
+    const prop = (lang: string, profileHref = "{{t('address.me')}}") =>
+      buildAccountProp({ declaration: { placement: 'navbar', profileHref, links }, user: null, entry: 'home', toHref: hashHref, messages: runnerMessages(words[lang], lang) })
+    // An unsafe address and a word the app does not set are no link, not a link home.
+    expect(prop('tr').links?.map((l) => l.href)).toEqual(['#/orders?tab=acik', 'https://help.example.com/tr', '', '', '#/plain'])
+    expect(prop('en').links?.map((l) => l.href)).toEqual(['#/orders?tab=open', 'https://help.example.com/en', '', '', '#/plain'])
+    expect(prop('en').profileHref).toBe('#/profile')
+    expect(prop('en', "{{t('address.unset')}}")).not.toHaveProperty('profileHref')
+  })
+
   it('signed out: state only plus labels — no stale profile', () => {
     const prop = buildAccountProp({ declaration, user: null, entry: 'home', toHref: hashHref })
     expect(prop.state).toBe('signed-out')

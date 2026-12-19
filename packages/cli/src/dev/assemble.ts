@@ -433,7 +433,8 @@ const ENGINE_WORDS: ReadonlySet<string> = new Set<string>([...RUNNER_MESSAGE_IDS
 /**
  * The words of every page in every locale (envelope §2.3): per page, the ids
  * its receipt (in that locale, as drawn in the layout) reads by a literal
- * `t('<id>')`, the engine's own ids and a block's own (`ui.*`), from the
+ * `t('<id>')`, those `navigation.json` reads (the runner writes its links and
+ * the account control's into the page), the engine's own ids and a block's own (`ui.*`), from the
  * locale's catalogue over the default's. `dynamic` lists the pages that read
  * a word by an id they compute: those fetch the whole catalogue as well.
  */
@@ -441,16 +442,18 @@ function pageWordsOf(
   localed: LocaleInputs,
   locales: LocaleDeclaration | undefined,
   pages: readonly Page[],
+  navigation: unknown,
   drawn: (key: string, receipt: unknown) => unknown
 ): { files: Record<string, Record<string, string>>; bodies: Map<string, Record<string, string>>; dynamic: string[] } {
   const out = { files: {} as Record<string, Record<string, string>>, bodies: new Map<string, Record<string, string>>(), dynamic: [] as string[] }
   if (!locales) return out
   const dynamic = new Set<string>()
+  const chrome = isRecord(navigation) ? JSON.stringify(navigation) : ''
   for (const lang of locales.locales) {
     const words = catalogueFor(localed.catalogues, locales, lang)
     for (const page of pages) {
       const receipt = localed.receipts.get(lang)?.get(page.key)?.receipt ?? page.receipt
-      const text = JSON.stringify(drawn(page.key, receipt) ?? receipt)
+      const text = `${JSON.stringify(drawn(page.key, receipt) ?? receipt)}\n${chrome}`
       const literal = new Set([...text.matchAll(LITERAL_T)].map((m) => m[2] as string))
       if (COMPUTED_T.test(text)) dynamic.add(page.key)
       const own: Record<string, string> = {}
@@ -888,7 +891,7 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
     // A block id is unique within its page (receipt §2) — the page as drawn,
     // in the layout — as `pwf validate` says too; so is a data source id.
     const drawn = inLayout(page.key, page.receipt, layoutPage?.receipt)
-    for (const issue of checkBlockIds({ path: page.path, receipt: drawn.receipt })) diagnostics.push({ severity: 'error', code: issue.code, message: issue.message, path: page.path })
+    for (const issue of checkBlockIds({ path: page.path, receipt: drawn.receipt })) diagnostics.push({ severity: issue.severity, code: issue.code, message: issue.message, path: page.path })
     for (const problem of drawn.problems) {
       if (problem.kind === 'source') diagnostics.push({ severity: 'error', code: 'SOURCE_ID_DUPLICATE', message: `${problem.message} (${LAYOUT_FILE})`, path: page.path })
     }
@@ -1363,7 +1366,7 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   // ── each page's words per locale (envelope §2.3): a page fetches only the
   // ids it, its layout and the runner read, its locale's over the default's;
   // a page that reads a word by an id it computes fetches the catalogue too.
-  const pageWords = pageWordsOf(localed, locales, [...pages], (key, receipt) => inLayout(key, receipt, layoutPage?.receipt).receipt)
+  const pageWords = pageWordsOf(localed, locales, [...pages], navigationDoc, (key, receipt) => inLayout(key, receipt, layoutPage?.receipt).receipt)
   files.set(
     'pwpack/project.json',
     json({

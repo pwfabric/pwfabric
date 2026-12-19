@@ -1,5 +1,9 @@
 # @pwfabric/compiler
 
+## 5.1.0
+
+No changes in this package; released with the rest of the engine.
+
 ## 5.0.1
 
 No changes in this package; released with the rest of the engine.

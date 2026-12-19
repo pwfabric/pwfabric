@@ -19,6 +19,7 @@
  */
 
 import type { AuthSession } from '@pwfabric/runtime/auth'
+import { safeDataLink } from '@pwfabric/runtime/render/links'
 import type { AppSession } from './app-session.js'
 import { rewriteHrefs, type ToHref } from './helpers.js'
 import { NO_MESSAGES, type RunnerMessages } from './messages.js'
@@ -38,10 +39,25 @@ export interface AccountUser {
 
 const nonEmpty = (v: unknown): v is string => typeof v === 'string' && v.length > 0
 
-/** A label written as the app's word, `{{t('nav.orders')}}`: the id inside, or undefined. */
-const MESSAGE_LABEL = /^\s*\{\{\s*t\(\s*(['"])([^'"]+)\1\s*\)\s*\}\}\s*$/
-function accountLabelId(label: string): string | undefined {
-  return MESSAGE_LABEL.exec(label)?.[2]
+/** A value written as the app's word, `{{t('nav.orders')}}`: the id inside, or undefined. */
+const MESSAGE_VALUE = /^\s*\{\{\s*t\(\s*(['"])([^'"]+)\1\s*\)\s*\}\}\s*$/
+function messageIdOf(value: string): string | undefined {
+  return MESSAGE_VALUE.exec(value)?.[2]
+}
+
+/** `value`, or the app's word it names, in the visitor's language. */
+function worded(value: string, say: RunnerMessages): string {
+  const id = messageIdOf(value)
+  return id === undefined ? value : say(id as Parameters<RunnerMessages>[0])
+}
+
+/**
+ * An address the app wrote, or the one its word holds. A word is judged as the
+ * renderer judges a link it resolved (`safeDataLink`): one that is unsafe or
+ * not set is no link (`''`).
+ */
+function wordedHref(href: string, say: RunnerMessages): string {
+  return messageIdOf(href) === undefined ? href : (safeDataLink(worded(href, say)) ?? '')
 }
 
 /**
@@ -99,18 +115,17 @@ export function buildAccountProp(input: {
   const { declaration, user, entry, toHref } = input
   const say = input.messages ?? NO_MESSAGES
   const who = user?.name ?? user?.email
-  const profileHref = nonEmpty(declaration.profileHref)
-    ? rewriteHrefs({ href: declaration.profileHref }, entry, toHref).href
+  const profile = nonEmpty(declaration.profileHref) ? wordedHref(declaration.profileHref, say) : ''
+  const profileHref = nonEmpty(profile)
+    ? rewriteHrefs({ href: profile }, entry, toHref).href
     : undefined
   const links = Array.isArray(declaration.links)
     ? rewriteHrefs(
-        declaration.links.map((l) => {
-          // The prop is placed after the page's expressions are read, so a
-          // label the app wrote as its word is looked up here, in the
-          // visitor's language like every other account word.
-          const id = accountLabelId(l.label)
-          return { label: id ? say(id as Parameters<RunnerMessages>[0]) : l.label, href: l.href }
-        }),
+        // The page's expressions do not reach the prop, so a label or an
+        // address the app wrote as its word is looked up here, in the
+        // visitor's language like every other account word, and the address
+        // before it is written for the router.
+        declaration.links.map((l) => ({ label: worded(l.label, say), href: wordedHref(l.href, say) })),
         entry,
         toHref
       )

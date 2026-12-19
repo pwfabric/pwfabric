@@ -70,6 +70,52 @@ describe('pwf validate', () => {
     expect(await main(['validate'], capture(root).io)).toBe(0)
   })
 
+  it('refuses a sign-in method the engine does not have, and so does pwf build', async () => {
+    const { root } = await created()
+    await writeFile(join(root, 'app', 'definitions', 'auth.json'), JSON.stringify({ methods: ['acme'] }))
+    for (const command of ['validate', 'build']) {
+      const c = capture(root)
+      expect(await main([command], c.io)).toBe(1)
+      expect(c.err.join('\n')).toContain('AUTH_METHOD_INVALID')
+    }
+    expect(existsSync(join(root, '.pwf', 'out'))).toBe(false)
+  })
+
+  it('refuses a host hook that does not compile, without running it', async () => {
+    const { root } = await created()
+    const hook = join(root, 'app', 'host.mjs')
+    const ran = join(root, 'ran.txt').replace(/\\/g, '/')
+    await writeFile(hook, 'export const interaction = (\n')
+    const bad = capture(root)
+    expect(await main(['validate'], bad.io)).toBe(1)
+    expect(bad.err.filter((l) => l.includes('HOST_MODULE_INVALID'))).toHaveLength(1)
+    expect(bad.err.find((l) => l.includes('HOST_MODULE_INVALID'))).toContain('app/host.mjs')
+    const built = capture(root)
+    expect(await main(['build'], built.io)).toBe(1)
+    expect(built.err.filter((l) => l.includes('HOST_MODULE_INVALID'))).toHaveLength(1)
+
+    await writeFile(hook, `globalThis.process?.getBuiltinModule?.('node:fs').writeFileSync(${JSON.stringify(ran)}, 'x')\nexport const interaction = {}\n`)
+    expect(await main(['validate'], capture(root).io)).toBe(0)
+    expect(existsSync(ran)).toBe(false)
+  })
+
+  it('warns about a block that repeats with no children, and builds it; a repeat that is a list still stops the build', async () => {
+    const { root } = await created()
+    const path = join(root, 'app', 'surfaces', 'home.receipt.json')
+    const home = JSON.parse(await readFile(path, 'utf8')) as { blocks: unknown[] }
+    const withRow = (row: Record<string, unknown>) => writeFile(path, JSON.stringify({ ...home, blocks: [...home.blocks, { id: 'row', type: 'text', props: { content: 'x' }, ...row }] }))
+    await withRow({ repeat: '{{state.files}}' })
+    expect(await main(['validate'], capture(root).io)).toBe(0)
+    const b = capture(root)
+    expect(await main(['build'], b.io), b.err.join('\n')).toBe(0)
+    expect(b.out.filter((l) => l.includes('BLOCK_REPEAT_INVALID'))).toHaveLength(1)
+
+    await withRow({ repeat: [{ name: 'a' }], children: [{ id: 'cell', type: 'text', props: { content: 'y' } }] })
+    const refused = capture(root)
+    expect(await main(['build'], refused.io)).toBe(1)
+    expect(refused.err.join('\n')).toContain('BLOCK_REPEAT_INVALID')
+  })
+
   it('judges each page in the app layout: its blocks known, the slot no block, ids unique with the layout', async () => {
     const { root } = await created()
     const path = join(root, 'app', 'surfaces', 'home.receipt.json')

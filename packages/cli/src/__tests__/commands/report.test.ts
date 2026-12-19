@@ -627,6 +627,31 @@ describe('PROVIDER_INVALID', () => {
   })
 })
 
+describe('AUTH_METHOD_INVALID', () => {
+  const auth = async (body: Record<string, unknown>) => checkSignIn(await project({ 'app/definitions/auth.json': body }))
+
+  it('refuses each method that is not a built-in one, and points a third-party sign-in to providers', async () => {
+    const issues = await auth({ methods: ['acme', 'password', 'nonsense', 7], registration: 'open' })
+    expect(issues.map((i) => [i.code, i.severity, i.path])).toEqual([['AUTH_METHOD_INVALID', 'error', 'app/definitions/auth.json']])
+    expect(issues[0]?.message).toContain('"acme", "nonsense", 7')
+    expect(issues[0]?.message).toContain('"password"')
+    expect(issues[0]?.message).toContain('"providers"')
+  })
+
+  it('refuses methods that is not a list, and judges an external topology too', async () => {
+    expect(codes(await auth({ methods: 'password' }))).toEqual(['AUTH_METHOD_INVALID'])
+    const external = { topology: 'external', issuer: { issuer: 'https://login.example', clientId: 'c' } }
+    expect(codes(await auth({ ...external, methods: ['acme'] }))).toEqual(['AUTH_METHOD_INVALID'])
+    expect(await auth({ ...external, methods: [] })).toEqual([])
+  })
+
+  it('accepts password, an empty list and none', async () => {
+    expect(await auth({ methods: ['password'], registration: 'open' })).toEqual([])
+    expect(await auth({ methods: [] })).toEqual([])
+    expect(await auth({ providers: [ALPHA] })).toEqual([])
+  })
+})
+
 describe('MESSAGES_MISSING: gate.noProvider', () => {
   const ids = async (body: Record<string, unknown>) =>
     reachableMessageIds(await project({ 'app/plan.json': { title: 'Ev', locale: 'tr-TR' }, 'app/definitions/auth.json': body }))

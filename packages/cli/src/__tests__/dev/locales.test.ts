@@ -279,6 +279,15 @@ describe("each page's words", () => {
     expect(after).toBeLessThan(before / 5)
   })
 
+  it('carries the words navigation.json reads, which the runner writes into the page (links, account, footer)', async () => {
+    const root = await bakery()
+    await put(root, 'app/definitions/navigation.json', { navbar: { links: [{ label: "{{t('nav.orders')}}", href: "{{t('address.orders')}}" }] } })
+    await put(root, 'app/messages/en.json', { intro: 'Fresh', 'nav.orders': 'Orders', 'address.orders': '/orders', 'other.word': 'x' })
+    await put(root, 'app/messages/de.json', { intro: 'Frisch', 'nav.orders': 'Bestellungen', 'address.orders': 'https://shop.example/de' })
+    const r = await assemblePwapp(root, { cacheDir: null, router: 'path' })
+    expect(parse(r.files.get('pwpack/messages/de/pricing.json'))).toEqual({ intro: 'Frisch', 'nav.orders': 'Bestellungen', 'address.orders': 'https://shop.example/de' })
+  })
+
   it('takes an id built from a quoted start as computed: t(\'plan.\' + state.tier)', async () => {
     const root = await bakery()
     await writeFile(join(root, 'app', 'surfaces', 'pricing.receipt.json'), JSON.stringify({ title: '{{t(\'pricing.title\')}}', blocks: [{ id: 'h', type: 'heading', props: { text: "{{t('plan.' + state.tier)}}" } }] }))
