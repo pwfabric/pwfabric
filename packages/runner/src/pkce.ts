@@ -127,13 +127,25 @@ async function fetchDiscovery(issuer: string): Promise<OAuthEndpoints> {
  * half of a document we are about to fetch anyway saves nothing.
  */
 export async function resolveEndpoints(auth: PwappAuth): Promise<OAuthEndpoints> {
-  const endpoints = await resolveEndpointsUnchecked(auth)
+  const found = await resolveEndpointsUnchecked(auth)
+  // A host on the app's own origin may state its issuer as a path (`/_host/oidc`, as `pwf run` does): read against the page, as `fetch` reads it.
+  const page = typeof location === 'undefined' ? undefined : location.href
+  const endpoints = { authorizeUrl: absoluteUrl(found.authorizeUrl, page), tokenUrl: absoluteUrl(found.tokenUrl, page) }
   // NO TOKEN OVER PLAIN HTTP: the code and the refresh token are posted to the token endpoint, the visitor goes to the authorize one.
   for (const [what, value] of [['the issuer', auth.issuer], ['the authorize endpoint', endpoints.authorizeUrl], ['the token endpoint', endpoints.tokenUrl]] as const) {
-    const refusal = value ? insecureTokenUrlReason(value, what) : undefined
+    const refusal = value ? insecureTokenUrlReason(value, what, page) : undefined
     if (refusal) throw new Error(`[pwapp] sign-in refused: ${refusal}`)
   }
   return endpoints
+}
+
+/** `value` read against `base`; as written when it is no address, for the check to refuse. */
+function absoluteUrl(value: string, base: string | undefined): string {
+  try {
+    return new URL(value, base).href
+  } catch {
+    return value
+  }
 }
 
 async function resolveEndpointsUnchecked(auth: PwappAuth): Promise<OAuthEndpoints> {

@@ -101,6 +101,28 @@ describe('resolveEndpoints', () => {
     await expect(resolveEndpoints({ ...AUTH, issuer: 'http://localhost:4600/oidc', authorizeUrl: 'http://localhost:4600/oidc/authorize', tokenUrl: 'http://localhost:4600/oidc/token' } as PwappAuth)).resolves.toMatchObject({ tokenUrl: 'http://localhost:4600/oidc/token' })
   })
 
+  it('reads an issuer stated as a path against the page, and refuses it on a plain http page', async () => {
+    vi.stubGlobal('fetch', vi.fn(async () => ({
+      ok: true,
+      json: async () => ({ authorization_endpoint: '/_host/oidc/authorize', token_endpoint: '/_host/oidc/token' }),
+    })))
+    const local = { provider: 'oauth2-pkce', issuer: '/_host/oidc', clientId: 'c', scopes: [] }
+    try {
+      vi.stubGlobal('location', { href: 'http://localhost:4600/tr/plans/' })
+      await expect(resolveEndpoints(local)).resolves.toEqual({
+        authorizeUrl: 'http://localhost:4600/_host/oidc/authorize',
+        tokenUrl: 'http://localhost:4600/_host/oidc/token',
+      })
+      vi.stubGlobal('location', { href: 'http://shop.example/' })
+      await expect(resolveEndpoints(local)).rejects.toThrow(/the issuer must be an https address/)
+      // A protocol-relative issuer is another host, not a path of this one.
+      vi.stubGlobal('location', { href: 'http://localhost:4600/' })
+      await expect(resolveEndpoints({ ...local, issuer: '//id.example' })).rejects.toThrow(/the issuer must be an https address/)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
   it('asks the standard address when the binding states only an issuer', async () => {
     // No URL shape is derived from the issuer — this is the hardcode that made
     // one vendor the only identity a published app could have.
