@@ -59,6 +59,10 @@ changes; consumers pin to it.
 
 Newest first.
 
+### Unreleased
+
+- `form` `onSubmitAction` reads expressions, as `secondaryAction` and a button's `action` do: `{ "type": "navigate", "url": "/search?q={{state.q}}" }` goes to the address with the page's state as it is at the submit (it was declared `bindable: false`, so the braces went into the address). It sees the page's state, not the submitted values: a field is read through its `stateKey`. A value is put into an address as it is, not percent-encoded, as in every `navigate` action: where a visitor types it, write `{{state.q.replaceAll('%', '%25').replaceAll('&', '%26').replaceAll('#', '%23').replaceAll('+', '%2B')}}`, or the address ends at the first `&` they type. foundation-lit's `form` too.
+
 ### Unreleased (5.0)
 
 - `layout.navbar` 3.0.0 is a plain navigation block. Removed props:
