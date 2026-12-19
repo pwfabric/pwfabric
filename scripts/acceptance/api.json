@@ -258,7 +258,7 @@
         "dist/fabric/project-identity.schema.d.ts": "51078eecb6fd98be7ff7d5a33f5526deef19407213898555d65dd1c3dab23fb8",
         "dist/fabric/pwpack-json.d.ts": "7c6522088a83b9b749a73bd71d9de4c9769343ce1c35edab669a353776aeac65",
         "dist/fabric/pwpack-json.schema.d.ts": "a609711fbb3480657666242afa0363858294819057a3aaf84eb9a1d123e88b9e",
-        "dist/fabric/pwpack-runtime.d.ts": "00e47c581396869218fbb5429e05d4ca871bf1cf36d3bfee6d23d0aa7e89121a",
+        "dist/fabric/pwpack-runtime.d.ts": "b1be7f0de42d768b10bb311d5242b7af3143b9434e184174de9456e3ec4a263b",
         "dist/fabric/record-write.d.ts": "c8f64fbe328f05422364c115ca8b752fc8031357838d92b48b74d1890a98f8e5",
         "dist/fabric/search-fold.d.ts": "a2d94ebea89b48c03daf43df60deb0576ff65d4907805542ba329f756b05ef18",
         "dist/fabric/secure-url.d.ts": "2e1c4ff293e84bdaa8ed34cb296337e89fa8b71423375e3d274949b1355b950f",

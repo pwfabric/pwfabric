@@ -2,7 +2,7 @@
 
 ## 5.1.0
 
-No changes in this package; released with the rest of the engine.
+- `RUNTIME_CONTRACT` is `"5.1"`. A pack that declares `"runtime": "5"` or `"5.0"` runs as before; one that needs `urlEncode` may declare `"5.1"`.
 
 ## 5.0.1
 
