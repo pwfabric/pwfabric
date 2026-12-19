@@ -107,11 +107,15 @@ of their own (each block manifest's definition.messages, unless the receipt
 sets the prop that replaces the word, or turns off the part that reads it): an error, as the engine writes no
 words of its own (the visitor would read nothing there). BLOCK_DEFAULT_COPY (warning): a placed block
 shows its manifest's default for a copy prop the receipt does not set.
-Sign-in (app/definitions/auth.json, warnings): AUTH_NO_WAY_IN, sign-in is
+Sign-in (app/definitions/auth.json): AUTH_METHOD_INVALID (error), "methods"
+names a way in other than "password"; a third-party sign-in is declared under
+"providers" (PROVIDER_INVALID, an error, when an entry is not valid). Warnings: AUTH_NO_WAY_IN, sign-in is
 required or an access rule grants records to a signed-in visitor (member, a
 role, own, a match on the caller) but "methods" names no way to sign in;
 REGISTRATION_UNSTATED, a password door that leaves "registration" to its
 default (open when sign-in is optional).
+HOST_MODULE_INVALID (error): app/host.mjs does not compile. It is compiled as
+\`pwf build\` compiles it, never run.
 ERROR_BOUND_AS_TEXT (warning): a receipt shows {{__errors.*}} or a
 statusKeys.reason/detail value as text instead of branching on it.
 STATUS_KEY_UNKNOWN (warning): a statusKeys names a member the runtime never

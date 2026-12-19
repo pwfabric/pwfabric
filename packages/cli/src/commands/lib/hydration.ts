@@ -110,6 +110,8 @@ interface PageInfo {
   readonly seedBlocks?: Set<string>
   /** The app's not-found page: drawn where another page was expected, the check fails. */
   readonly notFoundKey?: string
+  /** The locale the page is opened in: its receipt there may be `<key>.<lang>.receipt.json`. */
+  readonly lang?: string
 }
 
 type Json = Record<string, unknown>
@@ -239,11 +241,16 @@ export async function checkPage(browser: Browser, origin: string, key: string, i
   }) as (x: never) => void)
   page.on('pageerror', ((e: Error) => problems.push(`page error: ${e.message.slice(0, 200)}`)) as (x: never) => void)
   let notFound = false
+  // The page's own receipt: the shared one, or its own for the locale drawn (project.json localeReceiptFiles).
+  const own = [`${key}.receipt.json`, ...(info.lang ? [`${key}.${info.lang}.receipt.json`] : [])]
   page.on('request', ((r: { url(): string }) => {
     const url = r.url()
     if (info.notFoundKey !== undefined) {
       if (key !== info.notFoundKey && url.includes(`/surfaces/${info.notFoundKey}.receipt.json`)) notFound = true
-    } else if (/\/surfaces\/[^/]+\.receipt\.json/.test(url) && !url.includes(`/surfaces/${key}.receipt.json`)) notFound = true
+    } else {
+      const asked = /\/surfaces\/([^?#]+\.receipt\.json)/.exec(url)?.[1]
+      if (asked !== undefined && !own.includes(asked)) notFound = true
+    }
   }) as (x: never) => void)
   let requested = false
   let answered = false

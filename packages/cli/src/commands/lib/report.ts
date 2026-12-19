@@ -29,15 +29,17 @@ import {
   type PageReceipt,
 } from '@pwfabric/pack'
 import { checkDarkPalette, checkThemeBlocks, checkThemeReach } from '@pwfabric/pack'
-import { IdentityProviderSchema } from '@pwfabric/contracts/schemas'
+import { IdentityMethodSchema, IdentityProviderSchema } from '@pwfabric/contracts/schemas'
 import { isTitleTemplate, pluralProblems, RENDERER_MESSAGE_IDS, RUNNER_MESSAGE_IDS } from '@pwfabric/runner'
-import { localesOf, PAGE_SLOT_TYPE, RUNTIME_CONTRACT } from '@pwfabric/contracts'
+import { IDENTITY_METHODS, localesOf, PAGE_SLOT_TYPE, RUNTIME_CONTRACT } from '@pwfabric/contracts'
 import { checkLook, servedPages } from './look.js'
 import { checkPageData } from './page-data.js'
 import { cacheDir, cacheRelDir, readCachedPack } from './project.js'
 import { engineVersion, pinsOf } from './identity.js'
 import { faviconOf } from '../../dev/favicon.js'
 import { wornThemeFontIssues } from '../../dev/assemble.js'
+import { createCompileCache } from '../../dev/compile.js'
+import { compileHostModule } from '../../dev/host-module.js'
 import { appearanceConfigOf, missingThemeMessage, mixedAppearanceShape, THEME_NOT_FOUND, themeAtomOf, type ThemeAtom } from '../../dev/theme.js'
 import { bodyFontOf, fontAssetsOf, themeFontsOf, unreadableMetricsMessage } from '../../dev/fonts.js'
 import { engineRangeDiagnostics, isRecord, jsonOf, loadSources, type LoadedSources } from '../../dev/sources.js'
@@ -521,12 +523,15 @@ function needsCaller(rule: AccessRuleDeclaration): boolean {
 }
 
 /**
- * The app's sign-in, judged from `app/definitions/auth.json` (warnings):
+ * The app's sign-in, judged from `app/definitions/auth.json` (warnings, unless said otherwise):
  *
  *  - `AUTH_NO_WAY_IN`: sign-in is required, or an access rule grants records
  *    to a signed-in visitor (`member`, a role, `own`, a `match` on the
  *    caller), but the `app` topology names no `methods`. Nobody can sign in,
  *    so those records reach nobody.
+ *  - `AUTH_METHOD_INVALID` (error): `methods` is not a list, or names a way
+ *    in that is not built in (`IDENTITY_METHODS`). A third-party sign-in is a
+ *    `providers` entry.
  *  - `PROVIDER_INVALID` (error): a `providers` entry that is not a valid
  *    declaration (see `IdentityProviderSchema`): a missing address, a public
  *    client without PKCE, a secret written into the file, a duplicate id.
@@ -542,6 +547,19 @@ export function checkSignIn(root: string): PackIssue[] {
   const auth = authDeclarationOf(raw)
   if (!auth || !isObj(raw)) return []
   const issues: PackIssue[] = []
+  const methods = raw['methods']
+  const unknown = Array.isArray(methods) ? methods.filter((m) => !IdentityMethodSchema.safeParse(m).success) : []
+  if ((methods !== undefined && !Array.isArray(methods)) || unknown.length > 0) {
+    const builtIn = IDENTITY_METHODS.map((m) => `"${m}"`).join(', ')
+    issues.push({
+      severity: 'error',
+      code: 'AUTH_METHOD_INVALID',
+      path,
+      message:
+        (unknown.length > 0 ? `"methods" names ${unknown.map((m) => JSON.stringify(m)).join(', ')}, which the engine does not have` : '"methods" is not a list') +
+        `: the built-in ways in are ${builtIn}. Sign-in at a third party is an entry of "providers" (OpenID Connect or OAuth 2.0: its "id", "label", "kind", "clientId" and addresses), not a method`,
+    })
+  }
   const declared: unknown[] = Array.isArray(raw['providers']) ? raw['providers'] : []
   const seen = new Set<string>()
   declared.forEach((entry, i) => {
@@ -994,8 +1012,18 @@ export function checkPages(loaded: LoadedSources): PackIssue[] {
 }
 
 /**
+ * The app's host hook (`app/host.mjs`), compiled as `pwf build` compiles it
+ * and never run: one that does not compile is `HOST_MODULE_INVALID`, after the
+ * compiler's own findings, in the build's words.
+ */
+export async function checkHostModule(pack: PackFolder): Promise<PackIssue[]> {
+  const compiled = await compileHostModule(pack.files, createCompileCache(null))
+  return (compiled?.diagnostics ?? []).map((d) => ({ severity: d.severity, code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }))
+}
+
+/**
  * `validatePack` plus {@link checkPins}, {@link checkPlanScripts}, {@link checkSeeds}, {@link checkEntities},
- * {@link checkAccess}, {@link checkPages}, {@link checkProps} and the pack library's `checkRowFields`
+ * {@link checkAccess}, {@link checkPages}, {@link checkProps}, {@link checkHostModule} and the pack library's `checkRowFields`
  * (`FIELD_UNKNOWN` warnings: a receipt reading a row field its data source's rows
  * do not have; a connector-served source is known from the engine that serves
  * its connection, the app's own or a pinned pack's), as one result.
@@ -1025,10 +1053,11 @@ export async function validateProject(root: string, pack: PackFolder): Promise<P
       message: `pwpack.json declares engines.pwfabric "${result.identity.engines.pwfabric}" and no runtime; add "runtime": "${RUNTIME_CONTRACT.split('.')[0]}" (the runtime contract the ${result.identity.app ? 'app' : 'pack'} is made for) and remove engines`,
     })
   }
+  const hostIssues = result.identity?.app ? await checkHostModule(pack) : []
   const appearanceDoc = readJsonFile(join(root, 'app', 'definitions', 'appearance.json'))
   const mixedShape = isRecord(appearanceDoc) ? mixedAppearanceShape(appearanceDoc) : undefined
   const shapeIssues: PackIssue[] = mixedShape ? [{ severity: 'error', code: 'APPEARANCE_SHAPE_MIXED', path: 'app/definitions/appearance.json', message: mixedShape }] : []
-  const issues = [...result.issues, ...shapeIssues, ...pinIssues, ...checkRequiresAgainstPins(result.identity), ...checkCompanionImports(pack, result.atoms), ...engineIssues, ...checkSeeds(root), ...checkEntities(root), ...checkAccess(root), ...checkSignIn(root), ...checkSignedOutSources(root), ...checkMessages(root, placedBlockWords(sources, injectedProps(root))), ...checkTitleTemplate(root), ...checkPlanScripts(root), ...checkFavicon(root, pack), ...checkFontMetrics(root, pack), ...checkReservedSources(root), ...checkSourceLimits(root), ...checkStatusKeys(root), ...(loaded ? checkPages(loaded) : []), ...propIssues(sources), ...(loaded ? checkThemeBlocks(pack, sources, { judgeNames: themeNamesJudged }) : []), ...(loaded ? checkDarkPalette(pack, sources) : []), ...checkThemeReach(pack), ...(loaded ? checkConnectionPaths(pack, sources) : []), ...(loaded ? checkThemeNames(loaded) : []), ...(loaded ? wornThemeFontIssues(loaded).map((d) => ({ severity: d.severity, code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }) as PackIssue) : []), ...fieldIssues, ...patternIssues, ...(loaded ? checkLook(loaded) : [])]
+  const issues = [...result.issues, ...shapeIssues, ...pinIssues, ...checkRequiresAgainstPins(result.identity), ...checkCompanionImports(pack, result.atoms), ...engineIssues, ...checkSeeds(root), ...checkEntities(root), ...checkAccess(root), ...checkSignIn(root), ...checkSignedOutSources(root), ...checkMessages(root, placedBlockWords(sources, injectedProps(root))), ...checkTitleTemplate(root), ...checkPlanScripts(root), ...checkFavicon(root, pack), ...checkFontMetrics(root, pack), ...checkReservedSources(root), ...checkSourceLimits(root), ...checkStatusKeys(root), ...(loaded ? checkPages(loaded) : []), ...propIssues(sources), ...(loaded ? checkThemeBlocks(pack, sources, { judgeNames: themeNamesJudged }) : []), ...(loaded ? checkDarkPalette(pack, sources) : []), ...checkThemeReach(pack), ...(loaded ? checkConnectionPaths(pack, sources) : []), ...(loaded ? checkThemeNames(loaded) : []), ...(loaded ? wornThemeFontIssues(loaded).map((d) => ({ severity: d.severity, code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }) as PackIssue) : []), ...fieldIssues, ...patternIssues, ...hostIssues, ...(loaded ? checkLook(loaded) : [])]
   return { ...result, issues, ok: !issues.some((i) => i.severity === 'error') }
 }
 

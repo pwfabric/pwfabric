@@ -312,6 +312,7 @@ async function runHydration(
     const origin = server.url.replace(/\/$/, '')
     // Path routing: every page at its real address in every locale (project.json addresses), the not-found page once per
     // locale under that locale's prefix. Hash routing: one address per page.
+    const { defaultLocale } = JSON.parse(new TextDecoder().decode(out.files.get('pwpack/project.json')) || '{}') as { defaultLocale?: string }
     const visits: { key: string; lang: string; address: string }[] = []
     if (out.router === 'path') {
       const entry = out.entry?.key ?? first.entry
@@ -326,7 +327,9 @@ async function runHydration(
     // Each page at each width has a context of its own and a fixed wait (checkPage), so a few run at once; the lines
     // keep the order of the visits.
     const tasks = visits.flatMap(({ key, lang, address }) => {
-      const info = { ...recordPageInfo(out.label, key, app), ...(first.notFound ? { notFoundKey: first.notFound } : {}) }
+      // Hash routing opens a page in the app's default locale.
+      const drawnIn = lang || defaultLocale
+      const info = { ...recordPageInfo(out.label, key, app), ...(first.notFound ? { notFoundKey: first.notFound } : {}), ...(drawnIn ? { lang: drawnIn } : {}) }
       return widths.map((width) => ({ key, lang, address, info, width }))
     })
     const results = await mapLimit(tasks, HYDRATION_PAGES_AT_ONCE, (t) => checkPage(browser, origin, t.key, t.info, t.width, t.address))
