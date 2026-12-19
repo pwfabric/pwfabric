@@ -208,6 +208,26 @@ describe('buildAuthorizeUrl', () => {
   })
 })
 
+describe('ui_locales on the authorize request', () => {
+  const ask = (authorizeUrl: string, uiLocales?: string) =>
+    new URL(buildAuthorizeUrl(AUTH, { challenge: 'C', state: 'S', redirectUri: 'https://host/app/', authorizeUrl, ...(uiLocales !== undefined ? { uiLocales } : {}) })).searchParams
+
+  it('carries the locale given, and nothing without one', () => {
+    expect(ask(AUTH.authorizeUrl, 'tr').get('ui_locales')).toBe('tr')
+    expect(ask(AUTH.authorizeUrl).has('ui_locales')).toBe(false)
+    expect(ask(AUTH.authorizeUrl, '').has('ui_locales')).toBe(false)
+  })
+
+  it('keeps what the authorize address already asks for, its own ui_locales included', () => {
+    const own = ask(`${AUTH.authorizeUrl}?prompt=login&ui_locales=de%20en`, 'tr')
+    expect(own.getAll('ui_locales')).toEqual(['de en'])
+    expect(own.get('prompt')).toBe('login')
+    expect(own.get('client_id')).toBe('client-abc')
+    const other = ask(`${AUTH.authorizeUrl}?prompt=login`, 'tr')
+    expect([other.get('prompt'), other.get('ui_locales')]).toEqual(['login', 'tr'])
+  })
+})
+
 describe('pending PKCE state roundtrip', () => {
   const PENDING = { state: 'st-1', verifier: 'v'.repeat(64), redirectUri: 'https://host/app/' }
 

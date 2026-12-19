@@ -184,6 +184,12 @@ export interface AuthBridgeOptions {
   readonly redirectUri?: string
   /** The app's words, for the errors the bridge reports (`bridge.*`). Default: none (every word empty). */
   readonly messages?: RunnerMessages
+  /**
+   * The locale the page is drawn in, asked when the visitor starts a sign-in
+   * and sent as `ui_locales`. Nothing is sent without it, or when it answers
+   * `undefined` (an app that declares no locale).
+   */
+  readonly locale?: () => string | undefined
 }
 
 /** `resource=<value>` for a token request, or nothing when the app names none. */
@@ -534,6 +540,7 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
 
     loginWithPkce(): void {
       setError(undefined) // a fresh attempt clears the previous failure
+      const uiLocales = options?.locale?.()
       void (async () => {
         const verifier = generateCodeVerifier()
         const state = generateCodeVerifier().slice(0, 32)
@@ -558,7 +565,7 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
           return
         }
         savePendingPkce(sessionStorage, pendingKey, { state, verifier, redirectUri, returnTo, nonce })
-        location.assign(buildAuthorizeUrl(auth, { challenge, state, redirectUri, authorizeUrl, nonce }))
+        location.assign(buildAuthorizeUrl(auth, { challenge, state, redirectUri, authorizeUrl, nonce, ...(uiLocales ? { uiLocales } : {}) }))
       })()
     },
 

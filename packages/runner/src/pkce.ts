@@ -179,6 +179,8 @@ export function buildAuthorizeUrl(
      * issuers require it when `openid` is asked for.
      */
     readonly nonce?: string
+    /** The locale the page is drawn in (BCP 47), for the issuer's own pages (OpenID Connect `ui_locales`). */
+    readonly uiLocales?: string
   }
 ): string {
   const url = new URL(params.authorizeUrl)
@@ -198,6 +200,9 @@ export function buildAuthorizeUrl(
   // RFC 8707: the app's own resource, when `auth.json` names one (`resource`),
   // so the session's access token is issued for it.
   if (auth.resource) url.searchParams.set('resource', auth.resource)
+  // The issuer's pages in the language the visitor reads. An authorize address
+  // that names `ui_locales` itself is the author's choice, and kept.
+  if (params.uiLocales && !url.searchParams.has('ui_locales')) url.searchParams.set('ui_locales', params.uiLocales)
   return url.toString()
 }
 

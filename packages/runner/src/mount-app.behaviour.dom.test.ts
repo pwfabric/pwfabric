@@ -14,6 +14,7 @@ import { resetRendererLoad } from './renderer.js'
 import { writeAppSession, readAppSession } from './app-session.js'
 import { hostOf } from './host-registry.js'
 import { STATIC_PAGE_ATTR } from './first-frame.js'
+import * as authModule from './auth.js'
 import type { AuthBridge } from './auth.js'
 import type { AppInstance, AppLinks, MountAppOptions } from './host-types.js'
 import type { PWFabricGlobal } from './types.js'
@@ -486,6 +487,44 @@ describe('the app\'s words and languages', () => {
       vi.useRealTimers()
     }
     await vi.waitFor(() => expect(document.querySelector('[data-pw-locale-suggestion]')).not.toBeNull())
+  })
+})
+
+describe('the issuer sign-in speaks the page\'s language', () => {
+  const asked: Array<(() => string | undefined) | undefined> = []
+  const start = async (project: Record<string, unknown>) => {
+    asked.length = 0
+    const real = authModule.createAuthBridge
+    vi.spyOn(authModule, 'createAuthBridge').mockImplementation((auth, options) => {
+      asked.push(options?.locale)
+      return real(auth, options)
+    })
+    const files = baseFiles()
+    Object.assign(files['project.json'] as Record<string, unknown>, { identity: { required: false, topology: 'external' } }, project)
+    files['auth.json'] = { provider: 'oauth2-pkce', issuer: 'https://issuer.example.com', clientId: 'c', scopes: [] }
+    files['messages/en.json'] = {}
+    files['messages/de.json'] = {}
+    const booted = await boot(files, { page: { document } })
+    await vi.waitFor(() => expect(draws.length).toBe(1))
+    return { ...booted, locale: () => asked[0]?.() }
+  }
+
+  it('follows the address from one locale to the other', async () => {
+    const declaration = { locales: ['en', 'de'], defaultLocale: 'en' }
+    const { addresses } = addressTable(declaration, ['home', 'news'], 'home', () => undefined)
+    const { address, locale } = await start({ ...declaration, locale: 'en', surfaceOrder: ['home', 'news'], addresses })
+    expect(locale()).toBe('en')
+    address.write('/de/news', 'push')
+    await vi.waitFor(() => expect(draws.length).toBe(2))
+    expect(locale()).toBe('de')
+  })
+
+  it('is the one locale of a single-language app, and none when the app declares none', async () => {
+    expect((await start({ locale: 'tr-TR' })).locale()).toBe('tr-TR')
+    vi.restoreAllMocks()
+    for (const i of instances.splice(0)) i.unmount()
+    draws = []
+    expect((await start({})).locale()).toBeUndefined()
   })
 })
 

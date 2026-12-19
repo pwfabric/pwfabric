@@ -400,7 +400,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
       // (the path router gives every page its own pathname — per-page URIs
       // would each need their own registration at the issuer). returnTo in the
       // pending record brings the user back to the page they logged in from.
-      bridge = createAuthBridge(auth, { redirectUri: location.origin + router.base, messages: say })
+      bridge = createAuthBridge(auth, { redirectUri: location.origin + router.base, messages: say, locale: () => router.locale() ?? drawnLocale })
       await bridge.init() // redirect callback / silent restore BEFORE first route
     } else {
       const note = authDeclarationNote(auth)

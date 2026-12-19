@@ -177,6 +177,22 @@ describe('createAuthBridge — failure visibility', () => {
     expect(String(assign.mock.calls[0]?.[0])).toContain(AUTH.authorizeUrl as string)
   })
 
+  it('asks the issuer for the locale shown when the visitor presses sign in', async () => {
+    let shown: string | undefined = 'en'
+    const bridge = createAuthBridge(AUTH, { locale: () => shown })
+    const asked = async (): Promise<string | null> => {
+      assign.mockClear()
+      bridge.loginWithPkce()
+      await vi.waitFor(() => expect(assign).toHaveBeenCalled())
+      return new URL(String(assign.mock.calls[0]?.[0])).searchParams.get('ui_locales')
+    }
+    expect(await asked()).toBe('en')
+    shown = 'tr'
+    expect(await asked()).toBe('tr')
+    shown = undefined
+    expect(await asked()).toBeNull()
+  })
+
   it('does not treat an expired stored refresh token as a user-visible error', async () => {
     // Boot with a stale refresh token and no callback: the correct outcome is
     // the login button, NOT an alarm. Over-reporting here would put a red note
