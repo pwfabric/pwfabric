@@ -51,19 +51,19 @@ importers:
         specifier: 1.32.2
         version: 1.32.2(zod@4.6.7)
       '@pwfabric/compiler':
-        specifier: workspace:^5.0.1
+        specifier: workspace:^5.1.0
         version: link:../compiler
       '@pwfabric/contracts':
-        specifier: workspace:^5.0.1
+        specifier: workspace:^5.1.0
         version: link:../contracts
       '@pwfabric/core':
-        specifier: workspace:^5.0.1
+        specifier: workspace:^5.1.0
         version: link:../core
       '@pwfabric/pack':
-        specifier: workspace:^5.0.1
+        specifier: workspace:^5.1.0
         version: link:../pack
       '@pwfabric/runner':
-        specifier: workspace:^5.0.1
+        specifier: workspace:^5.1.0
         version: link:../runner
       esbuild:
         specifier: 0.28.2

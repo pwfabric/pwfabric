@@ -1,5 +1,9 @@
 # @pwfabric/contracts
 
+## 5.1.0
+
+No changes in this package; released with the rest of the engine.
+
 ## 5.0.1
 
 - A `rest` data source takes `upload: { path, origins? }`: a written file goes straight to storage (data-protocol §4.5).

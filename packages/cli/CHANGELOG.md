@@ -1,13 +1,14 @@
 # @pwfabric/cli
 
-## Unreleased
+## 5.1.0
 
 - **`auth.json` `methods` is checked: an app that still names `google` or `github` stops building.** `pwf validate`, `pwf build` and `pwf pack` report `AUTH_METHOD_INVALID` (error) for a `methods` that is not a list or names anything but `password`. Such a name was accepted without a word and signed nobody in. Migration: remove it from `methods` and declare the sign-in under `providers` (`id`, `label`, `kind`, `clientId` and its addresses), or remove it alone if the app does not need it.
 - `pwf validate` reports an `app/host.mjs` that does not compile (`HOST_MODULE_INVALID`, error), as `pwf build` does. The hook is compiled, never run.
 - A block that repeats with no `children` (`BLOCK_REPEAT_INVALID`) is a warning in `pwf build` and `pwf dev`, as it is in `pwf validate`; it stopped the build. A `repeat` that is not an expression and a block id used twice are still errors.
 - `pwf check --hydration` no longer fails a page drawn from its own receipt for a locale (`plans.tr.receipt.json`) in an app that names no `app.notFound`. Without that name, another page's nested receipt (`docs/intro`) drawn in a page's place is now found too.
 - In an app with `locales`, the words `navigation.json` reads (`{{t('…')}}` in a link's label or address) are in every page's words file. A page whose own receipt did not read them showed an empty label, or no link, once it ran in the browser.
-- Ships foundation with a form `onSubmitAction` that reads expressions (see its README).
+- Needs core 5.1.0.
+- Ships foundation 4.2.0, with a form `onSubmitAction` that reads expressions (see its README).
 
 ## 5.0.1
 

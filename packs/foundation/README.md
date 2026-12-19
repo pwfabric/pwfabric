@@ -59,7 +59,7 @@ changes; consumers pin to it.
 
 Newest first.
 
-### Unreleased
+### 4.2.0
 
 - `form` `onSubmitAction` reads expressions, as `secondaryAction` and a button's `action` do: `{ "type": "navigate", "url": "/search?q={{state.q}}" }` goes to the address with the page's state as it is at the submit (it was declared `bindable: false`, so the braces went into the address). It sees the page's state, not the submitted values: a field is read through its `stateKey`. A value is put into an address as it is, not percent-encoded, as in every `navigate` action: where a visitor types it, write `/search?q={{urlEncode(state.q)}}` (engine 5.1), or the value ends at the first `&` they type. foundation-lit's `form` too.
 

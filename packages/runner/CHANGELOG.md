@@ -1,6 +1,6 @@
 # @pwfabric/runner
 
-## Unreleased
+## 5.1.0
 
 - `navigation.json` `account.links[].href` and `account.profileHref` may be the app's word, `{{t('address.orders')}}`, like a link's label: it is read in the visitor's language, then written for the router. It used to reach the page as written. A word that is not set, or that holds an unsafe address, is no link.
 - The external issuer's sign-in sends the locale the page is drawn in as `ui_locales` (OpenID Connect Core), and follows a switch of locale. An app that declares no locale sends none, and an authorize address that names `ui_locales` itself keeps its own. `createAuthBridge` takes it as `locale: () => string | undefined`, `buildAuthorizeUrl` as `uiLocales`.

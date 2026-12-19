@@ -1,6 +1,6 @@
 # @pwfabric/runtime
 
-## Unreleased
+## 5.1.0
 
 - Expression helper `urlEncode(v)`: one value of an address, percent-encoded. `"/search?q={{urlEncode(state.q)}}"` keeps `salt & pepper` whole; without it the address is written as before and the value ends at the `&`. A missing value is empty.
 
