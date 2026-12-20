@@ -26,23 +26,35 @@
  * sessionStorage under a (tenant|client|scopes)-scoped key, silent restore on
  * boot with single-flight + rotation, `window.__pwfabric_getToken` host token seam.
  *
+ * THE ACCESS TOKEN IS NEVER STORED. It lives in this page's memory, so every
+ * full load renews it. That costs a request, and a page left while its renewal
+ * is under way loses the token the issuer has just put in its place: the next
+ * page then holds a used one. Nothing in a page that is gone can receive the
+ * answer, so that is mended afterwards, by one silent sign-in ({@link
+ * AuthBridge.init}), where the app and its issuer allow it.
+ *
  * @module @pwfabric/runner/auth
  */
 
 import type { AuthSession, AuthToken, UserIdentity } from '@pwfabric/runtime/auth'
+import { isLoopbackHost } from '@pwfabric/contracts/secure-url'
+import { createAuthTabs, digestOf, newSignIn, type SignInRecord } from './auth-tabs.js'
 import type { PwappAuth } from './types.js'
 import { NO_MESSAGES, type RunnerMessages } from './messages.js'
 import {
+  asksOfThePerson,
   authScopeKey,
   buildAuthorizeUrl,
   generateCodeChallenge,
   generateCodeVerifier,
+  pendingIsSilent,
   pendingKeyFor,
   refreshTokenKeyFor,
   doorScopeOf,
   savePendingPkce,
   takePendingPkce,
   resolveEndpoints,
+  type PkcePending,
 } from './pkce.js'
 
 // ============================================================
@@ -126,6 +138,22 @@ function toSession(token: AuthToken, previous?: AuthSession): AuthSession {
   }
 }
 
+/** The `error` member of a token endpoint's refusal (RFC 6749 §5.2). */
+function errorCodeOf(body: string): string | undefined {
+  try {
+    const { error } = JSON.parse(body) as { error?: unknown }
+    return typeof error === 'string' ? error : undefined
+  } catch {
+    return undefined
+  }
+}
+
+/** When a restore the network stopped is tried again, after the browser is online (ms, one after the other). */
+const ONLINE_TRIES_AFTER_MS = [0, 1000, 5000] as const
+
+/** How long a silent sign-in may take to leave the page before the visitor is shown as signed out (ms). */
+const SILENT_LEAVES_WITHIN_MS = 10_000
+
 // ============================================================
 // AUTH BRIDGE
 // ============================================================
@@ -145,7 +173,21 @@ export interface AuthBridge {
    * which is already the correct thing to show.
    */
   readonly lastError: string | undefined
-  /** Handle a redirect callback and/or silently restore a session. */
+  /**
+   * Handle a redirect callback and/or silently restore a session.
+   *
+   * A stored refresh token the issuer refuses (`invalid_grant`) is followed by
+   * ONE silent sign-in, a full redirect with `prompt=none`, before the visitor
+   * is shown as signed out; `init` does not settle meanwhile, so nothing is
+   * drawn. It happens only here, at the start of a page: a redirect in the
+   * middle of a visit would lose what is typed. It is not tried when
+   *  - the app's authorize address has a `prompt` or a `max_age` of its own;
+   *  - the person signed out, in any tab, since they signed in, or the browser
+   *    keeps no note of it (`localStorage`);
+   *  - who was signed in is not known, or the scopes have no `openid`;
+   *  - the app runs on a loopback address or inside a frame.
+   * An issuer that cannot be reached is no refusal: the token is kept.
+   */
   init(): Promise<void>
   /** Start the PKCE flow — full-page redirect to the issuer's authorize URL. */
   loginWithPkce(): void
@@ -220,6 +262,9 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
   let lastError: string | undefined
   const listeners = new Set<() => void>()
 
+  /** The sign-in this page is in: its session's, or while it boots the one its stored token belongs to. */
+  let record: SignInRecord | undefined
+
   const notify = (): void => {
     for (const listener of listeners) listener()
   }
@@ -242,6 +287,15 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
    */
   const hostBrokersTokens = (): boolean => typeof window !== 'undefined' && typeof window.__pwfabric_getToken === 'function'
 
+  const storedToken = (): string | undefined => {
+    if (hostBrokersTokens()) return undefined
+    try {
+      return sessionStorage.getItem(rtKey) ?? undefined
+    } catch {
+      return undefined // no storage to read: a message of another tab finds nothing here
+    }
+  }
+
   const persistRefreshToken = (s: AuthSession | undefined): void => {
     const rt = s?.token?.refreshToken
     if (!rt) return
@@ -250,42 +304,66 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
       return
     }
     sessionStorage.setItem(rtKey, rt)
+    if (record) tabs.store(record)
   }
 
-  // The other tabs of this app: a rotated refresh token is told to them (see `serially`).
-  const tabs = typeof BroadcastChannel === 'function' ? new BroadcastChannel(`pwapp-auth:${scopeKey}`) : null
-  tabs?.addEventListener('message', (event: MessageEvent) => {
-    const m = event.data as { type?: unknown; from?: unknown; to?: unknown } | null
-    if (!m || m.type !== 'rotated' || typeof m.from !== 'string' || typeof m.to !== 'string') return
-    // Only the tab that still holds the replaced token is the same sign-in:
-    // in its session, or, while it is still booting, in its storage.
+  /** Nothing of a sign-in is left in this tab's storage. */
+  const forgetStored = (): void => {
+    try {
+      sessionStorage.removeItem(rtKey)
+    } catch {
+      /* no storage to reach: what this page holds in memory is still dropped */
+    }
+    tabs.forget()
+  }
+
+  /** The refresh token this page holds: its session's, or while it boots the stored one. */
+  const heldToken = (): string | undefined => (session ? session.token?.refreshToken : storedToken())
+
+  /** Holds `token` from now on, in the session and beside it. */
+  const take = (token: string, next: SignInRecord): void => {
+    record = next
     try {
       if (session?.token) {
-        if (session.token.refreshToken !== m.from) return
-        session = { ...session, token: { ...session.token, refreshToken: m.to } }
+        session = { ...session, token: { ...session.token, refreshToken: token } }
         persistRefreshToken(session)
-      } else if (!hostBrokersTokens() && sessionStorage.getItem(rtKey) === m.from) {
-        sessionStorage.setItem(rtKey, m.to)
+      } else if (!hostBrokersTokens()) {
+        sessionStorage.setItem(rtKey, token)
+        tabs.store(next)
       }
     } catch {
-      /* no storage to read or write: the token is kept in memory */
-    }
-  })
-  /** Tells the other tabs that `from` was replaced by `to`. A host that brokers the tokens keeps them to itself. */
-  const announceRotation = (from: string | undefined, to: string | undefined): void => {
-    if (!from || !to || from === to || hostBrokersTokens()) return
-    try {
-      tabs?.postMessage({ type: 'rotated', from, to })
-    } catch {
-      /* a closed channel: the other tabs renew on their own */
+      /* no storage to write: the token is kept in memory */
     }
   }
 
-  /** The status of the last token request the issuer REFUSED (a 4xx), or 0 when it answered or was not reached. */
-  let lastRefusal = 0
+  // The other tabs of this app (auth-tabs.ts): a rotated token is told to them, a missed one asked for.
+  const tabs = createAuthTabs(scopeKey, {
+    off: hostBrokersTokens,
+    held: () => {
+      const token = heldToken()
+      const of = record ?? tabs.stored()
+      return token && of ? { token, record: of } : undefined
+    },
+    onRotated: (from, to, turn) => {
+      // Only the tab that still holds the replaced token is the same sign-in.
+      if (heldToken() !== from) return
+      const of = record ?? tabs.stored() ?? { ...newSignIn(), at: 0 }
+      take(to, { ...of, turn: turn ?? of.turn + 1 })
+    },
+    onSignedOut: (id) => {
+      if ((record ?? tabs.stored())?.id === id) endSession()
+    },
+  })
+
+  /**
+   * Why the last token request brought nothing: the issuer's error code, or
+   * `refused` for a 4xx that names none; undefined when it answered, or could
+   * not (a network error, a 5xx, a 408 or a 429), which refuses nothing.
+   */
+  let refusal: string | undefined
 
   async function postTokenEndpoint(body: Record<string, string>): Promise<TokenEndpointResponse | null> {
-    lastRefusal = 0
+    refusal = undefined
     try {
       // Resolved here rather than at construction: the endpoints may come from
       // the issuer's discovery document, and building a bridge must not become
@@ -298,8 +376,9 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
         body: new URLSearchParams(body),
       })
       if (!res.ok) {
-        if (res.status >= 400 && res.status < 500) lastRefusal = res.status
-        console.error(`[pwapp] token endpoint ${res.status}:`, (await res.text()).slice(0, 300))
+        const text = await res.text()
+        if (res.status >= 400 && res.status < 500 && res.status !== 408 && res.status !== 429) refusal = errorCodeOf(text) ?? 'refused'
+        console.error(`[pwapp] token endpoint ${res.status}:`, text.slice(0, 300))
         return null
       }
       return (await res.json()) as TokenEndpointResponse
@@ -309,46 +388,116 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
     }
   }
 
-  async function exchangeCode(code: string, verifier: string, redirectUri: string, nonce?: string): Promise<boolean> {
+  async function exchangeCode(code: string, pending: PkcePending): Promise<boolean> {
+    const { silent } = pending
+    // The person signed out in another tab while this one was at the issuer.
+    if (silent && !tabs.stayedSince(silent.at)) return false
     const data = await postTokenEndpoint({
       grant_type: 'authorization_code',
       code,
-      redirect_uri: redirectUri,
+      redirect_uri: pending.redirectUri,
       client_id: auth.clientId,
-      code_verifier: verifier,
+      code_verifier: pending.verifier,
       ...resourceParam(auth.resource),
     })
     if (!data) return false
-    if (!idTokenNonceMatches(data.id_token, nonce)) {
+    if (!idTokenNonceMatches(data.id_token, pending.nonce)) {
       console.error('[pwapp] the ID token does not carry the nonce this sign-in sent; refused')
       return false
     }
     const next = toSession(toAuthToken(data, auth.scopes))
+    // Silently only the person who was signed in comes back: the issuer answers for whoever is signed in there now.
+    if (silent && (!personOf(next) || (await digestOf(silent, personOf(next) as string)) !== silent.who || !tabs.stayedSince(silent.at))) return false
+    record = newSignIn()
     persistRefreshToken(next)
     setSession(next)
+    await noteWho()
     return true
   }
 
-  async function refreshWith(refreshToken: string): Promise<boolean> {
-    const data = await postTokenEndpoint({
-      grant_type: 'refresh_token',
-      refresh_token: refreshToken,
-      client_id: auth.clientId,
-      ...resourceParam(auth.resource),
-    })
-    if (!data) return false
-    // SPA refresh tokens may ROTATE — keep the old one when none returned.
-    const token = toAuthToken({ ...data, refresh_token: data.refresh_token ?? refreshToken }, auth.scopes)
-    const next = toSession(token, session)
+  const personOf = (s: AuthSession | undefined): string | undefined => (s?.user && s.user.id !== 'unknown' ? s.user.id : undefined)
+
+  /** Notes who the sign-in is, once: after the token is safe, never before. */
+  async function noteWho(): Promise<void> {
+    const of = record
+    const sub = personOf(session)
+    if (!of || of.who || !sub || hostBrokersTokens()) return
+    try {
+      const who = await digestOf(of, sub)
+      // Meanwhile another tab may have rotated the token, or the person signed out.
+      if (record?.id !== of.id) return
+      record = { ...record, who }
+      tabs.store(record)
+    } catch {
+      /* no digest here (not a secure context): no silent sign-in later */
+    }
+  }
+
+  /**
+   * The refresh token to send now. This tab may hold a used one: another tab
+   * rotated it unheard, or this page comes back out of the browser's
+   * back/forward cache after the tab went on. The newer one is taken from the
+   * tab's storage, else asked of the other tabs. Undefined when there is a newer
+   * one and nobody hands it over: a token known to be used is NEVER sent, since
+   * an issuer that detects reuse ends the sign-in in every tab.
+   */
+  async function usableToken(): Promise<string | undefined> {
+    const kept = tabs.stored()
+    const keptToken = storedToken()
+    if (record && kept && keptToken && kept.id === record.id && kept.turn > record.turn) take(keptToken, kept)
+    if (record && tabs.behind(record)) {
+      const newer = await tabs.ask(record)
+      if (!newer) return undefined
+      take(newer.token, newer.record)
+    }
+    return heldToken()
+  }
+
+  /** Redeems the refresh token with `params`, and carries the one that replaces it into the session. Runs in {@link serially}. */
+  async function redeem(params: Record<string, string>): Promise<{ readonly data: TokenEndpointResponse; readonly refreshToken: string } | null> {
+    const of = record
+    let sent: string | undefined
+    // Twice at most: refused, and another tab turns out to have rotated the token meanwhile (a browser without locks).
+    for (let turn = 0; turn < 2; turn++) {
+      const refreshToken = await usableToken()
+      if (!refreshToken || refreshToken === sent) {
+        refusal = 'invalid_grant'
+        return null
+      }
+      sent = refreshToken
+      const data = await postTokenEndpoint({ grant_type: 'refresh_token', refresh_token: refreshToken, client_id: auth.clientId, ...params })
+      // Signed out while the issuer answered, here or in another tab: the answer belongs to nobody.
+      if (record?.id !== of?.id || (of && tabs.signedOutOf(of))) {
+        refusal = 'signed_out'
+        return null
+      }
+      if (data) {
+        // An issuer MAY rotate; without a new token the old one stays good.
+        const replaced = data.refresh_token
+        if (!replaced || replaced === refreshToken) return { data, refreshToken }
+        const next = { ...(record ?? newSignIn()), turn: (record?.turn ?? 0) + 1 }
+        take(replaced, next)
+        tabs.rotated(next, refreshToken, replaced)
+        return { data, refreshToken: replaced }
+      }
+      if (refusal !== 'invalid_grant') return null
+    }
+    return null
+  }
+
+  async function renewSession(): Promise<boolean> {
+    const answer = await redeem(resourceParam(auth.resource))
+    if (!answer) return false
+    const next = toSession(toAuthToken({ ...answer.data, refresh_token: answer.refreshToken }, auth.scopes), session)
     persistRefreshToken(next)
     setSession(next)
-    announceRotation(refreshToken, token.refreshToken)
+    await noteWho()
     return true
   }
 
   // Single-flight the silent restore (mirrors that provider's restorePromise
   // guard — a refresh token is single-use, two racing calls would burn it).
-  let restorePromise: Promise<boolean> | null = null
+  let restorePromise: Promise<SignInRecord | undefined> | null = null
 
   // THE DOOR TOKEN IS A SECOND TOKEN, NOT A SECOND SESSION.
   //
@@ -358,16 +507,6 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
   // must keep returning the data token, and a sign-out drops both.
   let doorToken: { readonly value: string; readonly expiresAt: number } | undefined
   let doorPromise: Promise<string | undefined> | null = null
-
-  /** The refresh token was rotated by an answer: keep the new one, without touching the data token. */
-  function adoptRotatedRefreshToken(data: TokenEndpointResponse): void {
-    if (data.refresh_token && session?.token && data.refresh_token !== session.token.refreshToken) {
-      const previous = session.token.refreshToken
-      session = { ...session, token: { ...session.token, refreshToken: data.refresh_token } }
-      persistRefreshToken(session)
-      announceRotation(previous, data.refresh_token)
-    }
-  }
 
   // EVERY REDEMPTION OF THE REFRESH TOKEN RUNS ONE AT A TIME. An issuer that
   // rotates refresh tokens retires the one it was given, so two requests for
@@ -381,7 +520,8 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
   // app takes one lock (the Web Locks API) around a redemption, and a tab that
   // rotates the token tells the others (BroadcastChannel); a tab still holding
   // the token it replaced takes the new one. A tab of another sign-in holds
-  // another token and ignores the message.
+  // another token and ignores the message. A tab that was not there to hear it
+  // finds the note (auth-tabs.ts) and asks, inside its turn.
   let redeemChain: Promise<unknown> = Promise.resolve()
   const lockName = `pwapp-auth:${scopeKey}`
   const locks = typeof navigator !== 'undefined' ? (navigator as { locks?: { request<T>(name: string, task: () => Promise<T>): Promise<T> } }).locks : undefined
@@ -404,20 +544,10 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
 
   async function redeemDoorToken(scope: string): Promise<string | undefined> {
     return serially(async () => {
-      const refreshToken = session?.token?.refreshToken
-      if (!refreshToken) return undefined
-      const data = await postTokenEndpoint({
-        grant_type: 'refresh_token',
-        refresh_token: refreshToken,
-        client_id: auth.clientId,
-        scope,
-      })
-      if (!data) return undefined
-      doorToken = { value: data.access_token, expiresAt: Date.now() + (data.expires_in ?? 3600) * 1000 }
-      // An issuer may rotate the refresh token on every redemption. Carry the
-      // new one into the session, so the data token's own renewal does not
-      // fail on a retired credential.
-      adoptRotatedRefreshToken(data)
+      if (!session?.token?.refreshToken) return undefined
+      const answer = await redeem({ scope })
+      if (!answer) return undefined
+      doorToken = { value: answer.data.access_token, expiresAt: Date.now() + (answer.data.expires_in ?? 3600) * 1000 }
       return doorToken.value
     })
   }
@@ -439,7 +569,8 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
 
   /** The visitor can no longer be kept signed in: back to the sign-in button. */
   function endSession(): void {
-    sessionStorage.removeItem(rtKey)
+    forgetStored()
+    record = undefined
     restorePromise = null
     doorToken = undefined
     doorPromise = null
@@ -453,24 +584,17 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
       const kept = resourceTokens.get(resource)
       if (kept && kept.expiresAt - SKEW_MS > Date.now()) return kept.value
       if (!session) return undefined
-      const refreshToken = session.token?.refreshToken
-      if (!refreshToken) {
+      if (!session.token?.refreshToken) {
         endSession()
         return undefined
       }
-      const data = await postTokenEndpoint({
-        grant_type: 'refresh_token',
-        refresh_token: refreshToken,
-        client_id: auth.clientId,
-        resource,
-      })
-      if (!data) {
-        if (lastRefusal !== 0) endSession()
+      const answer = await redeem({ resource })
+      if (!answer) {
+        if (refusal) endSession()
         return undefined
       }
-      resourceTokens.set(resource, { value: data.access_token, expiresAt: Date.now() + (data.expires_in ?? 3600) * 1000 })
-      adoptRotatedRefreshToken(data)
-      return data.access_token
+      resourceTokens.set(resource, { value: answer.data.access_token, expiresAt: Date.now() + (answer.data.expires_in ?? 3600) * 1000 })
+      return answer.data.access_token
     })
   }
 
@@ -485,6 +609,90 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
       resourcePromises.set(resource, pending)
     }
     return pending
+  }
+
+  /**
+   * The session of the stored refresh token. Answers the sign-in that was
+   * refused (`invalid_grant`), for {@link silently} to stand in for; undefined
+   * in every other case.
+   */
+  async function restore(): Promise<SignInRecord | undefined> {
+    if (session || !storedToken()) return undefined
+    const of = tabs.stored() ?? { ...newSignIn(), at: 0 }
+    record = of
+    // Signed out in another tab while this one slept.
+    if (tabs.signedOutOf(of)) {
+      endSession()
+      return undefined
+    }
+    if (await renewSession()) return undefined
+    // A page that is being left ends here too: what is stored is the next page's.
+    if (!refusal) {
+      setError(say('bridge.issuerUnreachable'))
+      whenOnline()
+      return undefined
+    }
+    const wasRefused = refusal === 'invalid_grant'
+    forgetStored()
+    record = undefined
+    return wasRefused ? of : undefined
+  }
+
+  /**
+   * Tries again when the browser says it is online. It says so a moment before
+   * a request gets through, so more than once; then at the next time it says it.
+   */
+  let awaitingOnline = false
+  function whenOnline(): void {
+    if (awaitingOnline) return
+    awaitingOnline = true
+    const again = async (): Promise<void> => {
+      for (const wait of ONLINE_TRIES_AFTER_MS) {
+        await new Promise((resolve) => setTimeout(resolve, wait))
+        await serially(restore)
+        if (session || !storedToken()) break
+      }
+      awaitingOnline = false
+      if (!session && storedToken()) whenOnline()
+    }
+    globalThis.addEventListener?.('online', () => void again(), { once: true })
+  }
+
+  /** Leaves for the issuer with `prompt=none`, in place of the sign-in `of`; returns when that is not done (see {@link AuthBridge.init}). */
+  async function silently(of: SignInRecord): Promise<void> {
+    if (!of.who || !auth.scopes?.includes('openid') || !tabs.stayedSince(of.at)) return
+    if (isLoopbackHost(location.hostname) || (typeof window !== 'undefined' && window.top !== window.self)) return
+    let authorizeUrl: string
+    try {
+      authorizeUrl = (await resolveEndpoints(auth)).authorizeUrl
+    } catch {
+      return
+    }
+    if (asksOfThePerson(authorizeUrl)) return
+    const request = await authorizeRequest(authorizeUrl, { id: of.id, at: of.at, who: of.who })
+    // In place of this page: Back does not lead to it, and the person comes back to where they were.
+    location.replace(request)
+    await new Promise((resolve) => setTimeout(resolve, SILENT_LEAVES_WITHIN_MS))
+    // The issuer does not answer: the page is shown after all, and stays.
+    if (typeof window !== 'undefined') window.stop?.()
+    sessionStorage.removeItem(pendingKey)
+  }
+
+  /** Writes the pending record of a sign-in and returns the address that starts it. */
+  async function authorizeRequest(authorizeUrl: string, silent?: PkcePending['silent'], uiLocales?: string): Promise<string> {
+    const verifier = generateCodeVerifier()
+    const state = generateCodeVerifier().slice(0, 32)
+    const nonce = generateCodeVerifier().slice(0, 32)
+    const challenge = await generateCodeChallenge(verifier)
+    // The redirect target is the app BASE (options.redirectUri) — one
+    // registered SPA redirect URI per app even under the path router,
+    // where every page has its own pathname. `returnTo` brings the user
+    // back to the page they pressed "Sign in" on. Without options the
+    // shell's own location is the target (hash-router-era behavior).
+    const redirectUri = options?.redirectUri ?? location.origin + location.pathname
+    const returnTo = location.pathname + location.search + location.hash
+    savePendingPkce(sessionStorage, pendingKey, { state, verifier, redirectUri, returnTo, nonce, ...(silent ? { silent } : {}) })
+    return buildAuthorizeUrl(auth, { challenge, state, redirectUri, authorizeUrl, nonce, ...(uiLocales ? { uiLocales } : {}), ...(silent ? { silent: true } : {}) })
   }
 
   return {
@@ -502,11 +710,17 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
       const params = new URLSearchParams(location.search)
       const code = params.get('code')
       const state = params.get('state')
+      // A silent sign-in that came back with anything but a code: signed out, with nothing to say about it.
+      if (!code && state && pendingIsSilent(sessionStorage, pendingKey, state)) {
+        const pending = takePendingPkce(sessionStorage, pendingKey, state)
+        history.replaceState(null, '', pending?.returnTo ?? location.pathname + location.hash)
+        return
+      }
       if (code && state) {
         const pending = takePendingPkce(sessionStorage, pendingKey, state)
         if (pending) {
-          const exchanged = await exchangeCode(code, pending.verifier, pending.redirectUri, pending.nonce)
-          if (!exchanged) {
+          const exchanged = await exchangeCode(code, pending)
+          if (!exchanged && !pending.silent) {
             setError(say('bridge.exchangeFailed'))
           }
           // Restore the page login started from (the redirect landed on the
@@ -522,37 +736,22 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
 
       // 2) Silent restore from a persisted refresh token — no user prompt.
       if (hostBrokersTokens()) {
-        sessionStorage.removeItem(rtKey)
+        forgetStored()
         return
       }
       if (!sessionStorage.getItem(rtKey)) return
       // The token is read when this tab's turn comes, not before: a duplicated
       // tab booting beside its twin finds the token the twin just rotated.
-      if (!restorePromise)
-        restorePromise = serially(() => {
-          const storedRt = sessionStorage.getItem(rtKey)
-          return storedRt ? refreshWith(storedRt) : Promise.resolve(false)
-        })
-      const ok = await restorePromise
+      restorePromise ??= serially(restore)
+      const refused = await restorePromise
       restorePromise = null
-      if (!ok) sessionStorage.removeItem(rtKey) // stale/expired → back to the login button
+      if (refused) await silently(refused)
     },
 
     loginWithPkce(): void {
       setError(undefined) // a fresh attempt clears the previous failure
       const uiLocales = options?.locale?.()
       void (async () => {
-        const verifier = generateCodeVerifier()
-        const state = generateCodeVerifier().slice(0, 32)
-        const nonce = generateCodeVerifier().slice(0, 32)
-        const challenge = await generateCodeChallenge(verifier)
-        // The redirect target is the app BASE (options.redirectUri) — one
-        // registered SPA redirect URI per app even under the path router,
-        // where every page has its own pathname. `returnTo` brings the user
-        // back to the page they pressed "Sign in" on. Without options the
-        // shell's own location is the target (hash-router-era behavior).
-        const redirectUri = options?.redirectUri ?? location.origin + location.pathname
-        const returnTo = location.pathname + location.search + location.hash
         // The issuer is asked BEFORE the pending record is written: a failed
         // lookup must not leave a verifier in storage that no redirect will
         // ever come back to consume.
@@ -564,19 +763,14 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
           setError(say('bridge.issuerUnreachable'))
           return
         }
-        savePendingPkce(sessionStorage, pendingKey, { state, verifier, redirectUri, returnTo, nonce })
-        location.assign(buildAuthorizeUrl(auth, { challenge, state, redirectUri, authorizeUrl, nonce, ...(uiLocales ? { uiLocales } : {}) }))
+        location.assign(await authorizeRequest(authorizeUrl, undefined, uiLocales))
       })()
     },
 
     logout(): void {
-      sessionStorage.removeItem(rtKey)
-      restorePromise = null
-      doorToken = undefined
-      doorPromise = null
-      resourceTokens.clear()
-      resourcePromises.clear()
-      setSession(undefined)
+      // Before anything is dropped: the other tabs of this sign-in end theirs, and none signs in again by itself.
+      tabs.signedOut(record ?? tabs.stored())
+      endSession()
     },
     async getDoorToken(): Promise<string | undefined> {
       const scope = doorScopeOf(auth)
@@ -618,7 +812,11 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
         const now = session?.token
         if (!now) return false
         if (now.expiresAt - 30_000 > Date.now()) return true
-        return now.refreshToken ? refreshWith(now.refreshToken) : false
+        if (!now.refreshToken) return false
+        if (await renewSession()) return true
+        // Refused in the middle of a visit: signed out, in place. Never a redirect here.
+        if (refusal) endSession()
+        return false
       })
       return renewed ? session?.token?.accessToken : undefined
     },

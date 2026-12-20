@@ -1509,7 +1509,11 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
   })
 
   if (bridge) {
+    let signedIn = Boolean(bridge.session)
     const unsubscribe = bridge.subscribe(() => {
+      // Signed out from outside this page (another tab, the issuer): the rows read as that person go too.
+      if (signedIn && !bridge?.session) dataCache.clear()
+      signedIn = Boolean(bridge?.session)
       connectorCache.clear() // token identity changed — drop per-session caches
       // The mirrored declared engines closed over the old token; rebuild the
       // registry from the bundled bindings and let the next route mirror anew.

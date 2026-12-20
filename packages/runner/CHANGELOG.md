@@ -8,6 +8,13 @@
 - The sign-in wall does not take focus on the first load inside a frame the visitor has not touched: the browser refused it ("focus-without-user-activation is not allowed"). It does once they have, and on a page of its own; a navigation moves the focus as before.
 - `context.alternates` keeps the address's query and fragment: switching the language on `/unit/?id=7` lost the record, and a list its filter. It follows what the page writes into its address. The language suggestion's link does the same.
 - After a change of the query that the page does not read (`?utm_source=`), the page on screen counted as left: it no longer wrote its address, its title or a missing record.
+- **An external issuer that rotates refresh tokens no longer signs people out by accident.** Every full load renews the session (the access token is never stored), and two things went wrong:
+  - A tab that loaded while another tab of the same sign-in renewed had no way to hear of the new token, and sent the used one; the issuer then ended the sign-in in both. A tab now finds that its token was used and asks the other tabs for the new one; a used token is not sent. For every app, also one with `prompt=login`.
+  - A page left while its renewal was under way lost the new token. The next page now makes one silent sign-in, a full redirect with `prompt=none`, and comes back to the same page, query and fragment. Never when the app's `authorizeUrl` names a `prompt` or a `max_age` (such an app still shows the person as signed out), after a sign-out in any tab, on a loopback address, in a frame, without the `openid` scope, or in the middle of a visit. Any other answer than a code is the signed-out page, once.
+- Signing out in one tab signs out the other tabs of the same sign-in. A separate sign-in in another window stays.
+- An issuer that cannot be reached is no sign-out: the refresh token is kept, the page says `bridge.issuerUnreachable`, and the next load or the returning network restores the session. The token was removed.
+- A refused renewal in the middle of a visit ends the session, where requests went out without a token; and the rows read as the person who was signed in are dropped whenever a session ends from outside the page.
+- `localStorage` holds two notes for this, without a token or anything about the person: `pwapp_pkce_turns:…` and `pwapp_pkce_out:…`.
 
 ## 5.1.0
 

@@ -634,6 +634,20 @@ describe('an app that owns the page', () => {
   })
 })
 
+it('a session that ends from outside the page takes the rows read as that person with it', async () => {
+  const listeners = new Set<() => void>()
+  const person = { session: { user: { id: 'u' } } as unknown, lastError: undefined, init: async () => undefined, loginWithPkce: () => undefined, logout: () => undefined, getAccessToken: async () => undefined, getDoorToken: async () => undefined, subscribe: (l: () => void) => (listeners.add(l), () => listeners.delete(l)) }
+  await boot(baseFiles(), { session: person as never })
+  await vi.waitFor(() => expect(draws.length).toBe(1))
+  const cache = draws[0]?.options['dataCache'] as { get(k: string): unknown; set(k: string, v: unknown): void }
+  cache.set('orders', [{ id: 1 }])
+  for (const l of listeners) l() // a renewal: still the same person
+  expect(cache.get('orders')).toEqual([{ id: 1 }])
+  person.session = undefined // signed out in another tab, or by the issuer
+  for (const l of listeners) l()
+  expect(cache.get('orders')).toBeUndefined()
+})
+
 describe('who may come in', () => {
   const door = {
     provider: 'password',

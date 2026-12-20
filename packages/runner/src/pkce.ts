@@ -193,6 +193,8 @@ export function buildAuthorizeUrl(
     readonly nonce?: string
     /** The locale the page is drawn in (BCP 47), for the issuer's own pages (OpenID Connect `ui_locales`). */
     readonly uiLocales?: string
+    /** A silent sign-in: the issuer answers at once, or says it cannot. Only for an address that {@link asksOfThePerson} nothing. */
+    readonly silent?: boolean
   }
 ): string {
   const url = new URL(params.authorizeUrl)
@@ -215,7 +217,19 @@ export function buildAuthorizeUrl(
   // The issuer's pages in the language the visitor reads. An authorize address
   // that names `ui_locales` itself is the author's choice, and kept.
   if (params.uiLocales && !url.searchParams.has('ui_locales')) url.searchParams.set('ui_locales', params.uiLocales)
+  if (params.silent && !asksOfThePerson(params.authorizeUrl)) url.searchParams.set('prompt', 'none')
   return url.toString()
+}
+
+/**
+ * Whether the app's own authorize address says how the issuer treats the
+ * person: `prompt` (`login`: a shared computer never opens the last person's
+ * account) or `max_age`. That is the app's decision, kept as written: nothing
+ * replaces it, takes it out or adds to it, and no silent sign-in is tried.
+ */
+export function asksOfThePerson(authorizeUrl: string): boolean {
+  const query = new URL(authorizeUrl).searchParams
+  return query.has('prompt') || query.has('max_age')
 }
 
 // ============================================================
@@ -236,6 +250,22 @@ export interface PkcePending {
   readonly returnTo?: string
   /** The `nonce` the authorize request carried; the ID token must echo it. */
   readonly nonce?: string
+  /**
+   * A sign-in the runner started by itself (`prompt=none`), for the sign-in it
+   * stands in for: its id, when the person signed in, and the digest of who
+   * (auth-tabs.ts). Its failure is no error the visitor is told of.
+   */
+  readonly silent?: { readonly id: string; readonly at: number; readonly who: string }
+}
+
+/** Whether the pending record for `state` is a silent sign-in's. Reads it, takes nothing. */
+export function pendingIsSilent(storage: KeyValueStorage, key: string, state: string): boolean {
+  try {
+    const pending = JSON.parse(storage.getItem(key) ?? 'null') as PkcePending | null
+    return pending?.state === state && pending.silent !== undefined
+  } catch {
+    return false
+  }
 }
 
 export function savePendingPkce(storage: KeyValueStorage, key: string, pending: PkcePending): void {
