@@ -1481,19 +1481,29 @@ function useSurfaceData(
 
   // ---- Another page in the same mount (`pageKey`) ----
   // The blocks both pages draw — an app layout's (receipt §4) — stay mounted;
-  // the page's own state starts from its seeds, as on a fresh mount, and the
-  // rows of a source the page still declares (the layout's) are kept: the
-  // fetch effect asks only for the sources whose request is new.
+  // the page's own state starts from its seeds, as on a fresh mount, and so do
+  // its sources, but for one whose request is the one last asked (the layout's,
+  // or one two pages declare alike): it is kept as it is, settled or on its
+  // way. The seed the cache holds for it is marked loading for a fetch that
+  // will not come, and a source of the same id with another request must not
+  // show the last page's rows. The fetch effect asks only for the sources
+  // whose request is new.
   const [shownPage, setShownPage] = React.useState(pageKey)
   if (shownPage !== pageKey) {
     setShownPage(pageKey)
-    setSurfaceState(seedState())
+    const seededState = seedState()
+    setSurfaceState(seededState)
     setLastAppliedInitialState(initialState)
-    const declared = new Set((dataSources ?? []).map((source) => source.id))
+    const asked = requestKeysRef.current
+    const same = (dataSources ?? []).filter((source) => requestKeyOf(source, seededState, me, signedIn, scopeOfRef.current(source)) === asked[source.id])
     const seeded = seedSourceData()
     setSourceData((prev) => {
       const next: Record<string, SourceData> = { ...seeded }
-      for (const [id, entry] of Object.entries(prev)) if (declared.has(id) && next[id] === undefined && entry.idle !== true) next[id] = entry
+      for (const { id } of same) {
+        const entry = prev[id]
+        if (entry !== undefined) next[id] = entry
+        else delete next[id]
+      }
       return next
     })
     setInitialLoaded(false)

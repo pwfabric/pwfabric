@@ -169,11 +169,13 @@ export function useNotFoundReport(
   address: SurfaceAddress | undefined,
   interactionMode: BlockInteractionMode
 ): void {
-  const reported = React.useRef(false)
+  // Once per page, and a page's address is its own object: a mount kept from
+  // one page to the next reports the next one's missing record too.
+  const reported = React.useRef<SurfaceAddress | null>(null)
   const missing = pageRecordIsMissing(sources, expression)
   React.useEffect(() => {
-    if (!missing || reported.current || !address || interactionMode === 'inert') return
-    reported.current = true
+    if (!missing || !address || reported.current === address || interactionMode === 'inert') return
+    reported.current = address
     address.notFound()
   }, [missing, address, interactionMode])
 }
