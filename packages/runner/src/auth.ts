@@ -411,10 +411,45 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
     }
   }
 
-  async function exchangeCode(code: string, pending: PkcePending): Promise<boolean> {
+  /**
+   * Signs in with the code a redirect brought back.
+   *
+   * THE SIGN-IN HAS ITS ID BEFORE THE ISSUER IS ASKED, here and in the tab's
+   * storage, in place of the one before. The answer may come long after, to a
+   * page whose person has signed out, or that was left and comes back out of
+   * the back/forward cache after somebody else signed in: it counts only while
+   * this is still the tab's sign-in.
+   */
+  async function exchangeCode(code: string, pending: PkcePending): Promise<void> {
     const { silent } = pending
     // The person signed out in another tab while this one was at the issuer.
-    if (silent && !tabs.stayed(silent)) return false
+    if (silent && !tabs.stayed(silent)) return
+    // A silent one goes on, in this tab and in those that share it: one id, so a sign-out anywhere still ends it everywhere.
+    const of: SignInRecord = silent ?? { ...newSignIn(), ...tabs.reserve() }
+    forgetStored()
+    record = of
+    if (!hostBrokersTokens()) tabs.store(of)
+    // Without a storage that keeps it, the page's memory alone decides.
+    const noted = tabs.stored()?.id === of.id
+    const isCurrent = (): boolean => record?.id === of.id && (!noted || tabs.stored()?.id === of.id) && (silent ? tabs.stayed(of) : !tabs.ended(of))
+    const next = await askForCode(code, pending)
+    const samePerson = next !== undefined && (!silent || (await isSamePerson(silent, next.token)))
+    const current = isCurrent()
+    if (!next || !samePerson || !current) {
+      if (tabs.stored()?.id === of.id) forgetStored()
+      if (record?.id === of.id) record = undefined
+      setError(current && !silent ? say('bridge.exchangeFailed') : undefined)
+      return
+    }
+    if (silent) record = { ...of, turn: Math.max(of.turn, tabs.turnOf(of.id)) + 1 }
+    persistRefreshToken(next)
+    if (silent && next.token?.refreshToken) tabs.renewed(record as SignInRecord, next.token.refreshToken)
+    setSession(next)
+    await noteWho()
+  }
+
+  /** The session the issuer gives for a code; undefined when it gives none, or one that is not for this request. */
+  async function askForCode(code: string, pending: PkcePending): Promise<AuthSession | undefined> {
     const data = await postTokenEndpoint({
       grant_type: 'authorization_code',
       code,
@@ -423,26 +458,12 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
       code_verifier: pending.verifier,
       ...resourceParam(auth.resource),
     })
-    if (!data) return false
+    if (!data) return undefined
     if (!idTokenNonceMatches(data.id_token, pending.nonce)) {
       console.error('[pwapp] the ID token does not carry the nonce this sign-in sent; refused')
-      return false
+      return undefined
     }
-    const next = toSession(toAuthToken(data, auth.scopes))
-    // Silently only the person who was signed in comes back: the issuer answers for whoever is signed in there now.
-    if (silent && (!(await isSamePerson(silent, next.token)) || !tabs.stayed(silent))) return false
-    if (silent) {
-      // The sign-in goes on, in this tab and in those that share it: one id, so a sign-out anywhere still ends it everywhere.
-      record = { ...silent, turn: Math.max(silent.turn, tabs.turnOf(silent.id)) + 1 }
-      persistRefreshToken(next)
-      if (next.token?.refreshToken) tabs.renewed(record, next.token.refreshToken)
-    } else {
-      record = { ...newSignIn(), ...tabs.reserve() }
-      persistRefreshToken(next)
-    }
-    setSession(next)
-    await noteWho()
-    return true
+    return toSession(toAuthToken(data, auth.scopes))
   }
 
   /** Whether a redemption's answer is the person's who is signed in: a token of somebody else's sign-in may have got in. True when it does not say. */
@@ -822,7 +843,7 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
         // the code is exchanged: a slow issuer does not hold the page back.
         // Fallback: clean the query string, keep path + hash so the router routes.
         comeBackTo(pending.returnTo ?? location.pathname + location.hash)
-        if (!(await exchangeCode(code, pending))) setError(pending.silent ? undefined : say('bridge.exchangeFailed'))
+        await exchangeCode(code, pending)
         return
       }
       console.error('[pwapp] auth callback ignored — no matching PKCE state (stale or replayed)')

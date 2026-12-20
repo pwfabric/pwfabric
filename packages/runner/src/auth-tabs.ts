@@ -153,8 +153,13 @@ export interface AuthTabs {
   /** Whether the person signed out of this very sign-in, in any tab. What ends a visit. */
   signedOutOf(record: SignInRecord): boolean
   /**
-   * Whether a page that starts, or wakes up, may no longer go on with this sign-in: signed out of, or the note that
-   * would say so is gone or another one. Such a page heard nothing: only the storage counts, and what it knew is dropped.
+   * Whether an answer, or a page, that comes late finds this sign-in over: signed out of, so many sign-outs ago that
+   * the note no longer names it, or begun with another note than the one there is.
+   */
+  ended(record: SignInRecord): boolean
+  /**
+   * Whether a page that starts, or wakes up, may no longer go on with this sign-in: it has ended, or the note that
+   * would say so is gone. Such a page heard nothing: only the storage counts, and what it knew is dropped.
    */
   over(record: SignInRecord | undefined): boolean
   /** Whether the person is known not to have signed out of the app, in any tab and of any sign-in, since this one began. */
@@ -275,6 +280,13 @@ export function createAuthTabs(
     writeJson(storageOf('localStorage'), turnsKey, Object.fromEntries([[shortOf(record.id), [record.turn, Date.now()]], ...kept]), TURNS_ROOM)
   }
 
+  const ended = (record: SignInRecord): boolean => {
+    const now = note()
+    if (!now) return false
+    if (now.of.includes(shortOf(record.id))) return true
+    return record.mark !== undefined && (now.mark !== record.mark || now.count - (record.outs ?? 0) >= MAX_NOTED)
+  }
+
   return {
     stored() {
       const r = readJson(storageOf('sessionStorage'), recordKey)
@@ -328,13 +340,12 @@ export function createAuthTabs(
       return readNote() || writeNote(now) ? { mark: now.mark, outs: now.count } : {}
     },
     keep,
+    ended,
     signedOutOf: (record) => (note() ?? known)?.of.includes(shortOf(record.id)) === true,
     over(record) {
       known = undefined
       const now = note()
-      if (!record) return false
-      if (now?.of.includes(shortOf(record.id))) return true
-      return record.mark !== undefined && now?.mark !== record.mark
+      return record !== undefined && (ended(record) || (record.mark !== undefined && !now))
     },
     stayed(record) {
       const now = note()

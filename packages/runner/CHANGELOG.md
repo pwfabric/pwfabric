@@ -15,7 +15,8 @@
 - **An `authorizeUrl` stated without a `tokenUrl` is used.** The issuer's discovery document replaced both, so an app's own `?prompt=login` was lost without a word. Each stated endpoint wins by itself.
 - The rows kept for a page's first frame belong to the person they were read as. A sign-out found only at the next page start, or somebody else signing in, showed the last person's rows for a moment; an answer still on its way could keep them after a sign-out; and in an app with a layout they stayed drawn. Signing in or out now draws the page anew.
 - An issuer that is slow or hangs no longer keeps the page blank: the page is drawn after ten seconds at the latest, in a waiting tab too, and the session comes to it when the issuer answers. A request is given up after thirty seconds, so that the other tabs have their turn; it held every tab of the app.
-- A renewal of the same person, or a word about the issuer, no longer draws the page anew: it emptied a form in a page without a layout.
+- A renewal of the same person, or a word about the issuer, no longer draws the page anew: it emptied a form in a page without a layout. One that gives or takes a role does, in an app with a layout too, and the rows read before go.
+- A code exchange that is answered after the person signed out, or after somebody else signed in, in the same tab, signs nobody in; and a sign-in takes the place of the one before when it begins, so a reload before the answer does not bring the last person back.
 - When the page that follows a sign-out cannot be fetched, `onError` hears of it and the not-found page is shown; the page stayed empty.
 - A page at an address that starts with two slashes no longer stays blank after a sign-in.
 - Signing out in one tab signs out the other tabs of the same sign-in. A separate sign-in in another window stays.

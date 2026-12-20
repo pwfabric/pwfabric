@@ -593,6 +593,16 @@ describe('the note of a sign-out', () => {
       expect([sent, went]).toEqual([[], []])
     }
   })
+  it('names the last twenty: a sign-in ended before those is over too', async () => {
+    const auth = app()
+    const a = await signIn(auth)
+    const asleep = copyOf(g.sessionStorage as Storage)
+    a.logout()
+    for (let i = 0; i < 20; i++) (await signIn(auth)).logout()
+    g.sessionStorage = asleep
+    expect((await load(auth)).bridge.session).toBeUndefined()
+    expect([sent, went]).toEqual([[], []])
+  })
   it('emptied by the app in the middle of a visit ends nothing, and the next page finds it again', async () => {
     const auth = app()
     const key = `pwapp_pkce_out:${authScopeKey(auth)}`
@@ -718,6 +728,80 @@ describe('a page that must not stay blank', () => {
     slow.answer()
     await until(() => bridge?.session !== undefined)
     expect(bridge?.session).toBeDefined()
+  })
+
+  /** A page back from the issuer whose code is being exchanged; `answer` lets the issuer's answer through. */
+  const exchanging = async (auth: PwappAuth): Promise<{ bridge: AuthBridge; done: Promise<void>; answer: () => void }> => {
+    createAuthBridge(auth).loginWithPkce()
+    await vi.waitFor(() => expect(assigned).toHaveLength(1))
+    const slow = slowly()
+    at(`/?code=c&state=${(assigned.pop() as URL).searchParams.get('state')}`)
+    const bridge = createAuthBridge(auth, { messages: ((id: string) => id) as never })
+    const done = bridge.init()
+    await vi.waitFor(() => expect(slow.asked()).toBe(1))
+    g.fetch = vi.fn(issuer)
+    return { bridge, done, answer: slow.answer }
+  }
+
+  it('a sign-in signed out of before its answer comes signs nobody in', async () => {
+    const auth = app()
+    const late = await exchanging(auth)
+    late.bridge.logout()
+    late.answer()
+    await late.done
+    expect([late.bridge.session, late.bridge.lastError, token(auth)]).toEqual([undefined, undefined, null])
+    expect((await load(auth)).bridge.session).toBeUndefined()
+  })
+
+  it('a sign-in answered after somebody else signed in in the same tab leaves theirs alone', async () => {
+    const auth = app()
+    const late = await exchanging(auth)
+    person = 'bob'
+    await signIn(auth)
+    const bobs = token(auth)
+    late.answer()
+    await late.done
+    expect([late.bridge.session, late.bridge.lastError, token(auth)]).toEqual([undefined, undefined, bobs])
+    expect((await load(auth)).bridge.session?.user?.id).toBe('bob')
+  })
+
+  it('a silent sign-in answered after somebody else signed in in the same tab leaves theirs alone', async () => {
+    const auth = app()
+    await signIn(auth)
+    leaveDuringRenewal(auth)
+    await load(auth)
+    const slow = slowly()
+    const late = comeBack(auth, went[0] as URL, 'code=c')
+    await vi.waitFor(() => expect(slow.asked()).toBe(1))
+    g.fetch = vi.fn(issuer)
+    person = 'bob'
+    await signIn(auth)
+    const bobs = token(auth)
+    slow.answer()
+    expect([(await late).session, token(auth)]).toEqual([undefined, bobs])
+  })
+
+  it('a reload before the answer is the plain signed-out page: not the last person, no error, no silent try', async () => {
+    const auth = app()
+    await signIn(auth) // ada's token is kept
+    person = 'bob'
+    const late = await exchanging(auth)
+    sent = []
+    const { bridge } = await load(auth)
+    expect([bridge.session, bridge.lastError, token(auth), sent, went]).toEqual([undefined, undefined, null, [], []])
+    late.answer()
+    await late.done
+  })
+
+  it('a refused exchange says so and leaves nothing of the sign-in', async () => {
+    const auth = app()
+    createAuthBridge(auth).loginWithPkce()
+    await vi.waitFor(() => expect(assigned).toHaveLength(1))
+    g.fetch = vi.fn(async () => answer(400, { error: 'invalid_grant' }))
+    at(`/?code=c&state=${(assigned.pop() as URL).searchParams.get('state')}`)
+    const bridge = createAuthBridge(auth, { messages: ((id: string) => id) as never })
+    await bridge.init()
+    expect([bridge.session, bridge.lastError, token(auth), (g.sessionStorage as Storage).getItem(`pwapp_pkce_signin:${authScopeKey(auth)}`)]).toEqual([undefined, 'bridge.exchangeFailed', null, null])
   })
 
   it('an issuer that hangs: given up after thirty seconds, the token kept, and the next tab has its turn', async () => {
