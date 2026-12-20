@@ -72,6 +72,17 @@ equivalent yet, so the Lit blocks do the closest honest thing:
   `[data-pw-fill] > :not(style)` and `[data-block-wrapper]:empty` rules reach
   the host, not the block; `HOST_CSS` in lit-kit restates them for the block.
 
+## Changes
+
+Newest first.
+
+### Unreleased
+
+- `form`: the submit button takes the theme's button shadow (`--pw-shadow-button`), as `button` does.
+- `progress` (bar and ring): the track is a 12% wash of the text ink in place of the border colour, which is near-black in some themes.
+
+Both follow foundation 4.3.0.
+
 ## Tests
 
 `test/` renders the blocks through the engine's renderer

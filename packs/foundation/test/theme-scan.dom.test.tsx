@@ -15,7 +15,9 @@ import { SkeletonBlock } from '../atoms/blocks/data/skeleton/component.js'
 import { ProgressBlock } from '../atoms/blocks/data/progress/component.js'
 import { TableOfContentsBlock } from '../atoms/blocks/layout/table-of-contents/component.js'
 import { ContainerBlock } from '../atoms/blocks/layout/container/component.js'
-import { barLabelStyle, QUIET_GROUND } from '../atoms/lib/_shared-utils.js'
+import { ToggleBlock } from '../atoms/blocks/form/toggle/component.js'
+import { AvatarBlock } from '../atoms/blocks/control/avatar/component.js'
+import { barLabelStyle, CONTROL_BORDER, QUIET_GROUND } from '../atoms/lib/_shared-utils.js'
 import { applied } from '../../test-support/applied-props.js'
 
 afterEach(() => {
@@ -133,6 +135,29 @@ describe('loading bars and tracks lie on a quiet ground, never the border colour
     expect(html).toContain(QUIET_GROUND)
     expect(html).not.toContain('--pw-color-border')
   })
+})
+
+describe('toggle: off is hollow, on is filled', () => {
+  const track = (checked: boolean): HTMLElement =>
+    mount(ToggleBlock, 'toggle', { label: 'Digest', checked }).querySelector<HTMLElement>('[data-pw-switch-track]')!
+  it('off: a quiet ground, the 3:1 control edge and a knob in the muted ink', () => {
+    const t = track(false)
+    expect(t.getAttribute('style')).toContain(`background-color: ${QUIET_GROUND}`)
+    expect(t.getAttribute('style')).toContain(`inset 0 0 0 1px ${CONTROL_BORDER}`)
+    expect((t.firstElementChild as HTMLElement).style.backgroundColor).toBe('var(--pw-color-text-muted)')
+  })
+  it('on: the brand, with the card-coloured knob', () => {
+    const t = track(true)
+    expect(t.style.backgroundColor).toBe('var(--pw-color-primary)')
+    expect(t.style.boxShadow).toBe('')
+    expect((t.firstElementChild as HTMLElement).style.backgroundColor).toBe('var(--pw-color-card)')
+  })
+})
+
+it('avatar: with no name the figure lies on the quiet ground, drawn once', () => {
+  const html = mount(AvatarBlock, 'avatar', {}).innerHTML
+  expect(html).not.toContain('--pw-color-border')
+  expect(html.split(QUIET_GROUND)).toHaveLength(2)
 })
 
 it('table-of-contents: the line height grows with the text', () => {

@@ -68,6 +68,8 @@ Look faults found by placing the blocks in forty themes. No prop or name changed
 - `segmented-control` `wrap: false`: the row scrolls and its pills keep their width and one line (they were squeezed and broke their words). In both forms the control no longer holds the page at the width of its pills on one line.
 - `form`: the submit button takes the theme's button shadow (`--pw-shadow-button`), as `button` does. foundation-lit's `form` too.
 - `skeleton` and `progress` (bar and ring): the ground is a 12% wash of the text ink in place of the border colour, which is near-black in some themes. In a theme with a soft border colour the two are almost the same; a saturated one is replaced by a neutral. foundation-lit's `progress` too.
+- `toggle`: off is hollow, a quiet ground inside the control edge (3:1 on the page and on a card) with a knob in the muted ink. Filled with the border colour, off looked on in a theme with near-black edges and was hardly visible in a soft one. On is unchanged.
+- `avatar` with no name and no picture: its ground is the same quiet wash in place of the border colour, which hid the figure in a theme with near-black edges.
 - `table-of-contents`: the `lineHeight` token's default is `max(20px, 1.4em)` (was `20px`), so wrapped lines do not overlap at 200% text. Unchanged up to 14px text.
 - `container`: a box that is only a rule (an edge such as `borderTop` in `style`, with no ground, whole border or shadow) has square ends instead of the theme's corners. `borderRadius` still wins.
 

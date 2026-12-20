@@ -1,7 +1,7 @@
 import * as React from 'react'
 import type { BlockDefinition } from '@pwfabric/core'
 import type { BlockComponent } from '../../../lib/component-types.js'
-import { safeRenderValue, PRESS_CSS } from '../../../lib/_shared-utils.js'
+import { CONTROL_BORDER, QUIET_GROUND, safeRenderValue, PRESS_CSS } from '../../../lib/_shared-utils.js'
 import { SURFACE_EVENTS } from '@pwfabric/contracts'
 import { useSurfaceEvents, useSurfaceId } from '../../../lib/hooks.js'
 
@@ -131,7 +131,11 @@ export const ToggleBlock: BlockComponent = ({ props, block }) => {
     width: `${dims.width}px`,
     height: `${dims.height}px`,
     borderRadius: `${dims.height}px`,
-    backgroundColor: checked ? 'var(--pw-color-primary)' : 'var(--pw-color-border)',
+    // OFF IS HOLLOW: a quiet ground inside the control edge (3:1 on the page),
+    // with a knob in the muted ink. Filled with the divider colour, off looked
+    // on in a theme with near-black edges and was hardly there in a soft one.
+    backgroundColor: checked ? 'var(--pw-color-primary)' : QUIET_GROUND,
+    boxShadow: checked ? undefined : `inset 0 0 0 1px ${CONTROL_BORDER}`,
     transition: 'background-color var(--pw-duration-fast)',
     flexShrink: 0,
   }
@@ -145,7 +149,7 @@ export const ToggleBlock: BlockComponent = ({ props, block }) => {
     width: `${dims.knob}px`,
     height: `${dims.knob}px`,
     borderRadius: '50%',
-    backgroundColor: 'var(--pw-color-card)',
+    backgroundColor: checked ? 'var(--pw-color-card)' : 'var(--pw-color-text-muted)',
     transition: 'left var(--pw-duration-fast)',
     boxShadow: 'var(--pw-shadow-sm, 0 1px 2px 0 rgba(0,0,0,.05))',
   }
