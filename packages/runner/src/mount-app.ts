@@ -1140,7 +1140,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
       ? Promise.resolve(true)
       : fillSharedStyles(container, doc ?? document, (href) => fetchSharedStyles(href))
     await Promise.all([registry.prepare(surface.blocks, fabric), appearanceStep])
-    const frameWhole = await sharedFilled
+    const filledBefore = await sharedFilled
     if (seq !== routeSeq) return
     // The page the document shows: a page with a theme of its own has its
     // ground under `:root[data-pw-page]` in the theme stylesheet (the shell's
@@ -1152,6 +1152,10 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     // A frame whose shared rules could not be had is not the build's markup:
     // drawn anew rather than hydrated.
     const taken = staticRootFor(key)
+    // A frame the first-paint script fetched may have come after the rules were
+    // put back above: its own are put back now (nothing to do when it was there).
+    const frameWhole = filledBefore && (!taken || (await fillSharedStyles(taken, doc ?? document, (href) => fetchSharedStyles(href))))
+    if (seq !== routeSeq) return
     const staticRoot = frameWhole ? taken : null
     // Which page this is, with its address seed (see `pageKey` below).
     const pageKey = `${key}?${JSON.stringify(queryStateSeed(receipt, params))}`
@@ -1352,16 +1356,16 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
         viewport: STATIC_VIEWPORT,
         locale: firstFrameLocale(projectNow()),
         hydrate: true,
-        // After the hydrating commit (an update before it would make React
-        // drop the HTML and draw the page again).
-        onHydrated: () => {
-          void handle.then((h) => {
         // THE ADDRESS FIRST, THEN THE DATA (data-protocol §1.1). This render
         // knows no address and no session, so it asks for nothing: the update
         // below seeds both and the page's one data pass reads them. Asked here,
         // a list filtered by `?id=` was fetched for an empty id and then again,
         // and a record source got its 404 first.
         holdData: true,
+        // After the hydrating commit (an update before it would make React
+        // drop the HTML and draw the page again).
+        onHydrated: () => {
+          void handle.then((h) => {
             const update = (h as { update?: (o: Record<string, unknown>) => void } | null)?.update
             if (current?.handle !== handle || typeof update !== 'function') return
             update({ ...options, surface })

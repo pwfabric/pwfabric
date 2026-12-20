@@ -575,6 +575,24 @@ describe('an app that owns the page', () => {
     expect(draws[1]?.options['holdData']).toBeUndefined()
   })
 
+  it('a frame that arrives after the shared rules were read gets its own back before it is hydrated', async () => {
+    document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="https://app.test/frame.css" data-pw-frame-css />')
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('/*pw-shared:0*/.a{color:red}')))
+    // The first-paint script puts a fetched frame in while the page's blocks load.
+    const late: BlockRegistry = {
+      ...staticBlocks([], {}),
+      prepare: async () => {
+        target().innerHTML = `<div id="pw-root" ${STATIC_PAGE_ATTR}="home"><style data-pw-shared="0"></style></div>`
+      },
+    }
+    await boot(baseFiles(), { blocks: late })
+    await vi.waitFor(() => expect(draws.length).toBe(1))
+    expect(draws[0]?.options['hydrate']).toBe(true)
+    // Hydrated with the empty <style>, React found other markup than it draws.
+    expect(target().innerHTML).toContain('<style>.a{color:red}</style>')
+    document.head.querySelector('link[data-pw-frame-css]')?.remove()
+  })
+
   it('a frame that is not the page being drawn is replaced, not hydrated', async () => {
     target().innerHTML = `<div id="pw-root" ${STATIC_PAGE_ATTR}="news"></div>`
     await boot(baseFiles())
