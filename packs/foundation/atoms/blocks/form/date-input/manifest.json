@@ -183,6 +183,23 @@
       {
         "id": "ui.form.required",
         "when": "required"
+      },
+      {
+        "id": "ui.date.previousMonth",
+        "when": "calendar"
+      },
+      {
+        "id": "ui.date.nextMonth",
+        "when": "calendar"
+      },
+      {
+        "id": "ui.date.placeholder",
+        "prop": "placeholder",
+        "when": "calendar"
+      },
+      {
+        "id": "ui.date.unavailable",
+        "when": "disabledWeekdays"
       }
     ]
   },

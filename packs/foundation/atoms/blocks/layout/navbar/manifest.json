@@ -502,6 +502,11 @@
       {
         "id": "ui.account.menu",
         "when": "account"
+      },
+      {
+        "id": "ui.avatar.user",
+        "prop": "avatarName",
+        "when": "avatarSrc"
       }
     ],
     "tokens": [

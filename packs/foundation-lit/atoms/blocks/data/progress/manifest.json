@@ -156,6 +156,12 @@
       "shape": "bar",
       "thickness": 6
     },
+    "messages": [
+      {
+        "id": "ui.progress",
+        "prop": "label"
+      }
+    ],
     "canHaveChildren": false,
     "icon": "▬",
     "traits": []

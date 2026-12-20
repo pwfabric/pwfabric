@@ -661,9 +661,11 @@ export const TableBlock: BlockComponent = ({ props, block, context }) => {
                 style={{ flex: '0 0 auto' }}
                 dangerouslySetInnerHTML={{ __html: (ICON_PATHS['external-link'] ?? []).join('') }}
               />
-              <span style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}>
-                {` (${newTabWord})`}
-              </span>
+              {newTabWord ? (
+                <span style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)', whiteSpace: 'nowrap' }}>
+                  {` (${newTabWord})`}
+                </span>
+              ) : null}
             </>
           )}
         </a>

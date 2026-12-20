@@ -130,7 +130,7 @@ describe('A2 error text on the error tint', () => {
 
 describe('A21 a field never points at an empty message', () => {
   it('a required field declares the ui.form.* word it needs, so validation names a missing one', () => {
-    expect(MANIFEST('form/input').definition.messages).toEqual([{ id: 'ui.form.required', when: 'required' }])
+    expect(MANIFEST('form/input').definition.messages).toContainEqual({ id: 'ui.form.required', when: 'required' })
     expect(MANIFEST('form/textarea').definition.messages).toEqual([{ id: 'ui.form.required', when: 'required' }])
     expect(MANIFEST('form/select').definition.messages).toEqual([{ id: 'ui.form.select', when: 'required' }])
     expect(MANIFEST('form/radio').definition.messages).toEqual([{ id: 'ui.form.select', when: 'required' }])

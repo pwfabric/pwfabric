@@ -5,8 +5,8 @@
  */
 import { describe, it, expect, afterEach } from 'vitest'
 import * as React from 'react'
-import { readFileSync } from 'node:fs'
-import { join } from 'node:path'
+import { readdirSync, readFileSync } from 'node:fs'
+import { dirname, join } from 'node:path'
 import { render, screen, cleanup, fireEvent } from '@testing-library/react'
 import { AppMessagesContext, BehaviorSurfaceProvider } from '@pwfabric/runtime'
 import { FileDropzoneBlock } from '../atoms/blocks/form/file-dropzone/component.js'
@@ -14,6 +14,8 @@ import { AvatarBlock } from '../atoms/blocks/control/avatar/component.js'
 import { ChipBlock } from '../atoms/blocks/control/chip/component.js'
 import { PaginationBlock } from '../atoms/blocks/control/pagination/component.js'
 import { NavbarBlock } from '../atoms/blocks/layout/navbar/component.js'
+import { SidebarBlock } from '../atoms/blocks/layout/sidebar/component.js'
+import { TableBlock } from '../atoms/blocks/data/table/component.js'
 import { SplitViewBlock } from '../atoms/blocks/layout/split-view/component.js'
 import { applied } from '../../test-support/applied-props.js'
 
@@ -106,4 +108,48 @@ it('each manifest declares its words, so validate asks for them', () => {
   expect(declared('layout/navbar')).toContainEqual({ id: 'ui.nav.search', prop: 'searchPlaceholder', when: 'showSearch' })
   expect(declared('layout/split-view')).toEqual([{ id: 'ui.splitView.list', prop: 'listTitle' }])
   expect(declared('control/chip')).toEqual([{ id: 'ui.remove', when: 'removable' }])
+})
+
+it('a sidebar toggle without a word has its group name; with one, the word', () => {
+  const items = [{ label: 'Rehber', href: '/rehber', children: [{ label: 'Kurulum', href: '/kurulum' }] }]
+  mount(SidebarBlock, 'sidebar', { title: 'Bölümler', items }, {})
+  expect(screen.getAllByRole('button', { name: 'Rehber' }).length).toBeGreaterThan(0)
+  cleanup()
+  mount(SidebarBlock, 'sidebar', { title: 'Bölümler', items }, { 'ui.tree.expand': '{label}: aç', 'ui.tree.collapse': '{label}: kapat' })
+  expect(screen.getAllByRole('button', { name: /^Rehber: / }).length).toBeGreaterThan(0)
+})
+it('a table link in a new tab draws no empty brackets without its word', () => {
+  const props = { columns: [{ key: 'a', header: 'A', type: 'link', hrefKey: 'u', newTab: true }], data: [{ a: 'Rapor', u: '/r' }] }
+  expect(mount(TableBlock, 'table', props, {}).textContent).not.toContain('()')
+  cleanup()
+  expect(mount(TableBlock, 'table', props, { 'ui.table.newTab': 'yeni sekmede açılır' }).textContent).toContain('(yeni sekmede açılır)')
+})
+
+/**
+ * Words a block reads that its manifest cannot ask for: what makes each appear
+ * is not one prop being set, so asking would reach apps that never show it.
+ * Every other word a block reads is declared.
+ */
+const NOT_ASKED: Record<string, readonly string[]> = {
+  // The kind of field, or the visitor's answer, decides; the form then shows the browser's sentence.
+  'form/form': ['ui.form.badInput', 'ui.form.email', 'ui.form.hidden', 'ui.form.maxLength', 'ui.form.step', 'ui.form.type', 'ui.form.url'],
+  // One column's newTab.
+  'data/table': ['ui.table.newTab'],
+  // A group that is also a page; its toggle has the group's name.
+  'layout/sidebar': ['ui.tree.collapse', 'ui.tree.expand'],
+}
+/** A form's words for a rule its fields set: the field block asks. */
+const FIELD_BLOCKS = ['form/input', 'form/select', 'form/checkbox', 'form/radio', 'form/textarea', 'form/date-input']
+
+describe.each(['foundation', 'foundation-lit'])('%s: every word read is declared, or listed as one that cannot be asked for', (pack) => {
+  const blocks = join(__dirname, '..', '..', pack, 'atoms', 'blocks')
+  const manifests = readdirSync(blocks, { recursive: true, encoding: 'utf8' }).filter((f) => f.endsWith('manifest.json')).map((f) => dirname(f).replaceAll('\\', '/'))
+  const idsOf = (atom: string): string[] =>
+    (JSON.parse(readFileSync(join(blocks, atom, 'manifest.json'), 'utf8')).definition.messages ?? []).map((m: { id: string }) => m.id)
+  it.each(manifests)('%s', (atom) => {
+    const source = readFileSync(join(blocks, atom, 'component.tsx'), 'utf8')
+    const read = [...new Set([...source.matchAll(/['"](ui\.[A-Za-z.]+)['"]/g)].map((m) => m[1]!))]
+    const asked = new Set([...idsOf(atom), ...(NOT_ASKED[atom] ?? []), ...(atom === 'form/form' ? FIELD_BLOCKS.filter((b) => manifests.includes(b)).flatMap(idsOf) : [])])
+    expect(read.filter((id) => !asked.has(id))).toEqual([])
+  })
 })
