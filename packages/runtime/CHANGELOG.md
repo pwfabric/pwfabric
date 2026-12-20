@@ -1,5 +1,10 @@
 # @pwfabric/runtime
 
+## 5.2.0 (unreleased)
+
+- `DataBoundSurfaceRenderer` takes `holdData`: no source is asked until a later render of the same mount without it. The runner sets it on the hydrating render, which knows no address.
+- `urlEncode` in a `rest` source's `endpoint` encodes once: an endpoint that mixes text and expressions encodes each value itself, so `/items/{{urlEncode(state.id)}}` asks for `a%2Fb`, where it asked for `a%252Fb`. An endpoint that is one expression is not encoded by the runtime, and the helper encodes there as it does in a link.
+
 ## 5.1.0
 
 - Expression helper `urlEncode(v)`: one value of an address, percent-encoded. `"/search?q={{urlEncode(state.q)}}"` keeps `salt & pepper` whole; without it the address is written as before and the value ends at the `&`. A missing value is empty.

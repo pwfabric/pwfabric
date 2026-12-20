@@ -1,5 +1,11 @@
 # @pwfabric/cli
 
+## 5.2.0 (unreleased)
+
+- `hideOn` and `showOn` (and `states`, `conditionalStates`, responsive styles, group states) of a page stay on that page. Two pages that wrote the same rules had them moved to `assets/frame.<hash>.css`, which every page links, keyed by block id alone: a `navbar` with id `top` hidden on two pages was hidden on a third. Such a text is now scoped to the frames that hold its marker, unless every page of the app carries it. The dark palette of a page with its own theme reached the others the same way. A block's own `<style>` keyed by its block id stays in its frames unless every page carries it.
+- `assets/theme.<hash>.css` writes a theme's values once for all the pages that wear it (`:root:is([data-pw-page="a"],[data-pw-page="b"])`), not once per page: 74 pages in 4 themes went from 1,068 KB to 80 KB.
+- `pwf check --hydration` leaves a page's requests to other origins unanswered, as it does the app's own records. They were refused, so a block shown by `visibleWhen` while or until its rows load left the page and was reported as "painted node(s) drawn again".
+
 ## 5.1.0
 
 - **`auth.json` `methods` is checked: an app that still names `google` or `github` stops building.** `pwf validate`, `pwf build` and `pwf pack` report `AUTH_METHOD_INVALID` (error) for a `methods` that is not a list or names anything but `password`. Such a name was accepted without a word and signed nobody in. Migration: remove it from `methods` and declare the sign-in under `providers` (`id`, `label`, `kind`, `clientId` and its addresses), or remove it alone if the app does not need it.

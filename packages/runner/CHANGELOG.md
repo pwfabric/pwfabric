@@ -1,5 +1,12 @@
 # @pwfabric/runner
 
+## 5.2.0 (unreleased)
+
+- A page's data is asked for once on first load, with its address. The built first frame was hydrated without the address and asked at once, so `/unit/?id=x` fetched every source that reads `state.id` for an empty id and then for `x`, and a `notFoundWhenEmpty` source got a 404 first. The data now waits for the update right after hydration, which brings the address and the session; under both routers.
+- A rule of one page no longer reaches another through the shared frame stylesheet (see the cli's changelog): the runner reads a scoped text back as the frame wrote it (`scopeSharedStyle`, `sharedStyleTexts`).
+- A first frame that arrived after the runner had put the shared rules back (hash routing, a warm cache) was hydrated with empty `<style>` elements and drawn again (React #418). Its rules are put back first.
+- The sign-in wall does not take focus on the first load inside a frame the visitor has not touched: the browser refused it ("focus-without-user-activation is not allowed"). It does once they have, and on a page of its own; a navigation moves the focus as before.
+
 ## 5.1.0
 
 - `navigation.json` `account.links[].href` and `account.profileHref` may be the app's word, `{{t('address.orders')}}`, like a link's label: it is read in the visitor's language, then written for the router. It used to reach the page as written. A word that is not set, or that holds an unsafe address, is no link.
