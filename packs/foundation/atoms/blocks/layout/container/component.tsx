@@ -64,6 +64,25 @@ export const containerDefinition: BlockDefinition = {
 // COMPONENT
 // ============================================================
 
+/**
+ * A RULE, NOT A BOX: `style` draws one to three edges (`borderTop`…) and
+ * nothing else shows the box: no ground, whole border or shadow. With the
+ * theme's corner radius such a line curls at both ends, so it keeps square
+ * ends; a `borderRadius` written by the author still wins.
+ */
+function isRule(style: React.CSSProperties | undefined, painted: boolean): boolean {
+  if (!style || painted) return false
+  const drawn = (v: unknown): boolean => v != null && v !== '' && !/^(?:0(?:px)?\b|none\b)/.test(String(v).trim())
+  if (drawn(style.border) || drawn(style.background) || drawn(style.backgroundColor) || drawn(style.backgroundImage) || drawn(style.boxShadow)) return false
+  const edges = [
+    style.borderTop ?? style.borderBlockStart,
+    style.borderBottom ?? style.borderBlockEnd,
+    style.borderLeft ?? style.borderInlineStart,
+    style.borderRight ?? style.borderInlineEnd,
+  ].filter(drawn).length
+  return edges > 0 && edges < 4
+}
+
 export const ContainerBlock: BlockComponent = ({ props, children, block }) => {
   const p = props as unknown as ContainerProps
   const direction = p.direction
@@ -125,7 +144,7 @@ export const ContainerBlock: BlockComponent = ({ props, children, block }) => {
       : {}),
     // Padding and border stay inside the width.
     boxSizing: 'border-box',
-    borderRadius: cssUnit(props.borderRadius as CSSUnit) ?? 'var(--pw-border-radius)',
+    borderRadius: cssUnit(props.borderRadius as CSSUnit) ?? (isRule(block.style, paintsGround) ? 0 : 'var(--pw-border-radius)'),
     minHeight: cssUnit(props.minHeight as CSSUnit),
     maxWidth,
     ...autoCenter,

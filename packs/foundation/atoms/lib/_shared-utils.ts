@@ -1104,16 +1104,31 @@ export function searchFold(s: string): string {
  * size container: the size is the slot's width over the word's length, never
  * above the theme's xs step, never below 10px), and a word still too long
  * hyphenates onto a second line in the document's language. Two lines of 10px
- * fit the 60px bar beside its icon.
+ * fit the 60px bar beside its icon. Nothing is cut: a label that needs more
+ * lines (a long one, or text set at 200%) makes the bar taller.
+ *
+ * The word's length is counted per letter, with room for a wide font: m and w
+ * are half as wide again as the others, so "Programme" took two lines in wide
+ * fonts at 0.6em a letter. 0.6em stays the least, for monospaced fonts.
  *
  * `slotStyle` goes on the slot (the link or button), `labelStyle(label)` on
  * the label's own element.
  */
 export const BAR_SLOT_FIT: React.CSSProperties = { containerType: 'inline-size' }
+
+/** The em width to allow for a word at weight 400–600, in any UI font. */
+function wordEm(word: string): number {
+  const letters = [...word]
+  const units = letters.reduce(
+    (n, c) => n + (/[mw]/i.test(c) ? 1.5 : /[fijlrtI1.,'’]/.test(c) ? 0.65 : /\p{Lu}/u.test(c) ? 1.15 : 1),
+    0
+  )
+  return Math.max(letters.length * 0.6, units * 0.645)
+}
+
 export function barLabelStyle(label: string): React.CSSProperties {
-  const longest = label.split(/\s+/).reduce((n, w) => Math.max(n, [...w].length), 0)
-  // ~0.6em per letter of a UI sans at weight 400–600.
-  const fit = longest > 0 ? `calc(100cqi / ${(longest * 0.6).toFixed(2)})` : 'var(--pw-font-size-xs, 12px)'
+  const longest = label.split(/\s+/).reduce((n, w) => Math.max(n, wordEm(w)), 0)
+  const fit = longest > 0 ? `calc(100cqi / ${longest.toFixed(2)})` : 'var(--pw-font-size-xs, 12px)'
   return {
     maxWidth: '100%',
     fontSize: `max(10px, min(var(--pw-font-size-xs, 12px), ${fit}))`,
@@ -1123,12 +1138,17 @@ export function barLabelStyle(label: string): React.CSSProperties {
     hyphens: 'auto',
     WebkitHyphens: 'auto',
     textAlign: 'center',
-    display: '-webkit-box',
-    WebkitBoxOrient: 'vertical',
-    WebkitLineClamp: 2,
-    overflow: 'hidden',
   }
 }
+
+/**
+ * A QUIET GROUND for a loading bar or a progress track: a wash of the text
+ * ink. The divider colour is no such ground: a theme may draw its edges
+ * near-black, and a track in it looked full and a skeleton faded to black.
+ * The wash stays 1.2 to 1.4:1 from the ground it lies on in every theme,
+ * light and dark, about where a soft divider colour is.
+ */
+export const QUIET_GROUND = 'color-mix(in srgb, var(--pw-color-text, #18181b) 12%, transparent)'
 
 const TR_VOWELS = new Set([...'aeıioöuüâîûAEIİOÖUÜÂÎÛ'])
 const LETTER = /\p{L}/u

@@ -102,6 +102,7 @@ function view(k: Kit, p: Props, ctx: BlockMountContext, st: FormState): unknown 
   const submitStyle: Style = {
     minHeight: '44px', boxSizing: 'border-box', display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '10px 20px',
     backgroundColor: 'var(--pw-color-primary)', color: 'var(--pw-color-text-on-primary)', border: 'none',
+    boxShadow: 'var(--pw-shadow-button, none)',
     borderRadius: 'var(--pw-button-radius, var(--pw-border-radius))', cursor: submitting ? 'wait' : 'pointer',
     opacity: submitting ? 0.65 : undefined, fontWeight: 'var(--pw-font-weight-heading, 600)', fontFamily: 'inherit',
     fontSize: 'inherit', justifyContent: 'center', ...WRAP_LABEL,

@@ -3,6 +3,7 @@
  * same props, name, values and sizing). See foundation's component.tsx for the
  * reasons behind each rule.
  */
+import { QUIET_GROUND } from '../../../lib/_shared-utils.js'
 import type { BlockMountContext, MountedBlock } from '@pwfabric/contracts'
 import { css, firstFrame, frameState, mountView, STR, type Kit, type Props, type State } from '../../../lib/lit-kit.js'
 
@@ -47,10 +48,10 @@ function view(k: Kit, p: Props, ctx: BlockMountContext, _st: State): unknown {
     const shown = p['showLabel'] === true && label
       ? k.html`<span aria-hidden="true" style="position: absolute; font-size: var(--pw-font-size-sm); font-weight: 600; color: var(--pw-color-text)">${label}</span>`
       : k.nothing
-    return k.html`<div data-pwl="" id=${id} data-block-id=${id} data-block-type="progress" data-shape="ring" role="progressbar" aria-labelledby=${ariaLabelledBy} aria-label=${ariaLabel} aria-valuetext=${valuetext} aria-valuenow=${value} aria-valuemin="0" aria-valuemax=${max} style=${style}><svg width=${dim} height=${dim} viewBox=${`0 0 ${dim} ${dim}`} aria-hidden="true"><circle cx=${c} cy=${c} r=${r} fill="none" stroke="var(--pw-color-border)" stroke-width=${thickness}></circle><circle cx=${c} cy=${c} r=${r} fill="none" stroke=${stroke} stroke-width=${thickness} stroke-linecap="round" stroke-dasharray=${circ} stroke-dashoffset=${circ * (1 - pct / 100)} transform=${`rotate(-90 ${c} ${c})`} style=${animated ? 'transition: stroke-dashoffset var(--pw-duration-slow) var(--pw-easing)' : k.nothing}></circle></svg>${shown}</div>`
+    return k.html`<div data-pwl="" id=${id} data-block-id=${id} data-block-type="progress" data-shape="ring" role="progressbar" aria-labelledby=${ariaLabelledBy} aria-label=${ariaLabel} aria-valuetext=${valuetext} aria-valuenow=${value} aria-valuemin="0" aria-valuemax=${max} style=${style}><svg width=${dim} height=${dim} viewBox=${`0 0 ${dim} ${dim}`} aria-hidden="true"><circle cx=${c} cy=${c} r=${r} fill="none" stroke=${QUIET_GROUND} stroke-width=${thickness}></circle><circle cx=${c} cy=${c} r=${r} fill="none" stroke=${stroke} stroke-width=${thickness} stroke-linecap="round" stroke-dasharray=${circ} stroke-dashoffset=${circ * (1 - pct / 100)} transform=${`rotate(-90 ${c} ${c})`} style=${animated ? 'transition: stroke-dashoffset var(--pw-duration-slow) var(--pw-easing)' : k.nothing}></circle></svg>${shown}</div>`
   }
 
-  const track = css({ width: '100%', borderRadius: 'var(--pw-border-radius-full)', overflow: 'hidden', backgroundColor: 'var(--pw-color-border)', height: SIZE[String(p['size'])] ?? '10px' })
+  const track = css({ width: '100%', borderRadius: 'var(--pw-border-radius-full)', overflow: 'hidden', backgroundColor: QUIET_GROUND, height: SIZE[String(p['size'])] ?? '10px' })
   const fill = css({
     height: '100%',
     borderRadius: 'var(--pw-border-radius-full)',

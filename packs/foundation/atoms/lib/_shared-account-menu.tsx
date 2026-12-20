@@ -243,12 +243,31 @@ export function placeAccountInBar<T extends BarItem>(
  * bar's in-flow wrapper) the variable is set only while that element has
  * client rects — none when it, or a wrapper around it, is `display: none` —
  * and rechecked on every resize, which is when a breakpoint is crossed.
+ *
+ * `height` is the least the bar is tall. With `barRef` (the fixed bar itself)
+ * the real height is measured and published, and returned for the room the
+ * page keeps: labels at 200% text make the bar taller.
  */
 export function useBottomBarHeightVar(
-  height: number,
+  least: number,
   active: boolean,
-  ref?: React.RefObject<HTMLElement | null>
-): void {
+  ref?: React.RefObject<HTMLElement | null>,
+  barRef?: React.RefObject<HTMLElement | null>
+): number {
+  const [measured, setMeasured] = React.useState(0)
+  const height = Math.max(least, measured)
+  React.useEffect(() => {
+    const bar = barRef?.current
+    if (!active || !bar || typeof ResizeObserver === 'undefined') return
+    const measure = () => {
+      // The safe-area inset is the bar's bottom padding; readers add it themselves.
+      const inset = parseFloat(getComputedStyle(bar).paddingBottom) || 0
+      setMeasured(Math.round(bar.getBoundingClientRect().height - inset))
+    }
+    const observer = new ResizeObserver(measure)
+    observer.observe(bar)
+    return () => observer.disconnect()
+  }, [active, barRef])
   React.useEffect(() => {
     if (!active || typeof document === 'undefined') return
     const root = document.documentElement
@@ -284,6 +303,7 @@ export function useBottomBarHeightVar(
       undo()
     }
   }, [height, active, ref])
+  return height
 }
 
 // ============================================================

@@ -24,7 +24,7 @@
       "Discrete step indicator — numbered badges, one per step",
       "Rating display — a rating is a score out of N shown as marks, not a completion amount"
     ],
-    "implementation": "Always name the bar: `label` (bindable text, e.g. \"{{item.name}} completion\") or `labelledBy` (the id of the heading or text beside it). An unnamed progressbar fails axe aria-progressbar-name; the fallback name is a bare \"Progress\". aria-valuetext carries the formatted value (\"64%\", \"3/5\").\nFurther use cases:\n- Quota or usage meter\nRING: shape \"ring\" draws a circle of size sm 48px, md 72px, lg 96px with stroke width `thickness` (default 6); showLabel puts the formatted value in its centre. A ring keeps its own width, also in a row beside other blocks; a bar fills the line."
+    "implementation": "Always name the bar: `label` (bindable text, e.g. \"{{item.name}} completion\") or `labelledBy` (the id of the heading or text beside it). An unnamed progressbar fails axe aria-progressbar-name; the fallback name is a bare \"Progress\". aria-valuetext carries the formatted value (\"64%\", \"3/5\").\nThe track is a quiet wash of the theme's text ink, not its border colour, so the bar stands out from it in a theme with dark edges too.\nFurther use cases:\n- Quota or usage meter\nRING: shape \"ring\" draws a circle of size sm 48px, md 72px, lg 96px with stroke width `thickness` (default 6); showLabel puts the formatted value in its centre. A ring keeps its own width, also in a row beside other blocks; a bar fills the line."
   },
   "definition": {
     "props": [

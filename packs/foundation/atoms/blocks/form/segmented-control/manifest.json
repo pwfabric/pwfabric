@@ -25,7 +25,7 @@
       "Boolean on/off with no names for the two states — segments read as a choice between two named options, not as a switch",
       "Writing \"\" as the value of the \"no\" option — use value:false (boolean mode) so the answer is a real false, not an empty string"
     ],
-    "implementation": "Further use cases:\n- Compact mode selector inside a toolbar\n\nNarrow screens: the pills wrap onto a second line (wrap, default true); wrap:false keeps one row that scrolls with a visible scrollbar. Because the block is intrinsic, give it style.flex '0 1 auto' (and minWidth 0) when it sits beside a heading in a row.\n\nSelected state: the chosen pill is filled in the brand with the on-primary ink and a 2px primary-ink edge — it clears 3:1 against the track and the other pills in every preset, light and derived dark. Unselected pills are transparent with muted ink.\n\nBoolean mode: option values true/false (or valueType boolean) write real booleans to stateKey and submit true/false. allowNone (default for a single option): nothing selected until picked."
+    "implementation": "Further use cases:\n- Compact mode selector inside a toolbar\n\nNarrow screens: the pills wrap onto a second line (wrap, default true); wrap:false keeps one row: each pill keeps its label on one line and the row scrolls sideways under the label, inside its column. Because the block is intrinsic, give it style.flex '0 1 auto' (and minWidth 0) when it sits beside a heading in a row.\n\nSelected state: the chosen pill is filled in the brand with the on-primary ink and a 2px primary-ink edge — it clears 3:1 against the track and the other pills in every preset, light and derived dark. Unselected pills are transparent with muted ink.\n\nBoolean mode: option values true/false (or valueType boolean) write real booleans to stateKey and submit true/false. allowNone (default for a single option): nothing selected until picked."
   },
   "definition": {
     "props": [
@@ -142,7 +142,7 @@
         "type": "boolean",
         "jsonSchema": {
           "type": "boolean",
-          "description": "On a narrow screen the pills wrap onto a second line (default). false keeps a single row that scrolls sideways with a visible scrollbar."
+          "description": "On a narrow screen the pills wrap onto a second line (default). false keeps a single row that scrolls sideways, each pill on one line."
         },
         "bindable": false,
         "default": true
