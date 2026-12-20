@@ -13,7 +13,10 @@
  * operator it does not list, a value it cannot write) is left out of the
  * AND it sits in, and an OR with a branch left wholly out is left out
  * whole — so the API returns a SUPERSET of the rows, and the caller applies
- * the full query again in the browser. Pagination is put to the API only
+ * the full filter again in the browser. A filter or a search that went there
+ * COMPLETE is the API's alone (`filterMapped`, `searchMapped`): its fields
+ * need not be in the rows (`from` in a list of rates is a parameter, not a
+ * column). Pagination is put to the API only
  * when everything before it (filter, search, sort) went there complete:
  * paging a list the browser still has to filter would drop rows.
  *
@@ -34,6 +37,8 @@ export interface DeclaredQueryPlan {
   readonly mapped: boolean
   /** The API applies offset and limit: the browser must not page again. */
   readonly pagedByServer: boolean
+  /** The whole filter went to the API: the browser must not filter again. */
+  readonly filterMapped: boolean
   /** The API applied the search: the browser must not search again. */
   readonly searchMapped: boolean
   /** Rows enough to answer the query, when known (next links stop there). */
@@ -64,6 +69,7 @@ const NONE: DeclaredQueryPlan = {
   params: {},
   mapped: false,
   pagedByServer: false,
+  filterMapped: false,
   searchMapped: false,
   fieldsUsed: [],
   clientSide: [],
@@ -178,7 +184,7 @@ function paramsFilter(
     const hasLeaf = typeof leaf.field === 'string' && leaf.field !== '' && leaf.operator !== undefined && leaf.value !== undefined
     if (!hasLeaf) return
     const v = leaf.value
-    if (leaf.operator === 'eq' && allowed.has('eq') && (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean')) {
+    if (leaf.operator === 'eq' && allowed.has('eq') && (typeof v === 'string' || typeof v === 'number' || typeof v === 'boolean') && (params[field(leaf.field)] ?? String(v)) === String(v)) {
       params[field(leaf.field)] = String(v)
     } else {
       complete = false
@@ -300,6 +306,7 @@ export function planDeclaredQuery(declaration: QueryDeclaration | undefined, que
     params,
     mapped: Object.keys(params).length > 0,
     pagedByServer,
+    filterMapped: query.filter !== undefined && filterComplete,
     searchMapped,
     ...(wanted !== undefined ? { wanted } : {}),
     fieldsUsed: [...trace.fields],

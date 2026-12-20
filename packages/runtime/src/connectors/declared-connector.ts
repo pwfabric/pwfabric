@@ -1173,10 +1173,9 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
         // `filter=<json>&sort=&limit=&offset=` — which mean nothing there:
         // A foreign API may answer 400 to any list read carrying `filter=`.
         // What the declaration MAPS (`query`) is put to the API in its own
-        // words; everything is then applied here as well, where every
-        // declared engine speaks the same query language. Re-applying a
-        // filter the API already applied keeps the same rows; pagination is
-        // re-applied only where the API did not page.
+        // words; only what did not go there whole is applied here
+        // (connector-manifest §3.2). A filter the API applied is not applied
+        // again: it may name a parameter no row carries, and would drop every row.
         const plan = planDeclaredQuery(d.query, query)
         if (plan.matchesNothing) {
           // `in` of nothing: no row can match, so nothing is read (reading the list to drop every row would be the whole-list pull this mapping exists to avoid).
@@ -1198,7 +1197,7 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
         }
         const read = await readPages(base, entityType, overrides, plan, query)
         const local: EntityQuery = {
-          ...(query.filter ? { filter: query.filter } : {}),
+          ...(query.filter && !plan.filterMapped ? { filter: query.filter } : {}),
           ...(query.search && !plan.searchMapped ? { search: query.search } : {}),
           ...(query.sort ? { sort: query.sort } : {}),
           ...(plan.pagedByServer ? {} : query.pagination ? { pagination: query.pagination } : {}),
