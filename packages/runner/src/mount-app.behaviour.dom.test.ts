@@ -634,18 +634,53 @@ describe('an app that owns the page', () => {
   })
 })
 
-it('a session that ends from outside the page takes the rows read as that person with it', async () => {
-  const listeners = new Set<() => void>()
-  const person = { session: { user: { id: 'u' } } as unknown, lastError: undefined, init: async () => undefined, loginWithPkce: () => undefined, logout: () => undefined, getAccessToken: async () => undefined, getDoorToken: async () => undefined, subscribe: (l: () => void) => (listeners.add(l), () => listeners.delete(l)) }
-  await boot(baseFiles(), { session: person as never })
-  await vi.waitFor(() => expect(draws.length).toBe(1))
-  const cache = draws[0]?.options['dataCache'] as { get(k: string): unknown; set(k: string, v: unknown): void }
-  cache.set('orders', [{ id: 1 }])
-  for (const l of listeners) l() // a renewal: still the same person
-  expect(cache.get('orders')).toEqual([{ id: 1 }])
-  person.session = undefined // signed out in another tab, or by the issuer
-  for (const l of listeners) l()
-  expect(cache.get('orders')).toBeUndefined()
+describe('the rows of a person who has left', () => {
+  const bridgeOf = (user: string | undefined) => {
+    const listeners = new Set<() => void>()
+    const b = { session: (user ? { user: { id: user } } : undefined) as unknown, lastError: undefined, init: async () => undefined, loginWithPkce: () => undefined, logout: () => undefined, getAccessToken: async () => undefined, getDoorToken: async () => undefined, subscribe: (l: () => void) => (listeners.add(l), () => listeners.delete(l)) }
+    return { b, say: () => { for (const l of listeners) l() } }
+  }
+  type Rows = { get(k: string): unknown; set(k: string, v: unknown): void }
+  const rowsOf = (i: number): Rows => draws[i]?.options['dataCache'] as Rows
+  const layoutFiles = (): Files => {
+    const files = baseFiles()
+    ;(files['project.json'] as Record<string, unknown>)['layoutReceiptFile'] = 'layout.json'
+    files['layout.json'] = { id: 'layout', blocks: [text('bar', 'Bar'), { type: 'pw:page' }] }
+    return files
+  }
+
+  it('go when the session ends from outside the page, with what is drawn of them; a late answer brings none back', async () => {
+    const { b, say } = bridgeOf('ada')
+    await boot(layoutFiles(), { session: b as never })
+    await vi.waitFor(() => expect(draws.length).toBe(1))
+    const adas = rowsOf(0)
+    adas.set('orders', [{ id: 1 }])
+    say() // a renewal: still the same person, drawn into the same mount
+    await vi.waitFor(() => expect(draws.length).toBe(2))
+    expect([draws[1]?.kind, rowsOf(1).get('orders')]).toEqual(['update', [{ id: 1 }]])
+    target().querySelector('#pw-root')?.append('Ada: 3 orders')
+    b.session = undefined
+    say()
+    expect(target().textContent).toBe('')
+    adas.set('orders', [{ id: 2 }]) // was on its way
+    await vi.waitFor(() => expect(draws.length).toBe(3))
+    // Not into the mount of before: its requests end with it.
+    expect([draws[2]?.kind, rowsOf(2).get('orders'), unmounts]).toEqual(['render', undefined, 1])
+  })
+
+  it('are not shown when the sign-out is only found at the next page start', async () => {
+    const first = await boot(baseFiles(), { session: bridgeOf('ada').b as never })
+    await vi.waitFor(() => expect(draws.length).toBe(1))
+    rowsOf(0).set('orders', [{ id: 1 }])
+    first.inst.unmount()
+    for (const who of [undefined, 'bob', 'ada']) {
+      draws = []
+      const next = await boot(baseFiles(), { session: bridgeOf(who).b as never })
+      await vi.waitFor(() => expect(draws.length).toBe(1))
+      expect(rowsOf(0).get('orders')).toBeUndefined()
+      next.inst.unmount()
+    }
+  })
 })
 
 describe('who may come in', () => {

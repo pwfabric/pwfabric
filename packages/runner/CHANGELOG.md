@@ -10,11 +10,16 @@
 - After a change of the query that the page does not read (`?utm_source=`), the page on screen counted as left: it no longer wrote its address, its title or a missing record.
 - **An external issuer that rotates refresh tokens no longer signs people out by accident.** Every full load renews the session (the access token is never stored), and two things went wrong:
   - A tab that loaded while another tab of the same sign-in renewed had no way to hear of the new token, and sent the used one; the issuer then ended the sign-in in both. A tab now finds that its token was used and asks the other tabs for the new one; a used token is not sent. For every app, also one with `prompt=login`.
-  - A page left while its renewal was under way lost the new token. The next page now makes one silent sign-in, a full redirect with `prompt=none`, and comes back to the same page, query and fragment. Never when the app's `authorizeUrl` names a `prompt` or a `max_age` (such an app still shows the person as signed out), after a sign-out in any tab, on a loopback address, in a frame, without the `openid` scope, or in the middle of a visit. Any other answer than a code is the signed-out page, once.
+  - A tab gives and takes only the newest token, and a renewal that is about another person is refused.
+  - A page left while its renewal was under way lost the new token. The next page now makes one silent sign-in, a full redirect with `prompt=none`, and comes back to the same page, query and fragment. The sign-in goes on as the same one, so a sign-out in any tab still ends all. Never when the app's `authorizeUrl` names a `prompt` or a `max_age`, or a request object that may (such an app still shows the person as signed out), after a sign-out in any tab, on a loopback address, in a frame, without the `openid` scope, or in the middle of a visit. Any other answer than a code is the signed-out page, once.
+- **An `authorizeUrl` stated without a `tokenUrl` is used.** The issuer's discovery document replaced both, so an app's own `?prompt=login` was lost without a word. Each stated endpoint wins by itself.
+- The rows kept for a page's first frame belong to the person they were read as. A sign-out found only at the next page start, or somebody else signing in, showed the last person's rows for a moment; an answer still on its way could keep them after a sign-out; and in an app with a layout they stayed drawn. Signing in or out now draws the page anew.
+- A request to the issuer that gets no answer within ten seconds counts as out of reach; it held every tab of the app.
+- A page at an address that starts with two slashes no longer stays blank after a sign-in.
 - Signing out in one tab signs out the other tabs of the same sign-in. A separate sign-in in another window stays.
 - An issuer that cannot be reached is no sign-out: the refresh token is kept, the page says `bridge.issuerUnreachable`, and the next load or the returning network restores the session. The token was removed.
 - A refused renewal in the middle of a visit ends the session, where requests went out without a token; and the rows read as the person who was signed in are dropped whenever a session ends from outside the page.
-- `localStorage` holds two notes for this, without a token or anything about the person: `pwapp_pkce_turns:…` and `pwapp_pkce_out:…`.
+- `localStorage` holds two notes for this, without a token or anything about the person: `pwapp_pkce_turns:…` and `pwapp_pkce_out:…`. An app that clears `localStorage` signs its person out at the next load.
 
 ## 5.1.0
 

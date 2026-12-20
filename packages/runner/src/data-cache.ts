@@ -8,6 +8,12 @@
  * bounded to the most recent entries, and never a reason for a page to fail —
  * a storage that refuses to write is treated as empty.
  *
+ * THE ROWS BELONG TO A PERSON. They were read with somebody's credential, so
+ * the cache is used as that person (`as`), and what another one left is dropped
+ * first: a sign-out this tab only learns of at its next page start, or somebody
+ * else signing in, never shows the last person's rows. An answer still on its
+ * way when the person changed writes nothing.
+ *
  * sessionStorage on purpose: it lives as long as the tab, which is exactly
  * how long "I was just on that page" is true, and it is dropped with the
  * session the way the visitor's tokens are.
@@ -15,8 +21,8 @@
 import type { KeyValueStorage } from './pkce.js'
 
 export interface DataCache {
-  get(key: string): unknown
-  set(key: string, value: unknown): void
+  /** The cache as `person` (`''`: nobody signed in). Good until somebody else uses it, or {@link clear}. */
+  as(person: string): { get(key: string): unknown; set(key: string, value: unknown): void }
   /**
    * Drop every entry of this app. Called on sign-out: the rows were read with
    * the previous visitor's credential and must not paint for the next one.
@@ -35,6 +41,13 @@ const DEFAULT_MAX_ENTRIES = 40
  */
 function withoutBlobAddresses(json: string): string {
   return json.replace(/blob:[A-Za-z0-9:/._~%-]+/g, '')
+}
+
+/** A person as the cache notes them: told apart, not named (FNV-1a). */
+function markOf(person: string): string {
+  let h = 2166136261
+  for (let i = 0; i < person.length; i++) h = Math.imul(h ^ person.charCodeAt(i), 16777619)
+  return person === '' ? 'nobody' : (h >>> 0).toString(36)
 }
 
 export function sessionDataCache(
@@ -56,8 +69,12 @@ export function sessionDataCache(
     }
   }
 
-  return {
-    get(key) {
+  const ownerKey = `pwapp_data_owner:${appId}`
+  /** Whose rows these are, while this page uses them; undefined after {@link DataCache.clear}. */
+  let owner: string | undefined
+
+  const rows = {
+    get(key: string): unknown {
       try {
         const raw = storage.getItem(prefix + key)
         return raw === null ? undefined : (JSON.parse(raw) as unknown)
@@ -65,7 +82,7 @@ export function sessionDataCache(
         return undefined
       }
     },
-    set(key, value) {
+    set(key: string, value: unknown): void {
       try {
         const index = readIndex().filter((k) => k !== key)
         index.push(key)
@@ -79,7 +96,36 @@ export function sessionDataCache(
         // A full or refusing storage is an empty cache, not a broken page.
       }
     },
+  }
+
+  const cache: DataCache = {
+    as(person) {
+      const mark = markOf(person)
+      if (owner !== mark) {
+        let left: string | null | undefined
+        try {
+          left = storage.getItem(ownerKey)
+        } catch {
+          /* nothing readable is nobody's */
+        }
+        if (left !== mark) cache.clear()
+        owner = mark
+        try {
+          storage.setItem(ownerKey, mark)
+        } catch {
+          // Whose they are cannot be kept: no rows for a next page to mistake.
+          cache.clear()
+        }
+      }
+      return {
+        get: (key) => (owner === mark ? rows.get(key) : undefined),
+        set: (key, value) => {
+          if (owner === mark) rows.set(key, value)
+        },
+      }
+    },
     clear() {
+      owner = undefined
       // Each removal on its own: one refusal must not leave the rest behind.
       for (const key of readIndex()) {
         try {
@@ -95,4 +141,5 @@ export function sessionDataCache(
       }
     },
   }
+  return cache
 }

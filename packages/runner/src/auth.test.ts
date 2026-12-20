@@ -154,7 +154,7 @@ describe('createAuthBridge — failure visibility', () => {
     expect(bridge.lastError).toBeUndefined()
     expect(bridge.session?.state).toBe('authenticated')
     expect(bridge.session?.user?.email).toBe('ada@example.com')
-    expect(replaceState).toHaveBeenCalledWith(null, '', '/reports?tab=2')
+    expect(replaceState).toHaveBeenCalledWith(null, '', 'https://app.example/reports?tab=2')
   })
 
   it('clears a previous error when a new login starts', async () => {

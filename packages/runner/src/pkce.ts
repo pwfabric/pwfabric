@@ -15,6 +15,7 @@
  */
 
 import { insecureTokenUrlReason } from '@pwfabric/contracts/secure-url'
+import type { SignInRecord } from './auth-tabs.js'
 import type { PwappAuth } from './types.js'
 
 /** Minimal storage seam (sessionStorage in the browser; a stub in tests). */
@@ -84,6 +85,24 @@ export interface OAuthEndpoints {
   readonly tokenUrl: string
 }
 
+/**
+ * How long the issuer may take to answer a request of the runner's (ms). A
+ * token request runs while every tab of the app waits its turn, so one that
+ * hangs counts as an issuer out of reach.
+ */
+const ISSUER_ANSWERS_WITHIN_MS = 10_000
+
+/** Runs a request to the issuer, its answer's body included, within that time; aborted, it rejects. (`AbortSignal.timeout` is missing in older Safari.) */
+export async function askIssuer<T>(run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const limit = new AbortController()
+  const timer = setTimeout(() => limit.abort(), ISSUER_ANSWERS_WITHIN_MS)
+  try {
+    return await run(limit.signal)
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 /** `{issuer}/.well-known/openid-configuration` — the standard's own answer. */
 export function discoveryUrlOf(issuer: string): string {
   return `${issuer.replace(/\/+$/, '')}/.well-known/openid-configuration`
@@ -103,8 +122,10 @@ export function clearDiscoveryCache(): void {
   discovered.clear()
 }
 
-async function fetchDiscovery(issuer: string): Promise<OAuthEndpoints> {
-  const res = await fetch(discoveryUrlOf(issuer))
+const fetchDiscovery = (issuer: string): Promise<OAuthEndpoints> => askIssuer((signal) => readDiscovery(issuer, signal))
+
+async function readDiscovery(issuer: string, signal: AbortSignal): Promise<OAuthEndpoints> {
+  const res = await fetch(discoveryUrlOf(issuer), { signal })
   if (!res.ok) {
     throw new Error(`[pwapp] issuer discovery ${res.status} at ${discoveryUrlOf(issuer)}`)
   }
@@ -122,9 +143,9 @@ async function fetchDiscovery(issuer: string): Promise<OAuthEndpoints> {
  * Both endpoints for this binding. Stated pair short-circuits; otherwise one
  * discovery per issuer per page load.
  *
- * A partially stated binding still discovers: half an answer is the case where
- * a gateway rewrote one endpoint and not the other, and preferring the stated
- * half of a document we are about to fetch anyway saves nothing.
+ * EACH STATED ENDPOINT WINS BY ITSELF. An `authorizeUrl` carries what the app
+ * asks of the issuer (`?prompt=login`); taken from the issuer's document
+ * because no `tokenUrl` stood beside it, that was lost without a word.
  */
 export async function resolveEndpoints(auth: PwappAuth): Promise<OAuthEndpoints> {
   const found = await resolveEndpointsUnchecked(auth)
@@ -152,7 +173,7 @@ async function resolveEndpointsUnchecked(auth: PwappAuth): Promise<OAuthEndpoint
   if (auth.authorizeUrl && auth.tokenUrl) {
     return { authorizeUrl: auth.authorizeUrl, tokenUrl: auth.tokenUrl }
   }
-  if (!auth.issuer) throw new Error('[pwapp] auth.json states no issuer and no endpoints')
+  if (!auth.issuer) throw new Error('[pwapp] auth.json states no issuer and not both endpoints')
   let pending = discovered.get(auth.issuer)
   if (!pending) {
     // A failed lookup must not be cached: the visitor presses "Sign in" again
@@ -162,7 +183,8 @@ async function resolveEndpointsUnchecked(auth: PwappAuth): Promise<OAuthEndpoint
     pending.catch(() => discovered.delete(auth.issuer))
     discovered.set(auth.issuer, pending)
   }
-  return pending
+  const found = await pending
+  return { authorizeUrl: auth.authorizeUrl || found.authorizeUrl, tokenUrl: auth.tokenUrl || found.tokenUrl }
 }
 
 /**
@@ -224,12 +246,13 @@ export function buildAuthorizeUrl(
 /**
  * Whether the app's own authorize address says how the issuer treats the
  * person: `prompt` (`login`: a shared computer never opens the last person's
- * account) or `max_age`. That is the app's decision, kept as written: nothing
- * replaces it, takes it out or adds to it, and no silent sign-in is tried.
+ * account) or `max_age`, in any case an issuer may read them in, or a request
+ * object (`request`, `request_uri`) that may hold them unseen. That is the app's
+ * decision, kept as written: nothing replaces it, takes it out or adds to it,
+ * and no silent sign-in is tried.
  */
 export function asksOfThePerson(authorizeUrl: string): boolean {
-  const query = new URL(authorizeUrl).searchParams
-  return query.has('prompt') || query.has('max_age')
+  return [...new URL(authorizeUrl).searchParams.keys()].some((name) => /^(?:prompt|max_age|request|request_uri)$/i.test(name.trim()))
 }
 
 // ============================================================
@@ -252,10 +275,10 @@ export interface PkcePending {
   readonly nonce?: string
   /**
    * A sign-in the runner started by itself (`prompt=none`), for the sign-in it
-   * stands in for: its id, when the person signed in, and the digest of who
-   * (auth-tabs.ts). Its failure is no error the visitor is told of.
+   * stands in for and goes on with (auth-tabs.ts). Its failure is no error the
+   * visitor is told of.
    */
-  readonly silent?: { readonly id: string; readonly at: number; readonly who: string }
+  readonly silent?: SignInRecord & { readonly who: string }
 }
 
 /** Whether the pending record for `state` is a silent sign-in's. Reads it, takes nothing. */

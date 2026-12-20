@@ -139,7 +139,7 @@ describe('resolveEndpoints', () => {
       authorizeUrl: 'https://any.host/authorize',
       tokenUrl: 'https://any.host/token',
     })
-    expect(fetchSpy).toHaveBeenCalledWith(discoveryUrlOf('https://id.example/'))
+    expect(fetchSpy).toHaveBeenCalledWith(discoveryUrlOf('https://id.example/'), { signal: expect.any(AbortSignal) })
 
     // Second call is served from the cache — two surfaces of one app must not
     // each pay the round trip the login button waits on.

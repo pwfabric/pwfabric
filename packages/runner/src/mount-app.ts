@@ -608,6 +608,12 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     messages: say,
   })
 
+  /** Who is signed in, for what must not pass from one person to the next; `''` for nobody. */
+  const personNow = (): string => {
+    if (appSession) return `app:${appSession.principal?.id ?? 'signed in'}`
+    return bridge?.session ? `issuer:${bridge.session.user?.id ?? 'signed in'}` : ''
+  }
+
   /** The ways in, for `__auth.methods` — decided once, like `door`. */
   const methods = authMethodsOf({ project, auth, bridge })
   /** What the page reads as `__auth` right now, and where its `auth:*` actions go. */
@@ -627,7 +633,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
       console.warn('[pwapp] surface cleanup failed')
     })
   }
-  let current: { seq: number; surface: unknown; options: Record<string, unknown>; handle: unknown; layout?: boolean; /** False until the first frame is hydrated: an update before makes React drop it. */ live?: boolean } | null = null
+  let current: { seq: number; surface: unknown; options: Record<string, unknown>; handle: unknown; layout?: boolean; /** Who was signed in when it was drawn. */ person?: string; /** False until the first frame is hydrated: an update before makes React drop it. */ live?: boolean } | null = null
   /**
    * THE PAGE READS A NEW `__auth` WITHOUT BEING DRAWN AGAIN. A refused
    * password leaves the visitor on the same form with what they typed; a
@@ -1200,7 +1206,9 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     // state too — a stepper still showing the last product's quantity, a field
     // still holding what was typed. Drawn anew, every block starts from the seeds.
     const anotherRecord = typeof current?.options['pageKey'] === 'string' && current.options['pageKey'] !== pageKey && (current.options['pageKey'] as string).startsWith(`${key}?`)
-    const kept = !staticRoot && !anotherRecord && inLayout.has(receipt) ? await keptLayoutMount() : null
+    // Nor for another person: the rows on screen, and the answers on their way, are the last one's.
+    const person = personNow()
+    const kept = !staticRoot && !anotherRecord && current?.person === person && inLayout.has(receipt) ? await keptLayoutMount() : null
     if (seq !== routeSeq) return
     if (!staticRoot && !kept) {
       // The page being left is taken down, not just wiped from the document: its blocks' effects and listeners end with it.
@@ -1229,7 +1237,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
       ...(localeDeclaration ? { locales: localeDeclaration.locales, alternates: alternatesOf(key, notFoundPage) } : {}),
       // And a page the visitor has already seen shows yesterday's rows
       // while today's load, so going back and forth costs nothing visible.
-      dataCache,
+      dataCache: dataCache.as(person),
       consent,
       colorScheme,
       // A `navigate` action is followed as a link to its address would be
@@ -1288,7 +1296,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
       kept.update({ ...renderOptions, surface })
       rendered = kept
     } else rendered = fabric.render(rootElement(), { surface }, renderOptions)
-    current = { seq, surface, options: renderOptions, handle: rendered, layout: inLayout.has(receipt), live: !staticRoot }
+    current = { seq, surface, options: renderOptions, handle: rendered, layout: inLayout.has(receipt), person, live: !staticRoot }
     container.removeAttribute(NAVIGATING_ATTR)
     if (preview && !notFoundPage) {
       // Kept, not discarded: the bridge re-renders through this handle.
@@ -1511,8 +1519,13 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
   if (bridge) {
     let signedIn = Boolean(bridge.session)
     const unsubscribe = bridge.subscribe(() => {
-      // Signed out from outside this page (another tab, the issuer): the rows read as that person go too.
-      if (signedIn && !bridge?.session) dataCache.clear()
+      // The session is over, from this page or from outside it (another tab, the issuer): the rows read as that person
+      // go, and what is drawn of them, now and not when the next page is ready.
+      if (signedIn && !bridge?.session) {
+        dataCache.clear()
+        releaseSurface()
+        container.replaceChildren()
+      }
       signedIn = Boolean(bridge?.session)
       connectorCache.clear() // token identity changed — drop per-session caches
       // The mirrored declared engines closed over the old token; rebuild the

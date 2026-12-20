@@ -6,7 +6,7 @@
  */
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import { createAuthBridge, type AuthBridge } from './auth.js'
-import { authScopeKey, buildAuthorizeUrl, refreshTokenKeyFor } from './pkce.js'
+import { asksOfThePerson, authScopeKey, buildAuthorizeUrl, clearDiscoveryCache, refreshTokenKeyFor } from './pkce.js'
 import type { PwappAuth } from './types.js'
 
 const g = globalThis as Record<string, unknown>
@@ -84,7 +84,7 @@ beforeEach(() => {
   g.sessionStorage = memory()
   g.localStorage = memory()
   g.window = {}
-  g.history = { replaceState: (_s: unknown, _t: string, url: string) => void (landed = url) }
+  g.history = { replaceState: (_s: unknown, _t: string, url: string) => void (landed = url.slice(APP.length)) }
   g.fetch = vi.fn(issuer)
   let chain: Promise<unknown> = Promise.resolve()
   vi.stubGlobal('navigator', { locks: { request: (_n: string, task: () => Promise<unknown>) => (chain = chain.then(task, task)) } })
@@ -248,7 +248,7 @@ describe('a page left while its renewal is under way', () => {
 })
 
 describe('the app\'s own say over sign-in', () => {
-  it.each(['prompt=login', 'prompt=select_account', 'prompt=', 'max_age=0', 'max_age=3600', 'x=1&prompt=login%20consent'])('an authorize address with `%s` is kept as written, and no silent sign-in is tried', async (own) => {
+  it.each(['prompt=login', 'prompt=select_account', 'prompt=', 'Prompt=login', 'MAX_AGE=60', 'max_age=0', 'x=1&prompt=login%20consent', 'request=eyJ', 'request_uri=urn%3Ax'])('an authorize address with `%s` is kept as written, and no silent sign-in is tried', async (own) => {
     const authorizeUrl = `https://id.example/authorize?${own}`
     const auth = app({ authorizeUrl })
     await signIn(auth)
@@ -367,6 +367,276 @@ describe('signing out', () => {
       const kept = `${shared.key(i)} ${shared.getItem(shared.key(i) as string)}`
       for (const secret of ['"t1"', '"t2"', 'ada', id]) expect(kept.includes(secret)).toBe(false)
     }
+  })
+})
+
+describe('an endpoint the app states by itself', () => {
+  it('an authorizeUrl without a tokenUrl keeps its own prompt, by hand and against a silent sign-in', async () => {
+    clearDiscoveryCache()
+    const { tokenUrl: _none, ...auth } = app({ authorizeUrl: 'https://id.example/authorize?prompt=login' })
+    g.fetch = vi.fn(async (url: string, init: { body: URLSearchParams }) =>
+      String(url).endsWith('openid-configuration') ? answer(200, { authorization_endpoint: 'https://id.example/authorize', token_endpoint: 'https://id.example/token' }) : issuer(url, init)
+    )
+    const bridge = createAuthBridge(auth as PwappAuth)
+    bridge.loginWithPkce()
+    await vi.waitFor(() => expect(assigned).toHaveLength(1))
+    expect(assigned[0]?.searchParams.getAll('prompt')).toEqual(['login'])
+    expect((await comeBack(auth as PwappAuth, assigned[0] as URL, 'code=c')).session).toBeDefined()
+    leaveDuringRenewal(auth as PwappAuth)
+    expect((await load(auth as PwappAuth)).bridge.session).toBeUndefined()
+    expect(went).toEqual([])
+    clearDiscoveryCache()
+  })
+  it('reads the names in any case, and a request object as one that may hold them', () => {
+    for (const q of ['prompt=login', 'PROMPT=x', 'Max_Age=1', 'request=j', 'Request_URI=u']) expect(asksOfThePerson(`https://id.example/a?${q}`)).toBe(true)
+    for (const q of ['', 'ui_locales=tr', 'requested=1', 'x=prompt']) expect(asksOfThePerson(`https://id.example/a?${q}`)).toBe(false)
+  })
+})
+
+describe('a silent sign-in goes on with the sign-in it stands in for', () => {
+  /** Two tabs of one sign-in; A was left during its renewal and came back silently. */
+  async function twoTabs() {
+    const auth = app()
+    await signIn(auth)
+    const inA = g.sessionStorage as Storage
+    const inB = copyOf(inA)
+    g.sessionStorage = inB
+    const { bridge: b } = await load(auth)
+    await settle()
+    g.sessionStorage = inA
+    used.add(token(auth) as string)
+    revoked = true
+    ;(inA as Storage).setItem(refreshTokenKeyFor(authScopeKey(auth)), token(auth) as string)
+    await load(auth)
+    expect(went).toHaveLength(1)
+    const a = await comeBack(auth, went[0] as URL, 'code=c')
+    expect(a.session).toBeDefined()
+    await settle()
+    return { auth, a, b, inA, inB }
+  }
+  it.each(['the tab that came back', 'its sister'])('signing out in %s reaches the other', async (where) => {
+    const { auth, a, b, inA, inB } = await twoTabs()
+    const [here, there] = where === 'its sister' ? [b, a] : [a, b]
+    g.sessionStorage = where === 'its sister' ? inB : inA
+    here.logout()
+    g.sessionStorage = where === 'its sister' ? inA : inB
+    await settle()
+    expect(there.session).toBeUndefined()
+    expect((await load(auth)).bridge.session).toBeUndefined()
+  })
+  it('and its sister gets the new token', async () => {
+    const { a, b } = await twoTabs()
+    expect(b.session?.token?.refreshToken).toBe(a.session?.token?.refreshToken)
+  })
+})
+
+describe('three tabs', () => {
+  it('a tab in the middle holds a used token itself: it is neither given nor taken, and the newest is waited for', async () => {
+    const auth = app()
+    const key = authScopeKey(auth)
+    const bridge = await signIn(auth)
+    const record = JSON.parse((g.sessionStorage as Storage).getItem(`pwapp_pkce_signin:${key}`) as string) as { id: string; turn: number }
+    ;(bridge as { gone?: boolean }).gone = true
+    // Noted: turn 2. This tab boots with turn 0; somebody answers with 1, then somebody with 2.
+    const turns = `pwapp_pkce_turns:${key}`
+    const first = createAuthBridge(auth)
+    at('/')
+    await first.init()
+    const noted = JSON.parse((g.localStorage as Storage).getItem(turns) as string) as Record<string, unknown>
+    const short = Object.keys(noted).find((k) => Array.isArray(noted[k])) as string
+    await settle()
+    const store = copyOf(g.sessionStorage as Storage)
+    ;(g.localStorage as Storage).setItem(turns, JSON.stringify({ [short]: [9, 1] }))
+    store.setItem(`pwapp_pkce_signin:${key}`, JSON.stringify({ ...record, turn: 5 }))
+    g.sessionStorage = store
+    const other = new BroadcastChannel(`pwapp-auth:${key}`)
+    const answers: unknown[] = []
+    other.addEventListener('message', (e) => {
+      const m = (e as MessageEvent).data as { type: string; id: string }
+      if (m.type === 'have') answers.push(m)
+      if (m.type !== 'ask') return
+      other.postMessage({ type: 'have', id: m.id, turn: 7, token: 'used-middle' })
+      setTimeout(() => other.postMessage({ type: 'have', id: m.id, turn: 9, token: 'newest' }), 30)
+    })
+    sent = []
+    const { bridge: late } = await load(auth)
+    expect([sent, late.session !== undefined]).toEqual([['newest'], true])
+    // Nor does a tab that is behind itself answer, or anybody a count below zero.
+    ;(g.localStorage as Storage).setItem(turns, JSON.stringify({ [short]: [99, 1] }))
+    answers.length = 0
+    other.postMessage({ type: 'ask', id: record.id, turn: 0 })
+    ;(g.localStorage as Storage).removeItem(turns)
+    await settle()
+    other.postMessage({ type: 'ask', id: record.id, turn: -1 })
+    await settle()
+    other.close()
+    expect(answers.filter((m) => (m as { turn: number }).turn > 10 || (m as { token: string }).token === 'used-middle')).toEqual([])
+  })
+})
+
+describe('a tab that is told while it asks', () => {
+  it('has the newest token then, and goes on with it', async () => {
+    const auth = app()
+    const key = authScopeKey(auth)
+    const a = await signIn(auth)
+    const { id } = JSON.parse((g.sessionStorage as Storage).getItem(`pwapp_pkce_signin:${key}`) as string) as { id: string }
+    // Another tab went two turns on; its messages are late, and its answer comes after them.
+    const { bridge: b } = await load(auth)
+    const turns = `pwapp_pkce_turns:${key}`
+    const noted = JSON.parse((g.localStorage as Storage).getItem(turns) as string) as Record<string, unknown>
+    const short = Object.keys(noted).find((k) => Array.isArray(noted[k])) as string
+    await settle()
+    const held = a.session?.token?.refreshToken as string
+    expect(held).toBe(b.session?.token?.refreshToken)
+    ;(g.localStorage as Storage).setItem(turns, JSON.stringify({ [short]: [3, 1] }))
+    const other = new BroadcastChannel(`pwapp-auth:${key}`)
+    let told = false
+    other.addEventListener('message', (e) => {
+      const m = (e as MessageEvent).data as { type: string }
+      if (m.type !== 'ask' || told) return
+      told = true
+      other.postMessage({ type: 'rotated', from: held, to: 'two', turn: 2 })
+      other.postMessage({ type: 'rotated', from: 'two', to: 'three', turn: 3 })
+      other.postMessage({ type: 'have', id, turn: 3, token: 'three' })
+    })
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(Date.now() + 3_600_000)
+    sent = []
+    expect(await a.getAccessToken()).toBeDefined()
+    expect(sent).toEqual(['three'])
+    other.close()
+  })
+})
+
+describe('the note of a sign-out', () => {
+  const full = (): void => {
+    const real = g.localStorage as Storage
+    const kept = new Map<string, number>()
+    for (let i = 0; i < real.length; i++) kept.set(real.key(i) as string, (real.getItem(real.key(i) as string) as string).length)
+    // Full: nothing new, nothing longer than it was.
+    g.localStorage = new Proxy(real, {
+      get: (t, k) => (k === 'setItem' ? (key: string, v: string) => { if (v.length > (kept.get(key) ?? -1)) throw new DOMException('full', 'QuotaExceededError'); t.setItem(key, v) } : typeof t[k as keyof Storage] === 'function' ? (t[k as keyof Storage] as (...a: unknown[]) => unknown).bind(t) : t[k as keyof Storage]),
+    })
+  }
+  it('has its room since the sign-in: a storage that filled up does not bring the person back', async () => {
+    const auth = app()
+    const a = await signIn(auth)
+    const asleep = copyOf(g.sessionStorage as Storage)
+    full()
+    a.logout()
+    g.sessionStorage = asleep
+    expect((await load(auth)).bridge.session).toBeUndefined()
+    expect([sent, went]).toEqual([[], []])
+  })
+  it('that is gone, or cannot be written at all, reads as signed out', async () => {
+    const auth = app()
+    const a = await signIn(auth)
+    const asleep = copyOf(g.sessionStorage as Storage)
+    const real = g.localStorage as Storage
+    g.localStorage = new Proxy(real, { get: (t, k) => (k === 'setItem' ? () => { throw new DOMException('full', 'QuotaExceededError') } : (t[k as keyof Storage] as (...x: unknown[]) => unknown).bind(t)) })
+    a.logout()
+    g.sessionStorage = asleep
+    expect((await load(auth)).bridge.session).toBeUndefined()
+    expect([sent, went]).toEqual([[], []])
+  })
+  it('counts, so a clock set back undoes nothing', async () => {
+    const auth = app()
+    await signIn(auth)
+    leaveDuringRenewal(auth)
+    await load(auth)
+    const tab = g.sessionStorage
+    g.sessionStorage = memory()
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(Date.now() - 3_600_000)
+    createAuthBridge(auth).logout()
+    vi.useRealTimers()
+    g.sessionStorage = tab
+    expect((await comeBack(auth, went[0] as URL, 'code=c')).session).toBeUndefined()
+  })
+  it('is read when the page comes back out of the back/forward cache, and before a token is handed out', async () => {
+    const auth = app()
+    const shown: ((e: unknown) => void)[] = []
+    vi.stubGlobal('addEventListener', (type: string, run: (e: unknown) => void) => void (type === 'pageshow' && shown.push(run)))
+    const a = await signIn(auth)
+    const note = `pwapp_pkce_out:${authScopeKey(auth)}`
+    // Another page of this tab signed out; this one was frozen and heard nothing.
+    ;(g.localStorage as Storage).removeItem(note)
+    for (const run of shown) run({ persisted: false })
+    expect(a.session).toBeDefined()
+    for (const run of shown) run({ persisted: true })
+    expect(a.session).toBeUndefined()
+    const b = await signIn(auth)
+    ;(g.localStorage as Storage).removeItem(note)
+    expect([await b.getAccessToken(), b.session]).toEqual([undefined, undefined])
+  })
+})
+
+describe('a renewal that answers for somebody else', () => {
+  it('is refused, in a visit and at a page start, and ends the session', async () => {
+    const auth = app()
+    const a = await signIn(auth)
+    vi.useFakeTimers({ toFake: ['Date'] })
+    vi.setSystemTime(Date.now() + 3_600_000)
+    person = 'mallory'
+    expect([await a.getAccessToken(), a.session, token(auth)]).toEqual([undefined, undefined, null])
+    vi.useRealTimers()
+    person = 'ada'
+    await signIn(auth)
+    person = 'mallory'
+    const { bridge } = await load(auth)
+    expect([bridge.session, token(auth), went]).toEqual([undefined, null, []])
+  })
+})
+
+describe('a page that must not stay blank', () => {
+  it('an address of two slashes comes back whole', async () => {
+    const auth = app()
+    await signIn(auth)
+    leaveDuringRenewal(auth)
+    g.location = { ...(g.location as object), pathname: '//plans/', search: '?q=1', hash: '' }
+    const bridge = createAuthBridge(auth)
+    void bridge.init()
+    await vi.waitFor(() => expect(went).toHaveLength(1))
+    const urls: string[] = []
+    g.history = { replaceState: (_s: unknown, _t: string, url: string) => void urls.push(url) }
+    expect((await comeBack(auth, went[0] as URL, 'code=c')).session).toBeDefined()
+    expect(urls).toEqual(['https://app.example//plans/?q=1'])
+  })
+  it('init settles whatever goes wrong', async () => {
+    const auth = app()
+    await signIn(auth)
+    g.history = { replaceState: () => { throw new DOMException('no', 'SecurityError') } }
+    at('/?code=x&state=unknown')
+    await expect(createAuthBridge(auth).init()).resolves.toBeUndefined()
+    g.sessionStorage = new Proxy(memory(), { get: () => { throw new Error('denied') } })
+    await expect(createAuthBridge(auth).init()).resolves.toBeUndefined()
+  })
+  it('an issuer that hangs is out of reach after ten seconds, and lets the next tab have its turn', async () => {
+    const auth = app()
+    await signIn(auth)
+    const copy = copyOf(g.sessionStorage as Storage)
+    let hung = 0
+    g.fetch = vi.fn((_u: string, init: { signal: AbortSignal }) => {
+      hung++
+      return new Promise((_, reject) => init.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError'))))
+    })
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const a = createAuthBridge(auth)
+    let done = false
+    void a.init().then(() => (done = true))
+    for (let i = 0; i < 100 && hung === 0; i++) {
+      await vi.advanceTimersByTimeAsync(1)
+      await new Promise((r) => setImmediate(r))
+    }
+    await vi.advanceTimersByTimeAsync(9000)
+    expect(done).toBe(false)
+    await vi.advanceTimersByTimeAsync(1100)
+    for (let i = 0; i < 20 && !done; i++) await new Promise((r) => setImmediate(r))
+    expect([done, token(auth)]).toEqual([true, 't1'])
+    vi.useRealTimers()
+    g.sessionStorage = copy
+    g.fetch = vi.fn(issuer)
+    expect((await load(auth)).bridge.session).toBeDefined()
   })
 })
 

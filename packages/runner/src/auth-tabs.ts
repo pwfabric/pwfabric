@@ -15,12 +15,18 @@
  *
  * WHAT `localStorage` HOLDS, AND WHY THERE. Two notes, no token, no name: the
  * rotation count of the last sign-ins, under a short digest of their random id,
- * and when the person last signed out. They have to outlive the tab that writes
- * them, or a tab that loads a moment later sends a used token, or signs a person
- * in again who signed out in another tab. No token is ever put there.
+ * and how often the person signed out, and of which of them. They have to
+ * outlive the tab that writes them, or a tab that loads a moment later sends a
+ * used token, or signs a person in again who signed out in another tab. No token
+ * is ever put there.
+ *
+ * THE SIGN-OUT NOTE MUST NOT GET LOST. It counts, so no clock matters. It has
+ * one length from the sign-in on, so there is room for it when the storage has
+ * filled up since; if it still cannot be written it is taken away, and a note
+ * that was there and is gone reads as a sign-out.
  *
  * Without `localStorage` or a channel a tab only knows less: it sends the token
- * it has, as every tab did before.
+ * it has, as every tab did before, and never signs in silently.
  *
  * @module @pwfabric/runner/auth-tabs
  */
@@ -31,8 +37,11 @@ export interface SignInRecord {
   readonly id: string
   /** How many times its refresh token was rotated. */
   readonly turn: number
-  /** When the person signed in (ms); 0 for a sign-in older than this record. */
-  readonly at: number
+  /**
+   * How often the person had signed out of the app when this sign-in began.
+   * Absent when that could not be noted: then nobody knows later either.
+   */
+  readonly outs?: number
   /** A digest of who signed in, salted with `id`: a silent sign-in must bring back the same person. */
   readonly who?: string
 }
@@ -44,13 +53,16 @@ interface Held {
 
 /** The sign-ins whose count is kept: enough for the tabs of one person. */
 const MAX_NOTED = 20
+/** The length each note is written at: that of a full one, whatever it holds. */
+const OUT_ROOM = 320
+const TURNS_ROOM = 900
 /** How long a tab waits for another one to hand it the new token (ms), and how often it asks meanwhile. */
 const ASK_FOR_MS = 1000
 const ASK_EVERY_MS = 100
 
 export function newSignIn(): SignInRecord {
   const bytes = crypto.getRandomValues(new Uint8Array(16))
-  return { id: Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join(''), turn: 0, at: Date.now() }
+  return { id: Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join(''), turn: 0 }
 }
 
 /** The digest of a person in one sign-in. */
@@ -83,11 +95,23 @@ function readJson(storage: Storage | undefined, key: string): Record<string, unk
   }
 }
 
-function writeJson(storage: Storage | undefined, key: string, value: unknown): void {
+/** Whether it was written: a full or forbidden storage refuses. */
+function writeJson(storage: Storage | undefined, key: string, value: object, room = 0): boolean {
   try {
-    storage?.setItem(key, JSON.stringify(value))
+    if (!storage) return false
+    const bare = JSON.stringify({ ...value, room: '' })
+    storage.setItem(key, room > 0 ? JSON.stringify({ ...value, room: ' '.repeat(Math.max(0, room - bare.length)) }) : JSON.stringify(value))
+    return true
   } catch {
-    /* full or forbidden: the other tabs know less, nothing else */
+    return false
+  }
+}
+
+function drop(storage: Storage | undefined, key: string): void {
+  try {
+    storage?.removeItem(key)
+  } catch {
+    /* nothing to drop */
   }
 }
 
@@ -98,20 +122,22 @@ export interface AuthTabs {
   forget(): void
   /** Notes that `record` rotated `from` into `to`, and tells the other tabs. */
   rotated(record: SignInRecord, from: string, to: string): void
+  /** Notes and tells that `token` is the sign-in's now, whatever token another tab holds: it was signed in anew, silently. */
+  renewed(record: SignInRecord, token: string): void
   /** Whether another tab has rotated this sign-in further than `record`. */
   behind(record: SignInRecord): boolean
-  /** Asks the other tabs for a newer token of the sign-in; undefined when none answers in time. */
+  /** The highest rotation count noted for the sign-in; 0 without a note. */
+  turnOf(id: string): number
+  /** Asks the other tabs for the newest token of the sign-in; undefined when no tab that has it answers in time. */
   ask(record: SignInRecord): Promise<Held | undefined>
   /** The person signed out here: noted for every tab, told to those that share the sign-in. */
   signedOut(record: SignInRecord | undefined): void
-  /** Whether the person signed out of this very sign-in, in any tab. */
-  signedOutOf(record: Pick<SignInRecord, 'id'>): boolean
-  /**
-   * Whether the person is known not to have signed out of the app, in any tab
-   * and of any sign-in, since `at`. False where `localStorage` cannot be used:
-   * then nobody knows.
-   */
-  stayedSince(at: number): boolean
+  /** Makes sure the sign-out note has its room, and answers its count; undefined when it cannot be kept. */
+  reserve(): number | undefined
+  /** Whether this very sign-in is over: the person signed out of it, in any tab, or the note that would say so is gone. */
+  ended(record: SignInRecord): boolean
+  /** Whether the person is known not to have signed out of the app, in any tab and of any sign-in, since this one began. */
+  stayed(record: Pick<SignInRecord, 'id' | 'outs'>): boolean
 }
 
 export function createAuthTabs(
@@ -121,6 +147,8 @@ export function createAuthTabs(
     readonly held: () => Held | undefined
     /** Another tab rotated the token this tab holds. */
     readonly onRotated: (from: string, to: string, turn: number | undefined) => void
+    /** Another tab signed this sign-in in anew. */
+    readonly onRenewed: (id: string, token: string, turn: number) => void
     /** The person signed out of this sign-in in another tab. */
     readonly onSignedOut: (id: string) => void
     /** A host brokers the tokens: nothing is stored, told or asked. */
@@ -142,57 +170,77 @@ export function createAuthTabs(
     }
   }
 
+  /** A tab that waits for an answer may be told the newest token in the ordinary way meanwhile: then it has it. */
+  const caughtUp = (): void => {
+    const held = waiting ? hooks.held() : undefined
+    if (held && !behind(held.record)) waiting?.(held)
+  }
+
   channel?.addEventListener('message', (event: MessageEvent) => {
     const m = event.data as { type?: unknown; from?: unknown; to?: unknown; id?: unknown; turn?: unknown; token?: unknown } | null
     if (!m || hooks.off()) return
-    const turn = typeof m.turn === 'number' ? m.turn : undefined
-    if (m.type === 'rotated' && typeof m.from === 'string' && typeof m.to === 'string') hooks.onRotated(m.from, m.to, turn)
-    else if (typeof m.id !== 'string') return
+    const turn = typeof m.turn === 'number' && Number.isInteger(m.turn) && m.turn >= 0 ? m.turn : undefined
+    if (m.type === 'rotated' && typeof m.from === 'string' && typeof m.to === 'string') {
+      hooks.onRotated(m.from, m.to, turn)
+      caughtUp()
+    } else if (typeof m.id !== 'string') return
     else if (m.type === 'signed-out') hooks.onSignedOut(m.id)
+    else if (m.type === 'renewed' && turn !== undefined && typeof m.token === 'string') {
+      hooks.onRenewed(m.id, m.token, turn)
+      caughtUp()
+    }
     else if (m.type === 'ask' && turn !== undefined) {
-      // Only a tab that knows the sign-in's id asks for it, and only a newer token is an answer.
+      // Only a tab that knows the sign-in's id asks for it, and only the newest token is an answer: a tab in the middle holds a used one itself.
       const held = hooks.held()
-      if (held && held.record.id === m.id && held.record.turn > turn) tell({ type: 'have', id: m.id, turn: held.record.turn, token: held.token })
+      if (held && held.record.id === m.id && held.record.turn > turn && !behind(held.record)) tell({ type: 'have', id: m.id, turn: held.record.turn, token: held.token })
     } else if (m.type === 'have' && turn !== undefined && typeof m.token === 'string') {
       const record = hooks.held()?.record
-      if (record && record.id === m.id && turn > record.turn) waiting?.({ record: { ...record, turn }, token: m.token })
+      // Anything older than what is noted is used: go on waiting.
+      if (record && record.id === m.id && turn > record.turn && !behind({ ...record, turn })) waiting?.({ record: { ...record, turn }, token: m.token })
     }
   })
 
-  const outOf = (): string[] => {
-    const of = readJson(storageOf('localStorage'), outKey)?.['of']
-    return Array.isArray(of) ? of.filter((id): id is string => typeof id === 'string') : []
+  /** The sign-out note: how often, and of which sign-ins last. */
+  const outs = (): { readonly count: number; readonly of: readonly string[] } | undefined => {
+    const note = readJson(storageOf('localStorage'), outKey)
+    if (!note || typeof note['count'] !== 'number' || !Array.isArray(note['of'])) return undefined
+    return { count: note['count'], of: note['of'].filter((id): id is string => typeof id === 'string') }
   }
   const turns = (): Record<string, unknown> => readJson(storageOf('localStorage'), turnsKey) ?? {}
+  const turnOf = (id: string): number => {
+    const noted = turns()[shortOf(id)]
+    return Array.isArray(noted) && typeof noted[0] === 'number' ? noted[0] : 0
+  }
+  const behind = (record: SignInRecord): boolean => turnOf(record.id) > record.turn
+  const noteTurn = (record: SignInRecord): void => {
+    // [turn, when]: the oldest go first.
+    const kept = Object.entries(turns())
+      .filter((e): e is [string, [number, number]] => Array.isArray(e[1]) && typeof e[1][0] === 'number' && typeof e[1][1] === 'number' && e[0] !== shortOf(record.id))
+      .sort((a, b) => b[1][1] - a[1][1])
+      .slice(0, MAX_NOTED - 1)
+    writeJson(storageOf('localStorage'), turnsKey, Object.fromEntries([[shortOf(record.id), [record.turn, Date.now()]], ...kept]), TURNS_ROOM)
+  }
 
   return {
     stored() {
       const r = readJson(storageOf('sessionStorage'), recordKey)
-      if (!r || typeof r['id'] !== 'string' || typeof r['turn'] !== 'number' || typeof r['at'] !== 'number') return undefined
-      return { id: r['id'], turn: r['turn'], at: r['at'], ...(typeof r['who'] === 'string' ? { who: r['who'] } : {}) }
+      if (!r || typeof r['id'] !== 'string' || typeof r['turn'] !== 'number') return undefined
+      return { id: r['id'], turn: r['turn'], ...(typeof r['outs'] === 'number' ? { outs: r['outs'] } : {}), ...(typeof r['who'] === 'string' ? { who: r['who'] } : {}) }
     },
-    store: (record) => writeJson(storageOf('sessionStorage'), recordKey, record),
-    forget() {
-      try {
-        storageOf('sessionStorage')?.removeItem(recordKey)
-      } catch {
-        /* nothing stored */
-      }
-    },
+    store: (record) => void writeJson(storageOf('sessionStorage'), recordKey, record),
+    forget: () => drop(storageOf('sessionStorage'), recordKey),
     rotated(record, from, to) {
       if (hooks.off()) return
-      // [turn, when]: the oldest go first.
-      const kept = Object.entries(turns())
-        .filter((e): e is [string, [number, number]] => Array.isArray(e[1]) && typeof e[1][0] === 'number' && typeof e[1][1] === 'number' && e[0] !== shortOf(record.id))
-        .sort((a, b) => b[1][1] - a[1][1])
-        .slice(0, MAX_NOTED - 1)
-      writeJson(storageOf('localStorage'), turnsKey, Object.fromEntries([[shortOf(record.id), [record.turn, Date.now()]], ...kept]))
+      noteTurn(record)
       tell({ type: 'rotated', from, to, turn: record.turn })
     },
-    behind(record) {
-      const noted = turns()[shortOf(record.id)]
-      return Array.isArray(noted) && typeof noted[0] === 'number' && noted[0] > record.turn
+    renewed(record, token) {
+      if (hooks.off()) return
+      noteTurn(record)
+      tell({ type: 'renewed', id: record.id, turn: record.turn, token })
     },
+    behind,
+    turnOf,
     ask(record) {
       if (!channel || hooks.off()) return Promise.resolve(undefined)
       return new Promise((resolve) => {
@@ -212,22 +260,30 @@ export function createAuthTabs(
     },
     signedOut(record) {
       if (hooks.off()) return
-      const before = outOf().filter((id) => !record || id !== shortOf(record.id))
-      writeJson(storageOf('localStorage'), outKey, { at: Date.now(), of: [...(record ? [shortOf(record.id)] : []), ...before].slice(0, MAX_NOTED) })
+      const storage = storageOf('localStorage')
+      const before = outs()
+      const mine = record ? [shortOf(record.id)] : []
+      const note = { count: (before?.count ?? 0) + 1, of: [...mine, ...(before?.of ?? []).filter((id) => !mine.includes(id))].slice(0, MAX_NOTED) }
+      if (!writeJson(storage, outKey, note, OUT_ROOM)) {
+        // No room after all: the other note makes some; else this one goes, which says "signed out" to every sign-in it was kept for.
+        drop(storage, turnsKey)
+        if (!writeJson(storage, outKey, note, OUT_ROOM)) drop(storage, outKey)
+      }
       if (record) tell({ type: 'signed-out', id: record.id })
     },
-    signedOutOf: (record) => outOf().includes(shortOf(record.id)),
-    stayedSince(at) {
-      const storage = storageOf('localStorage')
-      try {
-        if (!storage) return false
-        storage.setItem(`${outKey}:probe`, '1')
-        storage.removeItem(`${outKey}:probe`)
-      } catch {
-        return false
-      }
-      const out = readJson(storage, outKey)
-      return !(typeof out?.['at'] === 'number' && out['at'] >= at)
+    reserve() {
+      if (hooks.off()) return undefined
+      const note = outs()
+      if (note) return note.count
+      return writeJson(storageOf('localStorage'), outKey, { count: 0, of: [] }, OUT_ROOM) ? 0 : undefined
+    },
+    ended(record) {
+      const note = outs()
+      return note ? note.of.includes(shortOf(record.id)) : record.outs !== undefined
+    },
+    stayed(record) {
+      const note = outs()
+      return note !== undefined && record.outs === note.count && !note.of.includes(shortOf(record.id))
     },
   }
 }
