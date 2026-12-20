@@ -206,10 +206,13 @@ Every address is answered as pwf run answers the same build: a page's own
 document, the app's 404.html (status 404) for a page path no file answers, and
 the headers its _headers declares — except caching, which is off.
 
-The findings are those of pwf validate and pwf build: what they refuse fails
-here too. A build that fails is listed in the terminal, and the open page shows
-the errors in its place (with a console message) until the next good build. A
-finding that stays is printed once, then counted ("2 findings as before").
+The findings are those of pwf validate and pwf build, errors as errors. The page
+is served whenever it can be made, also while there are errors that stop pwf
+build (a missing message). When it cannot be made (a block that does not
+compile, an unknown block), the terminal says the build failed and the open page
+shows the errors in its place (with a console message) until the next good
+build. A finding that stays is printed once, then counted ("2 findings as
+before").
 
 The local host (under ${HOST_PREFIX}) is for development only: records live in
 memory and are seeded from app/content/ then app/data/ (again whenever those or

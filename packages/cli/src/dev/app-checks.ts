@@ -139,6 +139,11 @@ export interface UsedAtom {
   readonly source: Pick<SourcePack, 'origin' | 'id' | 'version'>
 }
 
+/** A {@link UsedAtom} with the folder it was read from. */
+export interface UsedSourceAtom extends UsedAtom {
+  readonly source: SourcePack
+}
+
 const ID_FORM = 'lower-case letters, digits, ".", "_" and "-", as "my-app" or "@scope/my-app"'
 const VERSION_FORM = 'three numbers, as "0.1.0"'
 
@@ -179,7 +184,7 @@ export function appTextOf(folder: PackFolder): string {
 }
 
 /** The blocks the receipts place and the capabilities the app calls, found without compiling, as the build finds them. */
-function usedAtomsOf(loaded: LoadedSources, app: SourcePack, receipts: readonly PageReceipt[], diagnostics: AssembleDiagnostic[]): UsedAtom[] {
+function usedAtomsOf(loaded: LoadedSources, app: SourcePack, receipts: readonly PageReceipt[], diagnostics: AssembleDiagnostic[]): UsedSourceAtom[] {
   const atoms = [app, ...loaded.packs].flatMap((source) =>
     source.validation.atoms
       .filter((ref) => ref.kind === 'block' || ref.kind === 'capability')
@@ -192,7 +197,7 @@ function usedAtomsOf(loaded: LoadedSources, app: SourcePack, receipts: readonly 
   // Within one folder it is the pack validation's finding.
   for (const p of problems) if (p.earlier && p.earlier.source !== p.atom.source) diagnostics.push(p.diagnostic)
   const text = appTextOf(app.folder)
-  const used: UsedAtom[] = [...claimed].filter(([namespace]) => usesCapability(text, namespace)).map(([namespace, atom]) => ({ ...atom, name: `capability "${namespace}"` }))
+  const used: UsedSourceAtom[] = [...claimed].filter(([namespace]) => usesCapability(text, namespace)).map(([namespace, atom]) => ({ ...atom, name: `capability "${namespace}"` }))
   const blocks = atoms.filter((a) => a.kind === 'block').map((atom) => ({ atom, id: atom.id, ...(atom.manifest ? { manifest: atom.manifest } : {}) }))
   for (const [type] of blockTypeFirstUses(receipts)) {
     const hit = type === PAGE_SLOT_TYPE ? undefined : resolveBlockType(type, blocks)
@@ -202,13 +207,14 @@ function usedAtomsOf(loaded: LoadedSources, app: SourcePack, receipts: readonly 
 }
 
 /**
- * Everything above for one app, as `pwf validate` reports it. What only a
+ * Everything above for one app, as `pwf validate` reports it, and the blocks
+ * and capabilities it uses, for the checks that read their code. What only a
  * build can tell is not here: whether the code compiles, whether a file it
  * writes clashes with one of the plan's headers, redirects or public files.
  */
-export function checkApp(loaded: LoadedSources): AssembleDiagnostic[] {
+export function checkApp(loaded: LoadedSources): { readonly diagnostics: readonly AssembleDiagnostic[]; readonly used: readonly UsedSourceAtom[] } {
   const { app, identity } = loaded
-  if (!app || !identity?.app) return []
+  if (!app || !identity?.app) return { diagnostics: [], used: [] }
   const out: AssembleDiagnostic[] = []
   const plan = jsonOf(app.folder, PLAN)
   const locales = localesOf(plan)?.locales ?? []
@@ -235,6 +241,7 @@ export function checkApp(loaded: LoadedSources): AssembleDiagnostic[] {
   planRedirectsOf(plan, out)
   const policy = jsonOf(app.folder, EDIT_POLICY)
   if (!(policy instanceof Error)) out.push(...checkEditPolicy(policy))
-  out.push(...checkExecutionIdentity(app, usedAtomsOf(loaded, app, receipts, out)))
-  return out
+  const used = usedAtomsOf(loaded, app, receipts, out)
+  out.push(...checkExecutionIdentity(app, used))
+  return { diagnostics: out, used }
 }

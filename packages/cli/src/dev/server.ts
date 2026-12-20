@@ -24,7 +24,7 @@ import type { CreateLocalHost, LocalHost } from '../host/index.js'
 import { withFindingNumber } from '@pwfabric/contracts/findings'
 import { assemblePwapp, atomsLine, type AssembleOptions, type AssembleResult } from './assemble.js'
 import { createCompileCache } from './compile.js'
-import { formatDiagnostic, hasErrors, mergeDiagnostics, type AssembleDiagnostic } from './diagnostics.js'
+import { formatDiagnostic, mergeDiagnostics, type AssembleDiagnostic } from './diagnostics.js'
 import { hostNeeds } from './needs-host.js'
 import { EVENTS_PATH, overlayHtml, RELOAD_CLIENT, RELOAD_JS, RELOAD_PATH, STATUS_PATH } from './overlay.js'
 import { declaredHeaders, requestPath, resolveRequest } from '../commands/lib/static-server.js'
@@ -121,12 +121,13 @@ export function logLines(diagnostics: readonly AssembleDiagnostic[]): string[] {
 }
 
 /**
- * What the open page would get: every served file, and the findings the
- * overlay shows. Two builds with the same signature serve the same app.
+ * What the open page would get: every served file, or the findings the
+ * overlay shows in their place. Two builds with the same signature serve the
+ * same page; a finding that leaves the files as they are reloads nothing.
  */
 export function servedSignature(result: Pick<AssembleResult, 'ok' | 'files' | 'diagnostics'>): string {
   const h = createHash('sha256')
-  h.update(JSON.stringify({ ok: result.ok, diagnostics: result.diagnostics.map(formatDiagnostic) }))
+  h.update(JSON.stringify(result.ok ? { ok: true } : { ok: false, diagnostics: result.diagnostics.map(formatDiagnostic) }))
   for (const path of [...result.files.keys()].sort()) {
     h.update(`\n${path}\n`)
     h.update(result.files.get(path) ?? new Uint8Array())
@@ -232,7 +233,7 @@ export async function createDevServer(options: DevServerOptions, internals: DevS
           if (!unreadable) throw e
         }
       }
-      // What `pwf validate` and `pwf build` report of the folder, the page is told too.
+      // What `pwf validate` and `pwf build` report of the folder is reported here too.
       const { result: checked, loaded } = await validateFolder(root, checkMemo)
       result = await assemblePwapp(root, {
         ...routing,
@@ -244,8 +245,11 @@ export async function createDevServer(options: DevServerOptions, internals: DevS
         shellExtra: RELOAD_CLIENT,
         ...(entries ? { envelopeEntries: entries } : {}),
       })
+      // `ok` stays the assembly's: a finding of validation alone is printed, and
+      // the page is served. This is the working preview: a word not written yet
+      // must not take it away.
       const diagnostics = mergeDiagnostics(result.diagnostics, checked.issues.filter((i) => i.severity !== 'info'))
-      result = { ...result, ok: !hasErrors(diagnostics), diagnostics, ms: Math.round(performance.now() - started) }
+      result = { ...result, diagnostics, ms: Math.round(performance.now() - started) }
       if (unreadable) {
         // The build names the same file itself when it reads it (JSON_INVALID); say it once.
         const named = result.diagnostics.some((d) => d.severity === 'error' && d.path === unreadable.path)
@@ -279,8 +283,9 @@ export async function createDevServer(options: DevServerOptions, internals: DevS
     const lines = logLines(result.diagnostics)
     const fresh = lines.filter((line) => !printed.has(line))
     for (const line of fresh) log(`  ${line}`)
-    const same = lines.length - fresh.length
-    if (same > 0) log(`  ${same} finding${same === 1 ? '' : 's'} as before`)
+    const same = lines.filter((line) => printed.has(line))
+    const errors = same.filter((line) => line.startsWith('error ')).length
+    if (same.length > 0) log(`  ${same.length} finding${same.length === 1 ? '' : 's'} as before${errors > 0 ? ` (${errors} error${errors === 1 ? '' : 's'})` : ''}`)
     printed = new Set(lines)
     const sig = servedSignature(result)
     if (sig !== servedSig || reseeded) {
@@ -313,7 +318,7 @@ export async function createDevServer(options: DevServerOptions, internals: DevS
       return
     }
     if (url.pathname === STATUS_PATH) {
-      send(res, 200, CONTENT_TYPES['.json'] as string, JSON.stringify({ ok: state?.ok ?? false, diagnostics: (state?.diagnostics ?? []).map(withFindingNumber) }))
+      send(res, 200, CONTENT_TYPES['.json'] as string, JSON.stringify({ ok: state?.ok ?? false, served: state?.ok ? 'app' : 'errors', diagnostics: (state?.diagnostics ?? []).map(withFindingNumber) }))
       return
     }
     // CORS for the app's files and the host (./cors.ts); the reload channel

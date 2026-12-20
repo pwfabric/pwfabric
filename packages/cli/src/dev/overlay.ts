@@ -8,7 +8,14 @@ import { escapeHtml, scriptJson } from './shell.js'
 
 /** Server-Sent Events endpoint the page listens on. */
 export const EVENTS_PATH = '/_pwf/events'
-/** The current build's status as JSON. */
+/**
+ * The current build as JSON: `{ ok, served, diagnostics }`. `served` is what a
+ * page's address answers with: `app`, the app as its files are now, or
+ * `errors`, the page that lists why it could not be built (`ok` is true and
+ * false with it). `diagnostics` are the findings, each with its `severity`,
+ * `code` and `number`; an `error` among them while `served` is `app` is one
+ * `pwf validate` and `pwf build` refuse the app for.
+ */
 export const STATUS_PATH = '/_pwf/status'
 
 /** Where the dev server serves the reload client's script. */

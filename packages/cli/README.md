@@ -186,9 +186,12 @@ adds to the page the source `{ id, kind: "entity", entityType, connector: <name>
 ### `pwf dev [dir] [--port <n>] [--host <name>] [--router <mode>] [--base <path>] [--local-host | --no-host]`
 
 Assembles the app in memory, serves it on `http://127.0.0.1:4600/` (`--port 0`
-picks a free port), rebuilds on every change and reloads the page. While a
-build has errors the page shows them, and so does the terminal. Its findings are
-those of `pwf validate` and `pwf build`, each printed once while it stays.
+picks a free port), rebuilds on every change and reloads the page. Its
+findings are those of `pwf validate` and `pwf build`, each printed once while it
+stays. The page is served whenever it can be made, also while the app has errors
+`pwf build` refuses it for; when it cannot, the page shows the errors instead.
+`/_pwf/status` answers `{ ok, served, diagnostics }`: `served` is `app` or
+`errors`, and each finding has its `severity`, `code` and `number`.
 
 `--router` and `--base` build the app as `pwf build` does, and the app is
 served under that base. Every address is answered as `pwf run` answers the

@@ -114,7 +114,9 @@ the rule never applies), and a prop declaration the runtime cannot
 read, or whose default does not fit it, is a warning (BLOCK_PROP_DECLARATION).
 A block's relative value import of a file that is neither shared lib code
 (atoms/lib/) nor a _shared-* file is an error (BLOCK_IMPORT_NOT_COMPANION):
-the build refuses it as NOT_A_COMPANION. A requires range the pinned build of
+the build refuses it as NOT_A_COMPANION. HOST_SUBPATH_IMPORT (error): a block
+or capability imports a part of a package the page carries that the page does
+not (react-dom/client), so it would never load. A requires range the pinned build of
 that pack does not satisfy is a warning (REQUIRES_EXCLUDES_PIN; below 1.0.0 a
 caret range means one minor only).
 

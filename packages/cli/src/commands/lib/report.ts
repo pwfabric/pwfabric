@@ -40,6 +40,7 @@ import { unreadableFinding, unreadablePinFinding } from './unreadable.js'
 import { engineVersion, pinsOf } from './identity.js'
 import { checkApp } from '../../dev/app-checks.js'
 import { faviconOf } from '../../dev/favicon.js'
+import { checkHostSubpaths } from '../../dev/host-subpath.js'
 import { wornThemeFontIssues } from '../../dev/assemble.js'
 import { createCompileCache, type CompileCache } from '../../dev/compile.js'
 import { compileHostModule } from '../../dev/host-module.js'
@@ -1120,10 +1121,18 @@ async function validateLoaded(root: string, pack: PackFolder, memo?: CheckMemo):
   const appearanceDoc = readJsonFile(join(root, 'app', 'definitions', 'appearance.json'))
   const mixedShape = isRecord(appearanceDoc) ? mixedAppearanceShape(appearanceDoc) : undefined
   const shapeIssues: PackIssue[] = mixedShape ? [{ severity: 'error', code: 'APPEARANCE_SHAPE_MIXED', path: 'app/definitions/appearance.json', message: mixedShape }] : []
-  const appIssues = loaded ? checkApp(loaded).map(asIssue) : []
+  const judged = loaded ? checkApp(loaded) : { diagnostics: [], used: [] }
+  const appIssues = judged.diagnostics.map(asIssue)
+  // The folder's own blocks and capabilities, and those the app uses of its packs: what stops the build.
+  const subpathIssues = (
+    await checkHostSubpaths([
+      ...result.atoms.filter((a) => a.kind === 'block' || a.kind === 'capability').map((a) => ({ folder: pack, relPath: a.relPath, label: '' })),
+      ...judged.used.filter((u) => u.source.origin === 'pack').map((u) => ({ folder: u.source.folder, relPath: u.relPath, label: u.source.label })),
+    ])
+  ).map(asIssue)
   // The entry that is no route stops the build (ENTRY_NOT_A_PAGE): the pack format's own warning of it would say it twice.
   const own = appIssues.some((i) => i.code === 'ENTRY_NOT_A_PAGE') ? result.issues.filter((i) => i.code !== 'APP_ENTRY_NOT_IN_ORDER') : result.issues
-  const issues = [...own, ...appIssues, ...shapeIssues, ...pinIssues, ...checkRequiresAgainstPins(result.identity), ...checkCompanionImports(pack, result.atoms), ...engineIssues, ...checkSeeds(root), ...checkEntities(root, receiptOf), ...checkAccess(root), ...checkSignIn(root), ...checkSignedOutSources(root, receiptOf), ...checkMessages(root, placedBlockWords(sources, injectedProps(root))), ...checkTitleTemplate(root), ...checkPlanScripts(root), ...checkFavicon(root, pack), ...checkFontMetrics(root, pack), ...checkReservedSources(root, receiptOf), ...checkSourceLimits(root, receiptOf), ...checkStatusKeys(root, receiptOf), ...(loaded ? checkPages(loaded) : []), ...propIssues(sources), ...(loaded ? checkThemeBlocks(pack, sources, { judgeNames: themeNamesJudged }) : []), ...(loaded ? checkDarkPalette(pack, sources) : []), ...checkThemeReach(pack), ...(loaded ? checkConnectionPaths(pack, sources) : []), ...(loaded ? checkThemeNames(loaded) : []), ...(loaded ? wornThemeFontIssues(loaded).map(asIssue) : []), ...fieldIssues, ...patternIssues, ...hostIssues, ...(loaded ? checkLook(loaded) : [])]
+  const issues = [...own, ...appIssues, ...shapeIssues, ...pinIssues, ...checkRequiresAgainstPins(result.identity), ...checkCompanionImports(pack, result.atoms), ...subpathIssues, ...engineIssues, ...checkSeeds(root), ...checkEntities(root, receiptOf), ...checkAccess(root), ...checkSignIn(root), ...checkSignedOutSources(root, receiptOf), ...checkMessages(root, placedBlockWords(sources, injectedProps(root))), ...checkTitleTemplate(root), ...checkPlanScripts(root), ...checkFavicon(root, pack), ...checkFontMetrics(root, pack), ...checkReservedSources(root, receiptOf), ...checkSourceLimits(root, receiptOf), ...checkStatusKeys(root, receiptOf), ...(loaded ? checkPages(loaded) : []), ...propIssues(sources), ...(loaded ? checkThemeBlocks(pack, sources, { judgeNames: themeNamesJudged }) : []), ...(loaded ? checkDarkPalette(pack, sources) : []), ...checkThemeReach(pack), ...(loaded ? checkConnectionPaths(pack, sources) : []), ...(loaded ? checkThemeNames(loaded) : []), ...(loaded ? wornThemeFontIssues(loaded).map(asIssue) : []), ...fieldIssues, ...patternIssues, ...hostIssues, ...(loaded ? checkLook(loaded) : [])]
   return { result: { ...result, issues, ok: !issues.some((i) => i.severity === 'error') }, loaded }
 }
 

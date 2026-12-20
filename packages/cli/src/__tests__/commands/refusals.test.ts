@@ -125,20 +125,32 @@ describe('pwf dev says what validate and build say', () => {
     return { lines, server: await createDevServer({ root, port: 0, log: (l) => lines.push(l) }, { watch: false }) }
   }
 
-  it('refuses records in a bare list and an unknown sign-in method, and recovers', async () => {
+  const status = async (url: string): Promise<{ ok: boolean; served: string; diagnostics: { severity: string; code: string; number: string }[] }> =>
+    (await (await fetch(new URL('/_pwf/status', url))).json()) as Awaited<ReturnType<typeof status>>
+
+  it('prints an error of validate alone as an error, and serves the page', async () => {
     const root = await created()
     await put(root, 'app/definitions/entities.json', ENTITY)
     await put(root, 'app/definitions/auth.json', { methods: ['acme'], access: { rules: [{ subject: 'public', model: 'note', rule: 'read' }] } })
     await put(root, 'app/data/note.json', [])
+    await edit(root, 'app/plan.json', (p) => void delete p.messages['ui.retry'])
     const { lines, server } = await dev(root)
     try {
-      expect(lines.some((l) => l.startsWith('build failed in '))).toBe(true)
+      expect(lines.some((l) => l.startsWith('built in '))).toBe(true)
       expect(lines.join('\n')).toContain('error   app/data/note.json  PWF3103 SEED_INVALID  app/data/note.json must be { "data": [ ...records ] }')
       expect(lines.join('\n')).toContain('PWF4001 AUTH_METHOD_INVALID')
-      expect(await (await fetch(server.url)).text()).toContain('PWF3103 SEED_INVALID')
-      await put(root, 'app/data/note.json', { data: [] })
-      await put(root, 'app/definitions/auth.json', { access: { rules: [{ subject: 'public', model: 'note', rule: 'read' }] } })
-      expect((await server.rebuild()).ok).toBe(true)
+      expect(lines.join('\n')).toContain('PWF1201 MESSAGES_MISSING')
+      expect(await (await fetch(server.url)).text()).toContain('assets/boot.')
+      const now = await status(server.url)
+      expect(now).toMatchObject({ ok: true, served: 'app' })
+      expect(now.diagnostics).toContainEqual(expect.objectContaining({ severity: 'error', code: 'SEED_INVALID', number: 'PWF3103' }))
+      await server.rebuild()
+      expect(lines.at(-1)).toMatch(/^ {2}\d+ findings as before \(3 errors\)$/)
+      // What the assembly cannot make is a failed build, with the page that says so.
+      await edit(root, 'app/surfaces/home.receipt.json', (r) => r.blocks.push({ id: 'x', type: 'hologram' }))
+      expect((await server.rebuild()).ok).toBe(false)
+      expect(await status(server.url)).toMatchObject({ ok: false, served: 'errors' })
+      expect(await (await fetch(server.url)).text()).toContain('PWF6001 UNKNOWN_BLOCK_TYPE')
     } finally {
       await server.close()
     }

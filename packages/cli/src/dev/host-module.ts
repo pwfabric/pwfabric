@@ -14,6 +14,7 @@
  */
 import { COMPILER_VERSION, ESBUILD_VERSION, compileAtom } from '@pwfabric/compiler'
 import type { AssembleDiagnostic } from './diagnostics.js'
+import { asPwfReports } from './host-subpath.js'
 import { sha256, type CompileCache } from './compile.js'
 
 /** The host hook's file in an app folder. */
@@ -47,7 +48,7 @@ export async function compileHostModule(files: ReadonlyMap<string, Uint8Array>, 
     result = { ok: compiled.ok, code: compiled.code, hash: compiled.hash, diagnostics: compiled.diagnostics }
     await cache.set(key, result)
   }
-  const diagnostics: AssembleDiagnostic[] = result.diagnostics.map((d) => ({
+  const diagnostics: AssembleDiagnostic[] = result.diagnostics.map(asPwfReports).map((d) => ({
     severity: d.severity,
     code: d.code,
     message: d.message,

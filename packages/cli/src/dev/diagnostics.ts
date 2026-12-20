@@ -45,10 +45,10 @@ export function sortDiagnostics(diagnostics: readonly AssembleDiagnostic[]): Ass
  */
 export function mergeDiagnostics(own: readonly AssembleDiagnostic[], more: readonly AssembleDiagnostic[]): AssembleDiagnostic[] {
   const codes = new Map<string, Set<string>>()
-  for (const d of own) codes.set(d.message, (codes.get(d.message) ?? new Set()).add(`${d.code}\u0000${d.path ?? ''}`))
+  for (const d of own) codes.set(d.message, (codes.get(d.message) ?? new Set()).add(`${d.code}\u0000${d.path ?? ''}\u0000${d.severity}`))
   const said = (d: AssembleDiagnostic): boolean => {
     const at = [...(codes.get(d.message) ?? [])]
-    return at.includes(`${d.code}\u0000${d.path ?? ''}`) || at.some((c) => !c.startsWith(`${d.code}\u0000`))
+    return at.includes(`${d.code}\u0000${d.path ?? ''}\u0000${d.severity}`) || at.some((c) => !c.startsWith(`${d.code}\u0000`))
   }
   return sortDiagnostics([...own, ...more.filter((d) => !said(d))])
 }
