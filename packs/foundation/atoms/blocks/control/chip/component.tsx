@@ -1,6 +1,6 @@
 import * as React from 'react'
 import type { BlockDefinition } from '@pwfabric/core'
-import { SURFACE_EVENTS } from '@pwfabric/runtime'
+import { messageOf, SURFACE_EVENTS, useAppMessages } from '@pwfabric/runtime'
 import type { BlockComponent } from '../../../lib/component-types.js'
 import { useSurfaceEvents, useSurfaceId } from '../../../lib/hooks.js'
 import { HIT_AREA_CSS, safeHref, textOf, tint, PRESS_CSS, turkishSoftHyphens } from '../../../lib/_shared-utils.js'
@@ -68,6 +68,7 @@ export const chipDefinition: BlockDefinition = {
 export const ChipBlock: BlockComponent = ({ props, context, block }) => {
   const { emit } = useSurfaceEvents()
   const surfaceId = useSurfaceId()
+  const appWords = useAppMessages()
   const interactive = context.interactionMode !== 'inert'
 
   // Unset means NOTHING shown — a "Chip" placeholder reached visitors.
@@ -147,6 +148,8 @@ export const ChipBlock: BlockComponent = ({ props, context, block }) => {
     press({ removed: true, value })
   }
 
+  // The app's word, as the badge's: ui.remove ({name}).
+  const removeName = messageOf(appWords, 'ui.remove', '', { name: label }) || label
   const cross = (interactiveCross: boolean) =>
     removable ? (
       <span
@@ -158,7 +161,7 @@ export const ChipBlock: BlockComponent = ({ props, context, block }) => {
           ? {
               role: 'button',
               tabIndex: interactive ? 0 : -1,
-              'aria-label': `Remove ${label}`,
+              'aria-label': removeName,
               onClick: dismiss,
               onKeyDown: (e: React.KeyboardEvent) => {
                 if (e.key === 'Enter' || e.key === ' ') dismiss(e)
@@ -224,7 +227,7 @@ export const ChipBlock: BlockComponent = ({ props, context, block }) => {
       data-pw-hit=""
       data-pw-chip-touch=""
       type="button"
-      {...(removable ? { 'aria-label': `Remove ${label}` } : { 'aria-pressed': selected })}
+      {...(removable ? { 'aria-label': removeName } : { 'aria-pressed': selected })}
       onClick={() => press(removable ? { removed: true, value } : { selected: !selected, value })}
       // `fontFamily`, NOT the `font` shorthand: `font: inherit` also reset the
       // size, weight and line height set in `base`, so an sm chip drew at the

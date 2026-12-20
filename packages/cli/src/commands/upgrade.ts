@@ -8,15 +8,16 @@
  * build runs on this engine (its `runtime`, or `engines.pwfabric` when it
  * declares no runtime), whether its major changed,
  * the blocks and props the newer build no longer has (by comparing the two
- * builds' manifests) and where the app's receipts still use them, and the
+ * builds' manifests) and where the app's receipts still use them, the words
+ * the newer build asks this app for and the app does not set, and the
  * build's CHANGELOG between the two versions when it carries one. Without
  * `--check` it re-pins each to the newest build this engine can run (or the
  * one `--to` names), exactly as `pwf add` installs a build.
  */
 import { readdir, stat } from 'node:fs/promises'
 import { join } from 'node:path'
-import { validatePack, type PackFolder } from '@pwfabric/pack'
-import { judgeCompatibility } from '../dev/sources.js'
+import { placedBlockWords, validatePack, type PackFolder, type PlacedBlockWord } from '@pwfabric/pack'
+import { judgeCompatibility, loadSources, type LoadedSources } from '../dev/sources.js'
 import type { Command, CommandIO, ParsedArgs } from './types.js'
 import { boolFlag, guard, stringFlag, stringFlags, UsageError } from './lib/flags.js'
 import { CommandFailure } from './lib/failure.js'
@@ -26,6 +27,7 @@ import { addPack } from './add.js'
 import { compareVersions, parseVersion } from './lib/semver.js'
 import { printable } from './lib/printable.js'
 import { isObject, receiptRel, surfaceOrderOf, readJsonObject } from './lib/app-files.js'
+import { blockSourcesOf, injectedProps, messagesOf } from './lib/report.js'
 
 export { compareVersions }
 
@@ -90,6 +92,33 @@ async function usesOf(root: string, keys: readonly string[], blockId: string, pr
   return hits
 }
 
+/** A word the newer build's blocks read and the app's messages do not set, with every placed block that reads it. */
+export interface MissingWord {
+  readonly id: string
+  readonly usedAt: readonly Pick<PlacedBlockWord, 'atomId' | 'block' | 'path'>[]
+}
+
+/**
+ * What `pwf validate` would report as MESSAGES_MISSING of `build`'s blocks
+ * once the app pins it: the app's sources with this build in the place of the
+ * pinned one, judged by the same rules.
+ */
+function missingWords(root: string, loaded: LoadedSources, pin: PackPin, build: PackFolder): MissingWord[] {
+  if (!loaded.app) return []
+  const { unset } = messagesOf(root)
+  const own = blockSourcesOf(loaded)
+  const next = { folder: build, atoms: validatePack(build).atoms, label: `${pin.id} (newer build)` }
+  // The app is first, then its packs in pin order: the first that defines a type draws it.
+  const at = loaded.packs.findIndex((s) => s.id === pin.id)
+  const sources = at < 0 ? [...own, next] : own.map((s, i) => (i === at + 1 ? next : s))
+  const ofBuild = new Set(next.atoms.map((a) => a.id))
+  const byId = new Map<string, PlacedBlockWord[]>()
+  for (const w of placedBlockWords(sources, injectedProps(root))) {
+    if (ofBuild.has(w.atomId) && unset(w.id)) byId.set(w.id, [...(byId.get(w.id) ?? []), w])
+  }
+  return [...byId].map(([id, words]) => ({ id, usedAt: words.map(({ atomId, block, path }) => ({ atomId, block, path })) }))
+}
+
 export interface Candidate {
   readonly version: string
   /** The `.pwpack` or folder it was read from (absolute). */
@@ -102,6 +131,8 @@ export interface Candidate {
   readonly removedProps: readonly { readonly block: string; readonly prop: string; readonly usedAt: readonly string[] }[]
   readonly removedPatterns: readonly string[]
   readonly usedRemovedBlocks: readonly string[]
+  /** The words this build's blocks read of the app's that the app does not set (`pwf validate`: MESSAGES_MISSING). */
+  readonly missingWords: readonly MissingWord[]
   readonly changelog: readonly string[]
 }
 
@@ -160,6 +191,7 @@ export async function upgradePacks(root: string, options: UpgradeOptions): Promi
   const builds = await sourcesOf(options.from)
   const app = isObject(identity['app']) ? identity['app'] : {}
   const keys = [...surfaceOrderOf(app), ...['notFound', 'signIn'].map((k) => app[k]).filter((k): k is string => typeof k === 'string')]
+  const loaded = builds.length > 0 ? await loadSources(root) : undefined
   const results: PackUpgrade[] = []
   for (const pin of pins) {
     if (options.to && options.to.id !== pin.id) continue
@@ -202,6 +234,7 @@ export async function upgradePacks(root: string, options: UpgradeOptions): Promi
         removedProps,
         removedPatterns: [...oldPatterns].filter((n) => !patterns.has(n)),
         usedRemovedBlocks,
+        missingWords: loaded ? missingWords(root, loaded, pin, b.pack) : [],
         changelog: log ? changelogBetween(new TextDecoder().decode(log), pin.version, b.version) : [],
       })
     }
@@ -252,6 +285,8 @@ export function printUpgrades(real: CommandIO, results: readonly PackUpgrade[], 
       if (c.usedRemovedBlocks.length > 0) io.out(`      used at ${c.usedRemovedBlocks.join(', ')}`)
       for (const p of c.removedProps) io.out(`    prop removed: ${p.block} ${p.prop}${p.usedAt.length ? ` — set at ${p.usedAt.join(', ')}` : ''}`)
       for (const n of c.removedPatterns) io.out(`    pattern removed: ${n}`)
+      if (c.missingWords.length > 0) io.out('    words it asks the app for, not set in its messages (pwf validate refuses the app without them):')
+      for (const w of c.missingWords) io.out(`      ${w.id} — ${w.usedAt.map((u) => `${u.atomId}, ${u.block} in ${u.path}`).join('; ')}`)
       if (c.changelog.length > 0) for (const line of c.changelog) io.out(`    | ${line}`)
       else io.out('    (no CHANGELOG.md in this build: changed behaviour, renamed values and new required props are not known to pwf)')
     }
@@ -298,8 +333,10 @@ build: whether it runs on this engine (its runtime, or engines.pwfabric
 when it declares no runtime), whether its major
 changed, the blocks, props (definition.props) and patterns the pinned build
 has and the newer one does not, with the receipts that still use them (e.g.
-a navbar's sticky), and the build's CHANGELOG.md between the two versions
-when it carries one. What pwf cannot know is said so: a changed default, a
+a navbar's sticky), the words the newer build's blocks read of the app's
+that its messages do not set, with the blocks that read them (pwf validate
+reports them as MESSAGES_MISSING once the pack is moved), and the build's
+CHANGELOG.md between the two versions when it carries one. What pwf cannot know is said so: a changed default, a
 renamed enum value or a new behaviour shows only in a changelog.
 
 Without --check each pack is re-pinned to its newest build this engine runs

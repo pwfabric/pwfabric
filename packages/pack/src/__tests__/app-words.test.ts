@@ -150,6 +150,35 @@ describe('the words placed blocks read of their own', () => {
     expect(from([{ id: 'a', type: 'code', props: { copyButton: '{{state.copy}}', copyLabel: 'Kopyala' } }])).toEqual(['ui.close'])
   })
 
+  it('reads a word under `is` while the prop has one of the values, and one with `unless` while that prop is not set', () => {
+    const input = {
+      definition: {
+        props: [{ name: 'type', default: 'text' }, { name: 'min' }, { name: 'labelledBy' }],
+        messages: [
+          { id: 'ui.email', when: 'type', is: ['email'] },
+          { id: 'ui.text', when: 'type', is: ['text', 'search'] },
+          { id: 'ui.min', when: 'min' },
+          { id: 'ui.min', when: 'min', is: [0] },
+          { id: 'ui.name', prop: 'label', unless: 'labelledBy' },
+        ],
+      },
+    }
+    expect(blockMessagesOf(input)[0]).toEqual({ id: 'ui.email', when: 'type', is: ['email'] })
+    expect(blockMessagesOf({ definition: { messages: [{ id: 'ui.a', is: ['x'] }, { id: 'ui.b', when: 'w', is: 'x' }, { id: 'ui.c', unless: 4 }] } })).toEqual([{ id: 'ui.a' }, { id: 'ui.b', when: 'w' }, { id: 'ui.c' }])
+    const from = (props: Record<string, unknown>): string[] =>
+      placedBlockWords([
+        { folder: packFromRecord({ 'app/surfaces/home.receipt.json': JSON.stringify({ blocks: [{ id: 'a', type: 'input', props }] }) }), atoms: [] },
+        { folder: packFromRecord({ 'atoms/blocks/form/input/manifest.json': JSON.stringify(input) }), atoms: [{ kind: 'block', id: 'form.input', relPath: 'atoms/blocks/form/input/component.tsx' }] },
+      ]).map((w) => w.id)
+    expect(from({})).toEqual(['ui.text', 'ui.name'])
+    expect(from({ type: 'email', labelledBy: 'title' })).toEqual(['ui.email'])
+    expect(from({ type: 'number', min: 0, label: 'Age' })).toEqual(['ui.min'])
+    expect(from({ type: 'number', min: 5, label: 'Age' })).toEqual(['ui.min'])
+    // A binding may resolve to any of the values; a breakpoint map has one per breakpoint.
+    expect(from({ type: '{{state.kind}}', label: 'x' })).toEqual(['ui.email', 'ui.text'])
+    expect(from({ type: { xs: 'number', md: 'email' }, label: 'x' })).toEqual(['ui.email'])
+  })
+
   it('a word under a prop the host injects (the runner’s account) is read whatever the receipt says', () => {
     const bar = { definition: { props: [{ name: 'account' }], messages: [{ id: 'ui.account.menu', when: 'account' }] } }
     const src = (blocks: unknown[]): BlockSource[] => [

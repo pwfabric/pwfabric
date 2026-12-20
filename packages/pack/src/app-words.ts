@@ -199,11 +199,15 @@ export interface BlockMessage {
   readonly prop?: string
   /** The prop that turns on the part that reads the word: read only while it (or its default) is set. */
   readonly when?: string
+  /** With `when`: read only while that prop has one of these values. */
+  readonly is?: readonly (string | number | boolean)[]
+  /** The prop that turns the word off: not read while it (or its default) is set. */
+  readonly unless?: string
 }
 
 const UI_WORD = /^ui\.[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*$/
 
-/** The words a block manifest declares in `definition.messages`; an entry that is not `{ id: "ui.…", prop? }` is skipped. */
+/** The words a block manifest declares in `definition.messages`; an entry that is not `{ id: "ui.…" }` is skipped, a member of the wrong shape ignored. */
 export function blockMessagesOf(manifest: unknown): BlockMessage[] {
   const def = isRecord(manifest) ? manifest['definition'] : undefined
   const list = isRecord(def) && Array.isArray(def['messages']) ? def['messages'] : []
@@ -212,10 +216,13 @@ export function blockMessagesOf(manifest: unknown): BlockMessage[] {
     if (!isRecord(entry) || typeof entry['id'] !== 'string' || !UI_WORD.test(entry['id'])) continue
     const prop = entry['prop']
     const when = entry['when']
+    const is = Array.isArray(entry['is']) ? entry['is'].filter((v): v is string | number | boolean => ['string', 'number', 'boolean'].includes(typeof v)) : []
+    const unless = entry['unless']
     out.push({
       id: entry['id'],
       ...(typeof prop === 'string' && prop !== '' ? { prop } : {}),
-      ...(typeof when === 'string' && when !== '' ? { when } : {}),
+      ...(typeof when === 'string' && when !== '' ? { when, ...(is.length > 0 ? { is } : {}) } : {}),
+      ...(typeof unless === 'string' && unless !== '' ? { unless } : {}),
     })
   }
   return out
@@ -239,7 +246,9 @@ const SHOWN_RECEIPT = /^app\/(?:surfaces\/[^/]+|layout)\.receipt\.json$/
  * manifests declare them (`definition.messages`), resolved as `pwf dev`
  * resolves a type (the app first, then its pinned packs; `sources[0]` is the
  * app). A word whose `prop` the placed block sets is the receipt's, not read;
- * a word under `when` is read only while that prop (or its default) is set.
+ * a word under `when` is read only while that prop (or its default) is set —
+ * with `is`, while it has one of the values listed — and a word with
+ * `unless` only while that prop is not.
  */
 /**
  * Props the host sets on a placed block of its own accord, by block type: the
@@ -272,6 +281,9 @@ export function placedBlockWords(sources: readonly BlockSource[], injected: Inje
   }
   /** A prop is set when its value (the receipt's, else its default) is anything but absent, false, 0, '' or []. */
   const isOn = (value: unknown): boolean => (Array.isArray(value) ? value.length > 0 : Boolean(value))
+  /** One of `values`, at any breakpoint; a binding may resolve to any of them. */
+  const isOneOf = (value: unknown, values: readonly unknown[]): boolean =>
+    (isRecord(value) ? Object.values(value) : [value]).some((v) => values.includes(v) || (typeof v === 'string' && v.includes('{{')))
   const out: PlacedBlockWord[] = []
   const paths = [...app.folder.files.keys()].filter((p) => SHOWN_RECEIPT.test(p)).sort()
   for (const path of paths) {
@@ -283,7 +295,9 @@ export function placedBlockWords(sources: readonly BlockSource[], injected: Inje
       for (const word of found.words) {
         const own = word.prop !== undefined ? props[word.prop] : undefined
         if (typeof own === 'string' && own.trim() !== '') continue
-        if (word.when !== undefined && !injected(type as string).includes(word.when) && !isOn(props[word.when] !== undefined ? props[word.when] : found.defaults.get(word.when))) continue
+        const valueOf = (name: string): unknown => (props[name] !== undefined ? props[name] : found.defaults.get(name))
+        const read = word.when === undefined || (word.is ? isOneOf(valueOf(word.when), word.is) : injected(type as string).includes(word.when) || isOn(valueOf(word.when)))
+        if (!read || (word.unless !== undefined && isOn(valueOf(word.unless)))) continue
         out.push({ id: word.id, path, block: where(node, at), atomId: found.atomId })
       }
     })

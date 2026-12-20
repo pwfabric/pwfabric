@@ -236,6 +236,12 @@
       "selectionKey": "sec",
       "height": "72vh"
     },
+    "messages": [
+      {
+        "id": "ui.splitView.list",
+        "prop": "listTitle"
+      }
+    ],
     "canHaveChildren": true
   },
   "tags": [

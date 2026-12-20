@@ -70,6 +70,56 @@ Look faults found by placing the blocks in forty themes. No prop or name changed
 - `skeleton` and `progress` (bar and ring): the ground is a 12% wash of the text ink in place of the border colour, which is near-black in some themes. In a theme with a soft border colour the two are almost the same; a saturated one is replaced by a neutral. foundation-lit's `progress` too.
 - `toggle`: off is hollow, a quiet ground inside the control edge (3:1 on the page and on a card) with a knob in the muted ink. Filled with the border colour, off looked on in a theme with near-black edges and was hardly visible in a soft one. On is unchanged.
 - `avatar` with no name and no picture: its ground is the same quiet wash in place of the border colour, which hid the figure in a theme with near-black edges.
+- `file-dropzone`: a form reset clears the picked files' names and any refusal shown (it emptied the input and kept the old name on screen). The console warning for a dropzone inside a form is gone: the block cannot know whether the form's source takes files, and a source that does not refuses the write itself.
+- Words an app may be asked for when it moves to 4.3.0. `pwf validate` names the ones its pages can show (`MESSAGES_MISSING`), and `pwf upgrade --check` names them before the move; copy them into the app's messages:
+
+  | Id | Read by | English | Turkish |
+  |---|---|---|---|
+  | `ui.file.drop` | file-dropzone without label | Drop a file here or choose one | Dosyayı buraya bırakın veya seçin |
+  | `ui.file.maxSize` | file-dropzone with maxSizeMb | Up to {size} MB | En fazla {size} MB |
+  | `ui.file.tooLarge` | file-dropzone with maxSizeMb | {name} is larger than {size} MB | {name}: {size} MB sınırını aşıyor |
+  | `ui.file.wrongType` | file-dropzone with accept | {name}: this file type is not accepted | {name}: bu dosya türü kabul edilmiyor |
+  | `ui.pagination.page` | pagination | Page {n} | Sayfa {n} |
+  | `ui.nav.search` | navbar with showSearch, without searchPlaceholder | Search… | Ara… |
+  | `ui.avatar.user` | navbar with avatarSrc, without avatarName | User | Kullanıcı |
+  | `ui.splitView.list` | split-view without listTitle | Entries | Kayıtlar |
+  | `ui.remove` | chip with removable (badge with dismissible asked already) | Remove {name} | Kaldır: {name} |
+  | `ui.table.filter` | table with filterable, without filterPlaceholder | Filter… | Filtrele… |
+  | `ui.table.selectAll` | table with selectable | Select all rows | Tüm satırları seç |
+  | `ui.table.select` | table with selectable | Select | Seç |
+  | `ui.table.selectRow` | table with selectable | Select row {n} | {n}. satırı seç |
+  | `ui.date.previousMonth` | date-input with calendar | Previous month | Önceki ay |
+  | `ui.date.nextMonth` | date-input with calendar | Next month | Sonraki ay |
+  | `ui.date.placeholder` | date-input with calendar, without placeholder | Pick a date | Tarih seçin |
+  | `ui.date.unavailable` | date-input with disabledWeekdays | {day} is not available. Pick another day. | {day} seçilemiyor. Başka bir gün seçin. |
+  | `ui.progress` | progress without label or labelledBy | Progress | İlerleme |
+  | `ui.form.pattern` | input with pattern, without patternMessage | Use the format asked for. | İstenen biçimde yazın. |
+  | `ui.form.minLength` | input with minLength | Use at least {minLength} characters. | En az {minLength} karakter yazın. |
+  | `ui.form.min` | input with min; date-input with minDate, without calendar | Enter {min} or more. | En az {min} girin. |
+  | `ui.form.max` | input with max; date-input with maxDate, without calendar | Enter {max} or less. | En çok {max} girin. |
+  | `ui.form.email` | input with type email | Enter an email address, such as name@example.com. | Bir e-posta adresi yazın, örneğin ad@example.com. |
+  | `ui.form.url` | input with type url | Enter a web address that starts with https://. | https:// ile başlayan bir web adresi yazın. |
+  | `ui.form.badInput` | input with type number, date, time or datetime-local; date-input without calendar | Enter a value this field can take. | Bu alana uygun bir değer girin. |
+  | `ui.form.step` | input with step, or with type number | Enter a value in steps of {step}. | Değer {step} ve katları olmalı. |
+
+  Four more are read when the app sets them and never asked for. Without them nothing is left nameless: a refused field in a hidden part of a form is named by its label and message, a sidebar toggle by its group, and a table link in a new tab does not say so:
+
+  | Id | Read by | English | Turkish |
+  |---|---|---|---|
+  | `ui.form.hidden` | form with a required field in a hidden part | {label}: {message} | {label}: {message} |
+  | `ui.table.newTab` | table with a link column with newTab | opens in a new tab | yeni sekmede açılır |
+  | `ui.tree.expand` | sidebar with a group that is also a page | Expand {label} | {label}: aç |
+  | `ui.tree.collapse` | sidebar with a group that is also a page | Collapse {label} | {label}: kapat |
+- `date-input`: a day on one of `disabledWeekdays` is refused also when the app has no word for it; the day's name is shown then. It was accepted.
+- `form`: a refused field in a hidden part is named also when the app has no `ui.form.hidden`; the alert was empty. foundation-lit's `form` too.
+- Every word a block draws or reads out is the app's. Six blocks still had English of their own; a placed block now asks for its word in `pwf validate` (`MESSAGES_MISSING`) unless the prop in brackets is set:
+  - `file-dropzone`: `ui.file.drop` (`label`); with `maxSizeMb`, `ui.file.maxSize` (`{size}`) and `ui.file.tooLarge` (`{name}`, `{size}`); with `accept`, `ui.file.wrongType` (`{name}`). The accepted types are joined in the page's language; a whole family (`image/*`) is no longer listed beside the size, so say it in `label`.
+  - `pagination`: `ui.pagination.page` (`{n}`), the name of a page button.
+  - `navbar` with `showSearch`: `ui.nav.search` (`searchPlaceholder`, which no longer defaults to "Search…").
+  - `split-view`: `ui.splitView.list` (`listTitle`), the name of the list.
+  - `chip` with `removable`: `ui.remove` (`{name}`), the word `badge` already asks for.
+  - `avatar` needs no word: it is named by `alt`, else by `name` as it is written (was "Avatar for …"); with neither it is decoration.
+- `form`: `submitSize` (`small`, `medium`, `large`) and `submitFullWidth` give the submit button the size and width choices of `button`. The defaults are the look it had; `large` is at least 56px tall. foundation-lit's `form` too.
 - `table-of-contents`: the `lineHeight` token's default is `max(20px, 1.4em)` (was `20px`), so wrapped lines do not overlap at 200% text. Unchanged up to 14px text.
 - `container`: a box that is only a rule (an edge such as `borderTop` in `style`, with no ground, whole border or shadow) has square ends instead of the theme's corners. `borderRadius` still wins.
 

@@ -802,8 +802,9 @@ export interface AtomBlockDefinitionMetadata {
    * is placed (block-manifest, "Words a block draws"). `prop` names the block's
    * prop that replaces the word when a receipt sets it; `when` names the prop
    * that turns on the part that reads it (the word is read only while that
-   * prop, or its default, is set). A validator reports a declared word the
-   * app does not set (`MESSAGES_MISSING`).
+   * prop, or its default, is set), or with `is` while it has one of the values
+   * listed; `unless` names the prop that turns it off. A validator reports a
+   * declared word the app does not set (`MESSAGES_MISSING`).
    */
   readonly messages?: readonly BlockMessage[]
   /**
@@ -825,11 +826,21 @@ export interface BlockEvent {
   readonly payload?: Readonly<Record<string, unknown>>
 }
 
-/** A `ui.*` word a block reads of its own, the prop that replaces it, and the prop it is read under. */
+/**
+ * A `ui.*` word a block reads of its own, the prop that replaces it, and the
+ * props it is read under. One id may have several entries: the word is read
+ * when any of them says so.
+ */
 export interface BlockMessage {
   readonly id: string
+  /** The prop that replaces the word when a receipt sets it. */
   readonly prop?: string
+  /** The word is read only while this prop (or its default) is on: not absent, `false`, `0`, `''` or `[]`. */
   readonly when?: string
+  /** With `when`: only while that prop has one of these values. A bound value may be any of them, so it counts. */
+  readonly is?: readonly (string | number | boolean)[]
+  /** The word is not read while this prop (or its default) is on. */
+  readonly unless?: string
 }
 
 /**

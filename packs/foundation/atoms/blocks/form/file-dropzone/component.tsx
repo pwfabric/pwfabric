@@ -1,8 +1,9 @@
 import * as React from 'react'
 import type { BlockDefinition } from '@pwfabric/core'
 import type { BlockComponent } from '../../../lib/component-types.js'
-import { safeRenderValue, ICON_PATHS } from '../../../lib/_shared-utils.js'
+import { safeRenderValue, ICON_PATHS, textOf } from '../../../lib/_shared-utils.js'
 import { SURFACE_EVENTS } from '@pwfabric/contracts'
+import { messageOf, useAppMessages } from '@pwfabric/runtime'
 import { useSurfaceEvents, useSurfaceId } from '../../../lib/hooks.js'
 
 // ============================================================
@@ -11,7 +12,7 @@ import { useSurfaceEvents, useSurfaceId } from '../../../lib/hooks.js'
 
 export interface FileDropzoneProps {
   readonly name?: string
-  /** Optional: unset reads "Drop files here or browse" (the app's word goes here). */
+  /** Unset: the app's `ui.file.drop`. */
   readonly label?: string
   readonly accept: string
   readonly multiple: boolean
@@ -28,7 +29,6 @@ export const fileDropzoneDefinition: BlockDefinition = {
   category: 'form',
   icon: '⇪',
   defaultProps: {
-    label: 'Drop files here or browse',
     accept: '',
     multiple: false,
     maxSizeMb: 0,
@@ -42,8 +42,8 @@ export const fileDropzoneDefinition: BlockDefinition = {
 // COMPONENT
 // ============================================================
 
-const ACCEPT_WORDS: Record<string, string> = {
-  'image/*': 'images', 'video/*': 'videos', 'audio/*': 'audio files', 'text/*': 'text files',
+/** File types by the name people know them by: the same in every language. */
+const ACCEPT_NAMES: Record<string, string> = {
   'image/jpeg': 'JPEG', 'image/jpg': 'JPEG', '.jpg': 'JPEG', '.jpeg': 'JPEG',
   'image/svg+xml': 'SVG', 'application/pdf': 'PDF', 'text/plain': 'TXT', 'text/csv': 'CSV',
   'application/msword': 'DOC', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'DOCX',
@@ -51,40 +51,38 @@ const ACCEPT_WORDS: Record<string, string> = {
   'application/zip': 'ZIP', 'application/json': 'JSON',
 }
 
-/** The accept list in plain words for the visitor: "image/png,image/jpeg" → "PNG or JPEG". */
-function describeAccept(accept: string): string {
+/**
+ * The accept list for the visitor: "image/png,image/jpeg" → "PNG or JPEG", the
+ * "or" in the page's language. A whole family ("image/*") has no such name and
+ * a list without it would mislead, so nothing is drawn: the label says it.
+ */
+function describeAccept(accept: string, locale: string | undefined): string {
+  if (accept.includes('/*')) return ''
   const words: string[] = []
   for (const raw of accept.split(',')) {
     const t = raw.trim().toLowerCase()
     if (!t) continue
     const sub = (t.split('/')[1] ?? t).replace(/^x-/, '').split(/[+.-]/)[0] ?? ''
-    const w = ACCEPT_WORDS[t] ?? (t.startsWith('.') ? t.slice(1) : sub).toUpperCase()
+    const w = ACCEPT_NAMES[t] ?? (t.startsWith('.') ? t.slice(1) : sub).toUpperCase()
     if (w && !words.includes(w)) words.push(w)
   }
-  if (words.length <= 1) return words[0] ?? ''
-  return `${words.slice(0, -1).join(', ')} or ${words[words.length - 1]}`
+  return new Intl.ListFormat(locale, { type: 'disjunction' }).format(words)
 }
-
-/**
- * A FORM WRITE CARRIES NO FILES. A record write sends the record's declared
- * fields as JSON (data-protocol §4.1) and a File serialises to `{}`, so the
- * foundation form leaves file inputs out of its payload. A dropzone inside a
- * form still lets the visitor pick (and the page can show the names it
- * emits), but nothing reaches the record — the developer is told once, in the
- * console, instead of a silent `{}` in the stored row.
- */
-let warnedInForm = false
-export const FILE_IN_FORM_WARNING =
-  'file-dropzone: a file inside a form goes with the write — a record with no file field refuses it before sending (a validation failure naming this field), so the save fails rather than drop the file. Keep the dropzone out of forms whose record has no file field.'
 
 export const FileDropzoneBlock: BlockComponent = ({ props, block, context }) => {
   const { emit } = useSurfaceEvents()
   const surfaceId = useSurfaceId()
 
   const p = props as unknown as FileDropzoneProps
-  const label = p.label ?? 'Drop files here or browse'
-  const { accept, multiple, maxSizeMb } = p
+  const appWords = useAppMessages()
+  const label = textOf(p.label) || messageOf(appWords, 'ui.file.drop', '')
+  const { multiple, maxSizeMb } = p
+  // Only text lists types; a binding that resolved to another kind of value lists none.
+  const accept = textOf(p.accept)
   const name = typeof p.name === 'string' ? p.name : undefined
+  const locale = context.locale
+  const size = new Intl.NumberFormat(locale).format(maxSizeMb)
+  const types = describeAccept(accept, locale)
 
   const inert = context.interactionMode === 'inert'
 
@@ -92,14 +90,31 @@ export const FileDropzoneBlock: BlockComponent = ({ props, block, context }) => 
   const [fileNames, setFileNames] = React.useState<string[]>([])
   const [rejected, setRejected] = React.useState<string[]>([])
   const inputRef = React.useRef<HTMLInputElement | null>(null)
+
+  const report = (names: string[]): void => {
+    setFileNames(names)
+    emit({
+      type: SURFACE_EVENTS.INPUT_CHANGE,
+      surfaceId,
+      blockId: block.id,
+      payload: { value: names, names, inputId: block.id, name },
+    })
+  }
+
+  // A form reset (its reset button, or form.resetWhen) empties the file input;
+  // the names and the refusals drawn here are React's, so they go with it.
+  const onResetRef = React.useRef((): void => {})
+  onResetRef.current = () => {
+    setRejected([])
+    if (fileNames.length > 0) report([])
+  }
   React.useEffect(() => {
-    // A dropzone with no name sends nothing with the write, so there is nothing to warn about.
-    if (warnedInForm || inert || !(inputRef.current?.name ?? '')) return
-    if (inputRef.current?.closest('form')) {
-      warnedInForm = true
-      console.warn(FILE_IN_FORM_WARNING)
-    }
-  }, [inert])
+    const form = inputRef.current?.form
+    if (!form) return
+    const onReset = (): void => onResetRef.current()
+    form.addEventListener('reset', onReset)
+    return () => form.removeEventListener('reset', onReset)
+  }, [])
 
   /** Does the file match the `accept` list (".png", "image/*", "image/png")? */
   const accepts = (f: File): boolean => {
@@ -141,19 +156,12 @@ export const FileDropzoneBlock: BlockComponent = ({ props, block, context }) => 
     const good = files.filter((f) => {
       const tooBig = maxSizeMb > 0 && f.size > maxSizeMb * 1024 * 1024
       const ok = accepts(f) && !tooBig
-      if (!ok) bad.push(tooBig ? `${f.name}: larger than ${maxSizeMb} MB` : `${f.name}: file type not accepted`)
+      if (!ok) bad.push(messageOf(appWords, tooBig ? 'ui.file.tooLarge' : 'ui.file.wrongType', '', { name: f.name, size }) || f.name)
       return ok
     })
     attach(good)
     setRejected(bad)
-    const names = good.map((f) => f.name)
-    setFileNames(names)
-    emit({
-      type: SURFACE_EVENTS.INPUT_CHANGE,
-      surfaceId,
-      blockId: block.id,
-      payload: { value: names, names, inputId: block.id, name },
-    })
+    report(good.map((f) => f.name))
   }
 
   const openPicker = (): void => {
@@ -253,8 +261,7 @@ export const FileDropzoneBlock: BlockComponent = ({ props, block, context }) => 
         </span>
         {maxSizeMb > 0 && (
           <span style={{ fontSize: 'var(--pw-font-size-xs, 12px)' }}>
-            {`Max ${maxSizeMb} MB`}
-            {accept ? ` · ${describeAccept(accept)}` : ''}
+            {[messageOf(appWords, 'ui.file.maxSize', '', { size }), types].filter(Boolean).join(' · ')}
           </span>
         )}
         {rejected.length > 0 && (

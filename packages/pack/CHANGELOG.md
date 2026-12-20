@@ -4,6 +4,8 @@
 
 - `RUNTIME_UNSUPPORTED` says what the folder declares and the `runtime` to write (`"5"`, the major).
 
+- `blockMessagesOf` and `placedBlockWords` read `is` and `unless` of a `definition.messages` entry: a word is listed while the prop `when` names has one of the values (a bound value counts), and not while the prop `unless` names is set.
+
 ## 5.1.0
 
 No changes in this package; released with the rest of the engine.

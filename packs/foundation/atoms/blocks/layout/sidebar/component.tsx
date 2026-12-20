@@ -302,7 +302,9 @@ export const SidebarBlock: BlockComponent = ({ props, block, context }) => {
                 data-pw-hit=""
                 aria-expanded={isOpen}
                 aria-controls={listId}
-                aria-label={messageOf(messages, isOpen ? 'ui.tree.collapse' : 'ui.tree.expand', '', { label }) || undefined}
+                // With no word of the app's the toggle has the group's name, and
+                // aria-expanded says the rest: never a nameless button.
+                aria-label={messageOf(messages, isOpen ? 'ui.tree.collapse' : 'ui.tree.expand', '', { label }) || label}
                 onClick={() => toggle(key)}
                 style={toggleStyle}
               >

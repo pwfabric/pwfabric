@@ -126,13 +126,19 @@ describe('AtomBlockDefinitionMetadataSchema', () => {
     expect(
       AtomBlockDefinitionMetadataSchema.safeParse({
         ...valid,
-        messages: [{ id: 'ui.menu.open' }, { id: 'ui.copy', prop: 'copyLabel', when: 'copyButton' }],
+        messages: [
+          { id: 'ui.menu.open' },
+          { id: 'ui.copy', prop: 'copyLabel', when: 'copyButton' },
+          { id: 'ui.form.email', when: 'type', is: ['email'] },
+          { id: 'ui.form.min', when: 'min', is: [0, '0', false] },
+          { id: 'ui.progress', prop: 'label', unless: 'labelledBy' },
+        ],
       }).success
     ).toBe(true)
   })
 
   it('rejects a word outside ui.*, an empty prop and unknown members', () => {
-    for (const bad of [[{ id: 'menu.open' }], [{ id: 'ui.' }], [{ id: 'ui.copy', prop: '' }], [{ id: 'ui.copy', when: '' }], [{ id: 'ui.copy', text: 'Copy' }], ['ui.copy']]) {
+    for (const bad of [[{ id: 'menu.open' }], [{ id: 'ui.' }], [{ id: 'ui.copy', prop: '' }], [{ id: 'ui.copy', when: '' }], [{ id: 'ui.copy', unless: '' }], [{ id: 'ui.copy', when: 'a', is: [] }], [{ id: 'ui.copy', when: 'a', is: 'b' }], [{ id: 'ui.copy', is: ['b'] }], [{ id: 'ui.copy', text: 'Copy' }], ['ui.copy']]) {
       expect(AtomBlockDefinitionMetadataSchema.safeParse({ ...valid, messages: bad }).success).toBe(false)
     }
   })
