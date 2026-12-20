@@ -23,6 +23,8 @@
 - `SEED_INVALID` names the file by its place in the app, not on the computer.
 - Needs core 5.2.0.
 - Ships foundation 4.3.0 (see its README).
+- `pwf validate` and `pwf build` report `ON_SUCCESS_NOT_RUN` (PWF6303, warning): an `onSuccess` that names a `write` or an `auth:*` action, or a `capability` action in a capability's own. It is not run there, and was skipped without a word.
+- They report `SOURCE_CYCLE` (PWF3007, error): sources whose queries read each other in a circle, so that none can be asked.
 
 ## 5.1.0
 

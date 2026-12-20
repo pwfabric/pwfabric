@@ -2,10 +2,12 @@
 
 ## 5.2.0
 
-- A page's data is asked for once on first load, with its address. The built first frame was hydrated without the address and asked at once, so `/unit/?id=x` fetched every source that reads `state.id` for an empty id and then for `x`, and a `notFoundWhenEmpty` source got a 404 first. The data now waits for the update right after hydration, which brings the address and the session; under both routers.
+- A page's data is asked for once on first load, with its address. The built first frame was hydrated without the address and asked at once, so `/unit/?id=x` fetched every source that reads `state.id` for an empty id and then for `x`, and a `notFoundWhenEmpty` source got a 404 first. The data now waits for the update right after hydration, which brings the address and the session; under both routers. So a page opened without the id its record needs shows the not-found page, where it stayed loading, and an `initialState` value read from a signed-in person's rows (`"{{budget.currency}}"`) is no longer worked out before they are asked for.
 - A rule of one page no longer reaches another through the shared frame stylesheet (see the cli's changelog): the runner reads a scoped text back as the frame wrote it (`scopeSharedStyle`, `sharedStyleTexts`).
 - A first frame that arrived after the runner had put the shared rules back (hash routing, a warm cache) was hydrated with empty `<style>` elements and drawn again (React #418). Its rules are put back first.
 - The sign-in wall does not take focus on the first load inside a frame the visitor has not touched: the browser refused it ("focus-without-user-activation is not allowed"). It does once they have, and on a page of its own; a navigation moves the focus as before.
+- `context.alternates` keeps the address's query and fragment: switching the language on `/unit/?id=7` lost the record, and a list its filter. It follows what the page writes into its address. The language suggestion's link does the same.
+- After a change of the query that the page does not read (`?utm_source=`), the page on screen counted as left: it no longer wrote its address, its title or a missing record.
 
 ## 5.1.0
 

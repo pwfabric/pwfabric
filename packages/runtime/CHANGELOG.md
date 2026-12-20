@@ -4,6 +4,11 @@
 
 - `DataBoundSurfaceRenderer` takes `holdData`: no source is asked until a later render of the same mount without it. The runner sets it on the hydrating render, which knows no address.
 - `urlEncode` in a `rest` source's `endpoint` encodes once: an endpoint that mixes text and expressions encodes each value itself, so `/items/{{urlEncode(state.id)}}` asks for `a%2Fb`, where it asked for `a%252Fb`. An endpoint that is one expression is not encoded by the runtime, and the helper encodes there as it does in a link.
+- A source whose `query` reads another source's rows gets them when it is served over HTTP, the app's own records included: `id in {{pluck(taken, 'room')}}` was sent as an empty list, and `owner eq {{first(quote).customer}}` as no condition, which answered with every record. It waits, loading, until the source it reads has settled, asks once, and asks again when the value changes. The same for an `aggregate`'s `filter` and a `static` source's query. A value that comes to nothing asks for nothing (idle). Sources that read each other in a circle are idle, and the console names the circle.
+- Two pages of an app with a layout may declare a source with the same id. Going from one to the other, a source with the same request stayed `__loading` for ever once its rows were in the data cache (the layout's own sources too), and one with another request showed the last page's rows until its own came.
+- A record that is not there is reported for each page drawn in a kept layout, not for the first only.
+- `map(list, '…')` reads its expression with the page's helpers: dates and numbers in the app's locale, and `t('…')`, which failed the whole expression.
+- A declared connection that puts the whole filter to its API does not apply it again to the rows: a condition on a parameter no row carries (`from`) dropped them all. A filter sent in part is still applied whole. An API that ignores a parameter the connection maps now shows in the page.
 
 ## 5.1.0
 
