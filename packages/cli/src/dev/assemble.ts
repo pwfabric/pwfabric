@@ -1564,7 +1564,7 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
     }
     for (const r of results) diagnostics.push(...r.result.diagnostics)
     // A <style> text two or more pages write, sent once — across every locale.
-    const shared = shareFrameStyles(results.flatMap((r) => r.result.pages))
+    const shared = shareFrameStyles(results.flatMap((r) => r.result.pages), paintable.length * langs.length)
     if (shared.css !== '') {
       const bytes = enc.encode(shared.css)
       frameAsset = hashedName('assets/frame.css', bytes)
