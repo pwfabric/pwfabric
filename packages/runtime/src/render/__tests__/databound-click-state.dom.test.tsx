@@ -219,6 +219,15 @@ describe('resolveEndpoint', () => {
     expect(resolveEndpoint('{{state.url}}', { url: 'https://api.example.com/a?b=c' })).toBe('https://api.example.com/a?b=c')
   })
 
+  it('urlEncode in a mixed endpoint is encoded once; in a single expression it encodes', () => {
+    const id = 'a/b & ü'
+    expect(resolveEndpoint('/api/items/{{urlEncode(state.id)}}', { id })).toBe(resolveEndpoint('/api/items/{{state.id}}', { id }))
+    expect(resolveEndpoint('/api/items/{{urlEncode(state.id)}}', { id: 'a/b' })).toBe('/api/items/a%2Fb')
+    expect(resolveEndpoint('/api/items?q={{urlEncode(state.q)}}', { q: '100%' })).toBe('/api/items?q=100%25')
+    expect(resolveEndpoint('/api/items/{{urlEncode(state.id)}}', {})).toBe('/api/items/')
+    expect(resolveEndpoint("{{join(['/api/items', urlEncode(state.id)], '/')}}", { id: 'a/b' })).toBe('/api/items/a%2Fb')
+  })
+
   it('a missing value places nothing; an endpoint without placeholders is untouched', () => {
     expect(resolveEndpoint('/api/products/{{state.id}}', {})).toBe('/api/products/')
     expect(resolveEndpoint('/api/products?x=a/b', {})).toBe('/api/products?x=a/b')
