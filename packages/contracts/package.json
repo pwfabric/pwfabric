@@ -57,6 +57,11 @@
       "import": "./dist/fabric/app-locales.js",
       "default": "./dist/fabric/app-locales.js"
     },
+    "./findings": {
+      "types": "./dist/findings.d.ts",
+      "import": "./dist/findings.js",
+      "default": "./dist/findings.js"
+    },
     "./schemas": {
       "types": "./dist/schemas.d.ts",
       "import": "./dist/schemas.js",

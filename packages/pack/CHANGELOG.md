@@ -1,5 +1,9 @@
 # @pwfabric/pack
 
+## 5.2.0 (unreleased)
+
+- `RUNTIME_UNSUPPORTED` says what the folder declares and the `runtime` to write (`"5"`, the major).
+
 ## 5.1.0
 
 No changes in this package; released with the rest of the engine.

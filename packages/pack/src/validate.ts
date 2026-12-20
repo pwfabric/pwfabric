@@ -479,7 +479,7 @@ export function validatePack(pack: PackFolder): PackValidation {
     }
   }
   if (identity && !isRuntimeCompatible(identity.runtime ?? '')) {
-    add('error', 'RUNTIME_UNSUPPORTED', `Specify runtime compatible with ${RUNTIME_CONTRACT}`, IDENTITY_FILE)
+    add('error', 'RUNTIME_UNSUPPORTED', `pwpack.json ${identity.runtime === undefined ? 'declares no runtime' : `declares runtime "${identity.runtime}"`}, and this engine implements ${RUNTIME_CONTRACT}: write "runtime": "${RUNTIME_CONTRACT.split('.')[0]}" once the ${identity.app ? 'app' : 'pack'} is made for it`, IDENTITY_FILE)
   }
 
   // ---- app ----
