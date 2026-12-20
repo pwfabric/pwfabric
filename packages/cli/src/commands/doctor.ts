@@ -10,11 +10,12 @@
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { localesOf, RUNTIME_CONTRACT } from '@pwfabric/contracts'
+import { findingLabel, withFindingNumber } from '@pwfabric/contracts/findings'
 import { judgeCompatibility } from '../dev/sources.js'
 import type { Command, CommandIO, ParsedArgs } from './types.js'
 import { boolFlag, guard, stringFlag } from './lib/flags.js'
 import { cacheDir, cacheRelDir, readCachedPack, resolveFrom } from './lib/project.js'
-import { bundledFoundationPath, FOUNDATION_ID } from './lib/foundation-source.js'
+import { addPinnedCommand } from './lib/foundation-source.js'
 import { engineRange, engineVersion, pinsOf, readIdentityFile, type IdentityJson, type PackPin } from './lib/identity.js'
 import { isObject, PLAN_FILE, readJsonObject } from './lib/app-files.js'
 import { hashPack, validatePack } from '@pwfabric/pack'
@@ -138,7 +139,7 @@ export async function doctor(root: string, env: StoreOptions['env'], deps: Docto
           severity: 'error',
           code: 'PIN_NOT_CACHED',
           message: `${pin.id}@${pin.version} is pinned but not in ${cacheRelDir(pin.id, pin.version)}/`,
-          fix: pin.id === FOUNDATION_ID ? `pwf add ${bundledFoundationPath() ?? '<the foundation .pwpack>'} (the foundation shipped with pwf)` : /^@pwpack\//.test(pin.id) ? `pwf add ${pin.id}@${pin.version} (from the PhiWebs market, after pwf login), or pwf add <its .pwpack or folder>` : `pwf add <the .pwpack or folder of ${pin.id}@${pin.version}>`,
+          fix: addPinnedCommand(pin.id, pin.version),
         })
         continue
       }
@@ -200,7 +201,7 @@ export async function runDoctor(args: ParsedArgs, io: CommandIO, deps: DoctorDep
   const report = await doctor(root, io.env, deps)
   const failed = report.findings.some((f) => f.severity === 'error')
   if (boolFlag(args, 'json')) {
-    io.out(JSON.stringify(report, null, 2))
+    io.out(JSON.stringify({ ...report, findings: report.findings.map(withFindingNumber) }, null, 2))
     return failed ? 1 : 0
   }
   io.out(`pwf ${report.pwf}, engine ${report.engine}, Node ${report.node.version}${report.node.ok ? '' : ' (too old)'}`)
@@ -220,7 +221,7 @@ export async function runDoctor(args: ParsedArgs, io: CommandIO, deps: DoctorDep
   }
   io.out(`PhiWebs (${report.phiwebs.server}): ${report.phiwebs.signedIn ? `signed in` : 'not signed in (pwf login; only the PhiWebs pack commands need it)'}`)
   for (const finding of report.findings) {
-    const line = `${finding.severity === 'error' ? 'ERROR' : finding.severity === 'warning' ? 'warning' : 'note'}${finding.code ? ` ${finding.code}` : ''}: ${finding.message}`
+    const line = `${finding.severity === 'error' ? 'ERROR' : finding.severity === 'warning' ? 'warning' : 'note'}${finding.code ? ` ${findingLabel(finding.code)}` : ''}: ${finding.message}`
     if (finding.severity === 'error') io.err(line)
     else io.out(line)
     if (finding.fix) {
@@ -243,7 +244,7 @@ export const doctorCommand: Command = {
   dir        the app or pack folder (default: the current folder)
   --online   also ask PhiWebs who the session belongs to (pwf whoami), when
              signed in; without it pwf doctor reads files only
-  --json     the report as data
+  --json     the report as data; a finding has its number beside its code
 
 Prints the pwf and engine versions and Node's; for a pwpack folder, its
 engines.pwfabric range and each pinned pack — cached in .pwf/packs, its

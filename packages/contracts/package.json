@@ -1,6 +1,6 @@
 {
   "name": "@pwfabric/contracts",
-  "version": "5.1.0",
+  "version": "5.2.0",
   "description": "PWFabric contract definitions and interfaces",
   "type": "module",
   "license": "Apache-2.0",
@@ -56,6 +56,11 @@
       "types": "./dist/fabric/app-locales.d.ts",
       "import": "./dist/fabric/app-locales.js",
       "default": "./dist/fabric/app-locales.js"
+    },
+    "./findings": {
+      "types": "./dist/findings.d.ts",
+      "import": "./dist/findings.js",
+      "default": "./dist/findings.js"
     },
     "./schemas": {
       "types": "./dist/schemas.d.ts",

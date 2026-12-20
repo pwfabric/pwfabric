@@ -45,6 +45,23 @@ describe('the static first paint (pwapp-format §2.5)', () => {
     expect(codes(r).filter((c) => c.startsWith('STATIC_PAINT'))).toEqual([])
   })
 
+  it('names the app’s block that draws itself for the width (STATIC_PAINT_WIDTH), never an HTML element', async () => {
+    const said = async (mark: string): Promise<string> => {
+      const root = await app()
+      const dir = join(root, 'atoms', 'blocks', 'content', 'spread')
+      await mkdir(dir, { recursive: true })
+      await writeFile(join(dir, 'manifest.json'), JSON.stringify({ name: 'spread', description: 'x', definition: { props: [] } }))
+      await writeFile(join(dir, 'component.tsx'), `export default function Spread({ block, context }: any) { return <section ${mark}>{context?.viewport === 'xs' ? <b>1</b> : <p><i>1</i><i>2</i></p>}</section> }\n`)
+      await writeFile(join(root, 'app', 'surfaces', 'home.receipt.json'), JSON.stringify({ title: 'Home', blocks: [{ id: 'hero', type: 'spread' }] }))
+      const r = await assemblePwapp(root, { cacheDir: null })
+      return r.diagnostics.filter((d) => d.code === 'STATIC_PAINT_WIDTH').map((d) => d.message.split(' draws')[0]).join('|')
+    }
+    expect(await said('data-block-type="spread"')).toBe('block "spread"')
+    expect(await said('data-block-id={block.id}')).toBe('block "spread"')
+    // One that marks nothing is in the renderer's wrapper, which has its id.
+    expect(await said('')).toBe('block "spread"')
+  })
+
   it('a <style> every page writes the same is sent once: one hashed stylesheet each document links, an empty marker in each frame', async () => {
     const root = await app()
     await writeFile(join(root, 'app', 'surfaces', 'about.receipt.json'), JSON.stringify({ title: 'About', blocks: [{ id: 't', type: 'title', props: { text: 'About us' } }] }))

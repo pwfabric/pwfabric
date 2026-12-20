@@ -1,6 +1,6 @@
 # @pwfabric/runtime
 
-## 5.2.0 (unreleased)
+## 5.2.0
 
 - `DataBoundSurfaceRenderer` takes `holdData`: no source is asked until a later render of the same mount without it. The runner sets it on the hydrating render, which knows no address.
 - `urlEncode` in a `rest` source's `endpoint` encodes once: an endpoint that mixes text and expressions encodes each value itself, so `/items/{{urlEncode(state.id)}}` asks for `a%2Fb`, where it asked for `a%252Fb`. An endpoint that is one expression is not encoded by the runtime, and the helper encodes there as it does in a link.

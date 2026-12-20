@@ -59,7 +59,7 @@ changes; consumers pin to it.
 
 Newest first.
 
-### 4.3.0 (unreleased)
+### 4.3.0
 
 Look faults found by placing the blocks in forty themes. No prop or name changed.
 

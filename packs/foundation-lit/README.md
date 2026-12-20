@@ -31,7 +31,7 @@ foundation in `pwpack.json` (`packs` and `requires`):
 
 ```json
 "packs": [
-  { "id": "@pwpack/foundation-lit", "version": "0.1.1", "hash": "sha256:…" },
+  { "id": "@pwpack/foundation-lit", "version": "0.1.2", "hash": "sha256:…" },
   { "id": "@pwpack/foundation", "version": "4.0.0", "hash": "sha256:…" }
 ]
 ```
@@ -76,7 +76,7 @@ equivalent yet, so the Lit blocks do the closest honest thing:
 
 Newest first.
 
-### Unreleased
+### 0.1.2
 
 - `form`: the submit button takes the theme's button shadow (`--pw-shadow-button`), as `button` does.
 - `progress` (bar and ring): the track is a 12% wash of the text ink in place of the border colour, which is near-black in some themes.

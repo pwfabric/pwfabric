@@ -31,7 +31,7 @@ describe('pwf validate', () => {
     expect(await main(['validate'], c.io)).toBe(1)
     const line = c.err.find((l) => l.includes('PIN_NOT_CACHED')) ?? ''
     expect(line).toContain('.pwf/packs/@pwpack/fixture/foundation@1.2.0')
-    expect(line).toContain('run `pwf add @pwpack/fixture/foundation@1.2.0`')
+    expect(line).toContain('To put it there: pwf add @pwpack/fixture/foundation@1.2.0 (')
   })
 
   it('refuses an unknown block type and a block id used twice on a page, with the code and words pwf build uses', async () => {
@@ -55,7 +55,7 @@ describe('pwf validate', () => {
     expect(await main(['validate'], v.io)).toBe(1)
     const unknown = v.err.find((l) => l.includes('UNKNOWN_BLOCK_TYPE'))
     const duplicate = v.err.find((l) => l.includes('BLOCK_ID_DUPLICATE'))
-    expect(unknown).toBe('  UNKNOWN_BLOCK_TYPE app/surfaces/home.receipt.json: page "home" places a block of type "hologram", which neither the app nor its pinned packs define')
+    expect(unknown).toBe('  PWF6001 UNKNOWN_BLOCK_TYPE app/surfaces/home.receipt.json: page "home" places a block of type "hologram", which neither the app nor its pinned packs define')
     expect(duplicate).toContain(`block id "${first}" is used twice on this page, at blocks[0] and blocks[${home.blocks.length + 1}].children[0]`)
 
     // pwf build says the same, word for word.

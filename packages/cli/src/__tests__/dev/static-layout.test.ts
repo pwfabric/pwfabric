@@ -40,8 +40,15 @@ describe('staticLayoutOf', () => {
     const phone = `<div data-block-wrapper="nav" style="width:1px"><nav data-block-type="navbar"><button>Menu</button></nav></div>`
     const wide = `<div data-block-wrapper="nav" style="width:2px"><nav data-block-type="navbar"><a>One</a><a>Two</a></nav></div>`
     const { css, reshaped } = staticLayoutOf(phone, at({ '*': wide }))
-    expect(reshaped).toEqual(['navbar'])
+    expect(reshaped).toEqual([{ type: 'navbar' }])
     expect(css).toContain('#pw-root [data-block-wrapper="nav"]{width:2px!important}')
+  })
+
+  it('names by its id a block that states no type, and no element where no block marks its own', () => {
+    const page = (mark: string, inner: string): string => `<div><div><section${mark}><p>${inner}</p></section></div></div>`
+    const reshapedOf = (mark: string): unknown => staticLayoutOf(page(mark, '<b>1</b>'), at({ '*': page(mark, '<b>1</b><b>2</b>') })).reshaped
+    expect(reshapedOf(' data-block-id="hero"')).toEqual([{ id: 'hero' }])
+    expect(reshapedOf('')).toEqual([{}])
   })
 
   it('a <style> whose text differs is diffed rule by rule: the wider value under #pw-root, a phone-only one reverted', () => {
@@ -63,7 +70,7 @@ describe('staticLayoutOf', () => {
     const page = (cls: string, w: number): string =>
       `<div data-viewport="v${w}" data-block-wrapper="n"><nav data-block-type="navbar" class="${cls}"><a style="width:${w}px">A</a></nav></div>`
     const { css, reshaped } = staticLayoutOf(page('menu', 1), at({ '*': page('links', 2) }))
-    expect(reshaped).toEqual(['navbar'])
+    expect(reshaped).toEqual([{ type: 'navbar' }])
     expect(css).toContain('width:2px!important')
     // The breakpoint the renderer drew at is not how a node looks.
     expect(staticLayoutOf(page('menu', 1), at({ '*': page('menu', 1).replace('v1', 'v2') })).reshaped).toEqual([])

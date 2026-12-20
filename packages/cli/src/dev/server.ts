@@ -20,6 +20,7 @@ import { createServer, type IncomingMessage, type ServerResponse } from 'node:ht
 import type { AddressInfo } from 'node:net'
 import { isAbsolute, join, relative, resolve, sep } from 'node:path'
 import type { CreateLocalHost, LocalHost } from '../host/index.js'
+import { withFindingNumber } from '@pwfabric/contracts/findings'
 import { assemblePwapp, atomsLine, type AssembleOptions, type AssembleResult } from './assemble.js'
 import { createCompileCache } from './compile.js'
 import { formatDiagnostic, type AssembleDiagnostic } from './diagnostics.js'
@@ -297,7 +298,7 @@ export async function createDevServer(options: DevServerOptions, internals: DevS
       return
     }
     if (url.pathname === STATUS_PATH) {
-      send(res, 200, CONTENT_TYPES['.json'] as string, JSON.stringify({ ok: state?.ok ?? false, diagnostics: state?.diagnostics ?? [] }))
+      send(res, 200, CONTENT_TYPES['.json'] as string, JSON.stringify({ ok: state?.ok ?? false, diagnostics: (state?.diagnostics ?? []).map(withFindingNumber) }))
       return
     }
     // CORS for the app's files and the host (./cors.ts); the reload channel

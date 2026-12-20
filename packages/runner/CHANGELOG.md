@@ -1,6 +1,6 @@
 # @pwfabric/runner
 
-## 5.2.0 (unreleased)
+## 5.2.0
 
 - A page's data is asked for once on first load, with its address. The built first frame was hydrated without the address and asked at once, so `/unit/?id=x` fetched every source that reads `state.id` for an empty id and then for `x`, and a `notFoundWhenEmpty` source got a 404 first. The data now waits for the update right after hydration, which brings the address and the session; under both routers.
 - A rule of one page no longer reaches another through the shared frame stylesheet (see the cli's changelog): the runner reads a scoped text back as the frame wrote it (`scopeSharedStyle`, `sharedStyleTexts`).

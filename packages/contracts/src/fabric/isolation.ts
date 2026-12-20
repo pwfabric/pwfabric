@@ -60,10 +60,21 @@ const semver = /^(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)\.(?:0|[1-9]\d*)(?:-[0-9A-Za-z.-]
 const digest = /^sha256:[a-f0-9]{64}$/
 const grant = /^[a-z][a-z0-9_]{0,63}$/
 
-function validIdentity(value: ExecutionIdentity): boolean {
-  return pack.test(value.appId) && pack.test(value.packId) && semver.test(value.packVersion) &&
-    atom.test(value.atomId) && id.test(value.placementId) && digest.test(value.sourceDigest) &&
-    digest.test(value.closureDigest) && digest.test(value.artifactDigest)
+const IDENTITY_RULES = {
+  appId: pack, packId: pack, packVersion: semver, atomId: atom, placementId: id,
+  sourceDigest: digest, closureDigest: digest, artifactDigest: digest,
+} as const
+
+/** A part of an execution identity that has a required form. */
+export type ExecutionIdentityPart = keyof typeof IDENTITY_RULES
+
+/**
+ * The parts of `identity` whose value this contract does not take, which is
+ * why a decision on it is `blocked` for `identity`. Only the parts given are
+ * judged, so a tool can name the cause before anything is compiled.
+ */
+export function executionIdentityFaults(identity: Partial<ExecutionIdentity>): ExecutionIdentityPart[] {
+  return (Object.keys(IDENTITY_RULES) as ExecutionIdentityPart[]).filter((part) => identity[part] !== undefined && !IDENTITY_RULES[part].test(identity[part]))
 }
 
 /**
@@ -79,7 +90,7 @@ export function decideExecution(
   currentPolicyEpoch: number
 ): ExecutionDecision {
   const fields = ['appId','packId','packVersion','atomId','kind','sourceDigest','closureDigest','artifactDigest','placementId'] as const
-  if (!identity || fields.some(k => !Object.hasOwn(identity,k) || typeof identity[k] !== 'string') || !validIdentity(identity)) return { mode: 'blocked', reason: 'identity' }
+  if (!identity || fields.some(k => !Object.hasOwn(identity,k) || typeof identity[k] !== 'string') || executionIdentityFaults(identity).length > 0) return { mode: 'blocked', reason: 'identity' }
   if (!request || Object.keys(request).some(k => !['atomId','kind','profile','requiredGrants','optionalGrants'].includes(k)) ||
     !Number.isSafeInteger(currentPolicyEpoch) || currentPolicyEpoch < 1 ||
     request.atomId !== identity.atomId || request.kind !== identity.kind ||

@@ -97,6 +97,7 @@ names an API. Besides `host`, `path`, `auth` and `read`, a declaration may state
 | `@pwfabric/contracts` | Everything above; no zod value |
 | `@pwfabric/contracts/schemas` | The zod schemas of the contracts, for tooling (CLI, validators, tests) |
 | `@pwfabric/contracts/edit-policy` | An app's edit policy: which files, props and values a site editor may change (`EditPolicy`, `checkEditedFile`, `diffJson`) |
+| `@pwfabric/contracts/findings` | The stable number of every finding `pwf` prints, `PWF2232 PACK_NOT_CACHED` (`FINDINGS`, `FINDING_RANGES`, `findingNumber`, `findingLabel`, `withFindingNumber`) |
 
 ## Licence
 

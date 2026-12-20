@@ -4,7 +4,7 @@
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
 import { join } from 'node:path'
-import { bundledFoundationPath, FOUNDATION_ID } from './foundation-source.js'
+import { bundledFoundationPath, FOUNDATION_ID, notCachedMessage } from './foundation-source.js'
 import {
   blockPropsCatalog,
   checkReceiptBlockProps,
@@ -30,12 +30,13 @@ import {
 } from '@pwfabric/pack'
 import { checkDarkPalette, checkThemeBlocks, checkThemeReach } from '@pwfabric/pack'
 import { IdentityMethodSchema, IdentityProviderSchema } from '@pwfabric/contracts/schemas'
-import { isTitleTemplate, pluralProblems, RENDERER_MESSAGE_IDS, RUNNER_MESSAGE_IDS } from '@pwfabric/runner'
+import { isTitleTemplate, RENDERER_MESSAGE_IDS, RUNNER_MESSAGE_IDS } from '@pwfabric/runner'
 import { IDENTITY_METHODS, localesOf, PAGE_SLOT_TYPE, RUNTIME_CONTRACT } from '@pwfabric/contracts'
 import { checkLook, servedPages } from './look.js'
 import { checkPageData } from './page-data.js'
 import { cacheDir, cacheRelDir, readCachedPack } from './project.js'
 import { engineVersion, pinsOf } from './identity.js'
+import { checkApp } from '../../dev/app-checks.js'
 import { faviconOf } from '../../dev/favicon.js'
 import { wornThemeFontIssues } from '../../dev/assemble.js'
 import { createCompileCache } from '../../dev/compile.js'
@@ -76,7 +77,7 @@ export async function checkPins(root: string, identity: PackValidation['identity
         severity: 'error',
         code: 'PIN_NOT_CACHED',
         path: rel,
-        message: `${pin.id}@${pin.version} is pinned in pwpack.json but is not in ${rel}/ — run \`pwf add ${pin.id}@${pin.version}\` (or recreate the app with \`pwf create\`) to put it there`,
+        message: notCachedMessage(pin.id, pin.version, rel),
       })
       continue
     }
@@ -743,24 +744,12 @@ export function checkMessages(root: string, blockWords: readonly PlacedBlockWord
     return isObj(doc) ? doc : {}
   }
   const messages = locales ? catalogueOf(locales.defaultLocale) : isObj(plan) && isObj(plan['messages']) ? plan['messages'] : {}
-  const wordFiles: [string, Record<string, unknown>][] = locales
-    ? locales.locales.map((l) => [`app/messages/${l}.json`, catalogueOf(l)])
-    : [['app/plan.json', messages]]
-  // A plural the runner cannot pick is written as its text (envelope §2.1): the build's code and words.
-  const plurals: PackIssue[] = []
-  for (const [path, words] of wordFiles) {
-    for (const [id, text] of Object.entries(words)) {
-      if (typeof text !== 'string') continue
-      for (const problem of pluralProblems(text)) plurals.push({ severity: 'error', code: 'MESSAGES_INVALID', path, message: `messages["${id}"]: ${problem}` })
-    }
-  }
   const unset = (id: string): boolean => !(typeof messages[id] === 'string' && messages[id] !== '')
   const missing = reachableMessageIds(root).filter(unset)
   const wordsPath = locales ? `app/messages/${locales.defaultLocale}.json` : 'app/plan.json'
   const blockIssues = blockWordsMissing(blockWords.filter((w) => unset(w.id)), wordsPath)
-  if (missing.length === 0) return [...plurals, ...blockIssues]
+  if (missing.length === 0) return blockIssues
   return [
-    ...plurals,
     ...blockIssues,
     {
       severity: 'error',
@@ -854,7 +843,7 @@ export function checkTitleTemplate(root: string): PackIssue[] {
 export function checkPlanScripts(root: string): PackIssue[] {
   const diagnostics: AssembleDiagnostic[] = []
   planScriptsOf(readJsonFile(join(root, 'app', 'plan.json')), diagnostics)
-  return diagnostics.map((d) => ({ severity: d.severity, code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }) as PackIssue)
+  return diagnostics.map(asIssue)
 }
 
 /**
@@ -955,6 +944,11 @@ export function checkConnectionPaths(pack: PackFolder, sources: readonly BlockSo
 
 const LAYOUT_RECEIPT = 'app/layout.receipt.json'
 
+/** A finding of the build's, as validation reports it. */
+function asIssue(d: AssembleDiagnostic): PackIssue {
+  return { severity: d.severity, code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }
+}
+
 function propIssues(sources: readonly BlockSource[]): PackIssue[] {
   const app = sources[0]
   if (!app) return []
@@ -1018,11 +1012,12 @@ export function checkPages(loaded: LoadedSources): PackIssue[] {
  */
 export async function checkHostModule(pack: PackFolder): Promise<PackIssue[]> {
   const compiled = await compileHostModule(pack.files, createCompileCache(null))
-  return (compiled?.diagnostics ?? []).map((d) => ({ severity: d.severity, code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }))
+  return (compiled?.diagnostics ?? []).map(asIssue)
 }
 
 /**
- * `validatePack` plus {@link checkPins}, {@link checkPlanScripts}, {@link checkSeeds}, {@link checkEntities},
+ * `validatePack` plus {@link checkApp} (what the build needs and judges with the same code),
+ * {@link checkPins}, {@link checkPlanScripts}, {@link checkSeeds}, {@link checkEntities},
  * {@link checkAccess}, {@link checkPages}, {@link checkProps}, {@link checkHostModule} and the pack library's `checkRowFields`
  * (`FIELD_UNKNOWN` warnings: a receipt reading a row field its data source's rows
  * do not have; a connector-served source is known from the engine that serves
@@ -1042,7 +1037,7 @@ export async function validateProject(root: string, pack: PackFolder): Promise<P
   const fieldIssues = checkRowFields(pack, connectionFieldSets(pack, sources))
   const patternIssues = await checkPatternProps(pack, sources.length > 0 ? sources : [{ folder: pack, atoms: result.atoms }], requiredIds, pinnedIds)
   const engineIssues: PackIssue[] = loaded
-    ? engineRangeDiagnostics(loaded, engineVersion()).map((d) => ({ severity: d.severity, code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }))
+    ? engineRangeDiagnostics(loaded, engineVersion()).map(asIssue)
     : []
   // A folder that states an engine range and no runtime contract: still read, but the range is the old way to say it.
   if (result.identity?.engines?.pwfabric && result.identity.runtime === undefined) {
@@ -1057,7 +1052,10 @@ export async function validateProject(root: string, pack: PackFolder): Promise<P
   const appearanceDoc = readJsonFile(join(root, 'app', 'definitions', 'appearance.json'))
   const mixedShape = isRecord(appearanceDoc) ? mixedAppearanceShape(appearanceDoc) : undefined
   const shapeIssues: PackIssue[] = mixedShape ? [{ severity: 'error', code: 'APPEARANCE_SHAPE_MIXED', path: 'app/definitions/appearance.json', message: mixedShape }] : []
-  const issues = [...result.issues, ...shapeIssues, ...pinIssues, ...checkRequiresAgainstPins(result.identity), ...checkCompanionImports(pack, result.atoms), ...engineIssues, ...checkSeeds(root), ...checkEntities(root), ...checkAccess(root), ...checkSignIn(root), ...checkSignedOutSources(root), ...checkMessages(root, placedBlockWords(sources, injectedProps(root))), ...checkTitleTemplate(root), ...checkPlanScripts(root), ...checkFavicon(root, pack), ...checkFontMetrics(root, pack), ...checkReservedSources(root), ...checkSourceLimits(root), ...checkStatusKeys(root), ...(loaded ? checkPages(loaded) : []), ...propIssues(sources), ...(loaded ? checkThemeBlocks(pack, sources, { judgeNames: themeNamesJudged }) : []), ...(loaded ? checkDarkPalette(pack, sources) : []), ...checkThemeReach(pack), ...(loaded ? checkConnectionPaths(pack, sources) : []), ...(loaded ? checkThemeNames(loaded) : []), ...(loaded ? wornThemeFontIssues(loaded).map((d) => ({ severity: d.severity, code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }) as PackIssue) : []), ...fieldIssues, ...patternIssues, ...hostIssues, ...(loaded ? checkLook(loaded) : [])]
+  const appIssues = loaded ? checkApp(loaded).map(asIssue) : []
+  // The entry that is no route stops the build (ENTRY_NOT_A_PAGE): the pack format's own warning of it would say it twice.
+  const own = appIssues.some((i) => i.code === 'ENTRY_NOT_A_PAGE') ? result.issues.filter((i) => i.code !== 'APP_ENTRY_NOT_IN_ORDER') : result.issues
+  const issues = [...own, ...appIssues, ...shapeIssues, ...pinIssues, ...checkRequiresAgainstPins(result.identity), ...checkCompanionImports(pack, result.atoms), ...engineIssues, ...checkSeeds(root), ...checkEntities(root), ...checkAccess(root), ...checkSignIn(root), ...checkSignedOutSources(root), ...checkMessages(root, placedBlockWords(sources, injectedProps(root))), ...checkTitleTemplate(root), ...checkPlanScripts(root), ...checkFavicon(root, pack), ...checkFontMetrics(root, pack), ...checkReservedSources(root), ...checkSourceLimits(root), ...checkStatusKeys(root), ...(loaded ? checkPages(loaded) : []), ...propIssues(sources), ...(loaded ? checkThemeBlocks(pack, sources, { judgeNames: themeNamesJudged }) : []), ...(loaded ? checkDarkPalette(pack, sources) : []), ...checkThemeReach(pack), ...(loaded ? checkConnectionPaths(pack, sources) : []), ...(loaded ? checkThemeNames(loaded) : []), ...(loaded ? wornThemeFontIssues(loaded).map(asIssue) : []), ...fieldIssues, ...patternIssues, ...hostIssues, ...(loaded ? checkLook(loaded) : [])]
   return { ...result, issues, ok: !issues.some((i) => i.severity === 'error') }
 }
 
