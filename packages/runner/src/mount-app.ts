@@ -328,10 +328,19 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
           return true
         })
   const toHref: ToHref = Object.assign((key: string) => router.toHref(key), appLinks ? { app: (id: string, address: string) => appLinks.href(id, address) } : {})
-  /** The current page in every locale (`context.alternates`): each locale's entry for the not-found page. */
-  const alternatesOf = (key: string, notFoundPage: boolean): Record<string, string> | undefined => {
+  /** What the address says beside its page — a record's `?id=`, a filter, the section read: the same in every locale. */
+  const addressTail = (): string => {
+    const [query, fragment] = [router.query(), router.fragment()]
+    return `${query ? `?${query}` : ''}${fragment ? `#${fragment}` : ''}`
+  }
+  /**
+   * The current page in every locale (`context.alternates`), with the query
+   * and the fragment of the address (`tail`): switching the language shows the
+   * same record. Each locale's entry, alone, for the not-found page.
+   */
+  const alternatesOf = (key: string, notFoundPage: boolean, tail = addressTail()): Record<string, string> | undefined => {
     if (!localeDeclaration) return undefined
-    return Object.fromEntries(localeDeclaration.locales.map((l) => [l, router.hrefIn(l, notFoundPage ? entry : key)]))
+    return Object.fromEntries(localeDeclaration.locales.map((l) => [l, router.hrefIn(l, notFoundPage ? entry : key) + (notFoundPage ? '' : tail)]))
   }
 
   // Auth bridge — only when the envelope declares PKCE auth. Any other (or
@@ -618,7 +627,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
       console.warn('[pwapp] surface cleanup failed')
     })
   }
-  let current: { seq: number; surface: unknown; options: Record<string, unknown>; handle: unknown; layout?: boolean } | null = null
+  let current: { seq: number; surface: unknown; options: Record<string, unknown>; handle: unknown; layout?: boolean; /** False until the first frame is hydrated: an update before makes React drop it. */ live?: boolean } | null = null
   /**
    * THE PAGE READS A NEW `__auth` WITHOUT BEING DRAWN AGAIN. A refused
    * password leaves the visitor on the same form with what they typed; a
@@ -627,11 +636,26 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
    */
   async function refreshAuth(): Promise<void> {
     const page = current
-    if (!page || page.seq !== routeSeq) return
+    if (!page || !onScreen(page.seq)) return
     const handle = (await page.handle) as { update?: (o: Record<string, unknown>) => void } | null | undefined
     if (page !== current || typeof handle?.update !== 'function') return
     page.options = { ...page.options, identity: authHost() }
     handle.update({ ...page.options, surface: page.surface })
+  }
+
+  /**
+   * The page's own address in every locale, after the address moved on the page
+   * shown (a filter written into it, a section jumped to): an update in place,
+   * as `refreshAuth`. Nothing when a page is on its way: it brings its own.
+   */
+  async function refreshAlternates(): Promise<void> {
+    const page = current
+    if (!localeDeclaration || !page || !onScreen(page.seq) || shown === null) return
+    const next = alternatesOf(shown.key, false)
+    if (JSON.stringify(next) === JSON.stringify(page.options['alternates'])) return
+    page.options = { ...page.options, alternates: next }
+    const handle = (await page.handle) as { update?: (o: Record<string, unknown>) => void } | null | undefined
+    if (page === current && onScreen(page.seq) && page.live !== false) handle?.update?.({ ...page.options, surface: page.surface })
   }
 
   // THE PREVIEW BRIDGE — off unless the host asked for it (see
@@ -641,6 +665,13 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
 
   // Stale-route guard: a slow receipt fetch must not clobber a newer route.
   let routeSeq = 0
+  /**
+   * A route that drew nothing (a query the page does not read): the page on
+   * screen is still the one drawn as `seq`. Without it every later say of that
+   * page — an address it writes, a record it does not find — was a stale one's.
+   */
+  let held: { seq: number; at: number } | null = null
+  const onScreen = (seq: number): boolean => seq === routeSeq || (held !== null && held.seq === seq && held.at === routeSeq)
   /** The page and address seed now on screen — a query-only change that seeds the same state is not a re-render. */
   let shown: { key: string; seed: string } | null = null
 
@@ -912,6 +943,8 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     if (change?.queryOnly && shown !== null && shown.key === key && shown.seed === seedSig) {
       container.removeAttribute(NAVIGATING_ATTR)
       router.applyScroll()
+      if (current) held = { seq: current.seq, at: seq }
+      void refreshAlternates()
       return
     }
     if (shown?.key !== key) publications?.clear()
@@ -1011,19 +1044,20 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     return {
       query: () => router.query(),
       writeQuery(values, how) {
-        if (seq !== routeSeq) return
+        if (!onScreen(seq)) return
         const query = new URLSearchParams(router.query())
         for (const [k, v] of Object.entries(values)) {
           if (v === null) query.delete(k)
           else query.set(k, v)
         }
         router.writeQuery(query.toString(), how)
+        void refreshAlternates()
         // What the page shows now IS this address: a later move away from it
         // is a change, and a move to it is not.
         if (shown !== null && shown.key === key) shown = { key, seed: JSON.stringify(queryStateSeed(receipt, query)) }
       },
       notFound() {
-        if (seq !== routeSeq) return
+        if (!onScreen(seq)) return
         // The not-found page's own record missing has nowhere further to go.
         if (notFoundPage) {
           ++routeSeq
@@ -1202,12 +1236,12 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
       // (router.follow): `location.assign('#rsvp')` replaced the hash route.
       onNavigateAction: (url: string) => router.follow(url),
       onTitle: (resolved: string | undefined) => {
-        if (seq !== routeSeq) return
+        if (!onScreen(seq)) return
         const next = composeTitle(project.title, resolved, titleOptions)
         if (next) setTitle(next)
       },
       onDescription: (resolved: string | undefined) => {
-        if (seq !== routeSeq) return
+        if (!onScreen(seq)) return
         if (doc) applyDescription(doc, resolved ?? descriptionTemplate, project.description)
       },
       // The page's address: its `urlState` and a split shell's selection live
@@ -1254,7 +1288,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
       kept.update({ ...renderOptions, surface })
       rendered = kept
     } else rendered = fabric.render(rootElement(), { surface }, renderOptions)
-    current = { seq, surface, options: renderOptions, handle: rendered, layout: inLayout.has(receipt) }
+    current = { seq, surface, options: renderOptions, handle: rendered, layout: inLayout.has(receipt), live: !staticRoot }
     container.removeAttribute(NAVIGATING_ATTR)
     if (preview && !notFoundPage) {
       // Kept, not discarded: the bridge re-renders through this handle.
@@ -1298,7 +1332,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
             }
           })(),
           doc: doc ?? document,
-          hrefOf: (lang) => router.hrefIn(lang, router.current() ?? entry),
+          hrefOf: (lang) => router.hrefIn(lang, router.current() ?? entry) + (router.current() === null ? '' : addressTail()),
           wordsOf: (lang) => wordsOf(lang, shownKey),
         })
       })
@@ -1349,6 +1383,8 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     // is the session cache, which carries yesterday's rows — the hydrating render
     // must match the HTML the build wrote.
     const { dataCache: _cache, address: _addr, ...rest } = options
+    // The build wrote each locale's address alone; the query and the fragment come with the update.
+    if (rest['alternates'] !== undefined) rest['alternates'] = alternatesOf(key, key === project.notFoundSurfaceId, '')
     const handle: Promise<unknown> = Promise.resolve(
       fabric.render(root, { surface: first }, {
         ...rest,
@@ -1368,7 +1404,9 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
           void handle.then((h) => {
             const update = (h as { update?: (o: Record<string, unknown>) => void } | null)?.update
             if (current?.handle !== handle || typeof update !== 'function') return
-            update({ ...options, surface })
+            if (current?.handle === handle) current.live = true
+            // What the page's options are by now (an address moved meanwhile).
+            update({ ...options, ...current?.options, surface })
             // The update draws the page at the window's own breakpoint; once
             // it is on screen the first frame's stylesheet says nothing the
             // inline styles do not (two frames: the commit, then its paint).
@@ -1384,7 +1422,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     preview = startPreviewSession(page.previewBridge, {
       win: window as unknown as Parameters<typeof startPreviewSession>[1]['win'],
       crypto: globalThis.crypto,
-      isCurrent: (page: PreviewPage) => page.seq === routeSeq && router.current() === page.key,
+      isCurrent: (page: PreviewPage) => onScreen(page.seq) && router.current() === page.key,
       // The same pipeline a fetched receipt goes through, and the same query
       // seeding — the pushed page behaves like the built one would.
       prepare: (pushed: PreviewSurface) => {
@@ -1505,7 +1543,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
   if (opts.interaction) {
     interaction = createInteractionController(instanceId, opts.interaction, () => ({
       page: shown?.key ?? null,
-      available: !unmounted && !interactionPending && current !== null && current.seq === routeSeq &&
+      available: !unmounted && !interactionPending && current !== null && onScreen(current.seq) &&
         shown !== null && (router.isCurrent?.(shown.key) ?? (shown.key === router.current())) &&
         !isGated(project, bridge, Boolean(appSession)) && signInMode === null,
     }))

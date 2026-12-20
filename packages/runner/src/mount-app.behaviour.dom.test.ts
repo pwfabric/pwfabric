@@ -434,6 +434,39 @@ describe('the app\'s words and languages', () => {
     expect((draws[1]?.options['messages'] as Record<string, string> | undefined)?.['greeting'] ?? 'Hallo').toBe('Hallo')
   })
 
+  it('the alternates keep the query and the fragment, also after the page wrote its address; the first frame has neither', async () => {
+    const files = localeFiles()
+    ;(files['surfaces/news.json'] as Record<string, unknown>)['capabilities'] = [{ capability: 'platform/persistence', config: { initialState: { id: '' }, urlState: ['id'] } }]
+    const { address } = await boot(files, {}, '/news?id=7&utm=a%26b#part')
+    await vi.waitFor(() => expect(draws.length).toBe(1))
+    const alt = (): Record<string, string> => last().options['alternates'] as Record<string, string>
+    expect(alt()).toEqual({ en: '#/news?id=7&utm=a%26b#part', de: '#/de/nachrichten?id=7&utm=a%26b#part' })
+    // A filter the page writes: the same page, its links moved.
+    const page = draws[0]?.options['address'] as { writeQuery(v: Record<string, string | null>, how: 'push' | 'replace'): void }
+    page.writeQuery({ id: '8', utm: null }, 'replace')
+    await vi.waitFor(() => expect(alt()['de']).toBe('#/de/nachrichten?id=8#part'))
+    expect(last().kind).toBe('update')
+    // A key the page does not read draws nothing anew, and is still kept.
+    address.write('/news?id=8&ref=x', 'push')
+    await vi.waitFor(() => expect(alt()['de']).toBe('#/de/nachrichten?id=8&ref=x'))
+    // And the page drawn is still this one: it writes its address as before.
+    page.writeQuery({ id: '9' }, 'replace')
+    expect(address.read()).toBe('/news?id=9&ref=x')
+    expect(draws.filter((d) => d.kind === 'render')).toHaveLength(1)
+  })
+
+  it('a hydrated first frame is given the addresses the build wrote, then the visit\'s', async () => {
+    target().innerHTML = `<div id="pw-root" ${STATIC_PAGE_ATTR}="news"></div>`
+    vi.stubGlobal('requestAnimationFrame', (cb: () => void) => (cb(), 1))
+    await boot(localeFiles(), {}, '/news?utm=1')
+    await vi.waitFor(() => expect(draws.length).toBe(1))
+    expect(draws[0]?.options['hydrate']).toBe(true)
+    expect((draws[0]?.options['alternates'] as Record<string, string>)['de']).toBe('#/de/nachrichten')
+    ;(draws[0]?.options['onHydrated'] as () => void)()
+    await vi.waitFor(() => expect(draws.length).toBe(2))
+    expect((draws[1]?.options['alternates'] as Record<string, string>)['de']).toBe('#/de/nachrichten?utm=1')
+  })
+
   it('reads a page\'s own words file when the build wrote one, and the catalogues too for a page that computes an id', async () => {
     const files = localeFiles()
     Object.assign(files['project.json'] as Record<string, unknown>, {
