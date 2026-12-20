@@ -13,13 +13,13 @@ const files = (entries: Record<string, unknown>): PackFolder => ({
 const IDENTITY = { id: '@pwpack/acme/cards', version: '1.0.0', formatVersion: '1.3', runtime: '5' }
 const MANIFEST = { id: 'card', kind: 'block', version: '1.0.0', name: 'card', state: 'stable', knowledge: { purpose: 'x', useCases: [], composesWith: [], antiPatterns: [] }, definition: { props: [] } }
 
-function source(folder: PackFolder, pinned: string | 'match' | null = 'match'): SourcePack {
+function source(folder: PackFolder, pinned: string = 'match'): SourcePack {
   const digest = hashPack(folder)
   return {
     origin: 'pack',
     id: IDENTITY.id,
     version: IDENTITY.version,
-    ...(pinned === null ? {} : { pinnedHash: pinned === 'match' ? digest : pinned }),
+    pinnedHash: pinned === 'match' ? digest : pinned,
     dir: '/x',
     label: '.pwf/packs/@pwpack/acme/cards@1.0.0',
     folder,
@@ -45,8 +45,7 @@ describe('which pinned packs a build compiles', () => {
     expect(a).toMatchObject({ ok: true, as: 'native' })
   })
 
-  it('refuses a pin without a hash and a cache that changed under its pin, with their own codes', () => {
-    expect(admitDependency(source(native(), null), { mode: 'pinned' })).toMatchObject({ ok: false, code: 'PACK_PIN_UNHASHED' })
+  it('refuses a cache that changed under its pin', () => {
     const changed = admitDependency(source(native(), 'sha256:' + '0'.repeat(64)), { mode: 'pinned' })
     expect(changed).toMatchObject({ ok: false, code: 'PACK_PIN_MISMATCH' })
     if (!changed.ok) expect(changed.message).toContain('pwf add @pwpack/acme/cards@1.0.0')

@@ -19,6 +19,7 @@ import {
   type PackFolder,
   type PackValidation,
 } from '@pwfabric/pack'
+import { notCachedMessage } from '../commands/lib/foundation-source.js'
 import type { AssembleDiagnostic } from './diagnostics.js'
 import { satisfiesSemverRange } from '@pwfabric/contracts/pack'
 
@@ -161,7 +162,7 @@ export async function loadSources(root: string, memo?: PackMemo): Promise<Loaded
       diagnostics.push({
         severity: 'error',
         code: 'PACK_NOT_CACHED',
-        message: `${pin.id}@${pin.version} is pinned in pwpack.json but is not in ${rel}/ — run \`pwf add ${pin.id}@${pin.version}\` (or recreate the app with \`pwf create\`) to put it there`,
+        message: notCachedMessage(pin.id, pin.version, rel),
         path: 'pwpack.json',
       })
       continue
@@ -299,7 +300,7 @@ export function engineRangeDiagnostics(sources: LoadedSources, engine: string, r
   }
   if (sources.identity) {
     judge(sources.identity, 'the app', 'pwpack.json', {
-      runtime: `move the app to an engine whose runtime contract is ${sources.identity.runtime ?? runtime}, or set runtime to "${runtime}" after checking it against this engine`,
+      runtime: `move the app to an engine whose runtime contract is ${sources.identity.runtime ?? runtime}, or set runtime to "${runtime.split('.')[0]}" after checking it against this engine`,
       engines: `move the app to this engine and set runtime to "${runtime.split('.')[0]}" in pwpack.json (and remove engines), or run it with an engine the range names`,
     })
   }

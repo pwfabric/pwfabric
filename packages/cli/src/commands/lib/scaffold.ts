@@ -7,6 +7,7 @@
  */
 import { mkdir, readdir, stat, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
+import { findingLabel } from '@pwfabric/contracts/findings'
 import { blockTypeNames, hashPack, packContent, packFromRecord, validatePack } from '@pwfabric/pack'
 import { UsageError } from './flags.js'
 import { cacheDir, readPackSource, readProject, writePackFolder } from './project.js'
@@ -121,7 +122,7 @@ export async function createPack(options: CreatePackOptions): Promise<CreatedPac
     const checked = validatePack(source)
     if (!checked.ok || !checked.identity) {
       const first = checked.issues.find((i) => i.severity === 'error')
-      throw new Error(`${options.requires} is not a valid pack${first ? ` (${first.code}: ${first.message})` : ''}`)
+      throw new Error(`${options.requires} is not a valid pack${first ? ` (${findingLabel(first.code)}: ${first.message})` : ''}`)
     }
     if (checked.identity.id === id) throw new Error(`${id} cannot require itself`)
     requiredContent = packContent(source)

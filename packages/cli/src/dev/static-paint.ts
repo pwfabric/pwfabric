@@ -41,6 +41,7 @@ import { createRequire } from 'node:module'
 import { readFile } from 'node:fs/promises'
 import { BLOCK_HOST_IMPORTS } from '@pwfabric/core/host-imports'
 import { toCommonJs } from '@pwfabric/compiler'
+import { walkReceiptBlocks } from '@pwfabric/pack'
 import {
   FIRST_FRAME_SESSION_UNKNOWN,
   FIRST_FRAME_USER,
@@ -302,6 +303,15 @@ export async function paintPages(input: StaticPaintInput, session?: PaintSession
   }
 }
 
+/** The type of the block a receipt places under `id`, when it does. */
+function typeOfBlock(receipt: unknown, id: string): string | undefined {
+  let found: string | undefined
+  walkReceiptBlocks(receipt, (node) => {
+    if (found === undefined && node['id'] === id && typeof node['type'] === 'string') found = node['type']
+  })
+  return found
+}
+
 async function paintWith(input: StaticPaintInput, session: PaintSession): Promise<StaticPaintResult> {
   const diagnostics: AssembleDiagnostic[] = []
   const acquired = await session.acquire(input)
@@ -377,7 +387,11 @@ async function paintWith(input: StaticPaintInput, session: PaintSession): Promis
       const wide: Record<string, string> = {}
       for (const bp of WIDE_BREAKPOINTS) wide[bp.name] = render(bp.name).html
       const layout = staticLayoutOf(result.html, wide)
-      for (const type of layout.reshaped) reshapedBlocks.set(type, [...(reshapedBlocks.get(type) ?? []), page.key])
+      for (const r of layout.reshaped) {
+        const type = r.type ?? (r.id === undefined ? undefined : typeOfBlock(page.receipt, r.id))
+        const name = type !== undefined ? `block "${type}"` : r.id !== undefined ? `the block with the id "${r.id}"` : 'the page'
+        reshapedBlocks.set(name, [...new Set([...(reshapedBlocks.get(name) ?? []), page.key])])
+      }
       painted.push({ key: page.key, html: result.html, layoutCss: layout.css, addressKeys: keys })
     } catch (err) {
       diagnostics.push({
@@ -404,11 +418,15 @@ async function paintWith(input: StaticPaintInput, session: PaintSession): Promis
       message: `block "${blockType}" threw while rendering outside a browser (${message}), on ${pages.map((p) => `"${p}"`).join(', ')}: the static first paint leaves it empty and the browser draws it, so the page moves when it appears. A block's render must be pure; browser APIs belong in effects.`,
     })
   }
-  for (const [blockType, pages] of reshapedBlocks) {
+  for (const [name, pages] of reshapedBlocks) {
+    const where = pages.map((p) => `"${p}"`).join(', ')
     diagnostics.push({
       severity: 'info',
       code: 'STATIC_PAINT_WIDTH',
-      message: `block "${blockType}" draws different markup on a wider window, on ${pages.map((p) => `"${p}"`).join(', ')}: before the renderer runs it shows its phone form at every width. A block that lays itself out for the width in CSS is painted right at every width.`,
+      message:
+        name === 'the page'
+          ? `the page draws different markup on a wider window, on ${where}, in markup no block marks as its own (data-block-type): before the renderer runs it shows its phone form at every width. A block that lays itself out for the width in CSS is painted right at every width.`
+          : `${name} draws different markup on a wider window, on ${where}: before the renderer runs it shows its phone form at every width. A block that lays itself out for the width in CSS is painted right at every width.`,
     })
   }
   return { pages: painted, diagnostics }

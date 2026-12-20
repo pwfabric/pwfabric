@@ -521,7 +521,7 @@ describe('dev server', () => {
     expect(html).toContain('Build failed')
     expect(html).toContain('id="pwf-build-errors"')
     const listed = JSON.parse(/<script type="application\/json" id="pwf-build-errors">([^<]*)<\/script>/.exec(html)?.[1] ?? '[]') as string[]
-    expect(listed.some((l) => l.startsWith('JSON_INVALID app/definitions/auth.json'))).toBe(true)
+    expect(listed.some((l) => l.startsWith('PWF1005 JSON_INVALID app/definitions/auth.json'))).toBe(true)
     const client = await (await fetch(new URL('/_pwf/reload.js', server.url))).text()
     expect(client).toContain("getElementById('pwf-build-errors')")
     expect(client).toContain('console.error')

@@ -1,5 +1,17 @@
 # @pwfabric/cli
 
+## 5.2.0 (unreleased)
+
+- **Every finding has a number**, printed before its code: `PWF2232 PACK_NOT_CACHED`. The code stays the finding's name. `pwf validate --json`, `pwf doctor --json`, the MCP tools' data and the dev server's status carry `number` beside `code`. The list is `@pwfabric/contracts/findings`. A script that reads the printed text by the code at a fixed place must allow for the number.
+- **`pwf validate` refuses what `pwf build` refuses**: `ENTRY_NOT_A_PAGE` (in place of the warning `APP_ENTRY_NOT_IN_ORDER`), `EXECUTION_BLOCKED`, `IMAGE_INVALID`, `ORIGIN_INVALID`, `MESSAGES_INVALID` for a message that is not a string, `RECEIPT_INVALID`, `PLAN_HEADER_INVALID`, `PLAN_REDIRECT_INVALID`, `EDIT_POLICY_INVALID`, and `CAPABILITY_NAMESPACE_DUPLICATE` between the app and its packs. `pwf pack` validates, so it refuses them too. No app that builds today is refused.
+- **`pwf build` prints every warning of `pwf validate`**, each once; among those it left out were `AUTH_NO_WAY_IN`, `ENDPOINT_NAMES_SOURCE`, `ERROR_BOUND_AS_TEXT`, `FORM_FIELD_DUPLICATE`, `REQUIRES_EXCLUDES_PIN`, `SOURCE_NEEDS_SIGN_IN`, `STATUS_KEY_UNKNOWN` and the look and accessibility findings. No warning stops a build. A refused build lists the warnings too.
+- The MCP tool `pwf_build` validates first, as `pwf build` does: an app that only `pwf_validate` refused (a missing message, say) is no longer built by it.
+- `PIN_NOT_CACHED`, `PACK_NOT_CACHED` and `PACK_PIN_MISMATCH` give the command `pwf doctor` gives: the foundation is added from the copy shipped with pwf, with no sign-in.
+- `EXECUTION_BLOCKED` names its cause once, at the file it is written in: the app's id, the app's or a pack's version, or the one block whose folder name makes an id that cannot run. It blamed every block.
+- `STATIC_PAINT_WIDTH` names the block by its type, or by its id's type, or says it is the page; it could name an HTML element (`block "div"`).
+- `RUNTIME_CONTRACT_EXCLUDED` suggests the major (`"5"`), as new apps declare it.
+- Removed two codes nothing could reach: `PACK_PIN_UNHASHED` (a pin without a hash is `IDENTITY_INVALID`) and `RECEIPT_MISSING` (a page without its receipt is `APP_SURFACE_MISSING`).
+
 ## 5.1.0
 
 - **`auth.json` `methods` is checked: an app that still names `google` or `github` stops building.** `pwf validate`, `pwf build` and `pwf pack` report `AUTH_METHOD_INVALID` (error) for a `methods` that is not a list or names anything but `password`. Such a name was accepted without a word and signed nobody in. Migration: remove it from `methods` and declare the sign-in under `providers` (`id`, `label`, `kind`, `clientId` and its addresses), or remove it alone if the app does not need it.

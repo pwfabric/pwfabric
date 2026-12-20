@@ -4,6 +4,8 @@
  * and the overlay page print the same list.
  */
 
+import { findingLabel } from '@pwfabric/contracts/findings'
+
 export type AssembleSeverity = 'error' | 'warning' | 'info'
 
 export interface AssembleDiagnostic {
@@ -17,10 +19,10 @@ export interface AssembleDiagnostic {
   readonly column?: number
 }
 
-/** `error  app/surfaces/home.receipt.json:3:7  UNKNOWN_BLOCK_TYPE  …` */
+/** `error  app/surfaces/home.receipt.json:3:7  PWF6001 UNKNOWN_BLOCK_TYPE  …` */
 export function formatDiagnostic(d: AssembleDiagnostic): string {
   const where = d.path ? `${d.path}${d.line !== undefined ? `:${d.line}${d.column !== undefined ? `:${d.column}` : ''}` : ''}  ` : ''
-  return `${d.severity.padEnd(7)} ${where}${d.code}  ${d.message}`
+  return `${d.severity.padEnd(7)} ${where}${findingLabel(d.code)}  ${d.message}`
 }
 
 export function hasErrors(diagnostics: readonly AssembleDiagnostic[]): boolean {

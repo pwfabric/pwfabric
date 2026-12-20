@@ -2,6 +2,7 @@
  * What `pwf dev` adds to a page: the reload client, and the overlay shown
  * instead of the app when the last build failed.
  */
+import { findingLabel } from '@pwfabric/contracts/findings'
 import type { AssembleDiagnostic } from './diagnostics.js'
 import { escapeHtml, scriptJson } from './shell.js'
 
@@ -52,7 +53,7 @@ export function overlayHtml(diagnostics: readonly AssembleDiagnostic[], title = 
   const rest = diagnostics.length - errors.length
   const items = errors
     .map(
-      (d) => `<li><code>${escapeHtml(d.code)}</code>${d.path ? ` <span class="path">${escapeHtml(d.path)}${d.line !== undefined ? `:${d.line}` : ''}</span>` : ''}<pre>${escapeHtml(d.message)}</pre></li>`
+      (d) => `<li><code>${escapeHtml(findingLabel(d.code))}</code>${d.path ? ` <span class="path">${escapeHtml(d.path)}${d.line !== undefined ? `:${d.line}` : ''}</span>` : ''}<pre>${escapeHtml(d.message)}</pre></li>`
     )
     .join('\n')
   return `<!doctype html>
@@ -82,7 +83,7 @@ export function overlayHtml(diagnostics: readonly AssembleDiagnostic[], title = 
 ${items}
       </ul>
     </main>
-    <script type="application/json" id="pwf-build-errors">${scriptJson(errors.map((d) => `${d.code}${d.path ? ` ${d.path}` : ''}: ${d.message}`))}</script>${RELOAD_CLIENT}
+    <script type="application/json" id="pwf-build-errors">${scriptJson(errors.map((d) => `${findingLabel(d.code)}${d.path ? ` ${d.path}` : ''}: ${d.message}`))}</script>${RELOAD_CLIENT}
   </body>
 </html>
 `

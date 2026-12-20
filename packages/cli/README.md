@@ -103,9 +103,39 @@ characters, starting with a letter.
 Reads the folder, runs the pack validator and prints its findings grouped as
 errors, warnings and notes, with the path each one is about. It also checks
 every `packs[]` pin against `.pwf/packs/<id>@<version>/`: a pinned build that
-is not there is a warning (`PIN_NOT_CACHED`), one whose content hash differs is
-an error (`PIN_HASH_MISMATCH`). Exit `1` on any error. `--json` prints the raw
+is not there (`PIN_NOT_CACHED`) and one whose content hash differs
+(`PIN_HASH_MISMATCH`) are errors. Exit `1` on any error. `--json` prints the raw
 result.
+
+`pwf build` refuses what `pwf validate` refuses and prints the same warnings.
+Only a build can tell whether the app's code compiles, how its first paint
+went, and whether a file it writes clashes with one of the app's headers,
+redirects or public files.
+
+#### Finding numbers
+
+A finding is printed with a number and a code: `PWF2232 PACK_NOT_CACHED`. In
+`--json` the `number` (`"PWF2232"`) stands beside the `code`. Both are stable:
+the code is the finding's name, the number is never given to another finding.
+
+| Numbers | About |
+|---|---|
+| `PWF1000`s | the app and its pages |
+| `PWF2000`s | packs and versions |
+| `PWF3000`s | data and connections |
+| `PWF4000`s | sign-in and access |
+| `PWF5000`s | the theme and look |
+| `PWF6000`s | blocks and forms |
+| `PWF7000`s | the build and where it runs |
+
+The whole list is data, for docs and tools:
+
+```ts
+import { FINDINGS, findingNumber } from '@pwfabric/contracts/findings'
+
+FINDINGS[0] // { code: 'APP_UNREADABLE', number: 'PWF1001', range: 'app and pages' }
+findingNumber('PACK_NOT_CACHED') // 'PWF2232'
+```
 
 ### `pwf pack [dir] [--out <file>]`
 
@@ -178,7 +208,8 @@ other e-mail as a plain member, so each visitor can be tried.
 
 ### `pwf build [dir] [--out <dir>]`
 
-Assembles the app into a static pwapp folder (default `<dir>/.pwf/out/`) for
+Validates the app as `pwf validate` does (an error: nothing is written), then
+assembles it into a static pwapp folder (default `<dir>/.pwf/out/`) for
 `pwf run` or any static host. The folder carries the app's Content Security
 Policy, derived from what the app declares (pwapp-format §2.1): as a `<meta>`
 in `index.html`, as `_headers`, and as `publish.json` `csp`.

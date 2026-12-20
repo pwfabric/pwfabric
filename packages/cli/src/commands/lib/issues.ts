@@ -4,6 +4,7 @@
  * `@pwfabric/cli/authoring` entry) can print a failure's findings without
  * loading the validators.
  */
+import { findingLabel } from '@pwfabric/contracts/findings'
 import type { PackIssue } from '@pwfabric/pack'
 import type { CommandIO } from '../types.js'
 
@@ -17,7 +18,7 @@ export function printIssues(io: CommandIO, issues: readonly PackIssue[]): void {
     if (group.length === 0) continue
     const write = severity === 'error' ? io.err.bind(io) : io.out.bind(io)
     write(`${HEADINGS[severity]} (${group.length}):`)
-    for (const issue of group) write(`  ${issue.code}${issue.path ? ` ${issue.path}` : ''}: ${issue.message}`)
+    for (const issue of group) write(`  ${findingLabel(issue.code)}${issue.path ? ` ${issue.path}` : ''}: ${issue.message}`)
   }
 }
 
