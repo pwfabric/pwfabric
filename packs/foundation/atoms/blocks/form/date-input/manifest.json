@@ -200,6 +200,20 @@
       {
         "id": "ui.date.unavailable",
         "when": "disabledWeekdays"
+      },
+      {
+        "id": "ui.form.min",
+        "when": "minDate",
+        "unless": "calendar"
+      },
+      {
+        "id": "ui.form.max",
+        "when": "maxDate",
+        "unless": "calendar"
+      },
+      {
+        "id": "ui.form.badInput",
+        "unless": "calendar"
       }
     ]
   },

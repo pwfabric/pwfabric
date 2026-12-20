@@ -284,8 +284,58 @@
         "when": "min"
       },
       {
+        "id": "ui.form.min",
+        "when": "min",
+        "is": [
+          0
+        ]
+      },
+      {
         "id": "ui.form.max",
         "when": "max"
+      },
+      {
+        "id": "ui.form.max",
+        "when": "max",
+        "is": [
+          0
+        ]
+      },
+      {
+        "id": "ui.form.step",
+        "when": "step"
+      },
+      {
+        "id": "ui.form.step",
+        "when": "type",
+        "is": [
+          "number"
+        ],
+        "unless": "step"
+      },
+      {
+        "id": "ui.form.email",
+        "when": "type",
+        "is": [
+          "email"
+        ]
+      },
+      {
+        "id": "ui.form.url",
+        "when": "type",
+        "is": [
+          "url"
+        ]
+      },
+      {
+        "id": "ui.form.badInput",
+        "when": "type",
+        "is": [
+          "number",
+          "date",
+          "time",
+          "datetime-local"
+        ]
       }
     ]
   },

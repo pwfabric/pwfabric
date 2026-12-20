@@ -14,6 +14,8 @@ import { AvatarBlock } from '../atoms/blocks/control/avatar/component.js'
 import { ChipBlock } from '../atoms/blocks/control/chip/component.js'
 import { PaginationBlock } from '../atoms/blocks/control/pagination/component.js'
 import { NavbarBlock } from '../atoms/blocks/layout/navbar/component.js'
+import { DateInputBlock } from '../atoms/blocks/form/date-input/component.js'
+import { FormBlock } from '../atoms/blocks/form/form/component.js'
 import { SidebarBlock } from '../atoms/blocks/layout/sidebar/component.js'
 import { TableBlock } from '../atoms/blocks/data/table/component.js'
 import { SplitViewBlock } from '../atoms/blocks/layout/split-view/component.js'
@@ -125,14 +127,43 @@ it('a table link in a new tab draws no empty brackets without its word', () => {
   expect(mount(TableBlock, 'table', props, { 'ui.table.newTab': 'yeni sekmede açılır' }).textContent).toContain('(yeni sekmede açılır)')
 })
 
+it('date-input refuses a closed weekday, also with no word for it', () => {
+  // 2026-12-20 is a Sunday.
+  const props = { name: 'd', disabledWeekdays: [0], value: '2026-12-20' }
+  const field = (messages: Record<string, string>, value = props.value): HTMLInputElement =>
+    mount(DateInputBlock, 'date-input', { ...props, value }, messages).querySelector<HTMLInputElement>('input')!
+  expect(field({}).validationMessage).toBe('Pazar')
+  cleanup()
+  expect(field({ 'ui.date.unavailable': '{day} kapalıyız.' }).validationMessage).toBe('Pazar kapalıyız.')
+  cleanup()
+  expect(field({}, '2026-12-21').validity.valid).toBe(true)
+})
+
+it('form names a refused field out of sight, also with no word for it', () => {
+  const C = FormBlock as unknown as React.FC<Record<string, unknown>>
+  const props = { submitLabel: 'Gönder' }
+  render(
+    <AppMessagesContext.Provider value={{ 'ui.form.required': 'Bu alanı doldurun.' }}>
+      <BehaviorSurfaceProvider surfaceId="t" onEvent={() => {}}>
+        <C props={applied('form', props)} block={{ id: 'f', type: 'form', props, layout: {} }} context={{ interactionMode: 'live', locale: 'tr' }}>
+          <div style={{ display: 'none' }}><label htmlFor="ad">Ad</label><input id="ad" name="ad" required /></div>
+        </C>
+      </BehaviorSurfaceProvider>
+    </AppMessagesContext.Provider>
+  )
+  fireEvent.click(screen.getByRole('button', { name: 'Gönder' }))
+  expect(screen.getByRole('alert').textContent).toBe('Ad: Bu alanı doldurun.')
+})
+
 /**
  * Words a block reads that its manifest cannot ask for: what makes each appear
- * is not one prop being set, so asking would reach apps that never show it.
+ * is no prop of the block, so asking would reach apps that never show it.
  * Every other word a block reads is declared.
  */
 const NOT_ASKED: Record<string, readonly string[]> = {
-  // The kind of field, or the visitor's answer, decides; the form then shows the browser's sentence.
-  'form/form': ['ui.form.badInput', 'ui.form.email', 'ui.form.hidden', 'ui.form.maxLength', 'ui.form.step', 'ui.form.type', 'ui.form.url'],
+  // hidden: which field is out of sight is the visitor's step; its label and message stand in.
+  // maxLength: the browser takes no more characters. type: only email and url can mismatch, and have their own.
+  'form/form': ['ui.form.hidden', 'ui.form.maxLength', 'ui.form.type'],
   // One column's newTab.
   'data/table': ['ui.table.newTab'],
   // A group that is also a page; its toggle has the group's name.

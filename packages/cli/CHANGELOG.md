@@ -21,6 +21,8 @@
 - A cached pack that cannot be read (a link inside it) is `PACK_UNREADABLE` in `validate`, `build`, `pack`, `dev` and `doctor`, with the command that puts the build back. `pwf build` stopped with a stack trace, and `pwf doctor` called the pack not cached.
 - `pwf doctor` fails on a folder, or a pinned pack, that declares no `runtime` (`RUNTIME_UNSUPPORTED`), as `pwf validate` does.
 - `SEED_INVALID` names the file by its place in the app, not on the computer.
+- `pwf upgrade --check` (and `pwf update --check`) lists the words a newer pack build asks this app for that its messages do not set, with the blocks that read them; `--json` carries them as `missingWords`. They were first seen as `MESSAGES_MISSING` after the upgrade.
+- `MESSAGES_MISSING` follows `is` and `unless` of a block manifest's `messages`: a word is asked for only where the block's props can make it appear.
 - Needs core 5.2.0.
 - Ships foundation 4.3.0 (see its README).
 

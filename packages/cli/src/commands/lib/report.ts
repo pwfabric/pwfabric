@@ -798,6 +798,25 @@ export function checkMessages(root: string, blockWords: readonly PlacedBlockWord
   // runner message through it, so it has none to set.
   const pwpack = readJsonFile(join(root, 'pwpack.json'))
   if (!isObj(pwpack) || !isObj(pwpack['app'])) return []
+  const { unset, path: wordsPath } = messagesOf(root)
+  const missing = reachableMessageIds(root).filter(unset)
+  const blockIssues = blockWordsMissing(blockWords.filter((w) => unset(w.id)), wordsPath)
+  if (missing.length === 0) return blockIssues
+  return [
+    ...blockIssues,
+    {
+      severity: 'error',
+      code: 'MESSAGES_MISSING',
+      path: wordsPath,
+      message:
+        `the app can show ${missing.length} runner message${missing.length === 1 ? '' : 's'} it does not set in messages, ` +
+        `and the engine writes no words of its own, so the visitor reads nothing there: ${missing.join(', ')}`,
+    },
+  ]
+}
+
+/** The file that holds the app's messages (the default locale's, in an app with locales), and whether an id is not set there. */
+export function messagesOf(root: string): { readonly path: string; readonly unset: (id: string) => boolean } {
   // An app with no plan sets no words: every id it can reach is missing.
   const plan = readJsonFile(join(root, 'app', 'plan.json'))
   // An app with locales keeps its words per locale (envelope §2.3): the
@@ -808,22 +827,10 @@ export function checkMessages(root: string, blockWords: readonly PlacedBlockWord
     return isObj(doc) ? doc : {}
   }
   const messages = locales ? catalogueOf(locales.defaultLocale) : isObj(plan) && isObj(plan['messages']) ? plan['messages'] : {}
-  const unset = (id: string): boolean => !(typeof messages[id] === 'string' && messages[id] !== '')
-  const missing = reachableMessageIds(root).filter(unset)
-  const wordsPath = locales ? `app/messages/${locales.defaultLocale}.json` : 'app/plan.json'
-  const blockIssues = blockWordsMissing(blockWords.filter((w) => unset(w.id)), wordsPath)
-  if (missing.length === 0) return blockIssues
-  return [
-    ...blockIssues,
-    {
-      severity: 'error',
-      code: 'MESSAGES_MISSING',
-      path: locales ? `app/messages/${locales.defaultLocale}.json` : 'app/plan.json',
-      message:
-        `the app can show ${missing.length} runner message${missing.length === 1 ? '' : 's'} it does not set in messages, ` +
-        `and the engine writes no words of its own, so the visitor reads nothing there: ${missing.join(', ')}`,
-    },
-  ]
+  return {
+    path: locales ? `app/messages/${locales.defaultLocale}.json` : 'app/plan.json',
+    unset: (id) => !(typeof messages[id] === 'string' && messages[id] !== ''),
+  }
 }
 
 /**
@@ -1032,7 +1039,7 @@ async function atomSources(root: string, identity: PackValidation['identity']): 
   return blockSourcesOf(sources)
 }
 
-function blockSourcesOf(sources: LoadedSources): BlockSource[] {
+export function blockSourcesOf(sources: LoadedSources): BlockSource[] {
   if (!sources.app) return []
   return [
     { folder: sources.app.folder, atoms: sources.app.validation.atoms },

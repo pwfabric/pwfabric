@@ -80,7 +80,7 @@ Newest first.
 
 - `form`: the submit button takes the theme's button shadow (`--pw-shadow-button`), as `button` does.
 - `form`: `submitSize` (`small`, `medium`, `large`) and `submitFullWidth` give the submit button the size and width choices of `button`. The defaults are the look it had; `large` is at least 56px tall.
-- `progress` and `input` declare the words they read (`ui.progress`; `ui.form.pattern`, `ui.form.minLength`, `ui.form.min`, `ui.form.max`), so `pwf validate` asks for them. Texts to copy are in foundation's README.
+- `progress` and `input` declare the words they read (`ui.progress`; `ui.form.pattern`, `.minLength`, `.min`, `.max`, `.step`, `.email`, `.url`, `.badInput`), so `pwf validate` asks for them. Texts to copy are in foundation's README.
 - `progress` (bar and ring): the track is a 12% wash of the text ink in place of the border colour, which is near-black in some themes.
 
 All follow foundation 4.3.0.

@@ -71,7 +71,7 @@ Look faults found by placing the blocks in forty themes. No prop or name changed
 - `toggle`: off is hollow, a quiet ground inside the control edge (3:1 on the page and on a card) with a knob in the muted ink. Filled with the border colour, off looked on in a theme with near-black edges and was hardly visible in a soft one. On is unchanged.
 - `avatar` with no name and no picture: its ground is the same quiet wash in place of the border colour, which hid the figure in a theme with near-black edges.
 - `file-dropzone`: a form reset clears the picked files' names and any refusal shown (it emptied the input and kept the old name on screen). The console warning for a dropzone inside a form is gone: the block cannot know whether the form's source takes files, and a source that does not refuses the write itself.
-- Words an app may be asked for when it moves to 4.3.0. `pwf validate` names the ones its pages can show (`MESSAGES_MISSING`); copy them into the app's messages:
+- Words an app may be asked for when it moves to 4.3.0. `pwf validate` names the ones its pages can show (`MESSAGES_MISSING`), and `pwf upgrade --check` names them before the move; copy them into the app's messages:
 
   | Id | Read by | English | Turkish |
   |---|---|---|---|
@@ -92,24 +92,26 @@ Look faults found by placing the blocks in forty themes. No prop or name changed
   | `ui.date.nextMonth` | date-input with calendar | Next month | Sonraki ay |
   | `ui.date.placeholder` | date-input with calendar, without placeholder | Pick a date | Tarih seçin |
   | `ui.date.unavailable` | date-input with disabledWeekdays | {day} is not available. Pick another day. | {day} seçilemiyor. Başka bir gün seçin. |
-  | `ui.progress` | progress without label | Progress | İlerleme |
+  | `ui.progress` | progress without label or labelledBy | Progress | İlerleme |
   | `ui.form.pattern` | input with pattern, without patternMessage | Use the format asked for. | İstenen biçimde yazın. |
   | `ui.form.minLength` | input with minLength | Use at least {minLength} characters. | En az {minLength} karakter yazın. |
-  | `ui.form.min` | input with min | Enter {min} or more. | En az {min} girin. |
-  | `ui.form.max` | input with max | Enter {max} or less. | En çok {max} girin. |
+  | `ui.form.min` | input with min; date-input with minDate, without calendar | Enter {min} or more. | En az {min} girin. |
+  | `ui.form.max` | input with max; date-input with maxDate, without calendar | Enter {max} or less. | En çok {max} girin. |
+  | `ui.form.email` | input with type email | Enter an email address, such as name@example.com. | Bir e-posta adresi yazın, örneğin ad@example.com. |
+  | `ui.form.url` | input with type url | Enter a web address that starts with https://. | https:// ile başlayan bir web adresi yazın. |
+  | `ui.form.badInput` | input with type number, date, time or datetime-local; date-input without calendar | Enter a value this field can take. | Bu alana uygun bir değer girin. |
+  | `ui.form.step` | input with step, or with type number | Enter a value in steps of {step}. | Değer {step} ve katları olmalı. |
 
-  A few more cannot be asked for, because what makes them appear is not one prop being set. Set them where they apply; without them a form shows the browser's own sentence, a sidebar toggle has its group's name and a table link does not say that it opens a new tab:
+  Four more are read when the app sets them and never asked for. Without them nothing is left nameless: a refused field in a hidden part of a form is named by its label and message, a sidebar toggle by its group, and a table link in a new tab does not say so:
 
   | Id | Read by | English | Turkish |
   |---|---|---|---|
-  | `ui.form.email` | form with an input of type email | Enter an email address, such as name@example.com. | Bir e-posta adresi yazın, örneğin ad@ornek.com. |
-  | `ui.form.url` | form with an input of type url | Enter a web address that starts with https://. | https:// ile başlayan bir web adresi yazın. |
-  | `ui.form.badInput` | form with a number or date field | Enter a value this field can take. | Bu alana uygun bir değer girin. |
-  | `ui.form.step` | form with a number field | Enter a value in steps of {step}. | {step} ve katları olan bir değer girin. |
   | `ui.form.hidden` | form with a required field in a hidden part | {label}: {message} | {label}: {message} |
   | `ui.table.newTab` | table with a link column with newTab | opens in a new tab | yeni sekmede açılır |
   | `ui.tree.expand` | sidebar with a group that is also a page | Expand {label} | {label}: aç |
   | `ui.tree.collapse` | sidebar with a group that is also a page | Collapse {label} | {label}: kapat |
+- `date-input`: a day on one of `disabledWeekdays` is refused also when the app has no word for it; the day's name is shown then. It was accepted.
+- `form`: a refused field in a hidden part is named also when the app has no `ui.form.hidden`; the alert was empty. foundation-lit's `form` too.
 - Every word a block draws or reads out is the app's. Six blocks still had English of their own; a placed block now asks for its word in `pwf validate` (`MESSAGES_MISSING`) unless the prop in brackets is set:
   - `file-dropzone`: `ui.file.drop` (`label`); with `maxSizeMb`, `ui.file.maxSize` (`{size}`) and `ui.file.tooLarge` (`{name}`, `{size}`); with `accept`, `ui.file.wrongType` (`{name}`). The accepted types are joined in the page's language; a whole family (`image/*`) is no longer listed beside the size, so say it in `label`.
   - `pagination`: `ui.pagination.page` (`{n}`), the name of a page button.

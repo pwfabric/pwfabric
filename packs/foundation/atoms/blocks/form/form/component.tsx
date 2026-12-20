@@ -294,6 +294,17 @@ export function fieldMessage(field: Field, messages: Messages): string {
   return say('ui.form.required', '')
 }
 
+/**
+ * What a field the visitor cannot see is refused with: the app's
+ * `ui.form.hidden` ({label}, {message}), else the two side by side — never an
+ * empty alert.
+ */
+function hiddenMessage(field: Field, messages: Messages): string {
+  const label = fieldLabel(field)
+  const message = fieldMessage(field, messages).trim() || field.validationMessage.trim()
+  return messageOf(messages, 'ui.form.hidden', '', { label, message }).trim() || [label, message].filter(Boolean).join(': ')
+}
+
 function showFieldError(field: Field, form: HTMLFormElement, messages: Messages): void {
   const host = fieldHost(field, form)
   const id = `${field.id || field.name || 'field'}-error`
@@ -539,7 +550,7 @@ export const FormBlock: BlockComponent = ({ props, children, block, context }) =
       return
     }
     if (hidden.length > 0) {
-      setMissing(hidden.map((f) => messageOf(messages, 'ui.form.hidden', '', { label: fieldLabel(f), message: fieldMessage(f, messages) })))
+      setMissing(hidden.map((f) => hiddenMessage(f, messages)))
       return
     }
     setMissing([])

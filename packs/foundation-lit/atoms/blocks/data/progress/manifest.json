@@ -159,7 +159,8 @@
     "messages": [
       {
         "id": "ui.progress",
-        "prop": "label"
+        "prop": "label",
+        "unless": "labelledBy"
       }
     ],
     "canHaveChildren": false,

@@ -240,12 +240,10 @@ export const DateInputBlock: BlockComponent = ({ props, block, context }) => {
   // The words are the app's: `ui.date.unavailable` ({day}), the calendar's
   // `ui.date.previousMonth` / `ui.date.nextMonth`, and `ui.date.placeholder`.
   const messages = useAppMessages()
-  const offMessage =
-    valueDate && offDays.has(valueDate.getDay())
-      ? messageOf(messages, 'ui.date.unavailable', '', {
-          day: new Intl.DateTimeFormat(locale, { weekday: 'long' }).format(valueDate),
-        })
-      : ''
+  // With no word of the app's the day's own name stands in: an empty message
+  // means "valid" to setCustomValidity, and the closed day would be accepted.
+  const offDay = valueDate && offDays.has(valueDate.getDay()) ? new Intl.DateTimeFormat(locale, { weekday: 'long' }).format(valueDate) : ''
+  const offMessage = offDay ? messageOf(messages, 'ui.date.unavailable', '', { day: offDay }).trim() || offDay : ''
   const previousMonthWord = useAppMessage('ui.date.previousMonth', '')
   const nextMonthWord = useAppMessage('ui.date.nextMonth', '')
   const placeholderWord = useAppMessage('ui.date.placeholder', '')

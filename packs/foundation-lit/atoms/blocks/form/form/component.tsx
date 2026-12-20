@@ -67,7 +67,12 @@ function submit(e: Event, st: FormState): void {
     return
   }
   if (hidden.length > 0) {
-    st.missing = hidden.map((f) => ctx.word('ui.form.hidden', { label: fieldLabel(f), message: fieldMessage(f, ctx.word) }))
+    // With no word of the app's: the field's label and its message side by side, never an empty alert.
+    st.missing = hidden.map((f) => {
+      const label = fieldLabel(f)
+      const message = fieldMessage(f, ctx.word).trim() || f.validationMessage.trim()
+      return ctx.word('ui.form.hidden', { label, message }).trim() || [label, message].filter(Boolean).join(': ')
+    })
     st.redraw()
     return
   }
