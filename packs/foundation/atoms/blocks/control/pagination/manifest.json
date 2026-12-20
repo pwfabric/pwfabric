@@ -113,6 +113,9 @@
         "id": "ui.pagination.next"
       },
       {
+        "id": "ui.pagination.page"
+      },
+      {
         "id": "ui.pagination.first",
         "when": "showFirstLast"
       },

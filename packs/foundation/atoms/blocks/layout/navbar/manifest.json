@@ -272,7 +272,8 @@
         "name": "searchPlaceholder",
         "type": "string",
         "jsonSchema": {
-          "type": "string"
+          "type": "string",
+          "description": "Placeholder and accessible name of the search field. Unset: the app's ui.nav.search."
         },
         "bindable": true
       },
@@ -467,8 +468,7 @@
       "logoText": "",
       "links": [],
       "alignment": "right",
-      "showSearch": false,
-      "searchPlaceholder": "Search…"
+      "showSearch": false
     },
     "canHaveChildren": true,
     "icon": "☰",
@@ -480,6 +480,11 @@
       "nav-action"
     ],
     "messages": [
+      {
+        "id": "ui.nav.search",
+        "prop": "searchPlaceholder",
+        "when": "showSearch"
+      },
       {
         "id": "ui.menu.open"
       },

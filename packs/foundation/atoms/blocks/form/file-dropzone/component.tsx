@@ -1,8 +1,9 @@
 import * as React from 'react'
 import type { BlockDefinition } from '@pwfabric/core'
 import type { BlockComponent } from '../../../lib/component-types.js'
-import { safeRenderValue, ICON_PATHS } from '../../../lib/_shared-utils.js'
+import { safeRenderValue, ICON_PATHS, textOf } from '../../../lib/_shared-utils.js'
 import { SURFACE_EVENTS } from '@pwfabric/contracts'
+import { messageOf, useAppMessages } from '@pwfabric/runtime'
 import { useSurfaceEvents, useSurfaceId } from '../../../lib/hooks.js'
 
 // ============================================================
@@ -11,7 +12,7 @@ import { useSurfaceEvents, useSurfaceId } from '../../../lib/hooks.js'
 
 export interface FileDropzoneProps {
   readonly name?: string
-  /** Optional: unset reads "Drop files here or browse" (the app's word goes here). */
+  /** Unset: the app's `ui.file.drop`. */
   readonly label?: string
   readonly accept: string
   readonly multiple: boolean
@@ -28,7 +29,6 @@ export const fileDropzoneDefinition: BlockDefinition = {
   category: 'form',
   icon: '⇪',
   defaultProps: {
-    label: 'Drop files here or browse',
     accept: '',
     multiple: false,
     maxSizeMb: 0,
@@ -42,8 +42,8 @@ export const fileDropzoneDefinition: BlockDefinition = {
 // COMPONENT
 // ============================================================
 
-const ACCEPT_WORDS: Record<string, string> = {
-  'image/*': 'images', 'video/*': 'videos', 'audio/*': 'audio files', 'text/*': 'text files',
+/** File types by the name people know them by: the same in every language. */
+const ACCEPT_NAMES: Record<string, string> = {
   'image/jpeg': 'JPEG', 'image/jpg': 'JPEG', '.jpg': 'JPEG', '.jpeg': 'JPEG',
   'image/svg+xml': 'SVG', 'application/pdf': 'PDF', 'text/plain': 'TXT', 'text/csv': 'CSV',
   'application/msword': 'DOC', 'application/vnd.openxmlformats-officedocument.wordprocessingml.document': 'DOCX',
@@ -51,18 +51,22 @@ const ACCEPT_WORDS: Record<string, string> = {
   'application/zip': 'ZIP', 'application/json': 'JSON',
 }
 
-/** The accept list in plain words for the visitor: "image/png,image/jpeg" → "PNG or JPEG". */
-function describeAccept(accept: string): string {
+/**
+ * The accept list for the visitor: "image/png,image/jpeg" → "PNG or JPEG", the
+ * "or" in the page's language. A whole family ("image/*") has no such name and
+ * a list without it would mislead, so nothing is drawn: the label says it.
+ */
+function describeAccept(accept: string, locale: string | undefined): string {
+  if (accept.includes('/*')) return ''
   const words: string[] = []
   for (const raw of accept.split(',')) {
     const t = raw.trim().toLowerCase()
     if (!t) continue
     const sub = (t.split('/')[1] ?? t).replace(/^x-/, '').split(/[+.-]/)[0] ?? ''
-    const w = ACCEPT_WORDS[t] ?? (t.startsWith('.') ? t.slice(1) : sub).toUpperCase()
+    const w = ACCEPT_NAMES[t] ?? (t.startsWith('.') ? t.slice(1) : sub).toUpperCase()
     if (w && !words.includes(w)) words.push(w)
   }
-  if (words.length <= 1) return words[0] ?? ''
-  return `${words.slice(0, -1).join(', ')} or ${words[words.length - 1]}`
+  return new Intl.ListFormat(locale, { type: 'disjunction' }).format(words)
 }
 
 export const FileDropzoneBlock: BlockComponent = ({ props, block, context }) => {
@@ -70,9 +74,15 @@ export const FileDropzoneBlock: BlockComponent = ({ props, block, context }) => 
   const surfaceId = useSurfaceId()
 
   const p = props as unknown as FileDropzoneProps
-  const label = p.label ?? 'Drop files here or browse'
-  const { accept, multiple, maxSizeMb } = p
+  const appWords = useAppMessages()
+  const label = textOf(p.label) || messageOf(appWords, 'ui.file.drop', '')
+  const { multiple, maxSizeMb } = p
+  // Only text lists types; a binding that resolved to another kind of value lists none.
+  const accept = textOf(p.accept)
   const name = typeof p.name === 'string' ? p.name : undefined
+  const locale = context.locale
+  const size = new Intl.NumberFormat(locale).format(maxSizeMb)
+  const types = describeAccept(accept, locale)
 
   const inert = context.interactionMode === 'inert'
 
@@ -146,7 +156,7 @@ export const FileDropzoneBlock: BlockComponent = ({ props, block, context }) => 
     const good = files.filter((f) => {
       const tooBig = maxSizeMb > 0 && f.size > maxSizeMb * 1024 * 1024
       const ok = accepts(f) && !tooBig
-      if (!ok) bad.push(tooBig ? `${f.name}: larger than ${maxSizeMb} MB` : `${f.name}: file type not accepted`)
+      if (!ok) bad.push(messageOf(appWords, tooBig ? 'ui.file.tooLarge' : 'ui.file.wrongType', '', { name: f.name, size }) || f.name)
       return ok
     })
     attach(good)
@@ -251,8 +261,7 @@ export const FileDropzoneBlock: BlockComponent = ({ props, block, context }) => 
         </span>
         {maxSizeMb > 0 && (
           <span style={{ fontSize: 'var(--pw-font-size-xs, 12px)' }}>
-            {`Max ${maxSizeMb} MB`}
-            {accept ? ` · ${describeAccept(accept)}` : ''}
+            {[messageOf(appWords, 'ui.file.maxSize', '', { size }), types].filter(Boolean).join(' · ')}
           </span>
         )}
         {rejected.length > 0 && (

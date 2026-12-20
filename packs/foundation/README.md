@@ -71,6 +71,13 @@ Look faults found by placing the blocks in forty themes. No prop or name changed
 - `toggle`: off is hollow, a quiet ground inside the control edge (3:1 on the page and on a card) with a knob in the muted ink. Filled with the border colour, off looked on in a theme with near-black edges and was hardly visible in a soft one. On is unchanged.
 - `avatar` with no name and no picture: its ground is the same quiet wash in place of the border colour, which hid the figure in a theme with near-black edges.
 - `file-dropzone`: a form reset clears the picked files' names and any refusal shown (it emptied the input and kept the old name on screen). The console warning for a dropzone inside a form is gone: the block cannot know whether the form's source takes files, and a source that does not refuses the write itself.
+- Every word a block draws or reads out is the app's. Six blocks still had English of their own; a placed block now asks for its word in `pwf validate` (`MESSAGES_MISSING`) unless the prop in brackets is set:
+  - `file-dropzone`: `ui.file.drop` (`label`); with `maxSizeMb`, `ui.file.maxSize` (`{size}`) and `ui.file.tooLarge` (`{name}`, `{size}`); with `accept`, `ui.file.wrongType` (`{name}`). The accepted types are joined in the page's language; a whole family (`image/*`) is no longer listed beside the size, so say it in `label`.
+  - `pagination`: `ui.pagination.page` (`{n}`), the name of a page button.
+  - `navbar` with `showSearch`: `ui.nav.search` (`searchPlaceholder`, which no longer defaults to "Search…").
+  - `split-view`: `ui.splitView.list` (`listTitle`), the name of the list.
+  - `chip` with `removable`: `ui.remove` (`{name}`), the word `badge` already asks for.
+  - `avatar` needs no word: it is named by `alt`, else by `name` as it is written (was "Avatar for …"); with neither it is decoration.
 - `table-of-contents`: the `lineHeight` token's default is `max(20px, 1.4em)` (was `20px`), so wrapped lines do not overlap at 200% text. Unchanged up to 14px text.
 - `container`: a box that is only a rule (an edge such as `borderTop` in `style`, with no ground, whole border or shadow) has square ends instead of the theme's corners. `borderRadius` still wins.
 

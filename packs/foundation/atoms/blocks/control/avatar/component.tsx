@@ -170,7 +170,9 @@ export const AvatarBlock: BlockComponent = ({ props, block }) => {
   }
 
   const showImage = src && !imgError
-  const ariaLabel = alt || (name ? `Avatar for ${name}` : 'User avatar')
+  // Its name is the person's. With no name and no alt the figure says nothing
+  // the page does not, so it is decoration, as an image with no alt is.
+  const ariaLabel = alt || name
 
   return (
     <div
@@ -178,8 +180,7 @@ export const AvatarBlock: BlockComponent = ({ props, block }) => {
       data-block-id={block.id}
       style={{ ...containerStyle, ...block.style }}
       data-block-type="avatar"
-      role="img"
-      aria-label={ariaLabel}
+      {...(ariaLabel ? { role: 'img', 'aria-label': ariaLabel } : { 'aria-hidden': true })}
     >
       <div style={avatarStyle}>
         {showImage ? (
