@@ -19,6 +19,7 @@
 import type { AuthBridge } from './auth.js'
 import type { PwappAuth, PwappProject } from './types.js'
 import { signIn, type AppSession } from './app-session.js'
+import { mayTakeFocus } from './page-arrival.js'
 import { applyThemeVars, ensureShellStyles } from './shell-theme.js'
 import { NO_MESSAGES, labelWith, providerLabel, type RunnerMessages } from './messages.js'
 
@@ -385,7 +386,7 @@ export function mountSignInGate(
     gate.append(panel)
     returnFocus = document.activeElement
     container.append(gate)
-    gate.querySelector<HTMLElement>(FOCUSABLE)?.focus()
+    if (mayTakeFocus()) gate.querySelector<HTMLElement>(FOCUSABLE)?.focus()
   }
 
   render()

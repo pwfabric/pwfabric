@@ -362,6 +362,25 @@ describe("the gate wears the app's appearance", () => {
     expect(document.getElementById(describedBy)?.textContent).toMatch(/oturum açmanız gerekiyor/)
   })
 
+  it('leaves the focus alone inside a frame its visitor has not touched, and takes it once they have', () => {
+    const activation = { hasBeenActive: false }
+    const parent = vi.spyOn(window, 'parent', 'get').mockReturnValue({} as Window)
+    Object.defineProperty(window.navigator, 'userActivation', { value: activation, configurable: true })
+    try {
+      const auth = { provider: 'password', loginUrl: 'https://api/x/login' } as PwappAuth
+      const unmount = mountSignInGate(container, GATED, null, { auth })
+      expect(container.querySelector('#pwapp-sign-in-gate')).not.toBeNull()
+      expect(document.activeElement).toBe(document.body)
+      unmount()
+      activation.hasBeenActive = true
+      mountSignInGate(container, GATED, null, { auth })
+      expect(document.activeElement).toBe(container.querySelector('input[name="email"]'))
+    } finally {
+      parent.mockRestore()
+      delete (window.navigator as { userActivation?: unknown }).userActivation
+    }
+  })
+
   it('moves focus into the dialog and keeps Tab inside it', () => {
     const before = document.createElement('button')
     document.body.append(before)
