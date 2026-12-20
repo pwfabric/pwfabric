@@ -872,6 +872,14 @@ const SURFACE_BASE_CSS =
   // sat 10px right of the page's edge when it had no logo. An empty wrapper
   // takes no room. `:empty` ignores the comments a streamed block leaves.
   '[data-pw-surface] [data-block-wrapper]:empty{display:none}' +
+  // Nor does one whose block is all hidden (`hidden` on its root: an input that
+  // only carries a value): three of them pushed the first field down by three
+  // gaps. The block stays in the document, so its value is sent with the form,
+  // and the wrapper is back as soon as the attribute goes. Not for
+  // `hidden="until-found"`, which the browser's find has to reach. A rule of its
+  // own: a browser without `:has()` drops the rule, not its neighbours.
+  '[data-pw-surface] [data-block-wrapper]:has(> [hidden]:only-child:not([hidden="until-found" i])),' +
+  '[data-pw-surface] [data-block-wrapper]:has(> [data-pw-mount] > [hidden]:only-child:not([hidden="until-found" i])){display:none}' +
   // A wrapper whose block asks to take room (fillAttr) passes the room on: it is
   // a column and the block fills it. :where() keeps it at zero specificity, so a
   // responsive hide (display:none) still wins.

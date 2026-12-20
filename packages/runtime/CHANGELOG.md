@@ -9,6 +9,7 @@
 - A record that is not there is reported for each page drawn in a kept layout, not for the first only.
 - `map(list, '…')` reads its expression with the page's helpers: dates and numbers in the app's locale, and `t('…')`, which failed the whole expression.
 - A declared connection that puts the whole filter to its API does not apply it again to the rows: a condition on a parameter no row carries (`from`) dropped them all. A filter sent in part is still applied whole. An API that ignores a parameter the connection maps now shows in the page.
+- A block that is all hidden (`hidden` on its root, such as an `input` of type `hidden`) takes no room: its wrapper no longer pays a container's gap. Three hidden fields pushed the first visible one down by 48 px. Its value is still sent with the form, and the wrapper is back when the attribute goes.
 
 ## 5.1.0
 
