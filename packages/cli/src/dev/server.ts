@@ -15,6 +15,7 @@
  * interface only); a caller that can make one passes `createHost`.
  */
 import { createHash } from 'node:crypto'
+import { validateFolder, type CheckMemo } from '../commands/lib/report.js'
 import { refuseForeignHost } from '../commands/lib/host-header.js'
 import { createServer, type IncomingMessage, type ServerResponse } from 'node:http'
 import type { AddressInfo } from 'node:net'
@@ -23,7 +24,7 @@ import type { CreateLocalHost, LocalHost } from '../host/index.js'
 import { withFindingNumber } from '@pwfabric/contracts/findings'
 import { assemblePwapp, atomsLine, type AssembleOptions, type AssembleResult } from './assemble.js'
 import { createCompileCache } from './compile.js'
-import { formatDiagnostic, type AssembleDiagnostic } from './diagnostics.js'
+import { formatDiagnostic, hasErrors, mergeDiagnostics, type AssembleDiagnostic } from './diagnostics.js'
 import { hostNeeds } from './needs-host.js'
 import { EVENTS_PATH, overlayHtml, RELOAD_CLIENT, RELOAD_JS, RELOAD_PATH, STATUS_PATH } from './overlay.js'
 import { declaredHeaders, requestPath, resolveRequest } from '../commands/lib/static-server.js'
@@ -86,8 +87,8 @@ function send(res: ServerResponse, status: number, type: string, body: string | 
 /**
  * A file of the app the local host could not read (the host's
  * `AppFileError`, known by its shape: this module knows the host's interface
- * only) as a diagnostic on that file: `JSON_INVALID` when it is not JSON,
- * `FILE_INVALID` otherwise. Undefined for any other error.
+ * only) as a diagnostic on that file: JSON_INVALID, as what the host reads for
+ * the envelope fails only as JSON. Undefined for any other error.
  */
 export function appFileDiagnostic(root: string, e: unknown): AssembleDiagnostic | undefined {
   if (!(e instanceof Error) || e.name !== 'AppFileError') return undefined
@@ -97,7 +98,7 @@ export function appFileDiagnostic(root: string, e: unknown): AssembleDiagnostic 
   const path = rel && !rel.startsWith('..') && !isAbsolute(rel) ? rel : file
   return {
     severity: 'error',
-    code: /is not valid JSON/.test(e.message) ? 'JSON_INVALID' : 'FILE_INVALID',
+    code: 'JSON_INVALID',
     message: e.message.split(file).join(path),
     path,
   }
@@ -188,6 +189,9 @@ export async function createDevServer(options: DevServerOptions, internals: DevS
   // ── state ────────────────────────────────────────────────────────
   let state: AssembleResult | null = null
   const packMemo: PackMemo = new Map()
+  const checkMemo: CheckMemo = { packs: packMemo, pins: new Map(), compile: cache }
+  /** The findings the last build printed: one that stays is counted, not printed again. */
+  let printed: ReadonlySet<string> = new Set()
   const clients = new Set<ServerResponse>()
   /**
    * RELOAD ONLY WHEN THE SERVED APP CHANGED. The watcher sees every file in
@@ -209,6 +213,7 @@ export async function createDevServer(options: DevServerOptions, internals: DevS
 
   const build = async (): Promise<DevBuildResult> => {
     let result: AssembleResult
+    const started = performance.now()
     await ensureHost()
     try {
       // The host reads the app's files too (auth.json, entities.json, the
@@ -227,15 +232,20 @@ export async function createDevServer(options: DevServerOptions, internals: DevS
           if (!unreadable) throw e
         }
       }
+      // What `pwf validate` and `pwf build` report of the folder, the page is told too.
+      const { result: checked, loaded } = await validateFolder(root, checkMemo)
       result = await assemblePwapp(root, {
         ...routing,
         ...internals.assemble,
         publishedAt,
         cache,
         packMemo,
+        ...(loaded ? { sources: loaded } : {}),
         shellExtra: RELOAD_CLIENT,
         ...(entries ? { envelopeEntries: entries } : {}),
       })
+      const diagnostics = mergeDiagnostics(result.diagnostics, checked.issues.filter((i) => i.severity !== 'info'))
+      result = { ...result, ok: !hasErrors(diagnostics), diagnostics, ms: Math.round(performance.now() - started) }
       if (unreadable) {
         // The build names the same file itself when it reads it (JSON_INVALID); say it once.
         const named = result.diagnostics.some((d) => d.severity === 'error' && d.path === unreadable.path)
@@ -243,7 +253,7 @@ export async function createDevServer(options: DevServerOptions, internals: DevS
       }
     } catch (e) {
       // An engine failure: its message, and the stack only when asked (pwf dev --debug).
-      const message = e instanceof Error ? (options.debug ? (e.stack ?? e.message) : e.message) : String(e)
+      const message = e instanceof Error ? (options.debug ? (e.stack ?? e.message) : e.message.split(root + sep).join('')) : String(e)
       const diagnostics: AssembleDiagnostic[] = [
         {
           severity: 'error',
@@ -266,7 +276,12 @@ export async function createDevServer(options: DevServerOptions, internals: DevS
         stats.blocks
       } block type${stats.blocks === 1 ? '' : 's'}, ${atomsLine(stats)}`
     )
-    for (const line of logLines(result.diagnostics)) log(`  ${line}`)
+    const lines = logLines(result.diagnostics)
+    const fresh = lines.filter((line) => !printed.has(line))
+    for (const line of fresh) log(`  ${line}`)
+    const same = lines.length - fresh.length
+    if (same > 0) log(`  ${same} finding${same === 1 ? '' : 's'} as before`)
+    printed = new Set(lines)
     const sig = servedSignature(result)
     if (sig !== servedSig || reseeded) {
       servedSig = sig
@@ -409,7 +424,10 @@ export async function createDevServer(options: DevServerOptions, internals: DevS
       root,
       (paths) => {
         // A pack build changed (or the platform could not say what did): read it again.
-        if (paths === null || paths.some((p) => p.startsWith(`${PWF_DIR}/packs`))) packMemo.clear()
+        if (paths === null || paths.some((p) => p.startsWith(`${PWF_DIR}/packs`))) {
+          packMemo.clear()
+          checkMemo.pins.clear()
+        }
         // The records are seeded from the app folder: an edit there is seen on
         // the next read, as an edit to a page is.
         if (host && (paths === null || paths.some(seedsRecords))) {

@@ -36,8 +36,10 @@ describe('checkSeeds', () => {
     })
     const issues = checkSeeds(root)
     expect(codes(issues)).toEqual(['SEED_INVALID', 'SEED_INVALID'])
-    expect(issues.map((i) => i.path).sort()).toEqual(['app/data/Booking', 'app/data/Event'])
-    expect(issues.find((i) => i.path === 'app/data/Booking')?.message).toContain('{ "data": [ ...records ] }')
+    expect(issues.map((i) => i.path).sort()).toEqual(['app/data/Booking.json', 'app/data/Event.json'])
+    // The file's place in the app, never its place on this computer.
+    expect(issues.find((i) => i.path === 'app/data/Booking.json')?.message).toBe('app/data/Booking.json must be { "data": [ ...records ] }')
+    expect(issues.some((i) => i.message.includes(root))).toBe(false)
     expect(issues.every((i) => i.severity === 'error')).toBe(true)
   })
 })

@@ -20,6 +20,7 @@ import {
   type PackValidation,
 } from '@pwfabric/pack'
 import { notCachedMessage } from '../commands/lib/foundation-source.js'
+import { unreadableFinding, unreadablePinFinding } from '../commands/lib/unreadable.js'
 import type { AssembleDiagnostic } from './diagnostics.js'
 import { satisfiesSemverRange } from '@pwfabric/contracts/pack'
 
@@ -91,11 +92,11 @@ function packDiagnostics(source: SourcePack, pin: { id: string; version: string 
   return out
 }
 
-async function readSource(dir: string, ignore: ReadonlySet<string>): Promise<PackFolder | string> {
+async function readSource(dir: string, ignore: ReadonlySet<string>): Promise<PackFolder | PackError> {
   try {
     return await readFolder(dir, { ignore })
   } catch (e) {
-    if (e instanceof PackError) return `${e.code}: ${e.message}`
+    if (e instanceof PackError) return e
     throw e
   }
 }
@@ -111,8 +112,8 @@ export type PackMemo = Map<string, SourcePack>
 export async function loadSources(root: string, memo?: PackMemo): Promise<LoadedSources> {
   const diagnostics: AssembleDiagnostic[] = []
   const read = await readSource(root, APP_IGNORED_NAMES)
-  if (typeof read === 'string') {
-    diagnostics.push({ severity: 'error', code: 'APP_UNREADABLE', message: read })
+  if (read instanceof PackError) {
+    diagnostics.push(unreadableFinding(read, 'APP_UNREADABLE'))
     return { app: null, identity: null, packs: [], diagnostics }
   }
   // The app is its pack content: the `.gitignore` that `pwf create` writes,
@@ -168,8 +169,8 @@ export async function loadSources(root: string, memo?: PackMemo): Promise<Loaded
       continue
     }
     const folder = await readSource(dir, DEFAULT_IGNORED_NAMES)
-    if (typeof folder === 'string') {
-      diagnostics.push({ severity: 'error', code: 'PACK_UNREADABLE', message: folder, path: rel })
+    if (folder instanceof PackError) {
+      diagnostics.push(unreadablePinFinding(pin, rel, folder))
       continue
     }
     const source: SourcePack = {

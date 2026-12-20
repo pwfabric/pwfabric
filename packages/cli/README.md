@@ -116,7 +116,9 @@ redirects or public files.
 
 A finding is printed with a number and a code: `PWF2232 PACK_NOT_CACHED`. In
 `--json` the `number` (`"PWF2232"`) stands beside the `code`. Both are stable:
-the code is the finding's name, the number is never given to another finding.
+the code is the finding's name, the number is never given to another finding. A
+command that refuses something for the same reason prints them too
+(`pwf media: PWF1409 MEDIA_SVG_UNSAFE: …`).
 
 | Numbers | About |
 |---|---|
@@ -185,7 +187,8 @@ adds to the page the source `{ id, kind: "entity", entityType, connector: <name>
 
 Assembles the app in memory, serves it on `http://127.0.0.1:4600/` (`--port 0`
 picks a free port), rebuilds on every change and reloads the page. While a
-build has errors the page shows them, and so does the terminal.
+build has errors the page shows them, and so does the terminal. Its findings are
+those of `pwf validate` and `pwf build`, each printed once while it stays.
 
 `--router` and `--base` build the app as `pwf build` does, and the app is
 served under that base. Every address is answered as `pwf run` answers the

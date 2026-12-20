@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { LocalHost } from '../../host/types.js'
 import { contentTypeOf, createDevServer, isPagePath, logLines, startDevServer, urlFor, withoutFrameAncestors } from '../../dev/server.js'
 import type { DevServer } from '../../dev/types.js'
-import { makeApp } from './helpers.js'
+import { makeValidApp } from './helpers.js'
 
 vi.setConfig({ testTimeout: 90_000 })
 
@@ -16,7 +16,7 @@ afterEach(async () => {
 })
 
 async function app(): Promise<string> {
-  const a = await makeApp()
+  const a = await makeValidApp()
   cleanups.push(a.cleanup)
   return a.root
 }

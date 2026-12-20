@@ -121,6 +121,8 @@ export interface AssembleOptions {
   readonly licences?: EngineLicences
   /** Pack builds read by an earlier build of the same session. */
   readonly packMemo?: PackMemo
+  /** The app and its packs as a validation just read them; default: read from `root`. */
+  readonly sources?: LoadedSources
   /** The engine version the folder is judged against (ENGINE_RANGE_EXCLUDED); default: this CLI's. */
   readonly engineVersion?: string
   /**
@@ -606,7 +608,7 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
     return { ok: !hasErrors(sorted), files, diagnostics: sorted, stats, ms: Math.round(performance.now() - started) }
   }
 
-  const sources = await loadSources(root, options.packMemo)
+  const sources = options.sources ?? (await loadSources(root, options.packMemo))
   diagnostics.push(...sources.diagnostics)
   diagnostics.push(...engineRangeDiagnostics(sources, options.engineVersion ?? engineVersion()))
   const { app, identity } = sources

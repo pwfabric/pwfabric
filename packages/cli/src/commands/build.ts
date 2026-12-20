@@ -5,18 +5,16 @@
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
-import { PackError, type PackFolder } from '@pwfabric/pack'
 import { assemblePwapp, atomsLine, type AssembleOptions, type AssembleResult } from '../dev/assemble.js'
-import { formatDiagnostic, sortDiagnostics, type AssembleDiagnostic } from '../dev/diagnostics.js'
+import { formatDiagnostic, mergeDiagnostics, sortDiagnostics } from '../dev/diagnostics.js'
 import { OutputFolderError, writePwapp } from '../dev/output.js'
 import { appFolderFiles } from '../dev/out-app.js'
 import { cliVersion } from '../version.js'
 import { ROUTER_MODES, type RouterMode } from '../dev/shell.js'
 import type { Command, CommandIO, ParsedArgs } from './types.js'
 import { CommandFailure } from './lib/failure.js'
-import { UsageError } from './lib/flags.js'
-import { validateProject } from './lib/report.js'
-import { readProject } from './lib/project.js'
+import { guard, UsageError } from './lib/flags.js'
+import { validateFolder } from './lib/report.js'
 
 function shown(cwd: string, path: string): string {
   const rel = relative(cwd, path)
@@ -71,21 +69,11 @@ const NOTHING_BUILT: AssembleResult['stats'] = { pages: 0, blocks: 0, engines: 0
  */
 export async function assembleChecked(root: string, options: AssembleOptions = {}): Promise<AssembleResult> {
   const started = performance.now()
-  let folder: PackFolder
-  try {
-    folder = await readProject(root)
-  } catch (e) {
-    // A folder that cannot be read is the assembly's own finding (APP_UNREADABLE).
-    if (e instanceof PackError) return assemblePwapp(root, options)
-    throw e
-  }
-  const checked = await validateProject(root, folder)
+  const { result: checked, loaded } = await validateFolder(root)
   const found = checked.issues.filter((i) => i.severity !== 'info')
   if (!checked.ok) return { ok: false, files: new Map(), diagnostics: sortDiagnostics(found), stats: NOTHING_BUILT, ms: Math.round(performance.now() - started) }
-  const result = await assemblePwapp(root, options)
-  const key = (d: AssembleDiagnostic): string => `${d.code}\u0000${d.path ?? ''}\u0000${d.message}`
-  const said = new Set(result.diagnostics.map(key))
-  return { ...result, diagnostics: sortDiagnostics([...result.diagnostics, ...found.filter((i) => !said.has(key(i)))]) }
+  const result = await assemblePwapp(root, { ...options, ...(loaded ? { sources: loaded } : {}) })
+  return { ...result, diagnostics: mergeDiagnostics(result.diagnostics, found) }
 }
 
 /**
@@ -279,5 +267,5 @@ needs a commercial licence: https://pwfabric.com/licence. The build names the
 licence in a header comment on assets/runner.*.js and assets/embed.*.js and
 writes the licence texts and third-party notices to LICENSES/; publish them
 with the app. pwf makes no licence check.`,
-  run: runBuild,
+  run: (args, io) => guard('build', io, () => runBuild(args, io)),
 }

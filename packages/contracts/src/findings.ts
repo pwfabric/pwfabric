@@ -42,7 +42,6 @@ export const FINDING_LIST: Readonly<Record<FindingRange, readonly FindingEntry[]
     [1003, 'IDENTITY_MISSING'],
     [1004, 'IDENTITY_INVALID'],
     [1005, 'JSON_INVALID'],
-    [1006, 'FILE_INVALID'],
     [1007, 'DEFINITION_INVALID'],
     [1008, 'EDIT_POLICY_INVALID'],
     [1009, 'UNSAFE_PATH'],

@@ -12,7 +12,7 @@ import { promisify } from 'node:util'
 import { afterAll, beforeAll, describe, expect, it, vi } from 'vitest'
 import { createDevServer } from '../../dev/server.js'
 import type { DevServer } from '../../dev/types.js'
-import { makeApp } from './helpers.js'
+import { makeValidApp, WORDS } from './helpers.js'
 
 vi.setConfig({ testTimeout: 90_000, hookTimeout: 90_000 })
 
@@ -21,7 +21,7 @@ const SMOKE = fileURLToPath(new URL('./browser-smoke.mjs', import.meta.url))
 let server: DevServer
 let cleanup: () => Promise<void>
 beforeAll(async () => {
-  const app = await makeApp()
+  const app = await makeValidApp()
   cleanup = app.cleanup
   server = await createDevServer({ root: app.root, port: 0 }, { watch: false })
 })
@@ -75,7 +75,7 @@ describe('a manifest block under the renderer and the runner alone', () => {
   let sdkServer: DevServer
   let sdkCleanup: () => Promise<void>
   beforeAll(async () => {
-    const app = await makeApp()
+    const app = await makeValidApp()
     sdkCleanup = app.cleanup
     const dir = join(app.root, 'atoms', 'blocks', 'custom', 'quote-card')
     await mkdir(dir, { recursive: true })
@@ -111,7 +111,7 @@ describe('from page to page inside the app layout', () => {
   let layoutServer: DevServer
   let layoutCleanup: () => Promise<void>
   beforeAll(async () => {
-    const app = await makeApp()
+    const app = await makeValidApp()
     layoutCleanup = app.cleanup
     const identityPath = join(app.root, 'pwpack.json')
     const identity = JSON.parse(await readFile(identityPath, 'utf8')) as { app: { surfaceOrder: string[] } }
@@ -145,7 +145,7 @@ describe('an app in several languages in the browser', () => {
   let localeServer: DevServer
   let localeCleanup: () => Promise<void>
   beforeAll(async () => {
-    const app = await makeApp()
+    const app = await makeValidApp()
     localeCleanup = app.cleanup
     const identityPath = join(app.root, 'pwpack.json')
     const identity = JSON.parse(await readFile(identityPath, 'utf8')) as { app: { surfaceOrder: string[] } }
@@ -155,11 +155,11 @@ describe('an app in several languages in the browser', () => {
     await writeFile(join(app.root, 'app', 'surfaces', 'home.receipt.json'), JSON.stringify({ title: 'Home', ...page }))
     await writeFile(join(app.root, 'app', 'surfaces', 'pricing.receipt.json'), JSON.stringify({ title: 'Pricing', path: { de: 'preise' }, ...page }))
     await mkdir(join(app.root, 'app', 'messages'), { recursive: true })
-    await writeFile(join(app.root, 'app', 'messages', 'en.json'), JSON.stringify({ intro: 'Fresh bread' }))
-    await writeFile(join(app.root, 'app', 'messages', 'de.json'), JSON.stringify({ intro: 'Frisches Brot' }))
+    await writeFile(join(app.root, 'app', 'messages', 'en.json'), JSON.stringify({ ...WORDS, intro: 'Fresh bread' }))
+    await writeFile(join(app.root, 'app', 'messages', 'de.json'), JSON.stringify({ ...WORDS, intro: 'Frisches Brot' }))
     const planPath = join(app.root, 'app', 'plan.json')
     const plan = JSON.parse(await readFile(planPath, 'utf8')) as Record<string, unknown>
-    await writeFile(planPath, JSON.stringify({ ...plan, locales: ['en', 'de'], defaultLocale: 'en' }))
+    await writeFile(planPath, JSON.stringify({ title: plan['title'], locales: ['en', 'de'], defaultLocale: 'en' }))
     localeServer = await createDevServer({ root: app.root, port: 0 }, { watch: false })
   })
   afterAll(async () => {

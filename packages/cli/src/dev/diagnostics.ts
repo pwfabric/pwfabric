@@ -37,3 +37,18 @@ export function sortDiagnostics(diagnostics: readonly AssembleDiagnostic[]): Ass
     .sort((a, b) => rank[a[0].severity] - rank[b[0].severity] || a[1] - b[1])
     .map(([d]) => d)
 }
+
+/**
+ * `own` with what `more` adds, sorted. A finding `own` has is not said again,
+ * nor one that says the same words under another code (a pack that is not
+ * cached is PACK_NOT_CACHED to the assembly, PIN_NOT_CACHED to validation).
+ */
+export function mergeDiagnostics(own: readonly AssembleDiagnostic[], more: readonly AssembleDiagnostic[]): AssembleDiagnostic[] {
+  const codes = new Map<string, Set<string>>()
+  for (const d of own) codes.set(d.message, (codes.get(d.message) ?? new Set()).add(`${d.code}\u0000${d.path ?? ''}`))
+  const said = (d: AssembleDiagnostic): boolean => {
+    const at = [...(codes.get(d.message) ?? [])]
+    return at.includes(`${d.code}\u0000${d.path ?? ''}`) || at.some((c) => !c.startsWith(`${d.code}\u0000`))
+  }
+  return sortDiagnostics([...own, ...more.filter((d) => !said(d))])
+}

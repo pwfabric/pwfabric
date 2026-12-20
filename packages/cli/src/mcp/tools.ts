@@ -16,6 +16,7 @@ import {
   blockTypeNames,
   resolveBlockType,
   nearestName,
+  PackError,
   UNKNOWN_BLOCK_TYPE,
   validatePack,
   type PackFolder,
@@ -31,7 +32,7 @@ import { CommandFailure } from '../commands/lib/failure.js'
 import { UsageError } from '../commands/lib/flags.js'
 import { pinsOf, readIdentityFile, stripBom, type PackPin } from '../commands/lib/identity.js'
 import { cacheDir, cacheRelDir, readCachedPack, readProject } from '../commands/lib/project.js'
-import { countLine, validateProject } from '../commands/lib/report.js'
+import { countLine, validateFolder } from '../commands/lib/report.js'
 import { addBlock, createPack } from '../commands/lib/scaffold.js'
 import { addConnection, CONNECTION_AUTH } from '../commands/lib/connection.js'
 import { catalogOf, type FoundationBlock } from '../commands/lib/starter.js'
@@ -94,17 +95,17 @@ function ok(lines: readonly string[], next: string, data: Record<string, unknown
 
 /** A failure as a tool error: code, message, the findings and the fix. */
 export function failureAnswer(e: unknown): ToolAnswer {
-  const code = e instanceof CommandFailure ? e.code : e instanceof UsageError ? 'USAGE' : 'FAILED'
+  const code = e instanceof CommandFailure || e instanceof PackError ? e.code : e instanceof UsageError ? 'USAGE' : 'FAILED'
   const message = e instanceof Error ? e.message : String(e)
   const issues = e instanceof CommandFailure ? e.issues : []
   // A failure that prints its own fix (the PhiWebs ones) carries it in its lines.
   const ownFix = e instanceof CommandFailure ? e.lines?.find((l) => l.startsWith('fix: '))?.slice(5) : undefined
   const fix = FIXES[code] ?? ownFix ?? 'Read the message, correct the input or the folder, and call the tool again.'
-  const text = [`${code}: ${message}`, ...listed(issues), '', `Fix: ${fix}`].join('\n')
+  const text = [`${findingLabel(code)}: ${message}`, ...listed(issues), '', `Fix: ${fix}`].join('\n')
   return {
     isError: true,
     content: [{ type: 'text', text }],
-    structuredContent: { error: { code, message, fix, issues: issues.map(withFindingNumber) } },
+    structuredContent: { error: { ...withFindingNumber({ code, message }), fix, issues: issues.map(withFindingNumber) } },
   }
 }
 
@@ -542,7 +543,7 @@ export const TOOLS: readonly ToolDefinition[] = [
     run: (input) =>
       answer(async () => {
         const root = projectDirOf(input['projectDir'] as string)
-        const result = await validateProject(root, await readProject(root))
+        const { result } = await validateFolder(root)
         const who = result.identity ? `${result.identity.id}@${result.identity.version}` : root
         const isApp = (await readIdentityFile(root).catch(() => ({}) as Record<string, unknown>))['app'] !== undefined
         const head = `${who}: ${result.ok ? 'valid' : 'invalid'} (${countLine(result.issues)}; ${result.atoms.length} atoms)`

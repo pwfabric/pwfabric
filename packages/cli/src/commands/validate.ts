@@ -9,12 +9,12 @@ import { withFindingNumber } from '@pwfabric/contracts/findings'
 import { checkEditedFile } from '@pwfabric/contracts/edit-policy'
 import type { EditPolicy } from '@pwfabric/contracts/edit-policy'
 import { assemblePwapp } from '../dev/assemble.js'
-import { readProject, resolveFrom } from './lib/project.js'
-import { countLine, printIssues, validateProject } from './lib/report.js'
+import { resolveFrom } from './lib/project.js'
+import { countLine, printIssues, validateFolder } from './lib/report.js'
 
 export async function runValidate(args: ParsedArgs, io: CommandIO): Promise<number> {
   const root = resolveFrom(io.cwd, args.positionals[0])
-  const result = await validateProject(root, await readProject(root))
+  const { result } = await validateFolder(root)
   const editedDir = stringFlag(args, 'edited')
   if (editedDir !== undefined) return runValidateEdited(root, resolveFrom(io.cwd, editedDir), io, boolFlag(args, 'json'), result.ok)
   if (boolFlag(args, 'json')) {

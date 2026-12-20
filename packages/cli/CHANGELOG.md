@@ -13,7 +13,13 @@
 - `EXECUTION_BLOCKED` names its cause once, at the file it is written in: the app's id, the app's or a pack's version, or the one block whose folder name makes an id that cannot run. It blamed every block.
 - `STATIC_PAINT_WIDTH` names the block by its type, or by its id's type, or says it is the page; it could name an HTML element (`block "div"`).
 - `RUNTIME_CONTRACT_EXCLUDED` suggests the major (`"5"`), as new apps declare it.
-- Removed two codes nothing could reach: `PACK_PIN_UNHASHED` (a pin without a hash is `IDENTITY_INVALID`) and `RECEIPT_MISSING` (a page without its receipt is `APP_SURFACE_MISSING`).
+- Removed three codes nothing could reach: `PACK_PIN_UNHASHED` (a pin without a hash is `IDENTITY_INVALID`), `RECEIPT_MISSING` (a page without its receipt is `APP_SURFACE_MISSING`) and `FILE_INVALID` (a file of records of the wrong shape is `SEED_INVALID` or `APP_CONTENT_INVALID`).
+- **`pwf dev` reports what `pwf validate` and `pwf build` report**, errors as errors: an app they refuse (`SEED_INVALID`, `AUTH_METHOD_INVALID`, `MESSAGES_MISSING` …) is a failed build there too, and the open page lists why. It said "built" and left the records route to answer 500. Warnings are printed as well. A finding is printed once and then counted (`3 findings as before`) while it stays.
+- A refusal of any command carries its number and code when it is a finding's: `pwf media: PWF1409 MEDIA_SVG_UNSAFE: …`, `FONT_FILE_INVALID`, `APP_CONTENT_INVALID`, `APP_ADDRESS_CONFLICT`, `IDENTITY_INVALID`, `JSON_INVALID`; only the message was printed. An archive or a folder `pwf add` cannot read is `PACK_UNREADABLE`, with the reason (`GZIP_INVALID`, `LINK_ENTRY`) in the message. The MCP tools' failures carry `number` beside `code`.
+- An app folder that cannot be read is a finding of `pwf validate` and `pwf pack`, as of `pwf build`: `APP_UNREADABLE` for a link in it, `UNSAFE_PATH` for a name no pack may hold; `--json` answers with it.
+- A cached pack that cannot be read (a link inside it) is `PACK_UNREADABLE` in `validate`, `build`, `pack`, `dev` and `doctor`, with the command that puts the build back. `pwf build` stopped with a stack trace, and `pwf doctor` called the pack not cached.
+- `pwf doctor` fails on a folder, or a pinned pack, that declares no `runtime` (`RUNTIME_UNSUPPORTED`), as `pwf validate` does.
+- `SEED_INVALID` names the file by its place in the app, not on the computer.
 - Needs core 5.2.0.
 - Ships foundation 4.3.0 (see its README).
 

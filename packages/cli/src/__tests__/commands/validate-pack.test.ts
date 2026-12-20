@@ -463,7 +463,7 @@ describe('pwf validate', () => {
     expect(c.err.at(-1)).toContain(`${cwd}: invalid`)
     const d = capture(cwd)
     expect(await main(['validate', 'missing'], d.io)).toBe(1)
-    expect(d.err[0]).toContain('pwf validate: not a directory')
+    expect(d.err.join('\n')).toContain('PWF1001 APP_UNREADABLE: NOT_A_DIRECTORY: not a directory')
   })
 })
 

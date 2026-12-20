@@ -1,5 +1,5 @@
 import type { CommandIO, ParsedArgs } from '../types.js'
-import { CommandFailure } from './failure.js'
+import { CommandFailure, failureText } from './failure.js'
 import { printIssues } from './issues.js'
 import { CorsOriginError, corsOriginsOf, type CorsOrigins } from '../../dev/cors.js'
 
@@ -31,7 +31,7 @@ export function boolFlag(args: ParsedArgs, name: string): boolean {
 
 /**
  * Runs a command body, turning usage errors into exit 2 and other failures into
- * exit 1. A {@link CommandFailure} prints its own lines (or the message) and
+ * exit 1, with its number and code when it is a finding's. A {@link CommandFailure} prints its own lines (or the message) and
  * its findings.
  */
 export async function guard(name: string, io: CommandIO, body: () => Promise<number>): Promise<number> {
@@ -46,11 +46,11 @@ export async function guard(name: string, io: CommandIO, body: () => Promise<num
     if (e instanceof CommandFailure) {
       if (e.issuesFirst) printIssues(io, e.issues)
       if (e.lines) for (const line of e.lines) io.err(line)
-      else io.err(`pwf ${name}: ${e.message}`)
+      else io.err(`pwf ${name}: ${failureText(e)}`)
       if (!e.issuesFirst) printIssues(io, e.issues)
       return 1
     }
-    io.err(`pwf ${name}: ${(e as Error).message}`)
+    io.err(`pwf ${name}: ${failureText(e)}`)
     return 1
   }
 }

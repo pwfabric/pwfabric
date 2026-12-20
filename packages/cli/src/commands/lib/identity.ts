@@ -63,9 +63,9 @@ export async function readIdentityFile(root: string): Promise<IdentityJson> {
   try {
     value = JSON.parse(stripBom(text))
   } catch (e) {
-    throw new Error(`${IDENTITY_FILE} is not JSON: ${(e as Error).message}`)
+    throw new CommandFailure('IDENTITY_INVALID', `${IDENTITY_FILE} is not JSON: ${(e as Error).message}`)
   }
-  if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new Error(`${IDENTITY_FILE} is not a JSON object`)
+  if (value === null || typeof value !== 'object' || Array.isArray(value)) throw new CommandFailure('IDENTITY_INVALID', `${IDENTITY_FILE} is not a JSON object`)
   return value as IdentityJson
 }
 
