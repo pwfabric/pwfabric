@@ -86,11 +86,12 @@ export interface OAuthEndpoints {
 }
 
 /**
- * How long the issuer may take to answer a request of the runner's (ms). A
- * token request runs while every tab of the app waits its turn, so one that
- * hangs counts as an issuer out of reach.
+ * How long the issuer may take to answer a request of the runner's (ms). Long:
+ * an issuer that rotates has used the token up before its answer comes, and an
+ * answer not waited for is a person signed out. No page waits for it that long
+ * (auth.ts `DRAWN_WITHIN_MS`). Not for ever: the other tabs wait their turn.
  */
-const ISSUER_ANSWERS_WITHIN_MS = 10_000
+const ISSUER_ANSWERS_WITHIN_MS = 30_000
 
 /** Runs a request to the issuer, its answer's body included, within that time; aborted, it rejects. (`AbortSignal.timeout` is missing in older Safari.) */
 export async function askIssuer<T>(run: (signal: AbortSignal) => Promise<T>): Promise<T> {

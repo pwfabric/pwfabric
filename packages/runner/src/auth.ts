@@ -160,8 +160,13 @@ function errorCodeOf(body: string): string | undefined {
 /** When a restore the network stopped is tried again, after the browser is online (ms, one after the other). */
 const ONLINE_TRIES_AFTER_MS = [0, 1000, 5000] as const
 
-/** How long a silent sign-in may take to leave the page before the visitor is shown as signed out (ms). */
-const SILENT_LEAVES_WITHIN_MS = 10_000
+/**
+ * How long a page waits for its sign-in to be settled before it is drawn (ms):
+ * for an issuer that is slow, for the other tabs' turn, for a silent sign-in to
+ * leave. What is still under way then is not given up; its session comes to the
+ * drawn page. Only the silent redirect is: it would take the page away.
+ */
+const DRAWN_WITHIN_MS = 10_000
 
 // ============================================================
 // AUTH BRIDGE
@@ -188,7 +193,9 @@ export interface AuthBridge {
    * A stored refresh token the issuer refuses (`invalid_grant`) is followed by
    * ONE silent sign-in, a full redirect with `prompt=none`, before the visitor
    * is shown as signed out; `init` does not settle meanwhile, so nothing is
-   * drawn. It happens only here, at the start of a page: a redirect in the
+   * drawn. It settles after ten seconds at the latest, and a session that comes
+   * later is told to the subscribers. The redirect happens only here, at the
+   * start of a page: a redirect in the
    * middle of a visit would lose what is typed. It is not tried when
    *  - the app's authorize address has a `prompt` or a `max_age` of its own, or
    *    a request object that may;
@@ -286,6 +293,7 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
   }
 
   const setError = (message: string | undefined): void => {
+    if (lastError === message) return
     lastError = message
     notify()
   }
@@ -429,8 +437,7 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
       persistRefreshToken(next)
       if (next.token?.refreshToken) tabs.renewed(record, next.token.refreshToken)
     } else {
-      const outs = tabs.reserve()
-      record = { ...newSignIn(), ...(outs !== undefined ? { outs } : {}) }
+      record = { ...newSignIn(), ...tabs.reserve() }
       persistRefreshToken(next)
     }
     setSession(next)
@@ -504,7 +511,7 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
       sent = refreshToken
       const data = await postTokenEndpoint({ grant_type: 'refresh_token', refresh_token: refreshToken, client_id: auth.clientId, ...params })
       // Signed out while the issuer answered, here or in another tab: the answer belongs to nobody.
-      if (record?.id !== of?.id || (of && tabs.ended(of))) {
+      if (record?.id !== of?.id || (of && tabs.signedOutOf(of))) {
         refusal = 'signed_out'
         return null
       }
@@ -533,7 +540,7 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
     if (!answer) return false
     const token = toAuthToken({ ...answer.data, refresh_token: answer.refreshToken }, auth.scopes)
     // Signed out while that was looked at.
-    if (!record || tabs.ended(record)) {
+    if (!record || tabs.signedOutOf(record)) {
       refusal = 'signed_out'
       return false
     }
@@ -667,15 +674,11 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
    */
   async function restore(): Promise<SignInRecord | undefined> {
     if (session || !storedToken()) return undefined
-    let of = tabs.stored()
-    if (!of) {
-      // A sign-in from before there was a record.
-      const outs = tabs.reserve()
-      of = { ...newSignIn(), ...(outs !== undefined ? { outs } : {}) }
-    }
+    // Without a record it is a sign-in from before there was one.
+    const of = tabs.stored() ?? { ...newSignIn(), ...tabs.reserve() }
     record = of
     // Signed out in another tab while this one slept.
-    if (tabs.ended(of)) {
+    if (tabs.over(of)) {
       endSession()
       return undefined
     }
@@ -689,6 +692,8 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
     const wasRefused = refusal === 'invalid_grant'
     forgetStored()
     record = undefined
+    // The issuer was slow, and has answered after all.
+    if (lastError === say('bridge.issuerUnreachable')) setError(undefined)
     return wasRefused ? of : undefined
   }
 
@@ -714,7 +719,7 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
 
   /** Leaves for the issuer with `prompt=none`, in place of the sign-in `of`; returns when that is not done (see {@link AuthBridge.init}). */
   async function silently(of: SignInRecord): Promise<void> {
-    if (!of.who || !auth.scopes?.includes('openid') || !tabs.stayed(of)) return
+    if (drawn || !of.who || !auth.scopes?.includes('openid') || !tabs.stayed(of)) return
     if (isLoopbackHost(location.hostname) || (typeof window !== 'undefined' && window.top !== window.self)) return
     let authorizeUrl: string
     try {
@@ -722,14 +727,33 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
     } catch {
       return
     }
-    if (asksOfThePerson(authorizeUrl)) return
+    if (drawn || asksOfThePerson(authorizeUrl)) return
     const request = await authorizeRequest(authorizeUrl, { ...of, who: of.who })
+    if (drawn) {
+      sessionStorage.removeItem(pendingKey)
+      return
+    }
+    leaving = true
     // In place of this page: Back does not lead to it, and the person comes back to where they were.
     location.replace(request)
-    await new Promise((resolve) => setTimeout(resolve, SILENT_LEAVES_WITHIN_MS))
-    // The issuer does not answer: the page is shown after all, and stays.
-    if (typeof window !== 'undefined') window.stop?.()
-    sessionStorage.removeItem(pendingKey)
+    // Nothing is drawn while the page is on its way out; `init` sees to it that this ends.
+    await new Promise(() => undefined)
+  }
+
+  /** Whether the page has been given to the visitor: from then on nothing takes it away from them. */
+  let drawn = false
+  /** Whether the page is on its way to the issuer. */
+  let leaving = false
+
+  /** The page is drawn although its sign-in is not settled. */
+  function drawAnyway(): void {
+    drawn = true
+    if (leaving) {
+      // The issuer does not answer: the page stays, signed out.
+      leaving = false
+      if (typeof window !== 'undefined') window.stop?.()
+      sessionStorage.removeItem(pendingKey)
+    } else setError(say('bridge.issuerUnreachable'))
   }
 
   /** Writes the pending record of a sign-in and returns the address that starts it. */
@@ -764,11 +788,16 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
 
   /** Ends the session when the person signed out elsewhere and this page did not hear of it. */
   function endIfSignedOut(): void {
-    if (record && tabs.ended(record)) endSession()
+    if (record && tabs.signedOutOf(record)) endSession()
+    else if (session) tabs.keep()
   }
-  // A page that comes back out of the browser's back/forward cache heard nothing meanwhile: before it does anything else.
+  // A page that comes back out of the browser's back/forward cache heard nothing meanwhile: judged as at a page start, before it does anything else.
   globalThis.addEventListener?.('pageshow', (event) => {
-    if ((event as PageTransitionEvent).persisted) endIfSignedOut()
+    if ((event as PageTransitionEvent).persisted && tabs.over(record)) endSession()
+  })
+  // The next page finds the note, whatever the app did to the storage.
+  globalThis.addEventListener?.('pagehide', () => {
+    if (session) tabs.keep()
   })
 
   /** What {@link AuthBridge.init} does. */
@@ -787,15 +816,13 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
     if (code && state) {
       const pending = takePendingPkce(sessionStorage, pendingKey, state)
       if (pending) {
-        const exchanged = await exchangeCode(code, pending)
-        if (!exchanged && !pending.silent) {
-          setError(say('bridge.exchangeFailed'))
-        }
         // Restore the page login started from (the redirect landed on the
         // app base). Runs BEFORE the first route (run-app awaits init), so
-        // the router's first render picks the restored path up. Fallback:
-        // clean the query string, keep path + hash so the router routes.
+        // the router's first render picks the restored path up, and before
+        // the code is exchanged: a slow issuer does not hold the page back.
+        // Fallback: clean the query string, keep path + hash so the router routes.
         comeBackTo(pending.returnTo ?? location.pathname + location.hash)
+        if (!(await exchangeCode(code, pending))) setError(pending.silent ? undefined : say('bridge.exchangeFailed'))
         return
       }
       console.error('[pwapp] auth callback ignored — no matching PKCE state (stale or replayed)')
@@ -826,12 +853,21 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
     },
 
     async init(): Promise<void> {
-      try {
-        await start()
-      } catch (err) {
+      drawn = false
+      const settled = start().catch((err: unknown) => {
         // Whatever it was, the page is drawn: without a session, not blank.
         console.error('[pwapp] the sign-in could not be settled; the page goes on without it:', err)
-      }
+      })
+      let timer: ReturnType<typeof setTimeout> | undefined
+      const late = new Promise<void>((resolve) => {
+        timer = setTimeout(() => {
+          drawAnyway()
+          resolve()
+        }, DRAWN_WITHIN_MS)
+      })
+      await Promise.race([settled, late])
+      clearTimeout(timer)
+      drawn = true
     },
 
     loginWithPkce(): void {

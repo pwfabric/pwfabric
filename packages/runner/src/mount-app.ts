@@ -436,9 +436,9 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     signInMode = null
     writeAppSession(sessionStorage, appId, session)
     pill?.refresh()
-    void route()
+    redraw()
     void hydrateProfile(session).then((full) => {
-      if (full !== session) void route()
+      if (full !== session) redraw()
     })
   }
   // Leaving the page is the runner's business, not the gate's — the gate
@@ -490,7 +490,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
       return
     }
     signInMode = mode
-    void route()
+    redraw()
   }
   // An app that does not require sign-in has no wall to carry a refused
   // arrival (Cancel on the platform screen, a provider error). Show where to
@@ -597,7 +597,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
       unmountGate = ownSignIn ? (): void => {} : mountGate()
       pill?.refresh()
     },
-    rerender: () => void route(),
+    rerender: () => redraw(),
     openSignIn,
     startProvider,
     onSignedIn,
@@ -611,8 +611,9 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
   /** Who is signed in, for what must not pass from one person to the next; `''` for nobody. */
   const personNow = (): string => {
     if (appSession) return `app:${appSession.principal?.id ?? 'signed in'}`
-    return bridge?.session ? `issuer:${bridge.session.user?.id ?? 'signed in'}` : ''
+    return issuersPerson()
   }
+  const issuersPerson = (): string => (bridge?.session ? `issuer:${bridge.session.user?.id ?? 'signed in'}` : '')
 
   /** The ways in, for `__auth.methods` — decided once, like `door`. */
   const methods = authMethodsOf({ project, auth, bridge })
@@ -646,6 +647,8 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     const handle = (await page.handle) as { update?: (o: Record<string, unknown>) => void } | null | undefined
     if (page !== current || typeof handle?.update !== 'function') return
     page.options = { ...page.options, identity: authHost() }
+    // Before its first frame is hydrated the page takes them up by itself.
+    if (page.live === false) return
     handle.update({ ...page.options, surface: page.surface })
   }
 
@@ -884,6 +887,17 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
         interaction?.invalidate()
       }
     }
+  }
+
+  /** Draws the route outside of a caller that waits for it; a failure is the host's to hear of, and never an empty page. */
+  let redraws = 0
+  function redraw(change?: RouteChange): void {
+    const turn = ++redraws
+    route(change).catch((err: unknown) => {
+      container.removeAttribute(NAVIGATING_ATTR)
+      opts.onError?.(err)
+      if (turn === redraws && !unmounted && container.childElementCount === 0) showRunnerNotFound()
+    })
   }
 
   async function routeInternal(change?: RouteChange): Promise<void> {
@@ -1509,29 +1523,32 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
       signInMode = null
       setOff = true
     }
-    void route(change).catch((err: unknown) => {
-      container.removeAttribute(NAVIGATING_ATTR)
-      opts.onError?.(err)
-    })
+    redraw(change)
     if (typeof opts.address !== 'function') opts.onNavigate?.(opts.address.read())
   })
 
   if (bridge) {
-    let signedIn = Boolean(bridge.session)
+    let person = issuersPerson()
     const unsubscribe = bridge.subscribe(() => {
+      const now = issuersPerson()
+      // Still the same person, or nobody: a renewal, or a word about the issuer. The page reads it in place and keeps what is typed.
+      if (now === person) {
+        refreshAuth().catch(() => undefined) // a page that cannot be drawn is the route's to report
+        return
+      }
       // The session is over, from this page or from outside it (another tab, the issuer): the rows read as that person
       // go, and what is drawn of them, now and not when the next page is ready.
-      if (signedIn && !bridge?.session) {
+      if (person !== '') {
         dataCache.clear()
         releaseSurface()
         container.replaceChildren()
       }
-      signedIn = Boolean(bridge?.session)
-      connectorCache.clear() // token identity changed — drop per-session caches
+      person = now
+      connectorCache.clear() // another person — drop per-session caches
       // The mirrored declared engines closed over the old token; rebuild the
       // registry from the bundled bindings and let the next route mirror anew.
       if (connectionsValue?.engines) connectionsValue.engines.configure(engineBindings)
-      void route() // re-run the current route under the new login state
+      redraw() // re-run the current route under the new login state
     })
     cleanups.add(unsubscribe)
   }

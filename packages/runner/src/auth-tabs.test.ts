@@ -79,7 +79,16 @@ const at = (address: string, hostname = 'app.example'): void => {
   g.location = { origin: APP, hostname, pathname: url.pathname, search: url.search, hash: url.hash, replace: go(went), assign: go(assigned) }
 }
 let landed: string | undefined
+/** A page that left for the issuer is gone in a browser; here its timers would outlive the test. */
+const timers: ReturnType<typeof setTimeout>[] = []
+const realSetTimeout = globalThis.setTimeout
+
 beforeEach(() => {
+  vi.stubGlobal('setTimeout', (run: () => void, ms?: number) => {
+    const timer = realSetTimeout(run, ms)
+    timers.push(timer)
+    return timer
+  })
   ;[person, down, sent, used, revoked, minted, went, assigned, landed, lastNonce] = ['ada', false, [], new Set(), false, 0, [], [], undefined, undefined]
   g.sessionStorage = memory()
   g.localStorage = memory()
@@ -93,6 +102,7 @@ beforeEach(() => {
 })
 afterEach(() => {
   vi.useRealTimers()
+  for (const timer of timers.splice(0)) clearTimeout(timer)
   vi.restoreAllMocks()
   vi.unstubAllGlobals()
   for (const k of ['sessionStorage', 'localStorage', 'history', 'location', 'window']) delete g[k]
@@ -112,7 +122,7 @@ async function signIn(auth: PwappAuth): Promise<AuthBridge> {
   bridge.loginWithPkce()
   await vi.waitFor(() => expect(assigned.length).toBeGreaterThan(0))
   const back = await comeBack(auth, assigned.pop() as URL, 'code=c')
-  expect(back.session?.user?.id).toBe('ada')
+  expect(back.session?.user?.id).toBe(person)
   at('/')
   return back
 }
@@ -553,7 +563,7 @@ describe('the note of a sign-out', () => {
     g.sessionStorage = tab
     expect((await comeBack(auth, went[0] as URL, 'code=c')).session).toBeUndefined()
   })
-  it('is read when the page comes back out of the back/forward cache, and before a token is handed out', async () => {
+  it('is read when the page comes back out of the back/forward cache', async () => {
     const auth = app()
     const shown: ((e: unknown) => void)[] = []
     vi.stubGlobal('addEventListener', (type: string, run: (e: unknown) => void) => void (type === 'pageshow' && shown.push(run)))
@@ -565,9 +575,49 @@ describe('the note of a sign-out', () => {
     expect(a.session).toBeDefined()
     for (const run of shown) run({ persisted: true })
     expect(a.session).toBeUndefined()
-    const b = await signIn(auth)
-    ;(g.localStorage as Storage).removeItem(note)
-    expect([await b.getAccessToken(), b.session]).toEqual([undefined, undefined])
+    // What it knew before it slept is not written back: it names nobody who signed out meanwhile.
+    expect([await a.getAccessToken(), (g.localStorage as Storage).getItem(note)]).toEqual([undefined, null])
+  })
+  it('made again after the storage was emptied brings nobody back', async () => {
+    for (const next of ['ada', 'bob']) {
+      const auth = app()
+      const a = await signIn(auth)
+      const asleep = copyOf(g.sessionStorage as Storage)
+      a.logout()
+      ;(g.localStorage as Storage).clear()
+      person = next
+      await signIn(auth)
+      person = 'ada'
+      g.sessionStorage = asleep
+      expect((await load(auth)).bridge.session).toBeUndefined()
+      expect([sent, went]).toEqual([[], []])
+    }
+  })
+  it('emptied by the app in the middle of a visit ends nothing, and the next page finds it again', async () => {
+    const auth = app()
+    const key = `pwapp_pkce_out:${authScopeKey(auth)}`
+    const a = await signIn(auth)
+    const before = (g.localStorage as Storage).getItem(key)
+    ;(g.localStorage as Storage).clear()
+    expect([await a.getAccessToken() !== undefined, a.session !== undefined]).toEqual([true, true])
+    expect(JSON.parse((g.localStorage as Storage).getItem(key) ?? '{}')).toEqual(JSON.parse(before ?? ''))
+    expect((await load(auth)).bridge.session).toBeDefined()
+  })
+  it('written back by a tab still open names the person who signed out', async () => {
+    const auth = app()
+    const key = `pwapp_pkce_out:${authScopeKey(auth)}`
+    const a = await signIn(auth)
+    const asleep = copyOf(g.sessionStorage as Storage)
+    const b = createAuthBridge(auth)
+    await b.init()
+    a.logout()
+    ;(g.localStorage as Storage).clear() // before the other tab has heard
+    await vi.waitFor(() => expect(b.session).toBeUndefined())
+    expect(await b.getAccessToken()).toBeUndefined()
+    const note = JSON.parse((g.localStorage as Storage).getItem(key) ?? '{"of":[]}') as { of: string[] }
+    expect(note.of).toHaveLength(1)
+    g.sessionStorage = asleep
+    expect((await load(auth)).bridge.session).toBeUndefined()
   })
 })
 
@@ -611,10 +661,68 @@ describe('a page that must not stay blank', () => {
     g.sessionStorage = new Proxy(memory(), { get: () => { throw new Error('denied') } })
     await expect(createAuthBridge(auth).init()).resolves.toBeUndefined()
   })
-  it('an issuer that hangs is out of reach after ten seconds, and lets the next tab have its turn', async () => {
+  /** The issuer answers when `answer` is called; the request it got is then done. */
+  const slowly = (): { asked: () => number; answer: () => void } => {
+    const waiting: (() => void)[] = []
+    let asked = 0
+    g.fetch = vi.fn(async (u: string, init: { signal: AbortSignal }) => {
+      asked++
+      const answer = await issuer(u, init as never) // used up at once, as a rotating issuer does
+      await new Promise<void>((resolve, reject) => {
+        waiting.push(resolve)
+        init.signal.addEventListener('abort', () => reject(new DOMException('aborted', 'AbortError')))
+      })
+      return answer
+    })
+    return { asked: () => asked, answer: () => waiting.splice(0).forEach((run) => run()) }
+  }
+  const until = async (is: () => boolean): Promise<void> => {
+    for (let i = 0; i < 300 && !is(); i++) {
+      await vi.advanceTimersByTimeAsync(1)
+      await new Promise((r) => setImmediate(r))
+    }
+  }
+
+  it('a slow issuer: the page is drawn after ten seconds, its answer is taken when it comes', async () => {
     const auth = app()
     await signIn(auth)
-    const copy = copyOf(g.sessionStorage as Storage)
+    const slow = slowly()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    const a = createAuthBridge(auth, { messages: ((id: string) => id) as never })
+    let done = false
+    void a.init().then(() => (done = true))
+    await until(() => slow.asked() === 1)
+    await vi.advanceTimersByTimeAsync(9000)
+    expect(done).toBe(false)
+    await vi.advanceTimersByTimeAsync(1100)
+    await until(() => done)
+    expect([done, a.session, a.lastError]).toEqual([true, undefined, 'bridge.issuerUnreachable'])
+    slow.answer()
+    await until(() => a.session !== undefined)
+    expect([a.session !== undefined, a.lastError, slow.asked(), went]).toEqual([true, undefined, 1, []])
+  })
+
+  it('an issuer that answers a sign-in slowly: the page is drawn at its address, the person comes later', async () => {
+    const auth = app()
+    await signIn(auth)
+    leaveDuringRenewal(auth)
+    await load(auth)
+    const slow = slowly()
+    vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
+    let bridge: Awaited<ReturnType<typeof comeBack>> | undefined
+    void comeBack(auth, went[0] as URL, 'code=c').then((b) => (bridge = b))
+    await until(() => slow.asked() === 1)
+    await vi.advanceTimersByTimeAsync(10_000)
+    await until(() => bridge !== undefined)
+    expect([bridge?.session, slow.asked()]).toEqual([undefined, 1])
+    slow.answer()
+    await until(() => bridge?.session !== undefined)
+    expect(bridge?.session).toBeDefined()
+  })
+
+  it('an issuer that hangs: given up after thirty seconds, the token kept, and the next tab has its turn', async () => {
+    const auth = app()
+    await signIn(auth)
     let hung = 0
     g.fetch = vi.fn((_u: string, init: { signal: AbortSignal }) => {
       hung++
@@ -622,19 +730,12 @@ describe('a page that must not stay blank', () => {
     })
     vi.useFakeTimers({ toFake: ['setTimeout', 'clearTimeout'] })
     const a = createAuthBridge(auth)
-    let done = false
-    void a.init().then(() => (done = true))
-    for (let i = 0; i < 100 && hung === 0; i++) {
-      await vi.advanceTimersByTimeAsync(1)
-      await new Promise((r) => setImmediate(r))
-    }
-    await vi.advanceTimersByTimeAsync(9000)
-    expect(done).toBe(false)
-    await vi.advanceTimersByTimeAsync(1100)
-    for (let i = 0; i < 20 && !done; i++) await new Promise((r) => setImmediate(r))
-    expect([done, token(auth)]).toEqual([true, 't1'])
+    void a.init()
+    await until(() => hung === 1)
+    await vi.advanceTimersByTimeAsync(31_000)
+    await until(() => false)
+    expect([hung, token(auth)]).toEqual([1, 't1'])
     vi.useRealTimers()
-    g.sessionStorage = copy
     g.fetch = vi.fn(issuer)
     expect((await load(auth)).bridge.session).toBeDefined()
   })

@@ -22,8 +22,14 @@
  *
  * THE SIGN-OUT NOTE MUST NOT GET LOST. It counts, so no clock matters. It has
  * one length from the sign-in on, so there is room for it when the storage has
- * filled up since; if it still cannot be written it is taken away, and a note
- * that was there and is gone reads as a sign-out.
+ * filled up since; if it still cannot be written it is taken away. Each note has
+ * a random mark, and a sign-in remembers the one it began with: at a page start
+ * a note that is gone, or is another one, reads as a sign-out.
+ *
+ * An app may empty `localStorage` in the middle of a visit. That signs nobody
+ * out: every tab remembers the note as it last knew it, with the sign-outs it
+ * heard of, and writes that back. So a note written back names whoever signed
+ * out, and a tab that could not have heard (no channel) writes none.
  *
  * Without `localStorage` or a channel a tab only knows less: it sends the token
  * it has, as every tab did before, and never signs in silently.
@@ -38,9 +44,11 @@ export interface SignInRecord {
   /** How many times its refresh token was rotated. */
   readonly turn: number
   /**
-   * How often the person had signed out of the app when this sign-in began.
-   * Absent when that could not be noted: then nobody knows later either.
+   * The mark of the sign-out note when this sign-in began, and how often the
+   * person had signed out of the app by then. Absent when there could be no
+   * note: then nobody knows later either.
    */
+  readonly mark?: string
   readonly outs?: number
   /** A digest of who signed in, salted with `id`: a silent sign-in must bring back the same person. */
   readonly who?: string
@@ -60,9 +68,15 @@ const TURNS_ROOM = 900
 const ASK_FOR_MS = 1000
 const ASK_EVERY_MS = 100
 
-export function newSignIn(): SignInRecord {
-  const bytes = crypto.getRandomValues(new Uint8Array(16))
-  return { id: Array.from(bytes, (b) => b.toString(16).padStart(2, '0')).join(''), turn: 0 }
+const randomHex = (bytes: number): string => Array.from(crypto.getRandomValues(new Uint8Array(bytes)), (b) => b.toString(16).padStart(2, '0')).join('')
+
+export const newSignIn = (): SignInRecord => ({ id: randomHex(16), turn: 0 })
+
+/** The sign-out note: which one it is, how often the person signed out, and of which sign-ins last. */
+interface SignOutNote {
+  readonly mark: string
+  readonly count: number
+  readonly of: readonly string[]
 }
 
 /** The digest of a person in one sign-in. */
@@ -132,12 +146,19 @@ export interface AuthTabs {
   ask(record: SignInRecord): Promise<Held | undefined>
   /** The person signed out here: noted for every tab, told to those that share the sign-in. */
   signedOut(record: SignInRecord | undefined): void
-  /** Makes sure the sign-out note has its room, and answers its count; undefined when it cannot be kept. */
-  reserve(): number | undefined
-  /** Whether this very sign-in is over: the person signed out of it, in any tab, or the note that would say so is gone. */
-  ended(record: SignInRecord): boolean
+  /** Makes sure there is a sign-out note, with its room, and answers what a sign-in that begins now remembers of it; nothing when it cannot be kept. */
+  reserve(): Pick<SignInRecord, 'mark' | 'outs'>
+  /** Writes back what this tab knows of the sign-out note and the storage has lost. For a page with a live session. */
+  keep(): void
+  /** Whether the person signed out of this very sign-in, in any tab. What ends a visit. */
+  signedOutOf(record: SignInRecord): boolean
+  /**
+   * Whether a page that starts, or wakes up, may no longer go on with this sign-in: signed out of, or the note that
+   * would say so is gone or another one. Such a page heard nothing: only the storage counts, and what it knew is dropped.
+   */
+  over(record: SignInRecord | undefined): boolean
   /** Whether the person is known not to have signed out of the app, in any tab and of any sign-in, since this one began. */
-  stayed(record: Pick<SignInRecord, 'id' | 'outs'>): boolean
+  stayed(record: SignInRecord): boolean
 }
 
 export function createAuthTabs(
@@ -184,7 +205,10 @@ export function createAuthTabs(
       hooks.onRotated(m.from, m.to, turn)
       caughtUp()
     } else if (typeof m.id !== 'string') return
-    else if (m.type === 'signed-out') hooks.onSignedOut(m.id)
+    else if (m.type === 'signed-out') {
+      heardOf(m.id)
+      hooks.onSignedOut(m.id)
+    }
     else if (m.type === 'renewed' && turn !== undefined && typeof m.token === 'string') {
       hooks.onRenewed(m.id, m.token, turn)
       caughtUp()
@@ -200,11 +224,41 @@ export function createAuthTabs(
     }
   })
 
-  /** The sign-out note: how often, and of which sign-ins last. */
-  const outs = (): { readonly count: number; readonly of: readonly string[] } | undefined => {
+  /** The sign-out note as this tab last knew it, with what it heard. */
+  let known: SignOutNote | undefined
+  const readNote = (): SignOutNote | undefined => {
     const note = readJson(storageOf('localStorage'), outKey)
-    if (!note || typeof note['count'] !== 'number' || !Array.isArray(note['of'])) return undefined
-    return { count: note['count'], of: note['of'].filter((id): id is string => typeof id === 'string') }
+    if (!note || typeof note['mark'] !== 'string' || typeof note['count'] !== 'number' || !Array.isArray(note['of'])) return undefined
+    return { mark: note['mark'], count: note['count'], of: note['of'].filter((id): id is string => typeof id === 'string') }
+  }
+  /** The stored note, and nothing this tab knows of it left out; undefined when there is none. */
+  const note = (): SignOutNote | undefined => {
+    const stored = readNote()
+    if (!stored) return undefined
+    known = known?.mark === stored.mark ? { ...stored, count: Math.max(stored.count, known.count), of: [...new Set([...stored.of, ...known.of])].slice(0, MAX_NOTED) } : stored
+    return known
+  }
+  const writeNote = (next: SignOutNote): boolean => {
+    known = next
+    return writeJson(storageOf('localStorage'), outKey, next, OUT_ROOM)
+  }
+  /** The note with one more sign-out. */
+  const withSignOut = (before: SignOutNote, ids: readonly string[]): SignOutNote => ({
+    mark: before.mark,
+    count: before.count + 1,
+    of: [...ids, ...before.of.filter((id) => !ids.includes(id))].slice(0, MAX_NOTED),
+  })
+  /** Another tab signed out and noted it; should the note have been lost since, this tab knows it still. */
+  const heardOf = (id: string): void => {
+    const before = note() ?? known
+    if (before && !before.of.includes(shortOf(id))) writeNote(withSignOut(before, [shortOf(id)]))
+    else keep()
+  }
+  const keep = (): void => {
+    if (!channel || hooks.off()) return
+    const stored = readNote()
+    const whole = note() ?? known
+    if (whole && (!stored || stored.count < whole.count || whole.of.some((id) => !stored.of.includes(id)))) writeNote(whole)
   }
   const turns = (): Record<string, unknown> => readJson(storageOf('localStorage'), turnsKey) ?? {}
   const turnOf = (id: string): number => {
@@ -225,7 +279,7 @@ export function createAuthTabs(
     stored() {
       const r = readJson(storageOf('sessionStorage'), recordKey)
       if (!r || typeof r['id'] !== 'string' || typeof r['turn'] !== 'number') return undefined
-      return { id: r['id'], turn: r['turn'], ...(typeof r['outs'] === 'number' ? { outs: r['outs'] } : {}), ...(typeof r['who'] === 'string' ? { who: r['who'] } : {}) }
+      return { id: r['id'], turn: r['turn'], ...(typeof r['mark'] === 'string' && typeof r['outs'] === 'number' ? { mark: r['mark'], outs: r['outs'] } : {}), ...(typeof r['who'] === 'string' ? { who: r['who'] } : {}) }
     },
     store: (record) => void writeJson(storageOf('sessionStorage'), recordKey, record),
     forget: () => drop(storageOf('sessionStorage'), recordKey),
@@ -260,30 +314,31 @@ export function createAuthTabs(
     },
     signedOut(record) {
       if (hooks.off()) return
-      const storage = storageOf('localStorage')
-      const before = outs()
-      const mine = record ? [shortOf(record.id)] : []
-      const note = { count: (before?.count ?? 0) + 1, of: [...mine, ...(before?.of ?? []).filter((id) => !mine.includes(id))].slice(0, MAX_NOTED) }
-      if (!writeJson(storage, outKey, note, OUT_ROOM)) {
-        // No room after all: the other note makes some; else this one goes, which says "signed out" to every sign-in it was kept for.
-        drop(storage, turnsKey)
-        if (!writeJson(storage, outKey, note, OUT_ROOM)) drop(storage, outKey)
+      const next = withSignOut(note() ?? known ?? { mark: randomHex(4), count: 0, of: [] }, record ? [shortOf(record.id)] : [])
+      if (!writeNote(next)) {
+        // No room after all: the other note makes some; else this one goes, and no page starts with a sign-in it was kept for.
+        drop(storageOf('localStorage'), turnsKey)
+        if (!writeNote(next)) drop(storageOf('localStorage'), outKey)
       }
       if (record) tell({ type: 'signed-out', id: record.id })
     },
     reserve() {
-      if (hooks.off()) return undefined
-      const note = outs()
-      if (note) return note.count
-      return writeJson(storageOf('localStorage'), outKey, { count: 0, of: [] }, OUT_ROOM) ? 0 : undefined
+      if (hooks.off()) return {}
+      const now = note() ?? { mark: randomHex(4), count: 0, of: [] }
+      return readNote() || writeNote(now) ? { mark: now.mark, outs: now.count } : {}
     },
-    ended(record) {
-      const note = outs()
-      return note ? note.of.includes(shortOf(record.id)) : record.outs !== undefined
+    keep,
+    signedOutOf: (record) => (note() ?? known)?.of.includes(shortOf(record.id)) === true,
+    over(record) {
+      known = undefined
+      const now = note()
+      if (!record) return false
+      if (now?.of.includes(shortOf(record.id))) return true
+      return record.mark !== undefined && now?.mark !== record.mark
     },
     stayed(record) {
-      const note = outs()
-      return note !== undefined && record.outs === note.count && !note.of.includes(shortOf(record.id))
+      const now = note()
+      return now !== undefined && now.mark === record.mark && now.count === record.outs && !now.of.includes(shortOf(record.id))
     },
   }
 }
