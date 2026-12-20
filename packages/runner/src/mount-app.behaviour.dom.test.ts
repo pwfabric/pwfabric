@@ -682,6 +682,27 @@ describe('the rows of a person who has left', () => {
     }
   })
 
+  it('a role taken at a renewal draws the page anew, without the rows it read; the same roles do not', async () => {
+    for (const files of [baseFiles(), layoutFiles()]) {
+      draws = []
+      const { b, say } = bridgeOf('ada')
+      b.session = { user: { id: 'ada', roles: ['editor', 'admin'] } }
+      const { inst } = await boot(files, { session: b as never })
+      await vi.waitFor(() => expect(draws.length).toBe(1))
+      rowsOf(0).set('salaries', [1])
+      const asked = fetched.length
+      b.session = { user: { id: 'ada', roles: ['admin', 'editor'] } }
+      say()
+      await new Promise((r) => setTimeout(r, 20))
+      expect([draws.filter((d) => d.kind === 'render').length, fetched.length]).toEqual([1, asked])
+      b.session = { user: { id: 'ada', roles: ['editor'] } }
+      say()
+      await vi.waitFor(() => expect(draws.filter((d) => d.kind === 'render').length).toBe(2))
+      expect([fetched.length > asked, (draws.at(-1)?.options['dataCache'] as Rows).get('salaries')]).toEqual([true, undefined])
+      inst.unmount()
+    }
+  })
+
   it('a page that cannot be had after the sign-out is an error the host hears of, not an empty page', async () => {
     const { b, say } = bridgeOf('ada')
     const onError = vi.fn()

@@ -57,7 +57,7 @@ import type { RouteChange, RouterHandle } from './router.js'
 import { authDeclarationNote, createAuthBridge, type AuthBridge } from './auth.js'
 import { accountUserFrom } from './apply-auth.js'
 import { createAccountController, hasDoor, type SignInMode } from './account-controller.js'
-import { authErrorCode, authMethodsOf, authStateOf } from './auth-state.js'
+import { authErrorCode, authMethodsOf, authStateOf, authUserOf } from './auth-state.js'
 import { applyShellDarkMode, shellDarkThemeVars, shellModePolicy, shellThemeVars } from './shell-theme.js'
 import { projectAppearanceRef } from './appearance-ref.js'
 import {
@@ -613,7 +613,11 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     if (appSession) return `app:${appSession.principal?.id ?? 'signed in'}`
     return issuersPerson()
   }
-  const issuersPerson = (): string => (bridge?.session ? `issuer:${bridge.session.user?.id ?? 'signed in'}` : '')
+  /** With the roles: a right given or taken is another page and other rows. */
+  const issuersPerson = (): string => {
+    const user = authUserOf({ bridgeSession: bridge?.session })
+    return user ? ['issuer', user.id || 'signed in', ...[...user.roles].sort()].join(':') : ''
+  }
 
   /** The ways in, for `__auth.methods` — decided once, like `door`. */
   const methods = authMethodsOf({ project, auth, bridge })
