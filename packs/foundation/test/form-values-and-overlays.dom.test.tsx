@@ -13,7 +13,7 @@ import { readFileSync, readdirSync } from 'node:fs'
 import { join, dirname } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { createRequire } from 'node:module'
-import { render, screen, cleanup, fireEvent } from '@testing-library/react'
+import { render, screen, cleanup, fireEvent, act } from '@testing-library/react'
 import { BehaviorSurfaceProvider } from '@pwfabric/runtime'
 import { FileDropzoneBlock } from '../atoms/blocks/form/file-dropzone/component.js'
 import { SliderBlock } from '../atoms/blocks/form/slider/component.js'
@@ -124,6 +124,18 @@ describe('file-dropzone includes dropped files', () => {
     const pdf = new File(['x'], 'cv.pdf', { type: 'application/pdf' })
     fireEvent.drop(screen.getByRole('button', { name: 'Avatar' }), { dataTransfer: { files: [pdf] } })
     expect(screen.getByRole('alert').textContent).toMatch(/cv\.pdf/)
+  })
+  it('a form reset clears the names and the refusals it shows, and says so', () => {
+    const { events } = mount(inForm(el(FileDropzoneBlock, 'fd', 'file-dropzone', { name: 'avatar', label: 'Avatar', accept: 'image/png', multiple: true })))
+    const zone = screen.getByRole('button', { name: 'Avatar' })
+    const files = [new File(['x'], 'me.png', { type: 'image/png' }), new File(['x'], 'cv.pdf', { type: 'application/pdf' })]
+    fireEvent.drop(zone, { dataTransfer: { files } })
+    expect(zone.textContent).toContain('me.png')
+    expect(screen.getByRole('alert').textContent).toContain('cv.pdf')
+    act(() => (document.querySelector('form') as HTMLFormElement).reset())
+    expect(zone.textContent).not.toContain('me.png')
+    expect(screen.queryByRole('alert')).toBeNull()
+    expect(events.filter((e) => e.type === 'input:change').at(-1)?.payload?.names).toEqual([])
   })
   it('names the accepted types in plain words, never the raw accept string', () => {
     mount(inForm(el(FileDropzoneBlock, 'fd', 'file-dropzone', { name: 'avatar', label: 'Avatar', accept: 'image/png,image/jpeg', maxSizeMb: 5 })))

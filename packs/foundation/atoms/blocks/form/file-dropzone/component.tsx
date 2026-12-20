@@ -65,18 +65,6 @@ function describeAccept(accept: string): string {
   return `${words.slice(0, -1).join(', ')} or ${words[words.length - 1]}`
 }
 
-/**
- * A FORM WRITE CARRIES NO FILES. A record write sends the record's declared
- * fields as JSON (data-protocol §4.1) and a File serialises to `{}`, so the
- * foundation form leaves file inputs out of its payload. A dropzone inside a
- * form still lets the visitor pick (and the page can show the names it
- * emits), but nothing reaches the record — the developer is told once, in the
- * console, instead of a silent `{}` in the stored row.
- */
-let warnedInForm = false
-export const FILE_IN_FORM_WARNING =
-  'file-dropzone: a file inside a form goes with the write — a record with no file field refuses it before sending (a validation failure naming this field), so the save fails rather than drop the file. Keep the dropzone out of forms whose record has no file field.'
-
 export const FileDropzoneBlock: BlockComponent = ({ props, block, context }) => {
   const { emit } = useSurfaceEvents()
   const surfaceId = useSurfaceId()
@@ -92,14 +80,31 @@ export const FileDropzoneBlock: BlockComponent = ({ props, block, context }) => 
   const [fileNames, setFileNames] = React.useState<string[]>([])
   const [rejected, setRejected] = React.useState<string[]>([])
   const inputRef = React.useRef<HTMLInputElement | null>(null)
+
+  const report = (names: string[]): void => {
+    setFileNames(names)
+    emit({
+      type: SURFACE_EVENTS.INPUT_CHANGE,
+      surfaceId,
+      blockId: block.id,
+      payload: { value: names, names, inputId: block.id, name },
+    })
+  }
+
+  // A form reset (its reset button, or form.resetWhen) empties the file input;
+  // the names and the refusals drawn here are React's, so they go with it.
+  const onResetRef = React.useRef((): void => {})
+  onResetRef.current = () => {
+    setRejected([])
+    if (fileNames.length > 0) report([])
+  }
   React.useEffect(() => {
-    // A dropzone with no name sends nothing with the write, so there is nothing to warn about.
-    if (warnedInForm || inert || !(inputRef.current?.name ?? '')) return
-    if (inputRef.current?.closest('form')) {
-      warnedInForm = true
-      console.warn(FILE_IN_FORM_WARNING)
-    }
-  }, [inert])
+    const form = inputRef.current?.form
+    if (!form) return
+    const onReset = (): void => onResetRef.current()
+    form.addEventListener('reset', onReset)
+    return () => form.removeEventListener('reset', onReset)
+  }, [])
 
   /** Does the file match the `accept` list (".png", "image/*", "image/png")? */
   const accepts = (f: File): boolean => {
@@ -146,14 +151,7 @@ export const FileDropzoneBlock: BlockComponent = ({ props, block, context }) => 
     })
     attach(good)
     setRejected(bad)
-    const names = good.map((f) => f.name)
-    setFileNames(names)
-    emit({
-      type: SURFACE_EVENTS.INPUT_CHANGE,
-      surfaceId,
-      blockId: block.id,
-      payload: { value: names, names, inputId: block.id, name },
-    })
+    report(good.map((f) => f.name))
   }
 
   const openPicker = (): void => {

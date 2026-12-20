@@ -6,7 +6,7 @@ import { describe, it, expect, afterEach, vi } from 'vitest'
 import * as React from 'react'
 import { render, screen, cleanup } from '@testing-library/react'
 import { BehaviorSurfaceProvider } from '@pwfabric/runtime'
-import { FileDropzoneBlock, FILE_IN_FORM_WARNING } from '../atoms/blocks/form/file-dropzone/component.js'
+import { FileDropzoneBlock } from '../atoms/blocks/form/file-dropzone/component.js'
 import { applied } from '../../test-support/applied-props.js'
 
 afterEach(() => {
@@ -32,6 +32,6 @@ describe('file-dropzone', () => {
         {el(FileDropzoneBlock, 'dz', 'file-dropzone', { name: '', label: '' })}
       </form>
     )
-    expect(warn.mock.calls.filter((c) => c[0] === FILE_IN_FORM_WARNING).length).toBe(0)
+    expect(warn).not.toHaveBeenCalled()
   })
 })

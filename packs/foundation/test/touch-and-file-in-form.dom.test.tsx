@@ -1,14 +1,14 @@
 /**
  * Shared pass 3: the widgets form family on a phone (tag-input ×, the
  * rich-text toolbar, the slider are real 44px boxes) and the file-dropzone
- * inside a form (left out of the payload until engine 3.0, the developer is
- * warned once).
+ * inside a form (nothing in the payload until a file is picked; no console
+ * warning, since the block cannot know what the form's source takes).
  */
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import * as React from 'react'
 import { render, screen, cleanup } from '@testing-library/react'
 import { BehaviorSurfaceProvider } from '@pwfabric/runtime'
-import { FileDropzoneBlock, FILE_IN_FORM_WARNING } from '../atoms/blocks/form/file-dropzone/component.js'
+import { FileDropzoneBlock } from '../atoms/blocks/form/file-dropzone/component.js'
 import { FormBlock, collectFormValues } from '../atoms/blocks/form/form/component.js'
 import { applied } from '../../test-support/applied-props.js'
 
@@ -37,7 +37,7 @@ const phoneRule = (attr: string): boolean =>
   new RegExp(`@media \\(max-width: 640px\\), \\(pointer: coarse\\) \\{[^@]*\\[${attr}\\][^}]*height: 44px`).test(css())
 
 describe('file-dropzone inside a form', () => {
-  it('is left out of the payload and warns the developer once', () => {
+  it('adds nothing until a file is picked, and does not warn', () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
     mount(
       el(FormBlock, 'f', 'form', { submitLabel: 'Save' }, [
@@ -48,7 +48,6 @@ describe('file-dropzone inside a form', () => {
     const form = document.querySelector('form') as HTMLFormElement
     expect(form.querySelectorAll('input[type=file]').length).toBe(2)
     expect(collectFormValues(form)).toEqual({})
-    const calls = warn.mock.calls.filter((c) => c[0] === FILE_IN_FORM_WARNING)
-    expect(calls.length).toBe(1)
+    expect(warn).not.toHaveBeenCalled()
   })
 })

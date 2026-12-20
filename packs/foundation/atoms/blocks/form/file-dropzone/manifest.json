@@ -19,12 +19,12 @@
       "feedback.toast"
     ],
     "antiPatterns": [
-      "Inside a bound form whose record has no file field — the write is refused before sending (validation, naming this field) and the dropzone warns in the console; do not promise the file is kept",
+      "Inside a bound form whose record has no file field — the write is refused before sending (a validation failure naming this field); do not promise the file is kept",
       "Single short text value — use form.input",
       "Choosing from existing items — use form.select",
       "Boolean consent — use form.checkbox"
     ],
-    "implementation": "A record write carries the record's fields as JSON, not files (data-protocol §4.1): the foundation form posts JSON, a File serialises to {}, so the form LEAVES FILE FIELDS OUT of its payload and a dropzone placed inside a form logs a one-time console warning for the developer. The picked file names are emitted on input:change (payload.names), so a page may show them, but nothing reaches the record. Keep the dropzone out of bound forms (settings, sign-up), or say on the page that the file is not kept.\n\nFurther use cases:\n- Media asset upload in a content editor that sends the file itself"
+    "implementation": "Inside a form the picked file goes with the write under the field's name. A source that takes files receives it; one whose record has no file field refuses the write before sending (a validation failure naming the field), so a file is never dropped without a word. The picked file names are emitted on input:change (payload.names), so a page may show them. A form reset clears the picked files, their names and any refusal.\n\nFurther use cases:\n- Media asset upload in a content editor that sends the file itself"
   },
   "definition": {
     "props": [
