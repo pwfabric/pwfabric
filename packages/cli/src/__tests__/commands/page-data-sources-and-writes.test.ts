@@ -1,0 +1,47 @@
+/** SOURCE_CYCLE and ON_SUCCESS_NOT_RUN (5.2): what a page declares and the runtime never does. */
+import { describe, expect, it } from 'vitest'
+import { checkPageData } from '../../commands/lib/page-data.js'
+
+const path = 'app/surfaces/home.receipt.json'
+const page = (drawn: unknown) => [{ path, drawn }]
+const reading = (id: string, value: string, more: Record<string, unknown> = {}) => ({ id, kind: 'entity', entityType: 'X', query: { filter: { field: 'id', operator: 'in', value } }, ...more })
+const sources = (...dataSources: unknown[]) => page({ blocks: [], capabilities: [{ capability: 'platform/persistence', config: { dataSources } }] })
+
+describe('SOURCE_CYCLE', () => {
+  it('names a circle once, however long, and a source that reads itself', () => {
+    const issues = checkPageData(
+      sources(reading('a', "{{pluck(b, 'id')}}"), reading('b', "{{pluck(c, 'id')}}"), { id: 'c', kind: 'entity', entityType: 'X', aggregate: { fn: 'count', filter: { field: 'x', operator: 'eq', value: '{{first(a).id}}' } } }, reading('me2', "{{pluck(me2, 'id')}}"))
+    )
+    expect(issues.map((i) => [i.code, i.severity])).toEqual([['SOURCE_CYCLE', 'error'], ['SOURCE_CYCLE', 'error']])
+    expect(issues[0]!.message).toContain('a → b → c → a')
+    expect(issues[1]!.message).toContain('me2 → me2')
+  })
+  it('a chain, a source outside the circle that reads it, a string, a helper and a state key are no circle of their own', () => {
+    expect(checkPageData(sources(reading('a', "{{pluck(b, 'id')}}"), reading('b', "{{state.a || 'a' || a('x')}}")))).toEqual([])
+    expect(checkPageData(sources(reading('x', "{{pluck(a, 'id')}}"), reading('a', "{{pluck(b, 'id')}}"), reading('b', "{{pluck(a, 'id')}}")))).toHaveLength(1)
+  })
+})
+
+describe('ON_SUCCESS_NOT_RUN', () => {
+  const write = (onSuccess: unknown[]) => ({ type: 'write', sourceId: 'orders', op: 'create', onSuccess })
+  it('finds it in a form binding, a block\'s action, a capability action and a behavior', () => {
+    const issues = checkPageData(
+      page({
+        blocks: [
+          { id: 'buy', type: 'button', props: { action: [write([{ type: 'setState', key: 'k', value: 1 }, write([])])] } },
+          { id: 'pay', type: 'button', props: { action: { type: 'capability', capability: 'pay', action: 'start', onSuccess: [{ type: 'capability', capability: 'pay', action: 'end' }] } } },
+        ],
+        capabilities: [
+          { capability: 'platform/entities', config: { formBindings: [{ formId: 'order', sourceId: 'orders', onSuccess: [write([]), { type: 'auth:signOut' }] }] } },
+          { capability: 'platform/persistence', config: { behaviors: [{ id: 'x', trigger: { event: 'block:click' }, actions: [write([write([])])] }] } },
+        ],
+      })
+    )
+    expect(issues.map((i) => i.code)).toEqual(Array(5).fill('ON_SUCCESS_NOT_RUN'))
+    const all = issues.map((i) => i.message).join('\n')
+    for (const part of ['form binding of "order" names a "write"', 'form binding of "order" names a "auth:signOut"', 'block "buy"', '"pay.start" (block "pay") names a "capability"', 'a behavior']) expect(all).toContain(part)
+  })
+  it('says nothing of the actions that run', () => {
+    expect(checkPageData(page({ blocks: [{ id: 'b', type: 'button', props: { action: write([{ type: 'navigate', url: '/thanks' }, { type: 'refreshAll' }]) } }] }))).toEqual([])
+  })
+})

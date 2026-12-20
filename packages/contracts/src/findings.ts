@@ -133,6 +133,7 @@ export const FINDING_LIST: Readonly<Record<FindingRange, readonly FindingEntry[]
     [3004, 'ENDPOINT_NAMES_SOURCE'],
     [3005, 'FIELD_UNKNOWN'],
     [3006, 'STATUS_KEY_UNKNOWN'],
+    [3007, 'SOURCE_CYCLE'],
     // The app's records
     [3101, 'ENTITY_INVALID'],
     [3102, 'ENTITY_UNDECLARED'],
@@ -220,6 +221,7 @@ export const FINDING_LIST: Readonly<Record<FindingRange, readonly FindingEntry[]
     // Forms
     [6301, 'FORM_FIELD_DUPLICATE'],
     [6302, 'PATTERN_INVALID'],
+    [6303, 'ON_SUCCESS_NOT_RUN'],
     // Capabilities
     [6401, 'CAPABILITY_INVALID'],
     [6402, 'CAPABILITY_NAMESPACE_INVALID'],

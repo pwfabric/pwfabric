@@ -10,6 +10,11 @@
  *  - FORM_FIELD_DUPLICATE (warning): two fields of one name inside one form.
  *    Both stay mounted and both are sent (a field hidden by `visibleWhen`
  *    too), and a hidden `required` one stops the form out of sight.
+ *  - SOURCE_CYCLE (error): sources whose queries read each other in a circle.
+ *    Each waits for the other's rows, so none can be asked.
+ *  - ON_SUCCESS_NOT_RUN (warning): an `onSuccess` names an action that is
+ *    never run there: a `write` or an `auth:*` action, and a `capability`
+ *    action in a capability's own (data-protocol §1.2, §1.3, §4).
  *
  * A finding the layout gives every page is reported once.
  */
@@ -17,6 +22,8 @@ import type { PackIssue } from '@pwfabric/pack'
 
 export const ENDPOINT_NAMES_SOURCE = 'ENDPOINT_NAMES_SOURCE'
 export const FORM_FIELD_DUPLICATE = 'FORM_FIELD_DUPLICATE'
+export const SOURCE_CYCLE = 'SOURCE_CYCLE'
+export const ON_SUCCESS_NOT_RUN = 'ON_SUCCESS_NOT_RUN'
 
 type Rec = Record<string, unknown>
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -79,6 +86,87 @@ export function checkEndpointExpressions(page: PageForData): PackIssue[] {
       })
     }
   }
+  return issues
+}
+
+/** Every string inside a value. */
+function stringsIn(value: unknown): string[] {
+  if (typeof value === 'string') return [value]
+  if (Array.isArray(value)) return value.flatMap(stringsIn)
+  return isRec(value) ? Object.values(value).flatMap(stringsIn) : []
+}
+
+/** SOURCE_CYCLE for one drawn page: each circle once. */
+export function checkSourceCycles(page: PageForData): PackIssue[] {
+  const receipt = page.drawn
+  if (!isRec(receipt)) return []
+  const reads = new Map<string, string[]>()
+  for (const config of configsOf(receipt, 'persistence')) {
+    for (const s of Array.isArray(config['dataSources']) ? config['dataSources'] : []) {
+      if (!isRec(s) || typeof s['id'] !== 'string' || s['kind'] === 'state') continue
+      const texts = stringsIn([s['query'], isRec(s['aggregate']) ? s['aggregate']['filter'] : undefined])
+      reads.set(s['id'], texts.flatMap((t) => [...t.matchAll(EXPRESSION)].flatMap((m) => rootNamesOf(m[1] ?? ''))))
+    }
+  }
+  const issues: PackIssue[] = []
+  const told = new Set<string>()
+  for (const id of reads.keys()) {
+    const seen = new Set<string>()
+    const paths = [[id]]
+    for (let path = paths.shift(); path; path = paths.shift()) {
+      for (const next of reads.get(path[path.length - 1] as string) ?? []) {
+        if (next === id) {
+          const key = [...path].sort().join('\n')
+          if (told.has(key)) continue
+          told.add(key)
+          issues.push({
+            severity: 'error',
+            code: SOURCE_CYCLE,
+            path: page.path,
+            message: `data sources read each other in a circle (${[...path, id].join(' → ')}): each waits for the rows of the other, so none is ever asked. Take one of the reads out`,
+          })
+        } else if (next !== 'state' && next !== 'me' && reads.has(next) && !seen.has(next)) {
+          seen.add(next)
+          paths.push([...path, next])
+        }
+      }
+    }
+  }
+  return issues
+}
+
+/** ON_SUCCESS_NOT_RUN for one drawn page: in every `write` and `capability` action, and every form binding. */
+export function checkOnSuccess(page: PageForData): PackIssue[] {
+  const receipt = page.drawn
+  if (!isRec(receipt)) return []
+  const issues: PackIssue[] = []
+  const judge = (actions: unknown, owner: string, capability: boolean): void => {
+    for (const action of Array.isArray(actions) ? actions : []) {
+      const type = isRec(action) && typeof action['type'] === 'string' ? action['type'] : ''
+      if (type !== 'write' && !type.startsWith('auth:') && !(capability && type === 'capability')) continue
+      issues.push({
+        severity: 'warning',
+        code: ON_SUCCESS_NOT_RUN,
+        path: page.path,
+        message:
+          `the onSuccess of ${owner} names a "${type}" action, which is not run there, so nothing happens. ` +
+          (type === 'write' ? 'Write one record: put what belongs together in it, or let the visitor fire the second write' : 'Let the visitor fire it, from a block of its own'),
+      })
+    }
+  }
+  for (const config of configsOf(receipt, 'entities')) {
+    for (const b of Array.isArray(config['formBindings']) ? config['formBindings'] : []) if (isRec(b)) judge(b['onSuccess'], `the form binding of "${String(b['formId'] ?? '')}"`, false)
+  }
+  const visit = (value: unknown, at: string): void => {
+    if (Array.isArray(value)) return value.forEach((v) => visit(v, at))
+    if (!isRec(value)) return
+    const here = typeof value['id'] === 'string' && typeof value['type'] === 'string' && isRec(value['props']) ? `block "${value['id']}"` : at
+    if (value['type'] === 'write') judge(value['onSuccess'], `the write to "${String(value['sourceId'] ?? '')}" (${here})`, false)
+    if (value['type'] === 'capability' && typeof value['action'] === 'string') judge(value['onSuccess'], `the action "${String(value['capability'] ?? '')}.${value['action']}" (${here})`, true)
+    for (const v of Object.values(value)) visit(v, here)
+  }
+  visit(receipt['blocks'], 'the page')
+  for (const config of configsOf(receipt, 'persistence')) visit(config['behaviors'], 'a behavior')
   return issues
 }
 
@@ -156,12 +244,12 @@ export function checkFormFields(page: PageForData): PackIssue[] {
   return issues
 }
 
-/** Both checks over every page, a finding the layout gives every page reported once. */
+/** These checks over every page, a finding the layout gives every page reported once. */
 export function checkPageData(pages: readonly PageForData[]): PackIssue[] {
   const seen = new Set<string>()
   const out: PackIssue[] = []
   for (const page of pages) {
-    for (const issue of [...checkEndpointExpressions(page), ...checkFormFields(page)]) {
+    for (const issue of [...checkEndpointExpressions(page), ...checkSourceCycles(page), ...checkFormFields(page), ...checkOnSuccess(page)]) {
       const key = `${issue.code}\n${issue.message}`
       if (seen.has(key)) continue
       seen.add(key)

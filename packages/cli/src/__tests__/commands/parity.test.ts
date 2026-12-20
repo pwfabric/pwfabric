@@ -104,6 +104,7 @@ describe('pwf validate and pwf build agree', () => {
   const WARNED: [string, Plant][] = [
     ['AUTH_NO_WAY_IN', (root) => write(root, 'app/definitions/auth.json', { required: true })],
     ['ENDPOINT_NAMES_SOURCE', sources({ id: 'user', kind: 'rest', endpoint: 'https://api.example.com/u' }, { id: 'posts', kind: 'rest', endpoint: 'https://api.example.com/{{user.id}}' })],
+    ['ON_SUCCESS_NOT_RUN', edit(HOME, (r) => void (r.capabilities = [{ capability: 'platform/entities', config: { formBindings: [{ formId: 'f', onSuccess: [{ type: 'write', sourceId: 's', op: 'create' }] }] } }]))],
     ['ERROR_BOUND_AS_TEXT', edit(HOME, (r) => r.blocks.push({ id: 'e', type: 'text', props: { content: '{{__errors.user}}' } }))],
     [
       'FORM_FIELD_DUPLICATE',

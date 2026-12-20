@@ -143,7 +143,11 @@ writes (2.2's message).
 ENDPOINT_NAMES_SOURCE (warning): a rest source's endpoint reads another data
 source; an endpoint's expressions see page state (state.*) only, so the address
 resolves to nothing. FORM_FIELD_DUPLICATE (warning): two fields of one name in
-one form; both are sent, and a hidden required one blocks the form. RUNTIME_CONTRACT_EXCLUDED (error): the app or a pinned
+one form; both are sent, and a hidden required one blocks the form.
+SOURCE_CYCLE (error): data sources whose queries read each other in a circle;
+each waits for the other's rows, so none is ever asked. ON_SUCCESS_NOT_RUN
+(warning): an onSuccess names a write or an auth:* action (or, in a capability
+action's own, a capability action), which is not run there. RUNTIME_CONTRACT_EXCLUDED (error): the app or a pinned
 pack declares a runtime contract this engine does not implement (another
 major, or a minor above the engine's); \`pwf build\` refuses it too.
 ENGINE_RANGE_EXCLUDED (error): the same for a folder with no runtime that
