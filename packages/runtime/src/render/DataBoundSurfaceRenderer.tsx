@@ -724,7 +724,9 @@ function useSurfaceData(
    */
   signedIn?: SessionKnown,
   /** The page this surface is; a change resets the page's state (see below). */
-  pageKey?: string
+  pageKey?: string,
+  /** The host has not said yet what the page was opened with: nothing is asked (`holdData`). */
+  hold = false
 ): SurfaceDataResult {
   const meRef = React.useRef(me)
   meRef.current = me
@@ -1313,6 +1315,9 @@ function useSurfaceData(
 
   // ---- Initial fetch + refetch of the sources whose request changed ----
   React.useEffect(() => {
+    // The address and the session arrive in the host's next render; asked now,
+    // each source that reads them would be asked for an empty key first.
+    if (hold) return
     const sources = dataSources ?? []
     const present = new Set(sources.map((s) => s.id))
     for (const id of Object.keys(requestKeysRef.current)) {
@@ -1332,7 +1337,7 @@ function useSurfaceData(
     // settled — unless a fetch is still in flight, as on a hydrated page whose
     // visitor becomes known before its rows arrive; that fetch settles it.
     else if (controllersRef.current.size === 0) setInitialLoaded(true)
-  }, [dataSources, surfaceState, me, signedIn, sourceData, fetchSources, dataService])
+  }, [dataSources, surfaceState, me, signedIn, sourceData, fetchSources, dataService, hold])
 
   // ---- Unmount: abort what is in flight, forget what was fetched ----
   // Forgetting matters under StrictMode's mount → unmount → mount: the second
@@ -1788,7 +1793,8 @@ function DataBoundInner({
       locale,
       authState.user,
       auth ? (authState.pending === true ? 'pending' : authState.signedIn) : undefined,
-      (rendererProps as { pageKey?: string }).pageKey
+      (rendererProps as { pageKey?: string }).pageKey,
+      (rendererProps as { holdData?: boolean }).holdData === true
     )
   const pageScope = React.useMemo<Record<string, unknown>>(
     () => ({ ...pageData, __auth: authState, me: authState.user }),

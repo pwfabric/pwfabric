@@ -430,6 +430,14 @@ export interface DataBoundSurfaceRendererProps extends Omit<SurfaceRendererProps
    */
   readonly dataCache?: SurfaceDataCache
   /**
+   * Ask for nothing yet: every fetched source stays as its first frame draws
+   * it, until a later render of the same mount without this member. For a host
+   * that draws a first frame before it can say what the page was opened with
+   * (its address, its session): the one data pass then reads the state those
+   * seeded (data-protocol §1.1).
+   */
+  readonly holdData?: boolean
+  /**
    * How the host writes an in-app link (`/session?id=4` → `#/session?id=4`).
    * A host rewrites the links it can read before render; a link whose page is
    * an expression (`href: "{{item.url}}"`) it leaves as written, and the

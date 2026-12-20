@@ -221,6 +221,21 @@ describe('address seed applied after hydration', () => {
     expect(addr.notFound).not.toHaveBeenCalled()
   })
 
+  it('a held first render asks for nothing; the update asks once, for the seeded id', async () => {
+    const facade = entityFacade()
+    const draw = (id: string, more: Record<string, unknown>): React.ReactElement => (
+      <DataBoundSurfaceRenderer surface={surface(id)} components={components} entityFacade={facade as never} loadingStrategy="immediate" {...more} />
+    )
+    // The page's own default would be asked for first.
+    const { rerender } = render(draw('soup', { holdData: true }))
+    await act(async () => {})
+    expect(facade.resolveBinding).not.toHaveBeenCalled()
+    expect(screen.getByTestId('t').textContent).toBe('|idle=false|loading=true')
+    await act(async () => rerender(draw('cake', { address: memoryAddress('id=cake') })))
+    await waitFor(() => expect(screen.getByTestId('t').textContent).toMatch(/^Cake\|/))
+    expect(facade.resolveBinding).toHaveBeenCalledTimes(1)
+  })
+
   it('no address during hydration: notFound NOT called, reported flag clear — fires on real address when record missing', async () => {
     // A source with no matching records — genuinely missing.
     const facade = {

@@ -566,10 +566,13 @@ describe('an app that owns the page', () => {
     expect(draws[0]?.options['hydrate']).toBe(true)
     expect(draws[0]?.options['address']).toBeUndefined()
     expect(draws[0]?.options['viewport']).toBe('xs')
+    // The data waits for the address and the session, which the update brings.
+    expect(draws[0]?.options['holdData']).toBe(true)
     ;(draws[0]?.options['onHydrated'] as () => void)()
     await vi.waitFor(() => expect(draws.length).toBe(2))
     expect(draws[1]?.kind).toBe('update')
     expect(typeof (draws[1]?.options['address'] as { query?: unknown }).query).toBe('function')
+    expect(draws[1]?.options['holdData']).toBeUndefined()
   })
 
   it('a frame that is not the page being drawn is replaced, not hydrated', async () => {

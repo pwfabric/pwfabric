@@ -1356,6 +1356,12 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
         // drop the HTML and draw the page again).
         onHydrated: () => {
           void handle.then((h) => {
+        // THE ADDRESS FIRST, THEN THE DATA (data-protocol §1.1). This render
+        // knows no address and no session, so it asks for nothing: the update
+        // below seeds both and the page's one data pass reads them. Asked here,
+        // a list filtered by `?id=` was fetched for an empty id and then again,
+        // and a record source got its 404 first.
+        holdData: true,
             const update = (h as { update?: (o: Record<string, unknown>) => void } | null)?.update
             if (current?.handle !== handle || typeof update !== 'function') return
             update({ ...options, surface })

@@ -118,6 +118,8 @@ export interface EmbedOptions {
   readonly dataServiceConfig?: DataServiceConfig
   readonly loadingStrategy?: 'gate' | 'immediate'
   readonly dataCache?: SurfaceDataCache
+  /** See DataBoundSurfaceRendererProps — ask for no source until a later render without this. */
+  readonly holdData?: boolean
   /** How the host writes an in-app link whose page was an expression; see the runtime's render/links.ts. */
   readonly linkHref?: LinkHref
   /** A `navigate` action offered to the host first; `true` means it followed it (the runner's router). */
@@ -215,6 +217,7 @@ function passthrough(options?: EmbedOptions): Partial<RenderCoreOptions> {
     ...(o.components !== undefined ? { components: o.components } : {}),
     ...(o.loadingStrategy !== undefined ? { loadingStrategy: o.loadingStrategy } : {}),
     ...(o.dataCache !== undefined ? { dataCache: o.dataCache } : {}),
+    ...(o.holdData !== undefined ? { holdData: o.holdData } : {}),
     ...(o.linkHref !== undefined ? { linkHref: o.linkHref } : {}),
     ...(o.onNavigateAction !== undefined ? { onNavigateAction: o.onNavigateAction } : {}),
     ...(o.onTitle !== undefined ? { onTitle: o.onTitle } : {}),
