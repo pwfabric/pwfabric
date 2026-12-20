@@ -29,6 +29,7 @@ import { useDynamicBlocks } from './dynamic-artifact-context.js'
 import { readableUrl, urlSchemeOf, type LinkHref } from './links.js'
 import { endpointMissingPathValue, resolveEndpoint, withAggregateFilter } from './endpoint.js'
 import { queryAsksForNothing, resolveQueryState } from './query-state.js'
+import { sourceCycle, sourceDeps, warnSourceCycle } from './source-deps.js'
 import { dataSourceCacheKey, type SurfaceDataCache } from './data-cache.js'
 import { DataCapabilityProvider, useDataService } from '../data/DataCapabilityProvider.js'
 import type {
@@ -379,12 +380,13 @@ interface SourceData {
 function restEndpointOf(
   source: SurfaceDataSourceDefinition,
   state: Readonly<Record<string, unknown>>,
-  me?: unknown
+  me?: unknown,
+  rows?: Readonly<Record<string, unknown>>
 ): string {
   const endpoint = resolveEndpoint(source.endpoint as string, state)
   const filter = source.aggregate?.filter
   if (filter === undefined) return endpoint
-  return withAggregateFilter(endpoint, resolveQueryState(filter, state, me))
+  return withAggregateFilter(endpoint, resolveQueryState(filter, state, me, rows))
 }
 
 /**
@@ -394,7 +396,9 @@ function restEndpointOf(
 function mapSurfaceSourceToDefinition(
   source: SurfaceDataSourceDefinition,
   currentState: Record<string, unknown>,
-  me?: unknown
+  me?: unknown,
+  /** The rows of the sources it reads, by id (source-deps.ts). */
+  rows?: Readonly<Record<string, unknown>>
 ): DataSourceDefinition | null {
   switch (source.kind) {
     case 'static':
@@ -405,7 +409,7 @@ function mapSurfaceSourceToDefinition(
         // A static source's query was dropped here, so its rows were bound
         // unsorted and unfiltered. Resolved like a rest source's.
         ...(source.query
-          ? { query: resolveQueryState(source.query, currentState, me) as EntityQuery }
+          ? { query: resolveQueryState(source.query, currentState, me, rows) as EntityQuery }
           : {}),
       }
     case 'state':
@@ -415,7 +419,7 @@ function mapSurfaceSourceToDefinition(
       if (!source.endpoint) return null
       // `{{state.x}}` placeholders resolve against current state, each value
       // URL-encoded in a mixed endpoint — see resolveEndpoint for why.
-      const endpoint = restEndpointOf(source, currentState, me)
+      const endpoint = restEndpointOf(source, currentState, me, rows)
       return {
         id: source.id,
         kind: 'rest' as const,
@@ -437,7 +441,7 @@ function mapSurfaceSourceToDefinition(
         // here. Resolved the same way, applied by the data service after the
         // fetch.
         ...(source.query
-          ? { query: resolveQueryState(source.query, currentState, me) as EntityQuery }
+          ? { query: resolveQueryState(source.query, currentState, me, rows) as EntityQuery }
           : {}),
       }
     }
@@ -576,79 +580,31 @@ function settledWithoutRequest(
  * source whose query asks for no record (an empty record key, query-state.ts).
  */
 function isIdleSource(source: SurfaceDataSourceDefinition, state: Readonly<Record<string, unknown>>, me?: unknown, scope?: QueryScope): boolean {
+  if (scope?.circular) return true
   if (source.kind === 'rest' && Boolean(source.endpoint) && endpointMissingPathValue(source.endpoint as string, state)) {
     return true
   }
+  // A number over the rows another source showed: over none of them, there is nothing to ask.
+  if (scope && source.aggregate) return queryAsksForNothing(source.aggregate, state, false, me, scope.data)
   return (
-    (source.kind === 'rest' || source.kind === 'entity') &&
+    (source.kind === 'rest' || source.kind === 'entity' || (source.kind === 'static' && scope !== undefined)) &&
     source.aggregate === undefined &&
     queryAsksForNothing(source.query, state, source.notFoundWhenEmpty === true, me, scope?.data)
   )
 }
 
-/**
- * A QUERY THAT READS OTHER SOURCES.
- *
- * A value of a source's `query` may name another source of the page
- * (`{{pluck(ann, 'id')}}`): the likes of the announcements on show, not of every
- * announcement. Such a source WAITS (no request) until each source it reads has
- * settled, then asks with their rows, and asks again when they change. The ids
- * are found in the expressions with the quoted text removed; a cycle (A reads
- * B, B reads A) waits for nothing.
- */
+/** What a source that reads other sources (source-deps.ts) can ask with. */
 interface QueryScope {
   /** Every source read has settled. */
   readonly ready: boolean
   /** The rows of the sources read, by id. */
   readonly data: Readonly<Record<string, unknown>>
+  /** It reads itself through a circle: it asks for nothing. */
+  readonly circular?: true
 }
-
-const depsMemo = new WeakMap<object, { all: readonly SurfaceDataSourceDefinition[]; deps: readonly string[] }>()
-
-function expressionsIn(value: unknown, out: string[]): void {
-  if (typeof value === 'string') {
-    for (const m of value.matchAll(/\{\{([^{}]+)\}\}/g)) if (m[1] !== undefined) out.push(m[1].replace(/'[^']*'|"[^"]*"/g, "''"))
-  } else if (Array.isArray(value)) value.forEach((v) => expressionsIn(v, out))
-  else if (value && typeof value === 'object') Object.values(value as Record<string, unknown>).forEach((v) => expressionsIn(v, out))
-}
-
-function directDeps(source: SurfaceDataSourceDefinition, all: readonly SurfaceDataSourceDefinition[]): string[] {
-  if (!source.query || (source.kind !== 'entity' && source.kind !== 'rest')) return []
-  const exprs: string[] = []
-  expressionsIn(source.query, exprs)
-  if (exprs.length === 0) return []
-  return all
-    .filter((o) => o.id !== source.id && /^[A-Za-z_][\w]*$/.test(o.id))
-    .filter((o) => exprs.some((e) => new RegExp(`(?<![\\w$.])${o.id}(?![\\w$])`).test(e)))
-    .map((o) => o.id)
-}
-
-/** The ids of the sources `source`'s query reads ([] for a cycle). */
-export function sourceDeps(source: SurfaceDataSourceDefinition, all: readonly SurfaceDataSourceDefinition[] | undefined): readonly string[] {
-  if (!all) return []
-  const hit = depsMemo.get(source)
-  if (hit && hit.all === all) return hit.deps
-  const byId = new Map(all.map((s) => [s.id, s]))
-  const direct = directDeps(source, all)
-  // a cycle: the source is reachable from what it reads
-  const seen = new Set<string>()
-  const stack = [...direct]
-  let cyclic = false
-  while (stack.length > 0 && !cyclic) {
-    const id = stack.pop() as string
-    if (id === source.id) {
-      cyclic = true
-      break
-    }
-    if (seen.has(id)) continue
-    seen.add(id)
-    const next = byId.get(id)
-    if (next) stack.push(...directDeps(next, all))
-  }
-  const deps = cyclic ? [] : direct
-  depsMemo.set(source, { all, deps })
-  return deps
-}
+/** Ends the request key of a source that waits for the ones it reads. */
+const AWAITING_SOURCES = '|awaiting-sources'
+const CIRCULAR: QueryScope = { ready: true, data: {}, circular: true }
 
 /**
  * EVERYTHING THAT DECIDES WHAT A SOURCE FETCHES, AS ONE STRING.
@@ -672,7 +628,7 @@ function requestKeyOf(
   scope?: QueryScope
 ): string {
   const def = definitionJson(source)
-  if (scope && !scope.ready) return `${def}|awaiting-sources`
+  if (scope && !scope.ready) return `${def}${AWAITING_SOURCES}`
   if (isIdleSource(source, state, me, scope)) return `${def}|idle`
   if (isRefusedWithoutSession(source, signedIn)) return `${def}|unauthenticated`
   if (awaitsSession(source, signedIn)) return `${def}|awaiting-session`
@@ -680,20 +636,20 @@ function requestKeyOf(
     case 'rest': {
       if (!source.endpoint) return def
       const query = source.query ? safeJson(resolveQueryState(source.query, state, me, scope?.data)) : ''
-      return `${def}|${restEndpointOf(source, state, me)}|${query}`
+      return `${def}|${restEndpointOf(source, state, me, scope?.data)}|${query}`
     }
     case 'entity': {
       const query = source.query ? safeJson(resolveQueryState(source.query, state, me, scope?.data)) : ''
       // The resolved aggregate too: a counter whose filter reads
       // `{{state.status}}` must ask again when the status changes.
-      const aggregate = source.aggregate ? safeJson(resolveQueryState(source.aggregate, state, me)) : ''
+      const aggregate = source.aggregate ? safeJson(resolveQueryState(source.aggregate, state, me, scope?.data)) : ''
       return `${def}|${query}|${aggregate}`
     }
     case 'state':
       return `${def}|${safeJson(state[source.id])}`
     case 'static':
       // A query reading `{{state.x}}` re-applies when x changes.
-      return source.query ? `${def}|${safeJson(resolveQueryState(source.query, state, me))}` : def
+      return source.query ? `${def}|${safeJson(resolveQueryState(source.query, state, me, scope?.data))}` : def
     default:
       return def
   }
@@ -791,7 +747,10 @@ function useSurfaceData(
     const seeded: Record<string, SourceData> = {}
     const state = initialState ?? {}
     for (const source of dataSources) {
-      if (source.kind === 'static') {
+      // It waits for the sources it reads: loading, not the "nothing" it would ask for without their rows.
+      if (sourceDeps(source, dataSources).length > 0) continue
+      const scope = sourceCycle(source, dataSources) ? CIRCULAR : undefined
+      if (source.kind === 'static' && !scope) {
         const rows = source.staticData
         const data =
           source.query && Array.isArray(rows)
@@ -801,7 +760,7 @@ function useSurfaceData(
         continue
       }
       if (writeOnly?.has(source.id) === true) continue
-      const settled = settledWithoutRequest(source, state, requestKeyOf(source, state, me, signedIn), me, signedIn)
+      const settled = settledWithoutRequest(source, state, requestKeyOf(source, state, me, signedIn, scope), me, signedIn, scope)
       if (settled && !(settled.idle === true && source.notFoundWhenEmpty === true)) seeded[source.id] = settled
     }
     if (!dataCache) return seeded
@@ -817,18 +776,22 @@ function useSurfaceData(
     return seeded
   }
   const [sourceData, setSourceData] = React.useState<Record<string, SourceData>>(seedSourceData)
+  /** The in-flight fetch of each source — a newer one aborts it. */
+  const controllersRef = React.useRef(new Map<string, AbortController>())
   // What a source whose query reads other sources can ask with (see QueryScope).
   const sourceDataRef = React.useRef(sourceData)
   sourceDataRef.current = sourceData
   const scopeOfRef = React.useRef<(source: SurfaceDataSourceDefinition) => QueryScope | undefined>(() => undefined)
   scopeOfRef.current = (source) => {
     const deps = sourceDeps(source, sourcesRef.current)
-    if (deps.length === 0) return undefined
+    if (deps.length === 0) return sourceCycle(source, sourcesRef.current) ? CIRCULAR : undefined
     const data: Record<string, unknown> = {}
     let ready = true
     for (const id of deps) {
       const entry = sourceDataRef.current[id]
-      if (!entry || entry.loading) ready = false
+      // On its way too while the loading mark is not drawn yet: an effect of the
+      // commit before may still run, and would ask with the rows of before.
+      if (!entry || entry.loading || controllersRef.current.has(id)) ready = false
       else data[id] = entry.data ?? []
     }
     return { ready, data }
@@ -882,7 +845,7 @@ function useSurfaceData(
             continue
           }
           const srcDef = dataSources.find((s) => s.id === id)
-          if (!srcDef || isIdleSource(srcDef, approxNewState, me)) {
+          if (!srcDef || isIdleSource(srcDef, approxNewState, me, scopeOfRef.current(srcDef))) {
             result[id] = entry  // still idle under new state — keep
             continue
           }
@@ -921,8 +884,6 @@ function useSurfaceData(
 
   /** The request each source was last fetched (or marked idle) for. */
   const requestKeysRef = React.useRef<Record<string, string>>({})
-  /** The in-flight fetch of each source — a newer one aborts it. */
-  const controllersRef = React.useRef(new Map<string, AbortController>())
 
   // ---- setState action ----
   // Writing the value a key already holds changes nothing, so it renders
@@ -954,7 +915,7 @@ function useSurfaceData(
   const registerSource = React.useCallback(
     (source: SurfaceDataSourceDefinition, state: Record<string, unknown>) => {
       if (dataService.hasSource(source.id)) dataService.unregisterSource(source.id)
-      const definition = mapSurfaceSourceToDefinition(source, state, meRef.current)
+      const definition = mapSurfaceSourceToDefinition(source, state, meRef.current, scopeOfRef.current(source)?.data)
       if (definition) dataService.registerSource(definition)
     },
     [dataService]
@@ -1003,7 +964,7 @@ function useSurfaceData(
         // allowed what a list of it is not, and a public one no longer hands
         // every row to a stranger so the page can count them.
         const aggregate = source.aggregate
-          ? (resolveQueryState(source.aggregate, state, meRef.current) as unknown as EntityAggregate)
+          ? (resolveQueryState(source.aggregate, state, meRef.current, scopeOfRef.current(source)?.data) as unknown as EntityAggregate)
           : undefined
         const entityType = source.entityType as EntityTypeId
         // The id the FACADE holds this source's records under: two connections
@@ -1164,15 +1125,21 @@ function useSurfaceData(
       const state = stateRef.current
       const settled: { source: SurfaceDataSourceDefinition; data: SourceData }[] = []
       const writeOnlySettled: SurfaceDataSourceDefinition[] = []
+      const waiting: string[] = []
+      const asking = new Set(sources.map((s) => s.id))
       const jobs: { source: SurfaceDataSourceDefinition; controller: AbortController; key: string }[] = []
       for (const source of sources) {
         controllersRef.current.get(source.id)?.abort()
         controllersRef.current.delete(source.id)
-        const scope = scopeOfRef.current(source)
+        const read = scopeOfRef.current(source)
+        // A source it reads is asked again in this same pass: its rows so far are not the ones to ask with.
+        const scope = read?.ready && sourceDeps(source, sourcesRef.current).some((id) => asking.has(id)) ? { ...read, ready: false } : read
+        if (scope?.circular) warnSourceCycle(sourceCycle(source, sourcesRef.current) ?? [source.id])
         const key = requestKeyOf(source, state, meRef.current, signedInRef.current, scope)
         requestKeysRef.current[source.id] = key
         // Reads another source that has not settled: it asks once that has.
         if (scope && !scope.ready) {
+          waiting.push(source.id)
           registerSource(source, state)
           continue
         }
@@ -1209,6 +1176,8 @@ function useSurfaceData(
       setSourceData((prev) => {
         const next = { ...prev }
         for (const { source, data } of settled) next[source.id] = data
+        // Loading, with the rows it had, like any source asked again.
+        for (const id of waiting) if (next[id] !== undefined) next[id] = { ...next[id], loading: true, idle: false }
         for (const source of writeOnlySettled) {
           next[source.id] = { data: null, loading: false, error: null, status: null, meta: null, key: requestKeysRef.current[source.id] as string }
         }
@@ -1288,6 +1257,8 @@ function useSurfaceData(
       // A pass whose every fetch was superseded settles nothing; the pass
       // that superseded it will.
       if (jobs.length > 0 && jobs.every((j) => j.controller.signal.aborted)) return
+      // A source that waited for these rows is asked next; the first pass ends with it.
+      if (Object.values(requestKeysRef.current).some((key) => key.endsWith(AWAITING_SOURCES))) return
       setInitialLoaded(true)
     },
     [fetchSource, registerSource]
