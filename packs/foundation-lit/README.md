@@ -79,9 +79,10 @@ Newest first.
 ### 0.1.2
 
 - `form`: the submit button takes the theme's button shadow (`--pw-shadow-button`), as `button` does.
+- `form`: `submitSize` (`small`, `medium`, `large`) and `submitFullWidth` give the submit button the size and width choices of `button`. The defaults are the look it had; `large` is at least 56px tall.
 - `progress` (bar and ring): the track is a 12% wash of the text ink in place of the border colour, which is near-black in some themes.
 
-Both follow foundation 4.3.0.
+All follow foundation 4.3.0.
 
 ## Tests
 

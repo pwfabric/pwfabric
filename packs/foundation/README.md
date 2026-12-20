@@ -78,6 +78,7 @@ Look faults found by placing the blocks in forty themes. No prop or name changed
   - `split-view`: `ui.splitView.list` (`listTitle`), the name of the list.
   - `chip` with `removable`: `ui.remove` (`{name}`), the word `badge` already asks for.
   - `avatar` needs no word: it is named by `alt`, else by `name` as it is written (was "Avatar for …"); with neither it is decoration.
+- `form`: `submitSize` (`small`, `medium`, `large`) and `submitFullWidth` give the submit button the size and width choices of `button`. The defaults are the look it had; `large` is at least 56px tall. foundation-lit's `form` too.
 - `table-of-contents`: the `lineHeight` token's default is `max(20px, 1.4em)` (was `20px`), so wrapped lines do not overlap at 200% text. Unchanged up to 14px text.
 - `container`: a box that is only a rule (an edge such as `borderTop` in `style`, with no ground, whole border or shadow) has square ends instead of the theme's corners. `borderRadius` still wins.
 

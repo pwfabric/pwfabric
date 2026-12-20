@@ -18,6 +18,9 @@ export interface FormProps {
   readonly method: HttpMethod
   /** No default text. Unset → the browser's own submit button, labelled in the visitor's language. */
   readonly submitLabel?: string
+  /** The submit button's size and width, as control.button's `size` and `fullWidth`. */
+  readonly submitSize: 'small' | 'medium' | 'large'
+  readonly submitFullWidth: boolean
   readonly resetLabel?: string
   readonly showReset: boolean
   readonly gap: number | string
@@ -335,6 +338,17 @@ function clearAllFieldErrors(form: HTMLFormElement): void {
   })
 }
 
+/**
+ * The submit button beside its usual size (medium, no entry): the paddings and
+ * type of control.button's small and large. A small one is compact only under
+ * a fine pointer (SUBMIT_SMALL_CSS); a large one is a 56px target.
+ */
+const SUBMIT_SIZES: Record<string, React.CSSProperties> = {
+  small: { minHeight: undefined, padding: '6px 12px', fontSize: 'var(--pw-font-size-sm)' },
+  large: { minHeight: '56px', padding: '12px 24px', fontSize: 'var(--pw-font-size-base)' },
+}
+const SUBMIT_SMALL_CSS = '@media (max-width: 640px), (pointer: coarse) { [data-pw-submit="small"] { min-height: 44px; } }'
+
 // ============================================================
 // COMPONENT
 // ============================================================
@@ -404,14 +418,15 @@ export const FormBlock: BlockComponent = ({ props, children, block, context }) =
     textAlign: 'center',
   }
   const submitStyle: React.CSSProperties = {
-    // A real 44px box everywhere (R3): 10px padding plus one line measured
-    // 41–43px, under the touch minimum on a phone.
+    // A real 44px box (R3): 10px padding plus one line measured 41–43px,
+    // under the touch minimum on a phone.
     minHeight: '44px',
     boxSizing: 'border-box',
     display: 'inline-flex',
     alignItems: 'center',
     gap: '8px',
     padding: '10px 20px',
+    width: (props as unknown as FormProps).submitFullWidth === true ? '100%' : undefined,
     backgroundColor: 'var(--pw-color-primary)',
     color: 'var(--pw-color-text-on-primary)',
     border: 'none',
@@ -425,6 +440,7 @@ export const FormBlock: BlockComponent = ({ props, children, block, context }) =
     fontSize: 'inherit',
     justifyContent: 'center',
     ...wrapLabel,
+    ...SUBMIT_SIZES[String(props.submitSize)],
   }
   const resetStyle: React.CSSProperties = {
     minHeight: '44px',
@@ -582,7 +598,7 @@ export const FormBlock: BlockComponent = ({ props, children, block, context }) =
       // a new password (form.input `autocomplete`).
       data-pw-auth={authIntent}
     >
-      <style>{PRESS_CSS}</style>
+      <style>{PRESS_CSS + (props.submitSize === 'small' ? SUBMIT_SMALL_CSS : '')}</style>
       {children}
       {missing.length > 0 ? (
         <div
@@ -612,9 +628,10 @@ export const FormBlock: BlockComponent = ({ props, children, block, context }) =
         {submitLabel === '' ? (
           // No label written: the browser's own submit button, labelled in the
           // visitor's language ("Gönder", "Submit", "Senden").
-          <input data-pw-press="sink" type="submit" disabled={submitting} aria-busy={submitting || undefined} style={submitStyle} />
+          <input data-pw-press="sink" data-pw-submit={String(props.submitSize)} type="submit" disabled={submitting} aria-busy={submitting || undefined} style={submitStyle} />
         ) : (
         <button data-pw-press="sink"
+          data-pw-submit={String(props.submitSize)}
           type="submit"
           disabled={submitting}
           aria-busy={submitting || undefined}

@@ -64,6 +64,31 @@
         "bindable": true
       },
       {
+        "name": "submitSize",
+        "type": "\"small\" | \"medium\" | \"large\"",
+        "jsonSchema": {
+          "type": "string",
+          "enum": [
+            "small",
+            "medium",
+            "large"
+          ],
+          "description": "The submit button's size, as control.button's size. small keeps a 44px target on a phone or a touch screen; large is at least 56px tall, for a thumb or a gloved hand."
+        },
+        "bindable": false,
+        "default": "medium"
+      },
+      {
+        "name": "submitFullWidth",
+        "type": "boolean",
+        "jsonSchema": {
+          "type": "boolean",
+          "description": "The submit button fills the form's width, as control.button's fullWidth. A secondary or reset button then takes a line of its own."
+        },
+        "bindable": false,
+        "default": false
+      },
+      {
         "name": "resetLabel",
         "type": "string",
         "jsonSchema": {
@@ -433,6 +458,8 @@
     "defaultProps": {
       "action": "",
       "method": "POST",
+      "submitSize": "medium",
+      "submitFullWidth": false,
       "showReset": false,
       "gap": 16
     },
