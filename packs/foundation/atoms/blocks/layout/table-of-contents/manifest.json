@@ -116,8 +116,8 @@
       {
         "name": "lineHeight",
         "type": "lineHeight",
-        "default": "20px",
-        "description": "Line height of the title and the entries."
+        "default": "max(20px, 1.4em)",
+        "description": "Line height of the title and the entries. The default is 20px and grows with the text; a fixed length of your own does not, so prefer a number such as 1.4."
       },
       {
         "name": "entryWeight",

@@ -415,6 +415,8 @@ export const FormBlock: BlockComponent = ({ props, children, block, context }) =
     backgroundColor: 'var(--pw-color-primary)',
     color: 'var(--pw-color-text-on-primary)',
     border: 'none',
+    // The theme's button shadow, as control.button's filled variants take it.
+    boxShadow: 'var(--pw-shadow-button, none)',
     borderRadius: 'var(--pw-button-radius, var(--pw-border-radius))',
     cursor: submitting ? 'wait' : 'pointer',
     opacity: submitting ? 0.65 : undefined,

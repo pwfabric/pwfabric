@@ -1,6 +1,7 @@
 import * as React from 'react'
 import type { BlockDefinition } from '@pwfabric/core'
 import type { BlockComponent } from '../../../lib/component-types.js'
+import { QUIET_GROUND } from '../../../lib/_shared-utils.js'
 
 // ============================================================
 // PROPS — declared in manifest.json, applied by the runtime
@@ -60,11 +61,11 @@ export const SkeletonBlock: BlockComponent = ({ props, block }) => {
   const shimmerStyle: React.CSSProperties = animated
     ? {
         background:
-          'linear-gradient(90deg, var(--pw-color-secondary, #f4f4f5) 25%, var(--pw-color-border, #e4e4e7) 50%, var(--pw-color-secondary, #f4f4f5) 75%)',
+          `linear-gradient(90deg, var(--pw-color-secondary, #f4f4f5) 25%, ${QUIET_GROUND} 50%, var(--pw-color-secondary, #f4f4f5) 75%)`,
         backgroundSize: '200% 100%',
         animation: 'pw-skeleton-shimmer 1.5s infinite',
       }
-    : { backgroundColor: 'var(--pw-color-border, #e4e4e7)' }
+    : { backgroundColor: QUIET_GROUND }
 
   const baseStyle: React.CSSProperties = {
     borderRadius: variant === 'circle' ? '50%' : '4px',

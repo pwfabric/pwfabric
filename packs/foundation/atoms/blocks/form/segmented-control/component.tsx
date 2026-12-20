@@ -259,16 +259,14 @@ export const SegmentedControlBlock: BlockComponent = ({ props, block, context })
       data-block-id={block.id}
       data-block-type="segmented-control"
       style={{
-        display: 'flex',
-        flexDirection: 'column',
+        // A row that scrolls (wrap: false) asks for no room of its own: the
+        // grid track is the row's width where there is room and shrinks to
+        // nothing where there is not, so the row never widens the page.
+        ...(wrap
+          ? { display: 'flex', flexDirection: 'column' as const }
+          : { display: 'grid', gridTemplateColumns: 'minmax(0, max-content)' }),
         gap: 'var(--pw-space-xs, 4px)',
-        width: 'max-content',
-        // Narrow screens: the pill row keeps its labels and scrolls inside
-        // itself instead of pushing the row wider than the viewport (measured on
-        // density-dashboard at 390px: "Storm" clipped). The block
-        // is intrinsic, so the wrapper only shrinks when the author lets it
-        // (style.flex '0 1 auto' / minWidth 0); with that hint this scroll is
-        // what the visitor sees.
+        width: 'fit-content',
         // NEVER WIDER THAN ITS COLUMN. The runtime keeps an intrinsic block
         // in a row at its content width (flex 0 0 auto), so `100%` of that
         // wrapper constrained nothing: four device states measured 431px in a
@@ -277,7 +275,6 @@ export const SegmentedControlBlock: BlockComponent = ({ props, block, context })
         maxWidth: 'min(100%, calc(100vw - 2 * var(--pw-space-md, 16px)))',
         minWidth: 0,
         boxSizing: 'border-box',
-        ...(wrap ? {} : { overflowX: 'auto' as const }),
         ...block.style,
       }}
     >
@@ -313,6 +310,11 @@ export const SegmentedControlBlock: BlockComponent = ({ props, block, context })
           maxWidth: '100%',
           boxSizing: 'border-box',
           flexWrap: wrap ? 'wrap' : 'nowrap',
+          // wrap: false — the ROW scrolls sideways, its pills keep their width
+          // (squeezed, they wrapped their words onto three lines) and the label
+          // above stays put. Vertically it holds still: the pills' hit areas
+          // reach past it.
+          ...(wrap ? {} : { overflowX: 'auto' as const, overflowY: 'hidden' as const }),
           alignItems: 'center',
           gap: '2px',
           padding: '3px',
@@ -353,8 +355,11 @@ export const SegmentedControlBlock: BlockComponent = ({ props, block, context })
                 // document language and breaks only when it has no hyphenation
                 // point. A short label keeps its line (break-word, unlike
                 // anywhere, leaves the pill's min-content at its longest word).
-                maxWidth: '100%',
-                whiteSpace: 'normal',
+                // In a row that scrolls (wrap: false) the pill keeps one line,
+                // and its focus ring stays inside the row's 3px.
+                ...(wrap
+                  ? { maxWidth: '100%', whiteSpace: 'normal' as const }
+                  : { flexShrink: 0, whiteSpace: 'nowrap' as const, outlineOffset: '1px' }),
                 overflowWrap: 'break-word',
                 hyphens: 'auto',
                 WebkitHyphens: 'auto',

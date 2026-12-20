@@ -69,8 +69,10 @@ export function currentSection(tops: readonly (number | undefined)[], line: numb
 }
 
 // Every look is a declared token (manifest definition.tokens): --pw-table-of-contents-*.
+// The line height follows the text size: a fixed 20px drew wrapped lines over
+// each other at 200% text.
 const TOC_CSS =
-  '[data-pw-toc] a { color: var(--pw-table-of-contents-ink, var(--pw-color-text-muted)); text-decoration: none; display: block; line-height: var(--pw-table-of-contents-line-height, 20px); font-size: var(--pw-font-size-sm); }' +
+  '[data-pw-toc] a { color: var(--pw-table-of-contents-ink, var(--pw-color-text-muted)); text-decoration: none; display: block; line-height: var(--pw-table-of-contents-line-height, max(20px, 1.4em)); font-size: var(--pw-font-size-sm); }' +
   '[data-pw-toc] a:hover { color: var(--pw-table-of-contents-hover-ink, var(--pw-color-text)); }' +
   '[data-pw-toc] a[data-pw-level="2"] { font-weight: var(--pw-table-of-contents-entry-weight, 500); }' +
   '[data-pw-toc] a[data-pw-level="3"] { margin-inline-start: var(--pw-table-of-contents-depth-indent, 12px); font-weight: var(--pw-table-of-contents-sub-entry-weight, 400); }' +
@@ -152,7 +154,7 @@ export const TableOfContentsBlock: BlockComponent = ({ props, block, context }) 
           style={{
             margin: '0 0 var(--pw-table-of-contents-title-space-below, 8px)',
             fontSize: 'var(--pw-font-size-sm)',
-            lineHeight: 'var(--pw-table-of-contents-line-height, 20px)',
+            lineHeight: 'var(--pw-table-of-contents-line-height, max(20px, 1.4em))',
             fontWeight: 'var(--pw-table-of-contents-title-weight, 600)' as React.CSSProperties['fontWeight'],
             letterSpacing: 'var(--pw-table-of-contents-title-letter-spacing, 0px)',
             color: 'var(--pw-table-of-contents-title-ink, var(--pw-color-text))',

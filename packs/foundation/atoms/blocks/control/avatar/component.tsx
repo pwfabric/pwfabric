@@ -1,7 +1,7 @@
 import * as React from 'react'
 import type { BlockDefinition } from '@pwfabric/core'
 import type { BlockComponent } from '../../../lib/component-types.js'
-import { inkOn } from '../../../lib/_shared-utils.js'
+import { inkOn, QUIET_GROUND } from '../../../lib/_shared-utils.js'
 
 // ============================================================
 // PROPS — declared in manifest.json, applied by the runtime
@@ -123,10 +123,8 @@ export const AvatarBlock: BlockComponent = ({ props, block }) => {
     height: size,
     borderRadius,
     overflow: 'hidden',
-    backgroundColor:
-      p.backgroundColor ??
-      p.fallbackColor ??
-      (name ? generateColorPair(name).bg : 'var(--pw-color-border)'),
+    // The no-name ground is translucent: drawn once, on the circle inside.
+    backgroundColor: p.backgroundColor ?? p.fallbackColor ?? (name ? generateColorPair(name).bg : undefined),
   }
 
   const avatarStyle: React.CSSProperties = {
@@ -142,11 +140,11 @@ export const AvatarBlock: BlockComponent = ({ props, block }) => {
     backgroundColor:
       p.backgroundColor ??
       p.fallbackColor ??
-      (name ? generateColorPair(name).bg : 'var(--pw-color-border)'),
+      (name ? generateColorPair(name).bg : QUIET_GROUND),
     // AN APP'S OWN FILL GETS INK CHOSEN AGAINST THAT FILL: black or white by
     // the fill's luminance (inkOn). The brand's on-colour was white on a
     // `primary-subtle` circle (1.3:1) and dark on its dark-mode twin (1.19:1).
-    // The hashed path uses its own matching pair; the no-name border wash
+    // The hashed path uses its own matching pair; the no-name wash
     // needs plain text.
     color:
       p.backgroundColor || p.fallbackColor
