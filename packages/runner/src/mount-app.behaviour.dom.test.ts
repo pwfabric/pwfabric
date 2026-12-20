@@ -668,6 +668,33 @@ describe('the rows of a person who has left', () => {
     expect([draws[2]?.kind, rowsOf(2).get('orders'), unmounts]).toEqual(['render', undefined, 1])
   })
 
+  it('a renewal, and a word about the issuer, draw nothing anew, in a page without a layout too', async () => {
+    for (const who of ['ada', undefined]) {
+      draws = []
+      const { b, say } = bridgeOf(who)
+      const { inst } = await boot(baseFiles(), { session: b as never })
+      await vi.waitFor(() => expect(draws.length).toBe(1))
+      const gone = unmounts
+      for (let i = 0; i < 3; i++) say()
+      await new Promise((r) => setTimeout(r, 20))
+      expect([draws.filter((d) => d.kind === 'render').length, unmounts - gone]).toEqual([1, 0])
+      inst.unmount()
+    }
+  })
+
+  it('a page that cannot be had after the sign-out is an error the host hears of, not an empty page', async () => {
+    const { b, say } = bridgeOf('ada')
+    const onError = vi.fn()
+    const files = baseFiles()
+    await boot(files, { session: b as never, onError })
+    await vi.waitFor(() => expect(draws.length).toBe(1))
+    for (const path of Object.keys(files)) delete files[path]
+    b.session = undefined
+    say()
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(1))
+    expect(target().querySelector('[data-pw-not-found]')).not.toBeNull()
+  })
+
   it('are not shown when the sign-out is only found at the next page start', async () => {
     const first = await boot(baseFiles(), { session: bridgeOf('ada').b as never })
     await vi.waitFor(() => expect(draws.length).toBe(1))
@@ -1084,6 +1111,7 @@ describe('engines the app declares', () => {
     expect(connections.connections.map((c) => c.name)).toEqual(['crm', 'plain'])
     expect(connections.connections[0]?.connector).toBe('rest')
     const configure = vi.spyOn(connections.engines, 'configure')
+    Object.assign(bridge, { session: undefined })
     bridge.fire()
     await vi.waitFor(() => expect(draws.length).toBe(2))
     expect(configure).toHaveBeenCalled()
