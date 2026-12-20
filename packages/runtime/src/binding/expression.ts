@@ -650,7 +650,9 @@ function evalNode(node: Node, scope: NameResolver): unknown {
     case 'call': {
       const fn = scope.helper(node.name)
       if (typeof fn !== 'function') throw new Error(`Unknown helper: ${node.name}`)
-      return fn(...node.args.map((a) => evalNode(a, scope)))
+      const args = node.args.map((a) => evalNode(a, scope))
+      // Its expression is read where it stands: with the page's helpers, in the app's locale.
+      return fn === DEFAULT_BINDING_HELPERS['map'] ? mapList(args[0], args[1], scope) : fn(...args)
     }
     case 'method': {
       // `<namespace>.<helper>(…)`: a capability's helper (5.0), when the
@@ -978,9 +980,11 @@ function readPath(value: unknown, path: string): unknown {
  * expression in quotes read with `item` and `index` — `'item.price * item.qty'`.
  * The expression is parsed by this module's own grammar, never by
  * JavaScript: it can reach the element, its position and the helpers, and
- * nothing else of the page.
+ * nothing else of the page. The helpers are those of `page`, the scope the
+ * call stands in: a date is written in the app's locale and `t('…')` reads
+ * the app's words.
  */
-function mapList(list: unknown, f: unknown): unknown[] {
+function mapList(list: unknown, f: unknown, page?: Pick<NameResolver, 'helper' | 'locale'>): unknown[] {
   if (!Array.isArray(list)) return []
   const text = typeof f === 'string' ? f.trim() : ''
   if (text === '') return [...list]
@@ -989,8 +993,10 @@ function mapList(list: unknown, f: unknown): unknown[] {
   return list.map((item, index) =>
     evaluateWithScope(text, {
       lookup: (name) => (name === 'item' ? item : name === 'index' ? index : undefined),
-      helper: (name) =>
-        Object.prototype.hasOwnProperty.call(DEFAULT_BINDING_HELPERS, name) ? DEFAULT_BINDING_HELPERS[name] : undefined,
+      helper:
+        page?.helper ??
+        ((name) => (Object.prototype.hasOwnProperty.call(DEFAULT_BINDING_HELPERS, name) ? DEFAULT_BINDING_HELPERS[name] : undefined)),
+      ...(page?.locale ? { locale: page.locale } : {}),
     })
   )
 }
@@ -1144,7 +1150,7 @@ export const DEFAULT_BINDING_HELPERS: Record<string, (...args: unknown[]) => unk
     }
     return out
   },
-  map: mapList,
+  map: (list: unknown, f: unknown) => mapList(list, f),
   filter: filterList,
   sortBy: sortByList,
   search: searchList,
