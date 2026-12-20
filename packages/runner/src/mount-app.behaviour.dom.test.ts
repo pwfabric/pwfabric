@@ -866,6 +866,22 @@ describe('the host\'s session', () => {
     expect(document.querySelector('#pwapp-sign-in-gate')).toBeNull()
   })
 
+  it('puts the wall back when the host signs the visitor out from outside the page (another tab)', async () => {
+    const files = baseFiles()
+    ;(files['project.json'] as Record<string, unknown>)['identity'] = { required: true, door: false }
+    const bridge = fakeBridge()
+    bridge.set({ accessToken: 't', expiresAt: Date.now() + 100000, user: { id: 'u1', roles: [] } })
+    await boot(files, { session: bridge })
+    await vi.waitFor(() => expect(draws.length).toBe(1))
+    expect(document.querySelector('#pwapp-sign-in-gate')).toBeNull()
+    bridge.set(undefined)
+    bridge.fire()
+    await vi.waitFor(() => expect(document.querySelector('#pwapp-sign-in-gate')).not.toBeNull())
+    expect(target().querySelector('#pw-root')).toBeNull()
+    await new Promise((r) => setTimeout(r, 20))
+    expect(document.querySelector('#pwapp-sign-in-gate')).not.toBeNull()
+  })
+
   it('a host token reaches the app\'s own records and the door is the host\'s', async () => {
     const files = baseFiles()
     ;(files['project.json'] as Record<string, unknown>)['identity'] = { required: false }

@@ -1546,6 +1546,11 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
         dataCache.clear()
         releaseSurface()
         container.replaceChildren()
+        // The wall went up in this same change, before the page was cleared, and went with it: put it back.
+        if (!ownSignIn && isGated(project, bridge, Boolean(appSession))) {
+          unmountGate()
+          unmountGate = mountGate()
+        }
       }
       person = now
       connectorCache.clear() // another person — drop per-session caches
