@@ -134,10 +134,13 @@ export function sessionDataCache(
           /* best effort */
         }
       }
-      try {
-        storage.removeItem(indexKey)
-      } catch {
-        /* best effort */
+      // The owner's mark goes too: on a shared computer it would let a guess at who was here be tested.
+      for (const key of [indexKey, ownerKey]) {
+        try {
+          storage.removeItem(key)
+        } catch {
+          /* best effort */
+        }
       }
     },
   }

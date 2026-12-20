@@ -71,6 +71,14 @@ describe('sessionDataCache — yesterday\'s rows while today\'s load', () => {
     expect(storage.size()).toBe(4) // app-2's entry, its index, and whose the rows of each app are
   })
 
+  it('clear() leaves nothing behind, not even the mark of whose rows they were', () => {
+    const storage = memoryStorage()
+    const cache = sessionDataCache(storage, 'app-1')
+    cache.as('ada admin').set('k1', [{ id: 1 }])
+    cache.clear()
+    expect(storage.size()).toBe(0)
+  })
+
   it('clear() on a refusing storage does not throw', () => {
     const storage = memoryStorage()
     storage.removeItem = vi.fn(() => {
