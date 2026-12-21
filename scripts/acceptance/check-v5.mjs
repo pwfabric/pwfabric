@@ -7,11 +7,11 @@ const cli = createRequire(new URL('../../packages/cli/package.json', import.meta
 const load = name => import(pathToFileURL(cli.resolve(name)).href)
 const { packFromRecord, validatePack, packContent } = await load('@pwfabric/pack')
 const { RUNTIME_CONTRACT } = await load('@pwfabric/contracts')
-assert.equal(RUNTIME_CONTRACT, '5.1')
+assert.equal(RUNTIME_CONTRACT, '5.2')
 const valid = {id:'@pwpack/check/fixture', version:'1.0.0', formatVersion:'1.3',runtime:'5'}
 const make = (options,files={})=>packFromRecord({'pwpack.json':JSON.stringify({...valid,...options}),...files})
-for (const runtime of ['5','5.0','5.1']) assert.equal(validatePack(make({runtime})).ok,true)
-for (const patch of [{runtime:'4'},{runtime:'5.2'},{runtime:undefined},{formatVersion:'1.2'},{formatVersion:'2.0'},{formatVersion:undefined}]) {
+for (const runtime of ['5','5.0','5.1','5.2']) assert.equal(validatePack(make({runtime})).ok,true)
+for (const patch of [{runtime:'4'},{runtime:'5.3'},{runtime:undefined},{formatVersion:'1.2'},{formatVersion:'2.0'},{formatVersion:undefined}]) {
   assert.equal(validatePack(make(patch)).ok,false,JSON.stringify(patch))
 }
 for (const family of ['blocks','capabilities','connectors','providers','appearance','patterns','icons','surfaces','auth','lib']) {

@@ -123,6 +123,18 @@ describe('the theme stylesheet with pages of their own', () => {
     expect(buildThemeCss({ theme: { colors: { background: '#fff' } } })).not.toContain('data-pw-page')
   })
 
+  it('writes a theme many pages wear once, under all of them', () => {
+    const night = (): Record<string, unknown> => ({ theme: { colors: { background: '#0b1020' } }, darkTheme: { colors: { background: '#000' } } })
+    const pages = Array.from({ length: 20 }, (_, i) => ({ key: `p${i}`, config: night() }))
+    const one = buildThemeCss(undefined, pages.slice(0, 1))
+    const css = buildThemeCss(undefined, [...pages, { key: 'day', config: { theme: { colors: { background: '#fefefe' } } } }])
+    expect(css.match(/--pw-color-background: #0b1020;/g)).toHaveLength(1)
+    expect(css).toContain(':root:is([data-pw-page="p0"],[data-pw-page="p1"],')
+    expect(css).toMatch(/:is\([^)]*\[data-pw-page="p19"\]\)\[data-pw-theme="dark"\] \[data-pw-surface\] \{[^}]*--pw-color-background: #000;/)
+    expect(css).toMatch(/:root\[data-pw-page="day"\] \[data-pw-surface\] \{[^}]*--pw-color-background: #fefefe;/)
+    expect(css.length).toBeLessThan(one.length * 2)
+  })
+
   it('carries the font rules it is given first, and none without', () => {
     expect(buildThemeCss(undefined, [], '@font-face { font-family: "X"; }').startsWith('@font-face { font-family: "X"; }')).toBe(true)
     expect(buildThemeCss(undefined)).not.toContain('@font-face')

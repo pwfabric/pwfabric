@@ -75,6 +75,10 @@ const app = await mountApp({
 })
 ```
 
+- **Session**: the page is drawn anew when `session` tells its subscribers of another
+  person (`user.id`) or other roles; anything else that changes for the same person (a tenant,
+  a plan) is read in place and fetches nothing again, so a host that changes it unmounts and
+  mounts the app.
 - **Address adapters**: `memoryAddress`, `hashAddress(prefix)`, `pathAddress(base, prefix)` and
   `prefixedAddress(outer, prefix)` say where the app's current address is read
   and written. The hosted router never touches `location`, `history` or

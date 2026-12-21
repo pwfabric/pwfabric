@@ -48,9 +48,9 @@ describe('the first frame of a mount container', () => {
   })
 
   it('a container whose html() names no place keeps no children in the first frame', () => {
-    const html = serve([{ id: 'b', type: 'bare', layout: DEFAULT_BLOCK_LAYOUT, props: {}, children: [leaf('c', 'hidden')] }])
+    const html = serve([{ id: 'b', type: 'bare', layout: DEFAULT_BLOCK_LAYOUT, props: {}, children: [leaf('c', 'nowhere to go')] }])
     expect(html).not.toContain('<template')
-    expect(html).not.toContain('hidden')
+    expect(html).not.toContain('nowhere to go')
   })
 
   it('leaves a page without mount containers as it was', () => {

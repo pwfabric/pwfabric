@@ -1,6 +1,7 @@
 import * as React from 'react'
 import type { BlockDefinition } from '@pwfabric/core'
 import type { BlockComponent } from '../../../lib/component-types.js'
+import { QUIET_GROUND } from '../../../lib/_shared-utils.js'
 import { messageOf, useAppMessages } from '@pwfabric/runtime'
 
 // ============================================================
@@ -75,7 +76,7 @@ export const ProgressBlock: BlockComponent = ({ props, block }) => {
     width: '100%',
     borderRadius: 'var(--pw-border-radius-full)',
     overflow: 'hidden',
-    backgroundColor: 'var(--pw-color-border)',
+    backgroundColor: QUIET_GROUND,
     height: sizeMap[p.size] ?? '10px',
   }
   const fillStyle: React.CSSProperties = {
@@ -133,7 +134,7 @@ export const ProgressBlock: BlockComponent = ({ props, block }) => {
         }}
       >
         <svg width={dim} height={dim} viewBox={`0 0 ${dim} ${dim}`} aria-hidden="true">
-          <circle cx={c} cy={c} r={r} fill="none" stroke="var(--pw-color-border)" strokeWidth={thickness} />
+          <circle cx={c} cy={c} r={r} fill="none" stroke={QUIET_GROUND} strokeWidth={thickness} />
           <circle
             cx={c}
             cy={c}

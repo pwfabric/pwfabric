@@ -312,9 +312,14 @@ const APP_SCOPE: PaletteScope = {
   refined: (r) => [`:root${r}`, `[data-pw-surface]${r}`],
 }
 
-/** A page's own palette: the document while it shows that page (`<html data-pw-page="<key>">`). */
-function pageScope(key: string): PaletteScope {
-  const root = `:root[data-pw-page="${key.replace(/["\\]/g, (c) => `\\${c}`)}"]`
+/**
+ * A palette pages wear of their own: the document while it shows one of them
+ * (`<html data-pw-page="<key>">`). Several pages are one `:is(…)`, which weighs
+ * what one attribute does.
+ */
+function pageScope(keys: readonly string[]): PaletteScope {
+  const pages = keys.map((key) => `[data-pw-page="${key.replace(/["\\]/g, (c) => `\\${c}`)}"]`)
+  const root = `:root${pages.length === 1 ? pages[0] : `:is(${pages.join(',')})`}`
   // On its surfaces too: the app's palette is written on [data-pw-surface] itself,
   // which a rule on the document alone does not reach.
   return { light: [root, `${root} [data-pw-surface]`], refined: (r) => [`${root}${r}`, `${root}${r} [data-pw-surface]`] }
@@ -408,14 +413,22 @@ export interface PageTheme {
  * body font and colours — so the app wears its identity before hydration.
  * Each page that wears its own appearance (`pages`) has its palette under
  * `:root[data-pw-page="<key>"]`, after the app's, so the document's ground is
- * the page's from the first paint. The app's fonts — an `@font-face` per file
+ * the page's from the first paint. Pages that come out with the same palette
+ * (one theme worn by many) share its rules: the values are written once. The app's fonts — an `@font-face` per file
  * and each family's stand-in (fonts.ts `fontAssetsOf`) — come first.
  */
 export function buildThemeCss(config: Record<string, unknown> | undefined, pages: readonly PageTheme[] = [], fontCss = ''): string {
   const faces = fontCss
   const appCfg = config as { theme?: SurfaceTheme; darkTheme?: SurfaceTheme } | undefined
   const appExtras = Object.keys({ ...extraColorVars(appCfg?.theme?.colors as Record<string, string> | undefined), ...extraColorVars(appCfg?.darkTheme?.colors as Record<string, string> | undefined) })
-  const palettes = [paletteCss(config, APP_SCOPE), ...pages.map((p) => paletteCss(p.config, pageScope(p.key), appExtras))].join('\n\n')
+  const worn = new Map<string, { config: Record<string, unknown>; keys: string[] }>()
+  for (const { key, config: own } of pages) {
+    const palette = paletteCss(own, APP_SCOPE, appExtras)
+    const same = worn.get(palette)
+    if (same) same.keys.push(key)
+    else worn.set(palette, { config: own, keys: [key] })
+  }
+  const palettes = [paletteCss(config, APP_SCOPE), ...[...worn.values()].map((w) => paletteCss(w.config, pageScope(w.keys), appExtras))].join('\n\n')
   return `${faces ? `${faces}\n` : ''}${palettes}
 
 html, body {

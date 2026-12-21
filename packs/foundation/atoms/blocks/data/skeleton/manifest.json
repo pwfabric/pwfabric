@@ -22,7 +22,7 @@
       "Empty-state messaging — use text.alert",
       "Permanent placeholder content — render the real block disabled instead"
     ],
-    "implementation": "Further use cases:\n- List loading state before items arrive"
+    "implementation": "Further use cases:\n- List loading state before items arrive\n\nGround: a quiet wash of the theme's text ink (the moving sheen runs from the secondary colour to it), never the border colour, so a theme with dark edges loads as quietly as any other."
   },
   "definition": {
     "props": [

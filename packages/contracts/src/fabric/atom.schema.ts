@@ -134,14 +134,17 @@ const blockTokenSchema = z
   })
   .strict()
 
-/** Schema twin of {@link BlockMessage}: a `ui.*` word the block reads, the prop that replaces it and the prop it is read under. */
+/** Schema twin of {@link BlockMessage}: a `ui.*` word the block reads, the prop that replaces it and the props it is read under. */
 const blockMessageSchema = z
   .object({
     id: z.string().regex(/^ui\.[A-Za-z0-9]+(?:[.-][A-Za-z0-9]+)*$/),
     prop: z.string().min(1).optional(),
     when: z.string().min(1).optional(),
+    is: z.array(z.union([z.string(), z.number(), z.boolean()])).min(1).optional(),
+    unless: z.string().min(1).optional(),
   })
   .strict()
+  .refine((m) => m.is === undefined || m.when !== undefined, { message: '"is" lists the values of the prop "when" names, so it needs "when"', path: ['is'] })
 
 /** Schema twin of {@link BlockEvent}: an event a block emits, under a 5.0 `<namespace>:<name>`. */
 const blockEventSchema = z

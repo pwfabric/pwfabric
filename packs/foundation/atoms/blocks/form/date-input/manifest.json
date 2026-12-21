@@ -183,6 +183,37 @@
       {
         "id": "ui.form.required",
         "when": "required"
+      },
+      {
+        "id": "ui.date.previousMonth",
+        "when": "calendar"
+      },
+      {
+        "id": "ui.date.nextMonth",
+        "when": "calendar"
+      },
+      {
+        "id": "ui.date.placeholder",
+        "prop": "placeholder",
+        "when": "calendar"
+      },
+      {
+        "id": "ui.date.unavailable",
+        "when": "disabledWeekdays"
+      },
+      {
+        "id": "ui.form.min",
+        "when": "minDate",
+        "unless": "calendar"
+      },
+      {
+        "id": "ui.form.max",
+        "when": "maxDate",
+        "unless": "calendar"
+      },
+      {
+        "id": "ui.form.badInput",
+        "unless": "calendar"
       }
     ]
   },

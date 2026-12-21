@@ -440,6 +440,25 @@
       "compact": false,
       "selectable": false
     },
+    "messages": [
+      {
+        "id": "ui.table.filter",
+        "prop": "filterPlaceholder",
+        "when": "filterable"
+      },
+      {
+        "id": "ui.table.selectAll",
+        "when": "selectable"
+      },
+      {
+        "id": "ui.table.select",
+        "when": "selectable"
+      },
+      {
+        "id": "ui.table.selectRow",
+        "when": "selectable"
+      }
+    ],
     "canHaveChildren": false,
     "icon": "⊞",
     "traits": [

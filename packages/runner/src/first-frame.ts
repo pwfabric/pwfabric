@@ -302,11 +302,31 @@ export const FRAME_CSS_ATTR = 'data-pw-frame-css'
 /** The comment before the `<n>`th text in the shared frame stylesheet. */
 export const sharedStyleMarker = (n: number): string => `/*pw-shared:${n}*/`
 
-/** The texts of a shared frame stylesheet, by number. */
+/** The surface root's selector, as every rule of the renderer begins with it. */
+const SURFACE = '[data-pw-surface]'
+
+/** What keeps text `<n>` to the frames that hold its marker: no specificity of its own. */
+const sharedStyleScope = (n: number): string => `:where(:has(>style[${SHARED_STYLE_ATTR}="${n}"]))`
+
+/**
+ * Text `<n>` of the shared frame stylesheet, for a text that says something of
+ * its page: the rules of its blocks by their id (`hideOn`, `states` …) or its
+ * theme's dark palette. The stylesheet is linked by every document, so as
+ * written such a text reached every page: a block hidden on two pages was
+ * hidden on a third that has the same id. Scoped, it applies only inside a
+ * surface that holds `<style data-pw-shared="<n>">`, and to nothing once the
+ * runner has put the texts back. {@link sharedStyleTexts} reads it as written.
+ */
+export const scopeSharedStyle = (n: number, text: string): string => text.split(SURFACE).join(SURFACE + sharedStyleScope(n))
+
+/** The texts of a shared frame stylesheet, by number, as the frames wrote them (a page's scope removed). */
 export function sharedStyleTexts(css: string): Map<number, string> {
   const out = new Map<number, string>()
   const parts = css.split(/\/\*pw-shared:(\d+)\*\//)
-  for (let i = 1; i + 1 < parts.length; i += 2) out.set(Number(parts[i]), parts[i + 1] as string)
+  for (let i = 1; i + 1 < parts.length; i += 2) {
+    const n = Number(parts[i])
+    out.set(n, (parts[i + 1] as string).split(sharedStyleScope(n)).join(''))
+  }
   return out
 }
 

@@ -21,7 +21,7 @@
  * fails when it differs from `packages/runtime/package.json`, so a release
  * that moves the runtime's minor cannot ship the old contract.
  */
-export const RUNTIME_CONTRACT = '5.1'
+export const RUNTIME_CONTRACT = '5.2'
 
 /** What a pack's `runtime` must look like: `"4"` or `"4.2"` (digits, no leading zeros, no range syntax). */
 export const PWPACK_RUNTIME_PATTERN = /^(0|[1-9]\d*)(\.(0|[1-9]\d*))?$/

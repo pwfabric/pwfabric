@@ -41,6 +41,7 @@ import { createRequire } from 'node:module'
 import { readFile } from 'node:fs/promises'
 import { BLOCK_HOST_IMPORTS } from '@pwfabric/core/host-imports'
 import { toCommonJs } from '@pwfabric/compiler'
+import { walkReceiptBlocks } from '@pwfabric/pack'
 import {
   FIRST_FRAME_SESSION_UNKNOWN,
   FIRST_FRAME_USER,
@@ -48,6 +49,7 @@ import {
   STATIC_VIEWPORT,
   STATIC_LAYOUT_ID,
   SHARED_STYLE_ATTR,
+  scopeSharedStyle,
   sharedStyleMarker,
   addressStateKeys,
   firstFrameAuthState,
@@ -302,6 +304,15 @@ export async function paintPages(input: StaticPaintInput, session?: PaintSession
   }
 }
 
+/** The type of the block a receipt places under `id`, when it does. */
+function typeOfBlock(receipt: unknown, id: string): string | undefined {
+  let found: string | undefined
+  walkReceiptBlocks(receipt, (node) => {
+    if (found === undefined && node['id'] === id && typeof node['type'] === 'string') found = node['type']
+  })
+  return found
+}
+
 async function paintWith(input: StaticPaintInput, session: PaintSession): Promise<StaticPaintResult> {
   const diagnostics: AssembleDiagnostic[] = []
   const acquired = await session.acquire(input)
@@ -377,7 +388,11 @@ async function paintWith(input: StaticPaintInput, session: PaintSession): Promis
       const wide: Record<string, string> = {}
       for (const bp of WIDE_BREAKPOINTS) wide[bp.name] = render(bp.name).html
       const layout = staticLayoutOf(result.html, wide)
-      for (const type of layout.reshaped) reshapedBlocks.set(type, [...(reshapedBlocks.get(type) ?? []), page.key])
+      for (const r of layout.reshaped) {
+        const type = r.type ?? (r.id === undefined ? undefined : typeOfBlock(page.receipt, r.id))
+        const name = type !== undefined ? `block "${type}"` : r.id !== undefined ? `the block with the id "${r.id}"` : 'the page'
+        reshapedBlocks.set(name, [...new Set([...(reshapedBlocks.get(name) ?? []), page.key])])
+      }
       painted.push({ key: page.key, html: result.html, layoutCss: layout.css, addressKeys: keys })
     } catch (err) {
       diagnostics.push({
@@ -404,11 +419,15 @@ async function paintWith(input: StaticPaintInput, session: PaintSession): Promis
       message: `block "${blockType}" threw while rendering outside a browser (${message}), on ${pages.map((p) => `"${p}"`).join(', ')}: the static first paint leaves it empty and the browser draws it, so the page moves when it appears. A block's render must be pure; browser APIs belong in effects.`,
     })
   }
-  for (const [blockType, pages] of reshapedBlocks) {
+  for (const [name, pages] of reshapedBlocks) {
+    const where = pages.map((p) => `"${p}"`).join(', ')
     diagnostics.push({
       severity: 'info',
       code: 'STATIC_PAINT_WIDTH',
-      message: `block "${blockType}" draws different markup on a wider window, on ${pages.map((p) => `"${p}"`).join(', ')}: before the renderer runs it shows its phone form at every width. A block that lays itself out for the width in CSS is painted right at every width.`,
+      message:
+        name === 'the page'
+          ? `the page draws different markup on a wider window, on ${where}, in markup no block marks as its own (data-block-type): before the renderer runs it shows its phone form at every width. A block that lays itself out for the width in CSS is painted right at every width.`
+          : `${name} draws different markup on a wider window, on ${where}: before the renderer runs it shows its phone form at every width. A block that lays itself out for the width in CSS is painted right at every width.`,
     })
   }
   return { pages: painted, diagnostics }
@@ -499,6 +518,9 @@ export function firstPaintData(input: {
   }
 }
 
+/** The renderer's `<style>` elements whose rules are one page's: its blocks by id, its theme's dark palette. Direct children of the surface. */
+const PAGE_RULES = /\bdata-pw-(?:visibility|states|conditional-states|responsive-style|group-states|dark-theme)-css\b/
+
 /**
  * THE RULES EVERY PAGE WRITES THE SAME, SENT ONCE (pwapp-format §2.5). The
  * renderer draws its base rules, a theme's dark rules and a block's own
@@ -509,6 +531,12 @@ export function firstPaintData(input: {
  * puts the text back before it hydrates (`@pwfabric/runner`
  * `fillSharedStyles`), so React adopts the markup it renders. Without
  * scripts the linked stylesheet is the rules.
+ *
+ * THE STYLESHEET REACHES EVERY PAGE, so a text that says something of its page
+ * — rules keyed by block id, a theme's dark palette — is written as it is only
+ * when every page of the app (`pageCount`, the unpainted ones too) carries it.
+ * Otherwise the renderer's own is scoped to the surfaces that hold its marker
+ * (`scopeSharedStyle`), and a block's own stays in its frames.
  *
  * Texts keep their order of first appearance; `css` is empty when no text is
  * shared.
@@ -535,21 +563,33 @@ export function relocatableCss(text: string): boolean {
   return true
 }
 
-export function shareFrameStyles(pages: readonly PaintedPage[]): { pages: PaintedPage[]; css: string } {
+export function shareFrameStyles(pages: readonly PaintedPage[], pageCount = pages.length): { pages: PaintedPage[]; css: string } {
   const STYLE = /<style([^>]*)>([\s\S]*?)<\/style>/g
-  const seen = new Map<string, number>()
+  const seen = new Map<string, { count: number; on: Set<PaintedPage>; of: 'any page' | 'its surface' | 'its blocks' }>()
   for (const page of pages) {
     // Every occurrence counts: a block placed ten times on one page writes its
     // rules ten times, and they are sent once like a rule two pages share.
     for (const m of page.html.matchAll(STYLE)) {
       const text = m[2] as string
-      if (text !== '' && relocatableCss(text)) seen.set(text, (seen.get(text) ?? 0) + 1)
+      if (text === '' || !relocatableCss(text)) continue
+      const entry = seen.get(text) ?? { count: 0, on: new Set(), of: PAGE_RULES.test(m[1] as string) ? 'its surface' : text.includes('[data-block-id=') ? 'its blocks' : 'any page' }
+      entry.count++
+      entry.on.add(page)
+      seen.set(text, entry)
     }
   }
   const shared = new Map<string, number>()
-  for (const [text, n] of seen) if (n > 1) shared.set(text, shared.size)
+  const scoped = new Set<string>()
+  for (const [text, { count, on, of }] of seen) {
+    if (count < 2) continue
+    const everywhere = on.size === pageCount
+    // A block's own rule by block id has no surface to be scoped by: it stays in its frames.
+    if (of === 'its blocks' && !everywhere) continue
+    if (of === 'its surface' && !everywhere) scoped.add(text)
+    shared.set(text, shared.size)
+  }
   if (shared.size === 0) return { pages: [...pages], css: '' }
-  const css = [...shared].map(([text, n]) => `${sharedStyleMarker(n)}${text}`).join('')
+  const css = [...shared].map(([text, n]) => `${sharedStyleMarker(n)}${scoped.has(text) ? scopeSharedStyle(n, text) : text}`).join('')
   const out = pages.map((page) => ({
     ...page,
     html: page.html.replace(STYLE, (all, attrs: string, text: string) => {

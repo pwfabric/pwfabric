@@ -25,6 +25,7 @@ import {
 import type { AtomKind, AtomRef } from '@pwfabric/contracts'
 import { atomKindMeta, resolveSiblingEntry } from '@pwfabric/contracts/pack'
 import type { AssembleDiagnostic } from './diagnostics.js'
+import { asPwfReports } from './host-subpath.js'
 import { isRecord, jsonOf, type SourcePack } from './sources.js'
 
 /** Kinds that carry a compiled module. */
@@ -295,7 +296,7 @@ async function compileOne(job: AtomJob, cache: CompileCache): Promise<CompiledAt
     result = { ok: compiled.ok, code: compiled.code, hash: compiled.hash, diagnostics: compiled.diagnostics }
     await cache.set(key, result)
   }
-  for (const d of result.diagnostics) {
+  for (const d of result.diagnostics.map(asPwfReports)) {
     diagnostics.push({
       severity: d.severity,
       code: d.code,
@@ -356,7 +357,7 @@ export async function compileProviderBundle(
     const p = `${root}${file ?? `providers/${vendor}/index.ts`}`
     return source.label ? `${source.label}/${p}` : p
   }
-  const diagnostics: AssembleDiagnostic[] = result.diagnostics.map((d) => ({
+  const diagnostics: AssembleDiagnostic[] = result.diagnostics.map(asPwfReports).map((d) => ({
     severity: d.severity,
     code: d.code,
     message: d.message,

@@ -340,7 +340,7 @@ describe('the external issuer stand-in, end to end', () => {
     await bridge.init()
     expect(bridge.lastError).toBeUndefined()
     expect(bridge.session?.user).toEqual({ id: 'dev-user', name: 'Developer', email: 'dev@localhost' })
-    expect(replaced).toEqual(['/#/home'])
+    expect(replaced).toEqual([`${s.origin}/#/home`])
 
     // The door token opens a gated receipt; the data token reads records.
     const doorToken = await bridge.getDoorToken()

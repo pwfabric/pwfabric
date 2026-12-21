@@ -2,12 +2,20 @@
  * What `pwf dev` adds to a page: the reload client, and the overlay shown
  * instead of the app when the last build failed.
  */
+import { findingLabel } from '@pwfabric/contracts/findings'
 import type { AssembleDiagnostic } from './diagnostics.js'
 import { escapeHtml, scriptJson } from './shell.js'
 
 /** Server-Sent Events endpoint the page listens on. */
 export const EVENTS_PATH = '/_pwf/events'
-/** The current build's status as JSON. */
+/**
+ * The current build as JSON: `{ ok, served, diagnostics }`. `served` is what a
+ * page's address answers with: `app`, the app as its files are now, or
+ * `errors`, the page that lists why it could not be built (`ok` is true and
+ * false with it). `diagnostics` are the findings, each with its `severity`,
+ * `code` and `number`; an `error` among them while `served` is `app` is one
+ * `pwf validate` and `pwf build` refuse the app for.
+ */
 export const STATUS_PATH = '/_pwf/status'
 
 /** Where the dev server serves the reload client's script. */
@@ -52,7 +60,7 @@ export function overlayHtml(diagnostics: readonly AssembleDiagnostic[], title = 
   const rest = diagnostics.length - errors.length
   const items = errors
     .map(
-      (d) => `<li><code>${escapeHtml(d.code)}</code>${d.path ? ` <span class="path">${escapeHtml(d.path)}${d.line !== undefined ? `:${d.line}` : ''}</span>` : ''}<pre>${escapeHtml(d.message)}</pre></li>`
+      (d) => `<li><code>${escapeHtml(findingLabel(d.code))}</code>${d.path ? ` <span class="path">${escapeHtml(d.path)}${d.line !== undefined ? `:${d.line}` : ''}</span>` : ''}<pre>${escapeHtml(d.message)}</pre></li>`
     )
     .join('\n')
   return `<!doctype html>
@@ -82,7 +90,7 @@ export function overlayHtml(diagnostics: readonly AssembleDiagnostic[], title = 
 ${items}
       </ul>
     </main>
-    <script type="application/json" id="pwf-build-errors">${scriptJson(errors.map((d) => `${d.code}${d.path ? ` ${d.path}` : ''}: ${d.message}`))}</script>${RELOAD_CLIENT}
+    <script type="application/json" id="pwf-build-errors">${scriptJson(errors.map((d) => `${findingLabel(d.code)}${d.path ? ` ${d.path}` : ''}: ${d.message}`))}</script>${RELOAD_CLIENT}
   </body>
 </html>
 `

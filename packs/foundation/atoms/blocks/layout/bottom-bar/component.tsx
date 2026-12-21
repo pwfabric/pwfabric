@@ -136,11 +136,12 @@ export const BottomBarBlock: BlockComponent = ({ props, block, context }) => {
   const appRoot = typeof context?.appHref === 'function' ? context.appHref('/') : undefined
   const locale = context?.locale
   const fixed = p.position !== 'static'
-  const height = p.height
+  const least = p.height
   // The wrapper is the element a shell hides from md up: the height is
   // published only while it is displayed.
   const wrapRef = React.useRef<HTMLDivElement>(null)
-  useBottomBarHeightVar(height, fixed, wrapRef)
+  const barRef = React.useRef<HTMLElement>(null)
+  const height = useBottomBarHeightVar(least, fixed, wrapRef, barRef)
 
   const barStyle: React.CSSProperties = {
     display: 'flex',
@@ -148,7 +149,11 @@ export const BottomBarBlock: BlockComponent = ({ props, block, context }) => {
     justifyContent: 'space-around',
     // The iPhone home indicator sits over the bottom edge: the bar grows by the
     // safe-area inset and keeps its items above it.
-    height: fixed ? `calc(${height}px + env(safe-area-inset-bottom, 0px))` : height,
+    // `height` is the least: a label that needs more lines (200% text) makes
+    // the bar taller instead of being cut. A height in `style` still wins.
+    [block.style?.height === undefined ? 'minHeight' : 'height']: fixed
+      ? `calc(${least}px + env(safe-area-inset-bottom, 0px))`
+      : least,
     paddingBottom: fixed ? 'env(safe-area-inset-bottom, 0px)' : undefined,
     boxSizing: 'border-box',
     // On a wide screen the ITEMS keep to the content column: the bar's ground
@@ -173,7 +178,7 @@ export const BottomBarBlock: BlockComponent = ({ props, block, context }) => {
     justifyContent: 'center',
     gap: 2,
     minWidth: 0,
-    padding: '6px 4px',
+    padding: '6px 2px',
     textDecoration: 'none',
     fontSize: 'var(--pw-font-size-xs, 12px)',
     // The page in view is bold text ink; the section a `match: "prefix"` tab
@@ -194,7 +199,7 @@ export const BottomBarBlock: BlockComponent = ({ props, block, context }) => {
       style={fixed ? { height: `calc(${height}px + env(safe-area-inset-bottom, 0px))`, flexShrink: 0 } : undefined}
     >
       <style>{PRESS_CSS + (fixed ? BOTTOM_BAR_SCROLL_CSS : '')}</style>
-      <nav style={barStyle} aria-label={safeRenderValue(props.ariaLabel) || messageOf(appWords, 'ui.nav.bottom', '')}>
+      <nav ref={barRef} style={barStyle} aria-label={safeRenderValue(props.ariaLabel) || messageOf(appWords, 'ui.nav.bottom', '')}>
         {items.map((item, i) => {
           const href = safeHref(item.href)
           const state = routeState(item.href, activeHref, item.match, appRoot)

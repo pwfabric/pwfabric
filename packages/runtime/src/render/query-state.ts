@@ -24,6 +24,7 @@
  * team" must not list every team.
  */
 import { createExpressionContext, evaluate, interpolate } from '../surface/expression.js'
+import { readsName } from './source-deps.js'
 
 const WHOLE = /^\s*\{\{\s*([^{}]+?)\s*\}\}\s*$/
 /** An expression that reads the signed-in visitor. */
@@ -88,6 +89,9 @@ export function resolveQueryState<T>(query: T, state: Readonly<Record<string, un
  *    value (endpoint.ts); or
  *  - the source is `notFoundWhenEmpty`: it is the one record the page shows,
  *    so any key it is looked up by is its address.
+ * So does a condition, with any operator, whose value reads ANOTHER SOURCE's
+ * rows (`scope`) and comes to nothing: "the bookings of these rooms" with no
+ * rooms is no booking, never every booking.
  * Elsewhere such a value stays no constraint. True when the whole filter can
  * match nothing: a top-level or `and` member that matches nothing, or an `or`
  * every branch of which does. A source asking for nothing is idle — not
@@ -104,6 +108,8 @@ export function queryAsksForNothing(
   const filter = (query as { filter?: unknown }).filter
   if (!filter || typeof filter !== 'object') return false
   const ctx = createExpressionContext({ ...(scope ?? {}), state, me: me ?? null })
+  const sources = Object.keys(scope ?? {})
+  const onSource = (expression: string): boolean => sources.some((id) => readsName(expression, id))
   const emptyKey = (n: Record<string, unknown>): boolean => {
     // `in` of nothing (a list of ids that came out empty) matches no row: asking the host for it
     // would pull the whole collection for the browser to throw away.
@@ -113,7 +119,8 @@ export function queryAsksForNothing(
         const w = WHOLE.exec(n.value)
         if (w && w[1] !== undefined) {
           const r = evaluate(w[1], ctx)
-          return r.success && Array.isArray(r.value) && r.value.length === 0
+          if (r.success && Array.isArray(r.value)) return r.value.every((v) => v === undefined || v === null || v === '')
+          return onSource(w[1]) && (!r.success || r.value === '' || r.value === null || r.value === undefined)
         }
       }
       return false
@@ -121,8 +128,8 @@ export function queryAsksForNothing(
     if (typeof n.field !== 'string' || n.field === '' || typeof n.value !== 'string') return false
     const whole = WHOLE.exec(n.value)
     if (!whole || whole[1] === undefined) return false
-    // A condition on the caller (any operator) asks for nothing without one.
-    const onCaller = READS_ME.test(whole[1])
+    // A condition on the caller or on another source's rows (any operator) asks for nothing without one.
+    const onCaller = READS_ME.test(whole[1]) || onSource(whole[1])
     if (!onCaller && n.operator !== 'eq') return false
     if (!onCaller && !notFoundWhenEmpty && n.field !== 'id') return false
     const r = evaluate(whole[1], ctx)

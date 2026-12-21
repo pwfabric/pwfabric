@@ -434,6 +434,39 @@ describe('the app\'s words and languages', () => {
     expect((draws[1]?.options['messages'] as Record<string, string> | undefined)?.['greeting'] ?? 'Hallo').toBe('Hallo')
   })
 
+  it('the alternates keep the query and the fragment, also after the page wrote its address; the first frame has neither', async () => {
+    const files = localeFiles()
+    ;(files['surfaces/news.json'] as Record<string, unknown>)['capabilities'] = [{ capability: 'platform/persistence', config: { initialState: { id: '' }, urlState: ['id'] } }]
+    const { address } = await boot(files, {}, '/news?id=7&utm=a%26b#part')
+    await vi.waitFor(() => expect(draws.length).toBe(1))
+    const alt = (): Record<string, string> => last().options['alternates'] as Record<string, string>
+    expect(alt()).toEqual({ en: '#/news?id=7&utm=a%26b#part', de: '#/de/nachrichten?id=7&utm=a%26b#part' })
+    // A filter the page writes: the same page, its links moved.
+    const page = draws[0]?.options['address'] as { writeQuery(v: Record<string, string | null>, how: 'push' | 'replace'): void }
+    page.writeQuery({ id: '8', utm: null }, 'replace')
+    await vi.waitFor(() => expect(alt()['de']).toBe('#/de/nachrichten?id=8#part'))
+    expect(last().kind).toBe('update')
+    // A key the page does not read draws nothing anew, and is still kept.
+    address.write('/news?id=8&ref=x', 'push')
+    await vi.waitFor(() => expect(alt()['de']).toBe('#/de/nachrichten?id=8&ref=x'))
+    // And the page drawn is still this one: it writes its address as before.
+    page.writeQuery({ id: '9' }, 'replace')
+    expect(address.read()).toBe('/news?id=9&ref=x')
+    expect(draws.filter((d) => d.kind === 'render')).toHaveLength(1)
+  })
+
+  it('a hydrated first frame is given the addresses the build wrote, then the visit\'s', async () => {
+    target().innerHTML = `<div id="pw-root" ${STATIC_PAGE_ATTR}="news"></div>`
+    vi.stubGlobal('requestAnimationFrame', (cb: () => void) => (cb(), 1))
+    await boot(localeFiles(), {}, '/news?utm=1')
+    await vi.waitFor(() => expect(draws.length).toBe(1))
+    expect(draws[0]?.options['hydrate']).toBe(true)
+    expect((draws[0]?.options['alternates'] as Record<string, string>)['de']).toBe('#/de/nachrichten')
+    ;(draws[0]?.options['onHydrated'] as () => void)()
+    await vi.waitFor(() => expect(draws.length).toBe(2))
+    expect((draws[1]?.options['alternates'] as Record<string, string>)['de']).toBe('#/de/nachrichten?utm=1')
+  })
+
   it('reads a page\'s own words file when the build wrote one, and the catalogues too for a page that computes an id', async () => {
     const files = localeFiles()
     Object.assign(files['project.json'] as Record<string, unknown>, {
@@ -566,10 +599,31 @@ describe('an app that owns the page', () => {
     expect(draws[0]?.options['hydrate']).toBe(true)
     expect(draws[0]?.options['address']).toBeUndefined()
     expect(draws[0]?.options['viewport']).toBe('xs')
+    // The data waits for the address and the session, which the update brings.
+    expect(draws[0]?.options['holdData']).toBe(true)
     ;(draws[0]?.options['onHydrated'] as () => void)()
     await vi.waitFor(() => expect(draws.length).toBe(2))
     expect(draws[1]?.kind).toBe('update')
     expect(typeof (draws[1]?.options['address'] as { query?: unknown }).query).toBe('function')
+    expect(draws[1]?.options['holdData']).toBeUndefined()
+  })
+
+  it('a frame that arrives after the shared rules were read gets its own back before it is hydrated', async () => {
+    document.head.insertAdjacentHTML('beforeend', '<link rel="stylesheet" href="https://app.test/frame.css" data-pw-frame-css />')
+    vi.stubGlobal('fetch', vi.fn(async () => new Response('/*pw-shared:0*/.a{color:red}')))
+    // The first-paint script puts a fetched frame in while the page's blocks load.
+    const late: BlockRegistry = {
+      ...staticBlocks([], {}),
+      prepare: async () => {
+        target().innerHTML = `<div id="pw-root" ${STATIC_PAGE_ATTR}="home"><style data-pw-shared="0"></style></div>`
+      },
+    }
+    await boot(baseFiles(), { blocks: late })
+    await vi.waitFor(() => expect(draws.length).toBe(1))
+    expect(draws[0]?.options['hydrate']).toBe(true)
+    // Hydrated with the empty <style>, React found other markup than it draws.
+    expect(target().innerHTML).toContain('<style>.a{color:red}</style>')
+    document.head.querySelector('link[data-pw-frame-css]')?.remove()
   })
 
   it('a frame that is not the page being drawn is replaced, not hydrated', async () => {
@@ -577,6 +631,103 @@ describe('an app that owns the page', () => {
     await boot(baseFiles())
     await vi.waitFor(() => expect(draws.length).toBe(1))
     expect(draws[0]?.options['hydrate']).toBeUndefined()
+  })
+})
+
+describe('the rows of a person who has left', () => {
+  const bridgeOf = (user: string | undefined) => {
+    const listeners = new Set<() => void>()
+    const b = { session: (user ? { user: { id: user } } : undefined) as unknown, lastError: undefined, init: async () => undefined, loginWithPkce: () => undefined, logout: () => undefined, getAccessToken: async () => undefined, getDoorToken: async () => undefined, subscribe: (l: () => void) => (listeners.add(l), () => listeners.delete(l)) }
+    return { b, say: () => { for (const l of listeners) l() } }
+  }
+  type Rows = { get(k: string): unknown; set(k: string, v: unknown): void }
+  const rowsOf = (i: number): Rows => draws[i]?.options['dataCache'] as Rows
+  const layoutFiles = (): Files => {
+    const files = baseFiles()
+    ;(files['project.json'] as Record<string, unknown>)['layoutReceiptFile'] = 'layout.json'
+    files['layout.json'] = { id: 'layout', blocks: [text('bar', 'Bar'), { type: 'pw:page' }] }
+    return files
+  }
+
+  it('go when the session ends from outside the page, with what is drawn of them; a late answer brings none back', async () => {
+    const { b, say } = bridgeOf('ada')
+    await boot(layoutFiles(), { session: b as never })
+    await vi.waitFor(() => expect(draws.length).toBe(1))
+    const adas = rowsOf(0)
+    adas.set('orders', [{ id: 1 }])
+    say() // a renewal: still the same person, drawn into the same mount
+    await vi.waitFor(() => expect(draws.length).toBe(2))
+    expect([draws[1]?.kind, rowsOf(1).get('orders')]).toEqual(['update', [{ id: 1 }]])
+    target().querySelector('#pw-root')?.append('Ada: 3 orders')
+    b.session = undefined
+    say()
+    expect(target().textContent).toBe('')
+    adas.set('orders', [{ id: 2 }]) // was on its way
+    await vi.waitFor(() => expect(draws.length).toBe(3))
+    // Not into the mount of before: its requests end with it.
+    expect([draws[2]?.kind, rowsOf(2).get('orders'), unmounts]).toEqual(['render', undefined, 1])
+  })
+
+  it('a renewal, and a word about the issuer, draw nothing anew, in a page without a layout too', async () => {
+    for (const who of ['ada', undefined]) {
+      draws = []
+      const { b, say } = bridgeOf(who)
+      const { inst } = await boot(baseFiles(), { session: b as never })
+      await vi.waitFor(() => expect(draws.length).toBe(1))
+      const gone = unmounts
+      for (let i = 0; i < 3; i++) say()
+      await new Promise((r) => setTimeout(r, 20))
+      expect([draws.filter((d) => d.kind === 'render').length, unmounts - gone]).toEqual([1, 0])
+      inst.unmount()
+    }
+  })
+
+  it('a role taken at a renewal draws the page anew, without the rows it read; the same roles do not', async () => {
+    for (const files of [baseFiles(), layoutFiles()]) {
+      draws = []
+      const { b, say } = bridgeOf('ada')
+      b.session = { user: { id: 'ada', roles: ['editor', 'admin'] } }
+      const { inst } = await boot(files, { session: b as never })
+      await vi.waitFor(() => expect(draws.length).toBe(1))
+      rowsOf(0).set('salaries', [1])
+      const asked = fetched.length
+      b.session = { user: { id: 'ada', roles: ['admin', 'editor'] } }
+      say()
+      await new Promise((r) => setTimeout(r, 20))
+      expect([draws.filter((d) => d.kind === 'render').length, fetched.length]).toEqual([1, asked])
+      b.session = { user: { id: 'ada', roles: ['editor'] } }
+      say()
+      await vi.waitFor(() => expect(draws.filter((d) => d.kind === 'render').length).toBe(2))
+      expect([fetched.length > asked, (draws.at(-1)?.options['dataCache'] as Rows).get('salaries')]).toEqual([true, undefined])
+      inst.unmount()
+    }
+  })
+
+  it('a page that cannot be had after the sign-out is an error the host hears of, not an empty page', async () => {
+    const { b, say } = bridgeOf('ada')
+    const onError = vi.fn()
+    const files = baseFiles()
+    await boot(files, { session: b as never, onError })
+    await vi.waitFor(() => expect(draws.length).toBe(1))
+    for (const path of Object.keys(files)) delete files[path]
+    b.session = undefined
+    say()
+    await vi.waitFor(() => expect(onError).toHaveBeenCalledTimes(1))
+    expect(target().querySelector('[data-pw-not-found]')).not.toBeNull()
+  })
+
+  it('are not shown when the sign-out is only found at the next page start', async () => {
+    const first = await boot(baseFiles(), { session: bridgeOf('ada').b as never })
+    await vi.waitFor(() => expect(draws.length).toBe(1))
+    rowsOf(0).set('orders', [{ id: 1 }])
+    first.inst.unmount()
+    for (const who of [undefined, 'bob', 'ada']) {
+      draws = []
+      const next = await boot(baseFiles(), { session: bridgeOf(who).b as never })
+      await vi.waitFor(() => expect(draws.length).toBe(1))
+      expect(rowsOf(0).get('orders')).toBeUndefined()
+      next.inst.unmount()
+    }
   })
 })
 
@@ -713,6 +864,22 @@ describe('the host\'s session', () => {
     bridge.fire()
     await vi.waitFor(() => expect(draws.length).toBe(1))
     expect(document.querySelector('#pwapp-sign-in-gate')).toBeNull()
+  })
+
+  it('puts the wall back when the host signs the visitor out from outside the page (another tab)', async () => {
+    const files = baseFiles()
+    ;(files['project.json'] as Record<string, unknown>)['identity'] = { required: true, door: false }
+    const bridge = fakeBridge()
+    bridge.set({ accessToken: 't', expiresAt: Date.now() + 100000, user: { id: 'u1', roles: [] } })
+    await boot(files, { session: bridge })
+    await vi.waitFor(() => expect(draws.length).toBe(1))
+    expect(document.querySelector('#pwapp-sign-in-gate')).toBeNull()
+    bridge.set(undefined)
+    bridge.fire()
+    await vi.waitFor(() => expect(document.querySelector('#pwapp-sign-in-gate')).not.toBeNull())
+    expect(target().querySelector('#pw-root')).toBeNull()
+    await new Promise((r) => setTimeout(r, 20))
+    expect(document.querySelector('#pwapp-sign-in-gate')).not.toBeNull()
   })
 
   it('a host token reaches the app\'s own records and the door is the host\'s', async () => {
@@ -981,6 +1148,7 @@ describe('engines the app declares', () => {
     expect(connections.connections.map((c) => c.name)).toEqual(['crm', 'plain'])
     expect(connections.connections[0]?.connector).toBe('rest')
     const configure = vi.spyOn(connections.engines, 'configure')
+    Object.assign(bridge, { session: undefined })
     bridge.fire()
     await vi.waitFor(() => expect(draws.length).toBe(2))
     expect(configure).toHaveBeenCalled()

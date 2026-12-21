@@ -15,6 +15,7 @@
  */
 
 import { insecureTokenUrlReason } from '@pwfabric/contracts/secure-url'
+import type { SignInRecord } from './auth-tabs.js'
 import type { PwappAuth } from './types.js'
 
 /** Minimal storage seam (sessionStorage in the browser; a stub in tests). */
@@ -84,6 +85,25 @@ export interface OAuthEndpoints {
   readonly tokenUrl: string
 }
 
+/**
+ * How long the issuer may take to answer a request of the runner's (ms). Long:
+ * an issuer that rotates has used the token up before its answer comes, and an
+ * answer not waited for is a person signed out. No page waits for it that long
+ * (auth.ts `DRAWN_WITHIN_MS`). Not for ever: the other tabs wait their turn.
+ */
+const ISSUER_ANSWERS_WITHIN_MS = 30_000
+
+/** Runs a request to the issuer, its answer's body included, within that time; aborted, it rejects. (`AbortSignal.timeout` is missing in older Safari.) */
+export async function askIssuer<T>(run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+  const limit = new AbortController()
+  const timer = setTimeout(() => limit.abort(), ISSUER_ANSWERS_WITHIN_MS)
+  try {
+    return await run(limit.signal)
+  } finally {
+    clearTimeout(timer)
+  }
+}
+
 /** `{issuer}/.well-known/openid-configuration` — the standard's own answer. */
 export function discoveryUrlOf(issuer: string): string {
   return `${issuer.replace(/\/+$/, '')}/.well-known/openid-configuration`
@@ -103,8 +123,10 @@ export function clearDiscoveryCache(): void {
   discovered.clear()
 }
 
-async function fetchDiscovery(issuer: string): Promise<OAuthEndpoints> {
-  const res = await fetch(discoveryUrlOf(issuer))
+const fetchDiscovery = (issuer: string): Promise<OAuthEndpoints> => askIssuer((signal) => readDiscovery(issuer, signal))
+
+async function readDiscovery(issuer: string, signal: AbortSignal): Promise<OAuthEndpoints> {
+  const res = await fetch(discoveryUrlOf(issuer), { signal })
   if (!res.ok) {
     throw new Error(`[pwapp] issuer discovery ${res.status} at ${discoveryUrlOf(issuer)}`)
   }
@@ -122,9 +144,9 @@ async function fetchDiscovery(issuer: string): Promise<OAuthEndpoints> {
  * Both endpoints for this binding. Stated pair short-circuits; otherwise one
  * discovery per issuer per page load.
  *
- * A partially stated binding still discovers: half an answer is the case where
- * a gateway rewrote one endpoint and not the other, and preferring the stated
- * half of a document we are about to fetch anyway saves nothing.
+ * EACH STATED ENDPOINT WINS BY ITSELF. An `authorizeUrl` carries what the app
+ * asks of the issuer (`?prompt=login`); taken from the issuer's document
+ * because no `tokenUrl` stood beside it, that was lost without a word.
  */
 export async function resolveEndpoints(auth: PwappAuth): Promise<OAuthEndpoints> {
   const found = await resolveEndpointsUnchecked(auth)
@@ -152,7 +174,7 @@ async function resolveEndpointsUnchecked(auth: PwappAuth): Promise<OAuthEndpoint
   if (auth.authorizeUrl && auth.tokenUrl) {
     return { authorizeUrl: auth.authorizeUrl, tokenUrl: auth.tokenUrl }
   }
-  if (!auth.issuer) throw new Error('[pwapp] auth.json states no issuer and no endpoints')
+  if (!auth.issuer) throw new Error('[pwapp] auth.json states no issuer and not both endpoints')
   let pending = discovered.get(auth.issuer)
   if (!pending) {
     // A failed lookup must not be cached: the visitor presses "Sign in" again
@@ -162,7 +184,8 @@ async function resolveEndpointsUnchecked(auth: PwappAuth): Promise<OAuthEndpoint
     pending.catch(() => discovered.delete(auth.issuer))
     discovered.set(auth.issuer, pending)
   }
-  return pending
+  const found = await pending
+  return { authorizeUrl: auth.authorizeUrl || found.authorizeUrl, tokenUrl: auth.tokenUrl || found.tokenUrl }
 }
 
 /**
@@ -193,6 +216,8 @@ export function buildAuthorizeUrl(
     readonly nonce?: string
     /** The locale the page is drawn in (BCP 47), for the issuer's own pages (OpenID Connect `ui_locales`). */
     readonly uiLocales?: string
+    /** A silent sign-in: the issuer answers at once, or says it cannot. Only for an address that {@link asksOfThePerson} nothing. */
+    readonly silent?: boolean
   }
 ): string {
   const url = new URL(params.authorizeUrl)
@@ -215,7 +240,20 @@ export function buildAuthorizeUrl(
   // The issuer's pages in the language the visitor reads. An authorize address
   // that names `ui_locales` itself is the author's choice, and kept.
   if (params.uiLocales && !url.searchParams.has('ui_locales')) url.searchParams.set('ui_locales', params.uiLocales)
+  if (params.silent && !asksOfThePerson(params.authorizeUrl)) url.searchParams.set('prompt', 'none')
   return url.toString()
+}
+
+/**
+ * Whether the app's own authorize address says how the issuer treats the
+ * person: `prompt` (`login`: a shared computer never opens the last person's
+ * account) or `max_age`, in any case an issuer may read them in, or a request
+ * object (`request`, `request_uri`) that may hold them unseen. That is the app's
+ * decision, kept as written: nothing replaces it, takes it out or adds to it,
+ * and no silent sign-in is tried.
+ */
+export function asksOfThePerson(authorizeUrl: string): boolean {
+  return [...new URL(authorizeUrl).searchParams.keys()].some((name) => /^(?:prompt|max_age|request|request_uri)$/i.test(name.trim()))
 }
 
 // ============================================================
@@ -236,6 +274,22 @@ export interface PkcePending {
   readonly returnTo?: string
   /** The `nonce` the authorize request carried; the ID token must echo it. */
   readonly nonce?: string
+  /**
+   * A sign-in the runner started by itself (`prompt=none`), for the sign-in it
+   * stands in for and goes on with (auth-tabs.ts). Its failure is no error the
+   * visitor is told of.
+   */
+  readonly silent?: SignInRecord & { readonly who: string }
+}
+
+/** Whether the pending record for `state` is a silent sign-in's. Reads it, takes nothing. */
+export function pendingIsSilent(storage: KeyValueStorage, key: string, state: string): boolean {
+  try {
+    const pending = JSON.parse(storage.getItem(key) ?? 'null') as PkcePending | null
+    return pending?.state === state && pending.silent !== undefined
+  } catch {
+    return false
+  }
 }
 
 export function savePendingPkce(storage: KeyValueStorage, key: string, pending: PkcePending): void {

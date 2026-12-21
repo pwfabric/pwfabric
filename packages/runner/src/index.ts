@@ -35,6 +35,7 @@ export {
   STATIC_LAYOUT_ID,
   STATIC_PAGE_ATTR,
   SHARED_STYLE_ATTR,
+  scopeSharedStyle,
   FRAME_CSS_ATTR,
   sharedStyleMarker,
   sharedStyleTexts,

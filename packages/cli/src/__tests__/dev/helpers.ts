@@ -14,6 +14,18 @@ export async function makeApp(options: { withPack?: boolean } = {}): Promise<{ r
   return { root, cleanup: () => rm(root, { recursive: true, force: true }) }
 }
 
+/** The words every app must set for the engine's own screens, so that nothing refuses it. */
+export const WORDS = { 'notFound.title': 'Page not found', 'notFound.body': 'No page has this address.', 'notFound.home': 'Go to the home page', 'ui.retry': 'Try again' }
+
+/** {@link makeApp} with its words set: an app `pwf validate` accepts, as `pwf dev` needs to serve its pages. */
+export async function makeValidApp(): ReturnType<typeof makeApp> {
+  const { readFile, writeFile } = await import('node:fs/promises')
+  const a = await makeApp()
+  const plan = join(a.root, 'app', 'plan.json')
+  await writeFile(plan, JSON.stringify({ ...(JSON.parse(await readFile(plan, 'utf8')) as object), messages: WORDS }))
+  return a
+}
+
 export const text = (bytes: Uint8Array | undefined): string => new TextDecoder().decode(bytes)
 export const parse = (bytes: Uint8Array | undefined): unknown => JSON.parse(text(bytes))
 

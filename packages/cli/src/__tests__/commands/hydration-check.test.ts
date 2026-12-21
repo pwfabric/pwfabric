@@ -28,8 +28,10 @@ interface Script {
   readonly seen?: Seen
 }
 
+type PageRouteHandler = (route: { fallback(): Promise<void>; request(): { url(): string; resourceType(): string } }) => Promise<void>
+
 /** A browser that replays `script` and records what the check set up. */
-function browser(script: Script, log: string[] = []): Browser {
+function browser(script: Script, log: string[] = [], routes: [RegExp, PageRouteHandler][] = []): Browser {
   return {
     newContext: async (options: { serviceWorkers: string }) => {
       log.push(`context ${options.serviceWorkers}`)
@@ -49,8 +51,9 @@ function browser(script: Script, log: string[] = []): Browser {
             on: (event: string, handler: (x: never) => void) => {
               ;(on[event] ??= []).push(handler as (x: unknown) => void)
             },
-            route: async () => {
-              log.push('page route records')
+            route: async (url: RegExp, handler: PageRouteHandler) => {
+              routes.push([url, handler])
+              log.push('page route')
             },
             addInitScript: async () => {},
             goto: async (url: string) => {
@@ -81,7 +84,24 @@ describe('checkPage', () => {
   it('passes a page that kept and hydrated its frame, in a guarded context it closes', async () => {
     const log: string[] = []
     expect(await checkPage(browser({}, log), 'http://127.0.0.1:1', 'home', plain, 390, '/')).toEqual({ problems: [] })
-    expect(log).toEqual(['context block', 'context route', 'context websocket', 'page route records', 'goto http://127.0.0.1:1/', 'context closed'])
+    expect(log).toEqual(['context block', 'context route', 'context websocket', 'page route', 'page route', 'goto http://127.0.0.1:1/', 'context closed'])
+  })
+
+  it('leaves the page waiting for its data: a request to another origin is neither answered nor refused', async () => {
+    const routes: [RegExp, PageRouteHandler][] = []
+    await checkPage(browser({}, [], routes), 'http://127.0.0.1:1', 'home', plain, 390, '/')
+    // The last route added is asked first; `fallback` hands on to the one before.
+    const handler = routes.at(-1)?.[1] as PageRouteHandler
+    const passedOn = async (url: string, type: string): Promise<boolean> => {
+      let passed = false
+      void handler({ fallback: async () => void (passed = true), request: () => ({ url: () => url, resourceType: () => type }) })
+      await Promise.resolve()
+      return passed
+    }
+    // Refused, the rows' request failed and what waited for it left the page: "painted node(s) drawn again".
+    expect(await passedOn('https://api.example.com/rows', 'fetch')).toBe(false)
+    expect(await passedOn('http://127.0.0.1:1/pwpack/surfaces/home.receipt.json', 'fetch')).toBe(true)
+    expect(await passedOn('https://cdn.example.com/a.png', 'image')).toBe(true)
   })
 
   it('reports hydration messages and page errors, and ignores other console lines', async () => {

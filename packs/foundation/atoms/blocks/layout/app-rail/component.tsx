@@ -42,6 +42,7 @@ export interface AppRailProps {
   /** Pinned to the bottom of the rail — account, settings, help. */
   readonly footerItems: readonly AppRailItem[]
   readonly activeHref?: string
+  /** The rail's width in px; a longer word in a label makes it wider, never splits. */
   readonly width: number
   readonly showLabels: boolean
   /** The nav landmark's name. Unset: "Application navigation". */
@@ -159,12 +160,8 @@ function RailItem({
         </span>
       ) : null}
       {showLabels ? (
-        // The label WRAPS, never clips: at the old 76px default "Dashboard"
-        // was cut to "Dashboa". 88px fits a common one-word label at 12px; a
-        // longer one breaks onto a second line rather than losing letters.
-        <span style={{ maxWidth: '100%', overflowWrap: 'anywhere', hyphens: 'auto' }}>
-          {safeRenderValue(item.label)}
-        </span>
+        // The label wraps between its words, never clips (RAIL_LABEL_CSS).
+        <span data-pw-rail-label={safeRenderValue(item.label)}>{safeRenderValue(item.label)}</span>
       ) : null}
     </>
   )
@@ -215,6 +212,18 @@ export function barIndicatorStyle(state: 'page' | 'section' | null): React.CSSPr
           : 'transparent',
   }
 }
+
+/**
+ * A LABEL IS NEVER SPLIT INSIDE A WORD. The rail is at least as wide as its
+ * longest word (min-content), in the theme's own font and at the visitor's own
+ * text size, so `break-word` (which does not lower min-content, as `anywhere`
+ * does) and no hyphenation. Past 12em a word does break, so one endless word
+ * cannot take the page's room. The ::after holds the width of the label at the
+ * weight of the page in view: the rail is as wide on every page.
+ */
+const RAIL_LABEL_CSS =
+  '[data-pw-rail-label] { box-sizing: border-box; width: 100%; max-width: 12em; overflow-wrap: break-word; hyphens: manual; }' +
+  ' [data-pw-rail-label]::after { content: attr(data-pw-rail-label); display: block; height: 0; overflow: hidden; visibility: hidden; font-weight: 600; }'
 
 const VISUALLY_HIDDEN: React.CSSProperties = {
   position: 'absolute',
@@ -281,12 +290,14 @@ function AppRailAsBottomBar({
   // Both shapes are always in the markup (the first frame is drawn without a
   // viewport); the bar's height is published only while its wrapper is shown.
   const wrapRef = React.useRef<HTMLDivElement>(null)
-  useBottomBarHeightVar(BAR_HEIGHT, true, wrapRef)
+  const barRef = React.useRef<HTMLElement>(null)
+  useBottomBarHeightVar(BAR_HEIGHT, true, wrapRef, barRef)
   const barStyle: React.CSSProperties = {
     display: 'flex',
     alignItems: 'stretch',
     justifyContent: 'space-around',
-    height: BAR_HEIGHT,
+    // The least: labels that need more lines (200% text) make the bar taller.
+    minHeight: BAR_HEIGHT,
     boxSizing: 'border-box',
     backgroundColor: 'var(--pw-color-card, #ffffff)',
     borderTop: '1px solid var(--pw-color-border, #e4e4e7)',
@@ -305,7 +316,7 @@ function AppRailAsBottomBar({
     justifyContent: 'center',
     gap: 2,
     minWidth: 0,
-    padding: '6px 4px',
+    padding: '6px 2px',
     textDecoration: 'none',
     fontSize: 'var(--pw-font-size-xs, 12px)',
     // The page in view is bold ink; the section a `match: "prefix"` item
@@ -326,7 +337,7 @@ function AppRailAsBottomBar({
       style={{ height: 0, flexShrink: 0, width: '100%', ...block.style, flex: undefined }}
     >
       <style>{PRESS_CSS + BOTTOM_BAR_SCROLL_CSS}</style>
-      <nav style={barStyle} aria-label={ariaLabel}>
+      <nav ref={barRef} style={barStyle} aria-label={ariaLabel}>
         {shown.map((item, i) => {
           const href = safeHref(item.href)
           const state = routeState(item.href, activeHref, item.match, appRoot)
@@ -420,6 +431,8 @@ export const AppRailBlock: BlockComponent = ({ props, block, context }) => {
   const outerStyle: React.CSSProperties = {
     flex: `0 0 ${width}px`,
     width,
+    // Never narrower than its longest word (RAIL_LABEL_CSS).
+    minWidth: 'min-content',
     alignSelf: 'stretch',
     // FULL HEIGHT. The renderer wraps the block in its own (block) wrapper,
     // which the shell row stretches — but alignSelf on the rail itself then
@@ -449,7 +462,7 @@ export const AppRailBlock: BlockComponent = ({ props, block, context }) => {
         block={block}
       />
         <div id={block.id} data-block-id={block.id} data-block-type="app-rail" data-pw-shape="side-rail" style={outerStyle}>
-          <style>{PRESS_CSS}</style>
+          <style>{PRESS_CSS + RAIL_LABEL_CSS}</style>
           <nav
             aria-label={ariaLabel}
             style={{

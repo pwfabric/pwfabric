@@ -34,9 +34,13 @@ interface Context {
   newPage(): Promise<Page>
   close(): Promise<void>
 }
+interface PageRoute {
+  fallback(): Promise<void>
+  request(): { url(): string; resourceType(): string }
+}
 interface Page {
   on(event: string, handler: (x: never) => void): void
-  route(url: RegExp, handler: (route: { abort(): Promise<void> }) => Promise<void>): Promise<void>
+  route(url: RegExp, handler: (route: PageRoute) => Promise<void>): Promise<void>
   addInitScript(script: string): Promise<void>
   goto(url: string): Promise<unknown>
   waitForTimeout(ms: number): Promise<void>
@@ -262,7 +266,14 @@ export async function checkPage(browser: Browser, origin: string, key: string, i
       if (/\/_host\/records\//.test(r.url())) answered = true
     }) as (x: never) => void)
   } else {
+    // The page's data never arrives, so its frame stays the one the build painted: a block that shows or hides once
+    // its rows are in (or their request failed) is the page working, not a node drawn again.
     await page.route(/\/_host\/records\//, () => new Promise<void>(() => {}))
+    await page.route(/^https?:/i, (route) => {
+      const asked = route.request()
+      const data = /^(?:fetch|xhr)$/.test(asked.resourceType()) && !asked.url().startsWith(`${origin}/`)
+      return data ? new Promise<void>(() => {}) : route.fallback()
+    })
   }
   // Browser code, as text: it runs in the page, not here.
   await page.addInitScript(`document.addEventListener('DOMContentLoaded', () => {

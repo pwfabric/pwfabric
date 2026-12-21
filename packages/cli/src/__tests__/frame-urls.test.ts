@@ -1,4 +1,5 @@
-import { it, expect } from 'vitest'
+import { describe, it, expect } from 'vitest'
+import { sharedStyleTexts } from '@pwfabric/runner'
 import { shareFrameStyles } from '../dev/static-paint.js'
 
 it('keeps a local font URL relative to the document when sharing styles', () => {
@@ -28,4 +29,38 @@ it('does not move an @import or an unterminated url', () => {
     const html = `<style>${text}</style><style>${text}</style>`
     expect(shareFrameStyles([{ key: 'a', html } as never]).css).toBe('')
   }
+})
+
+describe('the shared stylesheet reaches every page', () => {
+  const hide = '@media (min-width:1024px){[data-pw-surface] [data-block-id="top"]{display:none !important}}'
+  const page = (key: string, styles = ''): never => ({ key, html: `<div data-pw-surface="">${styles}<b data-block-id="top"></b></div>` }) as never
+  const visibility = `<style data-pw-visibility-css="true">${hide}</style>`
+
+  it('scopes a rule by block id to the pages that write it, and the runner reads it back as written', () => {
+    const { pages, css } = shareFrameStyles([page('a', visibility), page('b', visibility), page('c')])
+    // As written it hid `top` on page c too.
+    expect(css).not.toContain(hide)
+    expect(css).toContain('[data-pw-surface]:where(:has(>style[data-pw-shared="0"])) [data-block-id="top"]{display:none !important}')
+    expect((pages[0] as { html: string }).html).toContain('<style data-pw-visibility-css="true" data-pw-shared="0"></style>')
+    expect(sharedStyleTexts(css).get(0)).toBe(hide)
+  })
+
+  it('scopes a theme\'s dark palette the same way, unless every page wears it', () => {
+    const dark = '[data-pw-theme="dark"] [data-pw-surface],[data-pw-surface][data-pw-theme="dark"]{--pw-color-text:#fff !important}'
+    const style = `<style data-pw-dark-theme-css="true">${dark}</style>`
+    const some = shareFrameStyles([page('a', style), page('b', style), page('c')])
+    expect(some.css).not.toContain(dark)
+    expect(sharedStyleTexts(some.css).get(0)).toBe(dark)
+    expect(shareFrameStyles([page('a', style), page('b', style)]).css).toContain(dark)
+    // A third page the build could not paint does not wear it either.
+    expect(shareFrameStyles([page('a', style), page('b', style)], 3).css).not.toContain(dark)
+  })
+
+  it('leaves a block\'s own rules by block id in their frames, unless every page has them', () => {
+    const grid = '<style>[data-block-id="g"][data-block-type="grid"]{gap:1px}</style>'
+    const some = shareFrameStyles([page('a', grid), page('b', grid), page('c')])
+    expect(some.css).toBe('')
+    expect((some.pages[0] as { html: string }).html).toContain(grid)
+    expect(shareFrameStyles([page('a', grid), page('b', grid)]).css).toContain('{gap:1px}')
+  })
 })

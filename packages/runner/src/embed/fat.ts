@@ -80,6 +80,8 @@ export interface RenderFatOptions {
   readonly dataServiceConfig?: DataServiceConfig
   readonly loadingStrategy?: 'gate' | 'immediate'
   readonly dataCache?: SurfaceDataCache
+  /** See DataBoundSurfaceRendererProps — ask for no source until a later render without this. */
+  readonly holdData?: boolean
   /** How the host writes an in-app link whose page was an expression; see the runtime's render/links.ts. */
   readonly linkHref?: LinkHref
   /** A `navigate` action offered to the host first; `true` means it followed it (the runner's router). */
@@ -231,6 +233,7 @@ export function fatCoreOptions(opts: RenderFatOptions): RenderCoreOptions {
     ...(opts.dataServiceConfig ? { dataServiceConfig: opts.dataServiceConfig } : {}),
     ...(opts.loadingStrategy !== undefined ? { loadingStrategy: opts.loadingStrategy } : {}),
     ...(opts.dataCache !== undefined ? { dataCache: opts.dataCache } : {}),
+    ...(opts.holdData !== undefined ? { holdData: opts.holdData } : {}),
     ...(opts.linkHref !== undefined ? { linkHref: opts.linkHref } : {}),
     ...(opts.onNavigateAction !== undefined ? { onNavigateAction: opts.onNavigateAction } : {}),
     ...(opts.onTitle !== undefined ? { onTitle: opts.onTitle } : {}),

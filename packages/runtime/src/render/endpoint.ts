@@ -9,11 +9,12 @@
  * rewrite the path or the query of a request the visitor's credential rides on. A space or a `ü`
  * was always encoded by `fetch`; what this adds is `& # + % ? /`.
  *
- * Three rules:
+ * Four rules:
  *
  *   - mixed endpoint (`/products/{{state.id}}`, `?q={{state.q}}`): each value
  *     goes through `encodeURIComponent` — ALL values, not only the ones that
  *     came from the address, because the renderer cannot tell them apart;
+ *   - `urlEncode(v)` in a mixed endpoint is `v`: the endpoint encodes it, once;
  *   - a value that is exactly `.` or `..` becomes `''` — `encodeURIComponent`
  *     leaves both alone, and a lone `..` segment still climbs a directory;
  *   - an endpoint that is ONE expression (`"{{state.url}}"`) is left as it
@@ -25,13 +26,25 @@
  *
  * @module @pwfabric/runtime/render/endpoint
  */
-import { createExpressionContext, evaluate, interpolate } from '../surface/expression.js'
+import { createExpressionContext, evaluate, interpolate, type ExpressionContext } from '../surface/expression.js'
 
 /** `"{{ expr }}"` and nothing else (surrounding whitespace allowed). */
 const WHOLE = /^\s*\{\{\s*([^{}]+?)\s*\}\}\s*$/
 
 /** One `{{ … }}` placeholder — the same shape `interpolate` walks. */
 const PLACEHOLDER = /\{\{(.+?)\}\}/g
+
+const loneSurrogate = /[\uD800-\uDBFF](?![\uDC00-\uDFFF])|(?<![\uD800-\uDBFF])[\uDC00-\uDFFF]/g
+
+/**
+ * `urlEncode` WHERE THE ENDPOINT ENCODES EVERY VALUE ITSELF: the value's text,
+ * so `/items/{{urlEncode(state.id)}}` is encoded once and asks for the same
+ * address as `/items/{{state.id}}` (`a/b` is `a%2Fb`, not `a%252Fb`).
+ */
+const encodedByEndpoint = (ctx: ExpressionContext): ExpressionContext => ({
+  ...ctx,
+  helpers: { ...ctx.helpers, urlEncode: (v: unknown) => String(v ?? '').replace(loneSurrogate, '\uFFFD') },
+})
 
 /** The form a single state value takes inside a mixed endpoint. */
 export function encodeEndpointValue(value: unknown): string {
@@ -50,10 +63,11 @@ export function resolveEndpoint(endpoint: string, state: Readonly<Record<string,
     return r.success ? r.value : endpoint
   }
 
+  const values = encodedByEndpoint(ctx)
   let failed = false
   const out = endpoint.replace(PLACEHOLDER, (_match, expression: string) => {
     if (failed) return ''
-    const r = evaluate(expression.trim(), ctx)
+    const r = evaluate(expression.trim(), values)
     if (!r.success) {
       failed = true
       return ''

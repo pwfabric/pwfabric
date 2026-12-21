@@ -221,6 +221,52 @@ describe('address seed applied after hydration', () => {
     expect(addr.notFound).not.toHaveBeenCalled()
   })
 
+  it('a held first render asks for nothing; the update asks once, for the seeded id', async () => {
+    const facade = entityFacade()
+    const draw = (id: string, more: Record<string, unknown>): React.ReactElement => (
+      <DataBoundSurfaceRenderer surface={surface(id)} components={components} entityFacade={facade as never} loadingStrategy="immediate" {...more} />
+    )
+    // The page's own default would be asked for first.
+    const { rerender } = render(draw('soup', { holdData: true }))
+    await act(async () => {})
+    expect(facade.resolveBinding).not.toHaveBeenCalled()
+    expect(screen.getByTestId('t').textContent).toBe('|idle=false|loading=true')
+    await act(async () => rerender(draw('cake', { address: memoryAddress('id=cake') })))
+    await waitFor(() => expect(screen.getByTestId('t').textContent).toMatch(/^Cake\|/))
+    expect(facade.resolveBinding).toHaveBeenCalledTimes(1)
+  })
+
+  it('an address that names no record: idle once the update brings it, and reported to the host', async () => {
+    const facade = entityFacade()
+    const draw = (more: Record<string, unknown>): React.ReactElement => (
+      <DataBoundSurfaceRenderer surface={surface('')} components={components} entityFacade={facade as never} loadingStrategy="immediate" {...more} />
+    )
+    const { rerender } = render(draw({ holdData: true }))
+    await act(async () => {})
+    const addr = memoryAddress('')
+    await act(async () => rerender(draw({ address: addr })))
+    await waitFor(() => expect(addr.notFound).toHaveBeenCalledTimes(1))
+    expect(facade.resolveBinding).not.toHaveBeenCalled()
+  })
+
+  it('a derived seed is read after the session\'s rows, not from the frame that knows no session', async () => {
+    const facade = entityFacade()
+    const s = {
+      blocks: [{ id: 't', type: 'text', layout: L, props: { content: '{{state.name}}' } }],
+      capabilities: [
+        { capability: 'platform/persistence', config: { dataSources: [{ id: 'dish', kind: 'entity', entityType: 'Dish', requiresSession: true }], initialState: { name: '{{first(dish).name}}' } } },
+      ],
+    } as never
+    const draw = (more: Record<string, unknown>): React.ReactElement => (
+      <DataBoundSurfaceRenderer surface={s} components={components} entityFacade={facade as never} loadingStrategy="immediate" {...more} />
+    )
+    const state = { signedIn: false, user: null, methods: ['password'], registration: 'open', error: null }
+    const { rerender } = render(draw({ holdData: true, identity: { state: { ...state, pending: true } } }))
+    await act(async () => {})
+    await act(async () => rerender(draw({ identity: { state: { ...state, signedIn: true, user: { id: 'u' } } } })))
+    await waitFor(() => expect(screen.getByTestId('t').textContent).toBe('Soup'))
+  })
+
   it('no address during hydration: notFound NOT called, reported flag clear — fires on real address when record missing', async () => {
     // A source with no matching records — genuinely missing.
     const facade = {

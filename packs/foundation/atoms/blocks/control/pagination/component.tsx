@@ -182,7 +182,7 @@ export const PaginationBlock: BlockComponent = ({ props, block }) => {
             data-pw-hit=""
             style={page === currentPage ? activeBtnStyle : btnBase}
             onClick={() => handlePage(page as number)}
-            aria-label={`Page ${page}`}
+            aria-label={messageOf(appWords, 'ui.pagination.page', '', { n: page }) || undefined}
             aria-current={page === currentPage ? 'page' : undefined}
           >
             {page}

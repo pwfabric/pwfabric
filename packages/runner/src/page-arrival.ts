@@ -44,6 +44,16 @@ export function arrivalTarget(root: HTMLElement, anchored: HTMLElement | null, f
   return main ?? root
 }
 
+/**
+ * Whether the runner may take focus by itself. Not inside a frame whose visitor
+ * has not touched it yet: the page around the frame has the focus, a browser
+ * refuses it there ("focus-without-user-activation is not allowed"), and one
+ * that does not would pull the reader out of the page they are on.
+ */
+export function mayTakeFocus(win: Window = window): boolean {
+  return win.parent === win || win.navigator.userActivation?.hasBeenActive !== false
+}
+
 /** Focuses `el` without scrolling, giving it `tabindex="-1"` when it cannot take focus by itself. */
 export function focusWithoutScroll(el: HTMLElement): void {
   if (!el.matches(FOCUSABLE)) el.setAttribute('tabindex', '-1')

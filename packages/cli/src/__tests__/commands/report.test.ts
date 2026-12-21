@@ -36,8 +36,10 @@ describe('checkSeeds', () => {
     })
     const issues = checkSeeds(root)
     expect(codes(issues)).toEqual(['SEED_INVALID', 'SEED_INVALID'])
-    expect(issues.map((i) => i.path).sort()).toEqual(['app/data/Booking', 'app/data/Event'])
-    expect(issues.find((i) => i.path === 'app/data/Booking')?.message).toContain('{ "data": [ ...records ] }')
+    expect(issues.map((i) => i.path).sort()).toEqual(['app/data/Booking.json', 'app/data/Event.json'])
+    // The file's place in the app, never its place on this computer.
+    expect(issues.find((i) => i.path === 'app/data/Booking.json')?.message).toBe('app/data/Booking.json must be { "data": [ ...records ] }')
+    expect(issues.some((i) => i.message.includes(root))).toBe(false)
     expect(issues.every((i) => i.severity === 'error')).toBe(true)
   })
 })
@@ -507,16 +509,6 @@ describe('PLAN_SCRIPT_INVALID', () => {
   })
 })
 
-describe('MESSAGES_INVALID — plurals (envelope §2.1)', () => {
-  it('refuses a plural the runner cannot pick, and accepts a good one', async () => {
-    const own = { 'pwpack.json': { app: { notFound: 'missing' } } }
-    expect(checkMessages(await project({ ...own, 'app/plan.json': { messages: { 'cart.n': '{n, plural, one {# item} other {# items}}' } } }))).toEqual([])
-    const bad = checkMessages(await project({ ...own, 'app/plan.json': { messages: { 'cart.n': '{n, plural, one {# item}}' } } }))
-    expect(codes(bad)).toEqual(['MESSAGES_INVALID'])
-    expect(bad[0]?.message).toContain('messages["cart.n"]')
-  })
-})
-
 describe('the words of an app with locales (envelope §2.3)', () => {
   const app = { 'pwpack.json': { app: {} } }
   const plan = { title: 'Acme', locales: ['en', 'de'], defaultLocale: 'en' }
@@ -527,18 +519,6 @@ describe('the words of an app with locales (envelope §2.3)', () => {
     expect(codes(issues)).toEqual(['MESSAGES_MISSING'])
     expect(issues[0]?.path).toBe('app/messages/en.json')
     expect(issues[0]?.message).toContain('notFound.home')
-  })
-
-  it("checks every catalogue's plurals", async () => {
-    const root = await project({
-      ...app,
-      'pwpack.json': { app: { notFound: 'missing' } },
-      'app/plan.json': plan,
-      'app/messages/en.json': { n: '{n, plural, one {#} other {#}}' },
-      'app/messages/de.json': { n: '{n, plural, one {#}}' },
-    })
-    const issues = checkMessages(root)
-    expect(issues.map((i) => [i.code, i.path])).toEqual([['MESSAGES_INVALID', 'app/messages/de.json']])
   })
 })
 

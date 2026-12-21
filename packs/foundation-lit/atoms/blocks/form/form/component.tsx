@@ -22,7 +22,16 @@ import { clearAllFieldErrors, clearFieldError, collectFormValues, fieldLabel, fi
 
 export { collectFormValues, fieldMessage } from '../../../lib/_forms.js'
 
-const BLOCK_CSS = PRESS_CSS + ' @keyframes pw-form-submit-spin{to{transform:rotate(360deg)}}'
+const BLOCK_CSS =
+  PRESS_CSS +
+  ' @keyframes pw-form-submit-spin{to{transform:rotate(360deg)}}' +
+  ' @media (max-width: 640px), (pointer: coarse) { [data-pw-submit="small"] { min-height: 44px; } }'
+
+/** The submit button beside its usual size (medium, no entry): see foundation's SUBMIT_SIZES. */
+const SUBMIT_SIZES: Record<string, Style> = {
+  small: { minHeight: undefined, padding: '6px 12px', fontSize: 'var(--pw-font-size-sm)' },
+  large: { minHeight: '56px', padding: '12px 24px', fontSize: 'var(--pw-font-size-base)' },
+}
 
 type Field = HTMLInputElement | HTMLSelectElement | HTMLTextAreaElement
 
@@ -58,7 +67,12 @@ function submit(e: Event, st: FormState): void {
     return
   }
   if (hidden.length > 0) {
-    st.missing = hidden.map((f) => ctx.word('ui.form.hidden', { label: fieldLabel(f), message: fieldMessage(f, ctx.word) }))
+    // With no word of the app's: the field's label and its message side by side, never an empty alert.
+    st.missing = hidden.map((f) => {
+      const label = fieldLabel(f)
+      const message = fieldMessage(f, ctx.word).trim() || f.validationMessage.trim()
+      return ctx.word('ui.form.hidden', { label, message }).trim() || [label, message].filter(Boolean).join(': ')
+    })
     st.redraw()
     return
   }
@@ -101,10 +115,13 @@ function view(k: Kit, p: Props, ctx: BlockMountContext, st: FormState): unknown 
   const style: Style = { display: 'flex', flexDirection: 'column', gap: cssUnit(p['gap'] as CSSUnit) ?? '16px' }
   const submitStyle: Style = {
     minHeight: '44px', boxSizing: 'border-box', display: 'inline-flex', alignItems: 'center', gap: '8px', padding: '10px 20px',
+    width: p['submitFullWidth'] === true ? '100%' : undefined,
     backgroundColor: 'var(--pw-color-primary)', color: 'var(--pw-color-text-on-primary)', border: 'none',
+    boxShadow: 'var(--pw-shadow-button, none)',
     borderRadius: 'var(--pw-button-radius, var(--pw-border-radius))', cursor: submitting ? 'wait' : 'pointer',
     opacity: submitting ? 0.65 : undefined, fontWeight: 'var(--pw-font-weight-heading, 600)', fontFamily: 'inherit',
     fontSize: 'inherit', justifyContent: 'center', ...WRAP_LABEL,
+    ...SUBMIT_SIZES[String(p['submitSize'])],
   }
   const resetStyle: Style = {
     minHeight: '44px', boxSizing: 'border-box', padding: '10px 20px', backgroundColor: 'transparent',
@@ -147,8 +164,8 @@ function view(k: Kit, p: Props, ctx: BlockMountContext, st: FormState): unknown 
   const row: Style = { display: 'flex', flexWrap: 'wrap', gap: '12px', marginTop: '8px' }
   const submitEl =
     submitLabel === ''
-      ? k.html`<input data-pw-press="sink" type="submit" ?disabled=${submitting} aria-busy=${submitting ? 'true' : k.nothing} style=${css(submitStyle)}>`
-      : k.html`<button data-pw-press="sink" type="submit" ?disabled=${submitting} aria-busy=${submitting ? 'true' : k.nothing} style=${css(submitStyle)}>${
+      ? k.html`<input data-pw-press="sink" data-pw-submit=${String(p['submitSize'])} type="submit" ?disabled=${submitting} aria-busy=${submitting ? 'true' : k.nothing} style=${css(submitStyle)}>`
+      : k.html`<button data-pw-press="sink" data-pw-submit=${String(p['submitSize'])} type="submit" ?disabled=${submitting} aria-busy=${submitting ? 'true' : k.nothing} style=${css(submitStyle)}>${
           submitting
             ? k.html`<span aria-hidden="true" style="width: 14px; height: 14px; border-radius: 50%; border: 2px solid color-mix(in srgb, currentColor 35%, transparent); border-top-color: currentColor; animation: pw-form-submit-spin 0.8s linear infinite"></span>`
             : k.nothing

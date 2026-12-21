@@ -67,6 +67,8 @@ export interface RouterHandle {
    * page state from it.
    */
   query(): string
+  /** The in-page anchor the current location carries, without the `#` (`''` when none): where {@link query}'s page is read. */
+  fragment(): string
   /**
    * Put `query` (without the `?`) in the current location's query, keeping
    * the page and the anchor — `#/<key>?<query>#<anchor>` in hash mode,
@@ -440,6 +442,7 @@ function createHashRouter(pages: readonly string[], entry: string, locales?: Rou
     locale: () => (locales ? shownLocale : undefined),
     hrefIn: (locale, key) => hrefIn(locale, key),
     query: () => (ROUTE_HASH.test(location.hash) ? hashQueryOf(location.hash) : resolvedQuery),
+    fragment: () => hashAnchorOf(location.hash) ?? '',
     writeQuery(query, how) {
       const key = resolved ?? entry
       const anchor = hashAnchorOf(location.hash)
@@ -615,6 +618,7 @@ function createPathRouter(
     locale: () => (locales ? shownLocale : undefined),
     hrefIn: (locale, key) => hrefIn(locale, key),
     query: () => location.search.replace(/^\?/, ''),
+    fragment: () => location.hash.replace(/^#/, ''),
     writeQuery(query, how) {
       writeLocation(location.pathname + (query ? `?${query}` : '') + location.hash, how)
     },

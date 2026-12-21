@@ -93,6 +93,36 @@ describe('pwf upgrade', () => {
     expect(report.packs[0].candidates.map((x: { version: string }) => x.version)).toEqual(['3.0.0', '2.0.0'])
   })
 
+  it('--check names the words the newer build asks for that the app does not set, and the blocks that read them', async () => {
+    const { cwd, root } = await app()
+    const to = await foundationAt(cwd, '2.0.0')
+    const manifest = join(to, 'atoms', 'blocks', 'text', 'heading', 'manifest.json')
+    const m = await json(manifest)
+    ;(m['definition'] as Record<string, unknown>)['messages'] = [{ id: 'ui.a' }, { id: 'ui.b' }, { id: 'ui.c', when: 'level', is: ['h3'] }, { id: 'ui.d', unless: 'level' }]
+    await writeFile(manifest, JSON.stringify(m))
+    const planPath = join(root, 'app', 'plan.json')
+    const plan = await json(planPath)
+    plan['messages'] = { ...(plan['messages'] as object), 'ui.b': 'Set' }
+    await writeFile(planPath, JSON.stringify(plan))
+
+    const c = capture(root)
+    expect(await main(['upgrade', '--check', '--from', '..'], c.io)).toBe(0)
+    expect(c.text()).toContain('words it asks the app for')
+    expect(c.text()).toContain('ui.a — text.heading, blocks[0] (heading "hi") in app/surfaces/home.receipt.json')
+    expect(c.text()).not.toMatch(/ui\.[bcd] —/)
+    const j = capture(root)
+    expect(await main(['upgrade', '--check', '--from', '..', '--json'], j.io)).toBe(0)
+    expect(JSON.parse(j.out.join('\n')).packs[0].candidates[0].missingWords).toEqual([
+      { id: 'ui.a', usedAt: [{ atomId: 'text.heading', block: 'blocks[0] (heading "hi")', path: 'app/surfaces/home.receipt.json' }] },
+    ])
+
+    // What --check said is what validate says once the pack is moved.
+    expect(await main(['upgrade', '--from', '..'], capture(root).io)).toBe(0)
+    const v = capture(root)
+    expect(await main(['validate'], v.io)).toBe(1)
+    expect(v.text()).toMatch(/MESSAGES_MISSING app\/plan\.json: placed blocks read 1 word .*ui\.a \(text\.heading/)
+  })
+
   it('re-pins to the newest build this engine runs, as pwf add does', async () => {
     const { cwd, root } = await app()
     await foundationAt(cwd, '2.0.0')

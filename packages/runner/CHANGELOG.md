@@ -1,5 +1,30 @@
 # @pwfabric/runner
 
+## 5.2.0
+
+- A page's data is asked for once on first load, with its address. The built first frame was hydrated without the address and asked at once, so `/unit/?id=x` fetched every source that reads `state.id` for an empty id and then for `x`, and a `notFoundWhenEmpty` source got a 404 first. The data now waits for the update right after hydration, which brings the address and the session; under both routers. So a page opened without the id its record needs shows the not-found page, where it stayed loading, and an `initialState` value read from a signed-in person's rows (`"{{budget.currency}}"`) is no longer worked out before they are asked for.
+- A rule of one page no longer reaches another through the shared frame stylesheet (see the cli's changelog): the runner reads a scoped text back as the frame wrote it (`scopeSharedStyle`, `sharedStyleTexts`).
+- A first frame that arrived after the runner had put the shared rules back (hash routing, a warm cache) was hydrated with empty `<style>` elements and drawn again (React #418). Its rules are put back first.
+- The sign-in wall does not take focus on the first load inside a frame the visitor has not touched: the browser refused it ("focus-without-user-activation is not allowed"). It does once they have, and on a page of its own; a navigation moves the focus as before.
+- `context.alternates` keeps the address's query and fragment: switching the language on `/unit/?id=7` lost the record, and a list its filter. It follows what the page writes into its address. The language suggestion's link does the same.
+- After a change of the query that the page does not read (`?utm_source=`), the page on screen counted as left: it no longer wrote its address, its title or a missing record.
+- **An external issuer that rotates refresh tokens no longer signs people out by accident.** Every full load renews the session (the access token is never stored), and two things went wrong:
+  - A tab that loaded while another tab of the same sign-in renewed had no way to hear of the new token, and sent the used one; the issuer then ended the sign-in in both. A tab now finds that its token was used and asks the other tabs for the new one; a used token is not sent. For every app, also one with `prompt=login`.
+  - A tab gives and takes only the newest token, and a renewal that is about another person is refused.
+  - A page left while its renewal was under way lost the new token. The next page now makes one silent sign-in, a full redirect with `prompt=none`, and comes back to the same page, query and fragment. The sign-in goes on as the same one, so a sign-out in any tab still ends all. Never when the app's `authorizeUrl` names a `prompt` or a `max_age`, or a request object that may (such an app still shows the person as signed out), after a sign-out in any tab, on a loopback address, in a frame, without the `openid` scope, or in the middle of a visit. Any other answer than a code is the signed-out page, once.
+- **An `authorizeUrl` stated without a `tokenUrl` is used.** The issuer's discovery document replaced both, so an app's own `?prompt=login` was lost without a word. Each stated endpoint wins by itself.
+- The rows kept for a page's first frame belong to the person they were read as. A sign-out found only at the next page start, or somebody else signing in, showed the last person's rows for a moment; an answer still on its way could keep them after a sign-out; and in an app with a layout they stayed drawn. Signing in or out now draws the page anew.
+- An issuer that is slow or hangs no longer keeps the page blank: the page is drawn after ten seconds at the latest, in a waiting tab too, and the session comes to it when the issuer answers. A request is given up after thirty seconds, so that the other tabs have their turn; it held every tab of the app.
+- A renewal of the same person, or a word about the issuer, no longer draws the page anew: it emptied a form in a page without a layout. One that gives or takes a role does, in an app with a layout too, and the rows read before go.
+- A code exchange that is answered after the person signed out, or after somebody else signed in, in the same tab, signs nobody in; and a sign-in takes the place of the one before when it begins, so a reload before the answer does not bring the last person back.
+- When the page that follows a sign-out cannot be fetched, `onError` hears of it and the not-found page is shown; the page stayed empty.
+- A page at an address that starts with two slashes no longer stays blank after a sign-in.
+- Signing out in one tab signs out the other tabs of the same sign-in. A separate sign-in in another window stays.
+- An issuer that cannot be reached is no sign-out: the refresh token is kept, the page says `bridge.issuerUnreachable`, and the next load or the returning network restores the session. The token was removed.
+- A refused renewal in the middle of a visit ends the session, where requests went out without a token; and the rows read as the person who was signed in are dropped whenever a session ends from outside the page.
+- `localStorage` holds two notes for this, without a token or anything about the person: `pwapp_pkce_turns:…` and `pwapp_pkce_out:…`. An app that clears `localStorage` in the middle of a visit signs nobody out: the open tab writes the sign-out note back. When no tab did, the next load is signed out.
+- Tabs that stay open across the upgrade to 5.2.0 count as separate sign-ins until they are closed: a sign-out in one does not reach the others.
+
 ## 5.1.0
 
 - `navigation.json` `account.links[].href` and `account.profileHref` may be the app's word, `{{t('address.orders')}}`, like a link's label: it is read in the visitor's language, then written for the router. It used to reach the page as written. A word that is not set, or that holds an unsafe address, is no link.

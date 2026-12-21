@@ -1,5 +1,14 @@
 # @pwfabric/contracts
 
+## 5.2.0
+
+- `RUNTIME_CONTRACT` is `"5.2"`. A pack that declares `"runtime"` `"5"`, `"5.0"` or `"5.1"` runs as before.
+- `@pwfabric/contracts/findings`: the one list of the numbers `pwf` prints with its findings (`FINDING_LIST`, `FINDINGS`, `FINDING_RANGES`, `findingNumber`, `findingLabel`, `withFindingNumber`). A number is given once and never reused; a retired finding keeps its line. `UNNUMBERED_FINDINGS` names the two codes that have none and why.
+- `executionIdentityFaults(identity)`: which parts of an execution identity the contract does not take, so a tool can name the cause of a decision `blocked` for `identity`.
+- Finding numbers 3007 `SOURCE_CYCLE` and 6303 `ON_SUCCESS_NOT_RUN`.
+
+- A block manifest's `definition.messages` entry may carry `is`, the values of the prop `when` names under which the word is read (`{ "id": "ui.form.email", "when": "type", "is": ["email"] }`), and `unless`, a prop that turns the word off. An entry without them reads as before.
+
 ## 5.1.0
 
 - `RUNTIME_CONTRACT` is `"5.1"`. A pack that declares `"runtime": "5"` or `"5.0"` runs as before; one that needs `urlEncode` may declare `"5.1"`.

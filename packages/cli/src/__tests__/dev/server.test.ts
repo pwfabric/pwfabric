@@ -5,7 +5,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest'
 import type { LocalHost } from '../../host/types.js'
 import { contentTypeOf, createDevServer, isPagePath, logLines, startDevServer, urlFor, withoutFrameAncestors } from '../../dev/server.js'
 import type { DevServer } from '../../dev/types.js'
-import { makeApp } from './helpers.js'
+import { makeValidApp } from './helpers.js'
 
 vi.setConfig({ testTimeout: 90_000 })
 
@@ -16,7 +16,7 @@ afterEach(async () => {
 })
 
 async function app(): Promise<string> {
-  const a = await makeApp()
+  const a = await makeValidApp()
   cleanups.push(a.cleanup)
   return a.root
 }
@@ -521,7 +521,7 @@ describe('dev server', () => {
     expect(html).toContain('Build failed')
     expect(html).toContain('id="pwf-build-errors"')
     const listed = JSON.parse(/<script type="application\/json" id="pwf-build-errors">([^<]*)<\/script>/.exec(html)?.[1] ?? '[]') as string[]
-    expect(listed.some((l) => l.startsWith('JSON_INVALID app/definitions/auth.json'))).toBe(true)
+    expect(listed.some((l) => l.startsWith('PWF1005 JSON_INVALID app/definitions/auth.json'))).toBe(true)
     const client = await (await fetch(new URL('/_pwf/reload.js', server.url))).text()
     expect(client).toContain("getElementById('pwf-build-errors')")
     expect(client).toContain('console.error')

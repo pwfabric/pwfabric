@@ -100,6 +100,8 @@ export interface RenderCoreOptions {
   readonly loadingStrategy?: 'gate' | 'immediate'
   /** See DataBoundSurfaceRendererProps — yesterday's rows while today's load. */
   readonly dataCache?: SurfaceDataCache
+  /** See DataBoundSurfaceRendererProps — ask for no source until a later render without this. */
+  readonly holdData?: boolean
   /** How the host writes an in-app link whose page was an expression; see the runtime's render/links.ts. */
   readonly linkHref?: LinkHref
   /** A `navigate` action offered to the host first; `true` means it followed it (the runner's router). */
@@ -254,6 +256,7 @@ function buildRendererProps(opts: RenderCoreOptions): Record<string, unknown> {
   if (opts.dataServiceConfig !== undefined) props.dataServiceConfig = opts.dataServiceConfig
   if (opts.loadingStrategy !== undefined) props.loadingStrategy = opts.loadingStrategy
   if (opts.dataCache !== undefined) props.dataCache = opts.dataCache
+  if (opts.holdData !== undefined) props.holdData = opts.holdData
   if (opts.linkHref !== undefined) props.linkHref = opts.linkHref
   if (opts.onNavigateAction !== undefined) props.onNavigateAction = opts.onNavigateAction
   if (opts.onTitle !== undefined) props.onTitle = opts.onTitle

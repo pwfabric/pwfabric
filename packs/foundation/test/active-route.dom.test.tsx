@@ -97,7 +97,8 @@ describe('the rail label is not clipped', () => {
     const rail = container.querySelector('[data-block-type="app-rail"]') as HTMLElement
     expect(rail.style.width).toBe('88px')
     const label = within(rail).getByText('Dashboard') as HTMLElement
-    expect(label.style.overflowWrap).toBe('anywhere')
+    // It wraps between its words; the rail grows for a longer word (theme-scan).
+    expect(label.style.whiteSpace).toBe('')
     expect(label.style.textOverflow).toBe('')
   })
 })

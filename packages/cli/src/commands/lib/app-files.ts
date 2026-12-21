@@ -28,7 +28,7 @@ export function inFolder(root: string, rel: string): string {
   return join(root, ...rel.split('/'))
 }
 
-/** A JSON object file, or `undefined` when there is none. Not JSON, or not an object: APP_FILE_INVALID. */
+/** A JSON object file, or `undefined` when there is none. Not JSON: JSON_INVALID; not an object: APP_FILE_INVALID. */
 export async function readJsonObject(root: string, rel: string): Promise<JsonObject | undefined> {
   const text = await readFile(inFolder(root, rel), 'utf8').catch(() => null)
   if (text === null) return undefined
@@ -36,7 +36,7 @@ export async function readJsonObject(root: string, rel: string): Promise<JsonObj
   try {
     value = JSON.parse(stripBom(text))
   } catch (e) {
-    throw new CommandFailure('APP_FILE_INVALID', `${rel} is not JSON: ${(e as Error).message}`)
+    throw new CommandFailure('JSON_INVALID', `${rel} is not JSON: ${(e as Error).message}`)
   }
   if (!isObject(value)) throw new CommandFailure('APP_FILE_INVALID', `${rel} is not a JSON object`)
   return value

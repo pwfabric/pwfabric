@@ -892,7 +892,9 @@ describe('declared engine: indexed and non-indexed reads', () => {
 
   it('an absent column and a null are the same empty: `eq null` keeps a row the host sent without it', async () => {
     stub(() => ({ value: [{ id: '1', fields: { Title: 'a' } }, { id: '2', fields: { Title: 'b', PublishingDate: '2999-01-01T00:00:00Z' } }] }))
-    const res = await engine(NI).query('News' as EntityTypeId, { filter: { field: 'PublishingDate', operator: 'eq', value: null } })
+    // An API that takes no `eq`: the browser applies it.
+    const here = { ...NI, query: { ...NI.query!, filter: { dialect: 'odata', operators: ['gt'] } } } as never
+    const res = await engine(here).query('News' as EntityTypeId, { filter: { field: 'PublishingDate', operator: 'eq', value: null } })
     expect(res.success && res.result.items.map((r) => r['id'])).toEqual(['1'])
   })
 })

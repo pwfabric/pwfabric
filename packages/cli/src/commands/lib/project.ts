@@ -17,6 +17,7 @@ import {
   readPwpack,
   type PackFolder,
 } from '@pwfabric/pack'
+import { readable } from './unreadable.js'
 
 /** The project-local working directory (pack cache, build output of other commands). */
 export const PWF_DIR = '.pwf'
@@ -47,8 +48,7 @@ export async function readProject(dir: string): Promise<PackFolder> {
 export async function readPackSource(path: string): Promise<PackFolder> {
   const st = await stat(path).catch(() => null)
   if (!st) throw new Error(`no such file or folder: ${path}`)
-  if (st.isDirectory()) return readProject(path)
-  return readPwpack(new Uint8Array(await readFile(path)))
+  return readable(async () => (st.isDirectory() ? readProject(path) : readPwpack(new Uint8Array(await readFile(path)))), path)
 }
 
 /**

@@ -178,7 +178,6 @@ export const navbarDefinition: BlockDefinition = {
     links: [],
     alignment: 'right',
     showSearch: false,
-    searchPlaceholder: 'Search…',
   },
   defaultLayout: { span: { xs: 4, sm: 8, md: 8, lg: 12 } },
   canHaveChildren: false,
@@ -706,7 +705,8 @@ export const NavbarBlock: BlockComponent = ({ props, block, context, children })
   const hasAvatar = !account && Boolean(avatarName || avatarSrc)
 
   const showSearch = p.showSearch
-  const searchPlaceholder = p.searchPlaceholder ?? 'Search…'
+  const searchWord = useAppMessage('ui.nav.search', '')
+  const searchPlaceholder = textOf(p.searchPlaceholder) || searchWord
   const skipTo = skipTargetOf(p.skipTo)
   const skipWord = useAppMessage('ui.skipToContent', '')
   const skipLabel = textOf(p.skipLinkLabel) || skipWord

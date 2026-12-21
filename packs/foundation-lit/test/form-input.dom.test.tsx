@@ -57,7 +57,10 @@ describe('shared2-forms: input', () => {
   it('type hidden is a carry field: no label on screen, its value submitted', async () => {
     const { events } = page({ id: 'f', type: 'form', props: { submitLabel: 'Book' }, children: [input('carry', { type: 'hidden', name: 'treatment', label: 'Treatment', defaultValue: 'cut' })] })
     expect(document.body.textContent).not.toContain('Treatment')
-    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Book' })) })
+    // Not by role: jsdom's selector engine trips over an earlier :has() rule and then takes the form's own wrapper for the hidden one. A browser hides the field's wrapper only.
+    const book = document.querySelector('form button') as HTMLButtonElement
+    expect(book.textContent).toContain('Book')
+    await act(async () => { fireEvent.click(book) })
     const submit = events.find((e) => e.type === 'form:submit')
     expect((submit?.payload?.values as Record<string, unknown>).treatment).toBe('cut')
   })

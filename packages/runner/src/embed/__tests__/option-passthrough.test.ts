@@ -33,6 +33,7 @@ const given = {
   components: {},
   loadingStrategy: 'immediate',
   dataCache: {},
+  holdData: true,
   linkHref: noop,
   onNavigateAction: () => true,
   onTitle: noop,

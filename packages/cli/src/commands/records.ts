@@ -173,7 +173,11 @@ export async function importRecords(root: string, type: string, path: string, op
 }
 
 async function currentRecords(root: string, type: string): Promise<JsonObject[]> {
-  const doc = await readJsonObject(root, contentRel(type))
+  // A bare list is the usual mistake: the content's own finding, not "not an object".
+  const doc = await readJsonObject(root, contentRel(type)).catch((e: unknown) => {
+    if (e instanceof CommandFailure && e.code === 'APP_FILE_INVALID') return {} as JsonObject
+    throw e
+  })
   if (!doc) return []
   if (!Array.isArray(doc['data'])) throw new CommandFailure('APP_CONTENT_INVALID', `${contentRel(type)} is not { "data": [ … ] }; fix it or import with --replace`)
   return doc['data'].filter(isObject)

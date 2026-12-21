@@ -10,14 +10,15 @@
 import { readdir, readFile, stat } from 'node:fs/promises'
 import { join } from 'node:path'
 import { localesOf, RUNTIME_CONTRACT } from '@pwfabric/contracts'
+import { findingLabel, withFindingNumber } from '@pwfabric/contracts/findings'
 import { judgeCompatibility } from '../dev/sources.js'
 import type { Command, CommandIO, ParsedArgs } from './types.js'
 import { boolFlag, guard, stringFlag } from './lib/flags.js'
 import { cacheDir, cacheRelDir, readCachedPack, resolveFrom } from './lib/project.js'
-import { bundledFoundationPath, FOUNDATION_ID } from './lib/foundation-source.js'
+import { addPinnedCommand } from './lib/foundation-source.js'
 import { engineRange, engineVersion, pinsOf, readIdentityFile, type IdentityJson, type PackPin } from './lib/identity.js'
 import { isObject, PLAN_FILE, readJsonObject } from './lib/app-files.js'
-import { hashPack, validatePack } from '@pwfabric/pack'
+import { hashPack, PackError, validatePack, type PackFolder } from '@pwfabric/pack'
 import { cliVersion } from '../version.js'
 import { authUrl, readTokens, type StoreOptions } from '../phiwebs/config.js'
 import { whoamiCommand } from './login.js'
@@ -36,6 +37,8 @@ export interface PinState {
   readonly id: string
   readonly version: string
   readonly cached: boolean
+  /** The cache holds it, and it cannot be read as a pack. */
+  readonly unreadable?: boolean
   readonly hashMatches?: boolean
   readonly engines?: string
   readonly runtime?: string
@@ -122,6 +125,15 @@ export async function doctor(root: string, env: StoreOptions['env'], deps: Docto
         fix: `move the folder to this engine and set runtime to "${RUNTIME_CONTRACT.split('.')[0]}" in pwpack.json (and remove engines; engines.pwfabric "${engineRange(engine)}" also admits it), or run it with a pwf whose engine the range names`,
       })
     }
+    // No runtime: validate and build refuse the folder, whatever its engines range says.
+    if (declared.runtime === undefined) {
+      findings.push({
+        severity: 'error',
+        code: 'RUNTIME_UNSUPPORTED',
+        message: `${id} declares no runtime, and this engine implements ${RUNTIME_CONTRACT}`,
+        fix: `write "runtime": "${RUNTIME_CONTRACT.split('.')[0]}" in pwpack.json once the folder is made for it`,
+      })
+    }
     const pins: PinState[] = []
     for (const pin of pinsOf(identity as { packs?: PackPin[] })) {
       let dir: string
@@ -131,14 +143,26 @@ export async function doctor(root: string, env: StoreOptions['env'], deps: Docto
         findings.push({ severity: 'error', code: 'PIN_INVALID', message: `${pin.id}@${pin.version} is not usable as a cache folder name` })
         continue
       }
-      const pack = await readCachedPack(dir).catch(() => null)
+      const rel = cacheRelDir(pin.id, pin.version)
+      let pack: PackFolder | null
+      try {
+        pack = await readCachedPack(dir)
+      } catch (e) {
+        pack = null
+        // There, but not a pack folder: not the same as a pack that was never added.
+        if (e instanceof PackError && e.code !== 'NOT_A_DIRECTORY') {
+          pins.push({ id: pin.id, version: pin.version, cached: false, unreadable: true })
+          findings.push({ severity: 'error', code: 'PACK_UNREADABLE', message: `${pin.id}@${pin.version} in ${rel}/ cannot be read (${e.code}: ${e.message})`, fix: addPinnedCommand(pin.id, pin.version) })
+          continue
+        }
+      }
       if (!pack) {
         pins.push({ id: pin.id, version: pin.version, cached: false })
         findings.push({
           severity: 'error',
           code: 'PIN_NOT_CACHED',
-          message: `${pin.id}@${pin.version} is pinned but not in ${cacheRelDir(pin.id, pin.version)}/`,
-          fix: pin.id === FOUNDATION_ID ? `pwf add ${bundledFoundationPath() ?? '<the foundation .pwpack>'} (the foundation shipped with pwf)` : /^@pwpack\//.test(pin.id) ? `pwf add ${pin.id}@${pin.version} (from the PhiWebs market, after pwf login), or pwf add <its .pwpack or folder>` : `pwf add <the .pwpack or folder of ${pin.id}@${pin.version}>`,
+          message: `${pin.id}@${pin.version} is pinned but not in ${rel}/`,
+          fix: addPinnedCommand(pin.id, pin.version),
         })
         continue
       }
@@ -147,8 +171,10 @@ export async function doctor(root: string, env: StoreOptions['env'], deps: Docto
       const packIdentity = validatePack(pack).identity
       const packEngines = packIdentity?.engines?.pwfabric
       const verdict = judgeCompatibility(packIdentity, engine)
-      const runs = verdict.ok
-      if (!runs) {
+      const undeclared = verdict.ok && packIdentity?.runtime === undefined
+      const runs = verdict.ok && !undeclared
+      if (undeclared) findings.push({ severity: 'error', code: 'RUNTIME_UNSUPPORTED', message: `${pin.id}@${pin.version} declares no runtime, so it is not made for this engine (${RUNTIME_CONTRACT})`, fix: `pin a version made for this engine: pwf upgrade --from <its newer .pwpack or folder>, or pwf add ${pin.id}@<version>` })
+      else if (!runs) {
         findings.push({
           severity: 'error',
           code: verdict.code ?? 'ENGINE_RANGE_EXCLUDED',
@@ -200,7 +226,7 @@ export async function runDoctor(args: ParsedArgs, io: CommandIO, deps: DoctorDep
   const report = await doctor(root, io.env, deps)
   const failed = report.findings.some((f) => f.severity === 'error')
   if (boolFlag(args, 'json')) {
-    io.out(JSON.stringify(report, null, 2))
+    io.out(JSON.stringify({ ...report, findings: report.findings.map(withFindingNumber) }, null, 2))
     return failed ? 1 : 0
   }
   io.out(`pwf ${report.pwf}, engine ${report.engine}, Node ${report.node.version}${report.node.ok ? '' : ' (too old)'}`)
@@ -209,7 +235,7 @@ export async function runDoctor(args: ParsedArgs, io: CommandIO, deps: DoctorDep
     io.out(`${f.kind} ${f.id}@${f.version}${f.runtime ? `, runtime "${f.runtime}"` : ''}${f.engines ? `, engines.pwfabric "${f.engines}"${f.runtime ? ' (ignored)' : ''}` : ''}`)
     if (f.pins.length === 0) io.out('  pins: none')
     for (const p of f.pins) {
-      const state = !p.cached ? 'NOT CACHED' : p.hashMatches === false ? 'HASH DIFFERS' : p.runsOnThisEngine === false ? `excludes this engine (${p.runtime ? `runtime "${p.runtime}"` : `"${p.engines}"`})` : 'cached, matches its pin'
+      const state = p.unreadable ? 'UNREADABLE' : !p.cached ? 'NOT CACHED' : p.hashMatches === false ? 'HASH DIFFERS' : p.runsOnThisEngine === false ? p.runtime === undefined && p.engines === undefined ? 'declares no runtime' : `excludes this engine (${p.runtime ? `runtime "${p.runtime}"` : `"${p.engines}"`})` : 'cached, matches its pin'
       io.out(`  pin ${p.id}@${p.version}: ${state}`)
     }
     if (f.routing) {
@@ -220,7 +246,7 @@ export async function runDoctor(args: ParsedArgs, io: CommandIO, deps: DoctorDep
   }
   io.out(`PhiWebs (${report.phiwebs.server}): ${report.phiwebs.signedIn ? `signed in` : 'not signed in (pwf login; only the PhiWebs pack commands need it)'}`)
   for (const finding of report.findings) {
-    const line = `${finding.severity === 'error' ? 'ERROR' : finding.severity === 'warning' ? 'warning' : 'note'}${finding.code ? ` ${finding.code}` : ''}: ${finding.message}`
+    const line = `${finding.severity === 'error' ? 'ERROR' : finding.severity === 'warning' ? 'warning' : 'note'}${finding.code ? ` ${findingLabel(finding.code)}` : ''}: ${finding.message}`
     if (finding.severity === 'error') io.err(line)
     else io.out(line)
     if (finding.fix) {
@@ -243,7 +269,7 @@ export const doctorCommand: Command = {
   dir        the app or pack folder (default: the current folder)
   --online   also ask PhiWebs who the session belongs to (pwf whoami), when
              signed in; without it pwf doctor reads files only
-  --json     the report as data
+  --json     the report as data; a finding has its number beside its code
 
 Prints the pwf and engine versions and Node's; for a pwpack folder, its
 engines.pwfabric range and each pinned pack — cached in .pwf/packs, its

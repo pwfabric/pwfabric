@@ -58,6 +58,7 @@ export interface DevServer {
 }
 
 export interface DevBuildResult {
+  /** The app was assembled and its pages are served; `diagnostics` may still hold errors `pwf build` refuses it for. */
   readonly ok: boolean
   /** Atoms compiled in this build. */
   readonly compiled: number

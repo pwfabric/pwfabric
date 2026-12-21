@@ -5,19 +5,20 @@ import type { Command, CommandIO, ParsedArgs } from './types.js'
 import { boolFlag, guard, stringFlag } from './lib/flags.js'
 import { readdirSync, readFileSync, statSync } from 'node:fs'
 import { join, relative, sep } from 'node:path'
+import { withFindingNumber } from '@pwfabric/contracts/findings'
 import { checkEditedFile } from '@pwfabric/contracts/edit-policy'
 import type { EditPolicy } from '@pwfabric/contracts/edit-policy'
 import { assemblePwapp } from '../dev/assemble.js'
-import { readProject, resolveFrom } from './lib/project.js'
-import { countLine, printIssues, validateProject } from './lib/report.js'
+import { resolveFrom } from './lib/project.js'
+import { countLine, printIssues, validateFolder } from './lib/report.js'
 
 export async function runValidate(args: ParsedArgs, io: CommandIO): Promise<number> {
   const root = resolveFrom(io.cwd, args.positionals[0])
-  const result = await validateProject(root, await readProject(root))
+  const { result } = await validateFolder(root)
   const editedDir = stringFlag(args, 'edited')
   if (editedDir !== undefined) return runValidateEdited(root, resolveFrom(io.cwd, editedDir), io, boolFlag(args, 'json'), result.ok)
   if (boolFlag(args, 'json')) {
-    io.out(JSON.stringify(result, null, 2))
+    io.out(JSON.stringify({ ...result, issues: result.issues.map(withFindingNumber) }, null, 2))
     return result.ok ? 0 : 1
   }
   const who = result.identity ? `${result.identity.id}@${result.identity.version}` : root
@@ -66,12 +67,18 @@ export const validate: Command = {
   usage: `pwf validate [dir] [--json] [--edited <dir>]
 
   dir      the pwpack folder (default: the current folder)
-  --json   print the raw result (ok, issues, identity, layout, atoms)
+  --json   print the raw result (ok, issues, identity, layout, atoms); an issue has its number beside its code
   --edited <dir>  also judge the app's files as edited in a library (same paths as pwpack/: appearance.json, surfaces/home.receipt.json, messages/tr.json) against the app's edit policy (app/definitions/edit-policy.json)
 
+Every finding is printed with its number and its code, PWF2232 PACK_NOT_CACHED:
+both are stable, and the number is never given to another finding. The
+thousands say what it is about: 1 the app and its pages, 2 packs and versions,
+3 data and connections, 4 sign-in and access, 5 the theme and look, 6 blocks
+and forms, 7 the build and where it runs.
+
 Every packs[] pin is looked up in .pwf/packs/<id>@<version>/: a build that is
-not there is a warning, one whose content hash differs from the pin is an
-error. Every block in app/surfaces/*.receipt.json is checked
+not there (PIN_NOT_CACHED) and one whose content hash differs from the pin
+(PIN_HASH_MISMATCH) are errors. Every block in app/surfaces/*.receipt.json is checked
 against its block's manifest (definition.props[].jsonSchema): an undeclared
 prop (BLOCK_PROP_UNKNOWN), a value outside the prop's enum (BLOCK_PROP_ENUM)
 or of the wrong JSON type (BLOCK_PROP_TYPE) is a warning; {{…}} bindings are
@@ -84,8 +91,19 @@ A prop the manifest declares withChildren: false (one feeding a mode the
 block's children replace, such as a list's own rows) set on a block that has
 children is a warning (BLOCK_PROP_WITH_CHILDREN): the block draws the
 children and ignores the prop.
-\`pwf build\` reports the same findings, so receipts are judged before they
-ship, not in the visitor's browser.
+\`pwf build\` refuses what validate refuses and prints the same warnings, so an
+app is judged before it ships, not in the visitor's browser. What only a build
+can tell is the build's: code that does not compile, the first paint, and a
+file it writes clashing with a header, a redirect or a public file of the app.
+
+Also errors, as the build cannot go on from them: ENTRY_NOT_A_PAGE (app.entry is
+not in app.surfaceOrder), RECEIPT_INVALID (a page is not an object with
+"blocks"), MESSAGES_INVALID (a message that is not a string, or a plural the
+runner cannot pick), ORIGIN_INVALID and IMAGE_INVALID (app/plan.json "origin" is
+more than scheme and host; "image" names no file of the app),
+PLAN_HEADER_INVALID, PLAN_REDIRECT_INVALID, EDIT_POLICY_INVALID, and
+EXECUTION_BLOCKED (the app's id or version, a pack's, or a block's own folder
+name is not of the form a block can run under; the message names which).
 
 The manifest is a block's only definition of its props (3.0). A source file
 that imports zod is an error (BLOCK_IMPORTS_ZOD; \`pwf migrate blocks\` moves
@@ -96,7 +114,9 @@ the rule never applies), and a prop declaration the runtime cannot
 read, or whose default does not fit it, is a warning (BLOCK_PROP_DECLARATION).
 A block's relative value import of a file that is neither shared lib code
 (atoms/lib/) nor a _shared-* file is an error (BLOCK_IMPORT_NOT_COMPANION):
-the build refuses it as NOT_A_COMPANION. A requires range the pinned build of
+the build refuses it as NOT_A_COMPANION. HOST_SUBPATH_IMPORT (error): a block
+or capability imports a part of a package the page carries that the page does
+not (react-dom/client), so it would never load. A requires range the pinned build of
 that pack does not satisfy is a warning (REQUIRES_EXCLUDES_PIN; below 1.0.0 a
 caret range means one minor only).
 
@@ -123,7 +143,11 @@ writes (2.2's message).
 ENDPOINT_NAMES_SOURCE (warning): a rest source's endpoint reads another data
 source; an endpoint's expressions see page state (state.*) only, so the address
 resolves to nothing. FORM_FIELD_DUPLICATE (warning): two fields of one name in
-one form; both are sent, and a hidden required one blocks the form. RUNTIME_CONTRACT_EXCLUDED (error): the app or a pinned
+one form; both are sent, and a hidden required one blocks the form.
+SOURCE_CYCLE (error): data sources whose queries read each other in a circle;
+each waits for the other's rows, so none is ever asked. ON_SUCCESS_NOT_RUN
+(warning): an onSuccess names a write or an auth:* action (or, in a capability
+action's own, a capability action), which is not run there. RUNTIME_CONTRACT_EXCLUDED (error): the app or a pinned
 pack declares a runtime contract this engine does not implement (another
 major, or a minor above the engine's); \`pwf build\` refuses it too.
 ENGINE_RANGE_EXCLUDED (error): the same for a folder with no runtime that

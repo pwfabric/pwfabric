@@ -79,6 +79,7 @@ export function createHostedRouter(
       return f.key
     },
     query: () => split(adapter.read()).query,
+    fragment: () => split(adapter.read()).anchor ?? '',
     writeQuery(query, how) {
       const cur = split(adapter.read())
       const next = `/${cur.path}${query ? `?${query}` : ''}${cur.anchor ? `#${cur.anchor}` : ''}`

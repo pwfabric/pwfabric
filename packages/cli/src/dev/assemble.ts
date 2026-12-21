@@ -14,6 +14,7 @@
 import { join } from 'node:path'
 import { checkDarkPalette, checkThemeBlocks, checkThemeReach } from '@pwfabric/pack'
 import { admitDependency, blockExecution, trustPolicyFromEnv, type TrustPolicy } from './isolation.js'
+import { appTextOf, catalogueOf, checkEditPolicy, checkEntry, checkExecutionIdentity, LAYOUT_FILE, messagesOf, planImageOf, planOriginOf, receiptOf, textOf, type UsedAtom } from './app-checks.js'
 import { shipCapabilities } from './capabilities.js'
 import { compileHostModule } from './host-module.js'
 import { moduleShims } from './module-shims.js'
@@ -34,7 +35,6 @@ import {
   type LocaleDeclaration,
 } from '@pwfabric/contracts'
 import { atomKindMeta } from '@pwfabric/contracts/pack'
-import { editPolicyProblems } from '@pwfabric/contracts/edit-policy'
 import { safeParseBlockOrigins } from '@pwfabric/contracts/schemas'
 import { compileProviderBundle, compileSources, createCompileCache, providerFacetOf, type CompileCache, type CompiledAtom } from './compile.js'
 import { hasErrors, sortDiagnostics, type AssembleDiagnostic } from './diagnostics.js'
@@ -61,11 +61,11 @@ import { declaredRecordFields, withRecordFields } from '../host/record-fields.js
 import { withSessionSources } from '../host/session-sources.js'
 import { authDeclarationOf, entityDeclarationsOf, externalAuthEnvelope } from '../host/definitions.js'
 import { deriveCsp, engineCachePaths, headersFile } from './csp.js'
-import { documentHead, isRecordPage, pageDocuments, wordedText, publicOriginOf, robotsTxt, SERVED_FOLDERS, sitemapXml, sitemapXmlLocales, type PageDocument } from './documents.js'
+import { documentHead, isRecordPage, pageDocuments, wordedText, robotsTxt, SERVED_FOLDERS, sitemapXml, sitemapXmlLocales, type PageDocument } from './documents.js'
 import { CHROME_TRAIT, chromeOf, llmsFullTxt, llmsFullTxtLocales, llmsTxt, llmsTxtLocales, type LlmsPage } from './llms.js'
 import { planHeadersOf, planRedirectsOf, planScriptOrigins, planScriptsOf, redirectsFile } from './plan-site.js'
 import { PaintSession, firstPaintData, framePreloadsAgainstBase, onPageFragmentLinks, paintPages, shareFrameStyles, staticPageFile, staticPageFragment, staticRootHtml, type PaintedPage } from './static-paint.js'
-import { assemblePage, RENDERER_MESSAGE_IDS, RUNNER_MESSAGE_IDS, canonicalOf, colorSchemeScript, hashHref, isTitleTemplate, pathHref, pluralProblems } from '@pwfabric/runner'
+import { assemblePage, RENDERER_MESSAGE_IDS, RUNNER_MESSAGE_IDS, canonicalOf, colorSchemeScript, hashHref, isTitleTemplate, pathHref } from '@pwfabric/runner'
 import {
   BOOT_FILES,
   FIRST_PAINT_SCRIPT,
@@ -121,6 +121,8 @@ export interface AssembleOptions {
   readonly licences?: EngineLicences
   /** Pack builds read by an earlier build of the same session. */
   readonly packMemo?: PackMemo
+  /** The app and its packs as a validation just read them; default: read from `root`. */
+  readonly sources?: LoadedSources
   /** The engine version the folder is judged against (ENGINE_RANGE_EXCLUDED); default: this CLI's. */
   readonly engineVersion?: string
   /**
@@ -295,50 +297,6 @@ export function navigationOrder(navigation: unknown, entry: string, keys: readon
   return [...ordered, ...keys.filter((k) => !ordered.includes(k))]
 }
 
-/** A non-empty trimmed string member of `doc`, or undefined. */
-function textOf(doc: unknown, key: string): string | undefined {
-  const v = isRecord(doc) ? doc[key] : undefined
-  return typeof v === 'string' && v.trim() ? v.trim() : undefined
-}
-
-/**
- * `plan.json` `messages`: the app's words, a flat map from message id to
- * string (envelope §2). An entry that is not a string is dropped with an
- * error (MESSAGES_INVALID) — a nested object or a number would only ever
- * read the fallback, silently. Absent: undefined.
- */
-function messagesOf(plan: unknown, diagnostics: AssembleDiagnostic[]): Record<string, string> | undefined {
-  const raw = isRecord(plan) ? plan['messages'] : undefined
-  if (raw === undefined) return undefined
-  if (!isRecord(raw)) {
-    diagnostics.push({
-      severity: 'error',
-      code: 'MESSAGES_INVALID',
-      message: 'messages must be an object from message id to string',
-      path: 'app/plan.json',
-    })
-    return undefined
-  }
-  const out: Record<string, string> = {}
-  for (const [id, value] of Object.entries(raw)) {
-    if (typeof value === 'string') {
-      out[id] = value
-      // A plural the runner cannot pick is written as its text (envelope §2.1).
-      for (const problem of pluralProblems(value)) {
-        diagnostics.push({ severity: 'error', code: 'MESSAGES_INVALID', message: `messages["${id}"]: ${problem}`, path: 'app/plan.json' })
-      }
-      continue
-    }
-    diagnostics.push({
-      severity: 'error',
-      code: 'MESSAGES_INVALID',
-      message: `messages["${id}"] is not a string; the runner reads its fallback`,
-      path: 'app/plan.json',
-    })
-  }
-  return out
-}
-
 /**
  * The app's resolved appearance with each of its fonts' metric-matched
  * stand-in named in its stacks (fonts.ts `withFontFallbacks`), in whichever
@@ -398,30 +356,15 @@ function localeInputsOf(
       const path = `app/surfaces/${page.key}.${lang}.receipt.json`
       const bytes = folder.files.get(path)
       if (!bytes) continue
-      const value = jsonOf(folder, path)
-      if (value instanceof Error || !isRecord(value) || !Array.isArray(value['blocks'])) {
-        diagnostics.push({ severity: 'error', code: 'RECEIPT_INVALID', message: value instanceof Error ? `not JSON: ${value.message}` : 'a receipt is an object with a "blocks" array', path })
-        continue
-      }
+      const value = receiptOf(jsonOf(folder, path), path, diagnostics)
+      if (!value) continue
       const localePage: Page = { key: `${page.key}.${lang}`, path, bytes, receipt: value }
       own.set(page.key, localePage)
       out.pages.push(localePage)
       ;(out.receiptFiles[lang] ??= {})[page.key] = `surfaces/${page.key}.${lang}.receipt.json`
     }
     if (own.size > 0) out.receipts.set(lang, own)
-    const words = jsonOf(folder, `app/messages/${lang}.json`)
-    const catalogue: Record<string, string> = {}
-    if (isRecord(words)) {
-      for (const [id, text] of Object.entries(words)) {
-        if (typeof text !== 'string') {
-          diagnostics.push({ severity: 'error', code: 'MESSAGES_INVALID', message: `messages["${id}"] is not a string`, path: `app/messages/${lang}.json` })
-          continue
-        }
-        catalogue[id] = text
-        for (const problem of pluralProblems(text)) diagnostics.push({ severity: 'error', code: 'MESSAGES_INVALID', message: `messages["${id}"]: ${problem}`, path: `app/messages/${lang}.json` })
-      }
-    }
-    out.catalogues[lang] = catalogue
+    out.catalogues[lang] = catalogueOf(folder, lang, diagnostics)
   }
   const pathOf = (key: string): Readonly<Record<string, string>> | undefined => receiptPathOf(pages.find((p) => p.key === key)?.receipt)
   return { ...out, addresses: addressTable(locales, [...new Set(surfaceOrder)], entry, pathOf).addresses }
@@ -517,7 +460,7 @@ function hreflangsOf(locales: LocaleDeclaration, url: (lang: string) => string |
 }
 
 /** The app's layout in its source, and as the envelope serves it (`project.json` `layoutReceiptFile`). */
-export const LAYOUT_FILE = 'app/layout.receipt.json'
+export { LAYOUT_FILE }
 export const LAYOUT_RECEIPT_FILE = 'layout.receipt.json'
 
 /**
@@ -528,18 +471,8 @@ export const LAYOUT_RECEIPT_FILE = 'layout.receipt.json'
 function layoutOf(folder: SourcePack['folder'], diagnostics: AssembleDiagnostic[], reported: ReadonlySet<string | undefined>): Page | undefined {
   const bytes = folder.files.get(LAYOUT_FILE)
   if (!bytes) return undefined
-  const value = jsonOf(folder, LAYOUT_FILE)
-  if (value instanceof Error || !isRecord(value) || !Array.isArray(value['blocks'])) {
-    if (!reported.has(LAYOUT_FILE)) {
-      diagnostics.push({
-        severity: 'error',
-        code: 'RECEIPT_INVALID',
-        message: value instanceof Error ? `not JSON: ${value.message}` : 'a layout is an object with a "blocks" array',
-        path: LAYOUT_FILE,
-      })
-    }
-    return undefined
-  }
+  const value = receiptOf(jsonOf(folder, LAYOUT_FILE), LAYOUT_FILE, reported.has(LAYOUT_FILE) ? [] : diagnostics)
+  if (!value) return undefined
   const problems = layoutSlotProblems(value)
   if (problems.length > 0) {
     if (!reported.has(LAYOUT_FILE)) diagnostics.push({ severity: 'error', code: 'APP_LAYOUT_SLOT', message: `${LAYOUT_FILE}: ${problems.join('; ')}`, path: LAYOUT_FILE })
@@ -606,6 +539,11 @@ function copyPublic(publicFiles: readonly [string, Uint8Array][], files: Map<str
   }
 }
 
+/** The atom as the execution checks name it (app-checks.ts). */
+function usedAtom(atom: CompiledAtom): Omit<UsedAtom, 'name'> {
+  return { atomId: atom.id, relPath: atom.relPath, source: atom.source }
+}
+
 function atomLabel(atom: CompiledAtom): string {
   return atom.source.origin === 'app' ? atom.id : `${atom.id} (${atom.source.id}@${atom.source.version})`
 }
@@ -670,7 +608,7 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
     return { ok: !hasErrors(sorted), files, diagnostics: sorted, stats, ms: Math.round(performance.now() - started) }
   }
 
-  const sources = await loadSources(root, options.packMemo)
+  const sources = options.sources ?? (await loadSources(root, options.packMemo))
   diagnostics.push(...sources.diagnostics)
   diagnostics.push(...engineRangeDiagnostics(sources, options.engineVersion ?? engineVersion()))
   const { app, identity } = sources
@@ -695,27 +633,10 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   for (const key of keys) {
     const path = `app/surfaces/${key}.receipt.json`
     const bytes = app.folder.files.get(path)
-    const value = jsonOf(app.folder, path)
-    if (!bytes) {
-      if (!reported.has(path)) {
-        diagnostics.push({
-          severity: 'error',
-          code: 'RECEIPT_MISSING',
-          message: `page "${key}" is in ${key === notFoundKey ? 'app.notFound' : key === signInKey ? 'app.signIn' : 'app.surfaceOrder'} but ${path} does not exist`,
-          path,
-        })
-      }
-      continue
-    }
-    if (value instanceof Error || !isRecord(value) || !Array.isArray(value['blocks'])) {
-      diagnostics.push({
-        severity: 'error',
-        code: 'RECEIPT_INVALID',
-        message: value instanceof Error ? `not JSON: ${value.message}` : 'a receipt is an object with a "blocks" array',
-        path,
-      })
-      continue
-    }
+    // A receipt the app does not carry is the pack validation's finding (APP_SURFACE_MISSING), among these already.
+    if (!bytes) continue
+    const value = receiptOf(jsonOf(app.folder, path), path, diagnostics)
+    if (!value) continue
     pages.push({ key, path, bytes, receipt: value })
   }
   // `pages` is everything served; `routes` is what an address can name.
@@ -758,9 +679,7 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
       ...(blocks ? { blocks: blocks as unknown as Blocks } : {}),
     })
   }
-  if (!identity.app.surfaceOrder.includes(entry)) {
-    diagnostics.push({ severity: 'error', code: 'ENTRY_NOT_A_PAGE', message: `app.entry "${entry}" is not in app.surfaceOrder`, path: 'pwpack.json' })
-  }
+  diagnostics.push(...checkEntry(identity.app))
 
   // ── definitions ──────────────────────────────────────────────────
   const definition = (name: string): unknown => {
@@ -778,9 +697,7 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   const authDoc = definition('auth')
   // The edit policy (app files kept in a library): carried to the envelope as written, checked here.
   const editPolicyDoc = definition('edit-policy')
-  if (editPolicyDoc !== undefined) {
-    for (const message of editPolicyProblems(editPolicyDoc)) diagnostics.push({ severity: 'error', code: 'EDIT_POLICY_INVALID', message, path: 'app/definitions/edit-policy.json' })
-  }
+  diagnostics.push(...checkEditPolicy(editPolicyDoc))
   // Each own-records source carries its type's field names, so a write sends
   // those only (host/record-fields.ts).
   const entitiesDoc = definition('entities')
@@ -902,6 +819,8 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   const blockManifest: BlockManifestEntry[] = []
   let appDigest: string | undefined
   const modules = new Map<string, Uint8Array>()
+  // What the execution contract does not take under its identity: said once per cause, below.
+  const unidentified: UsedAtom[] = []
   const placingPages = [...pages, ...localed.pages, ...(layoutPage ? [layoutPage] : [])]
   for (const [type, page] of blockTypeFirstUses(placingPages)) {
     // The layout's page slot is the format's, no block (receipt §4).
@@ -951,7 +870,8 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
       as: admittedAs.get(source) ?? 'native',
     })
     if (decision.mode === 'blocked') {
-      diagnostics.push({ severity: 'error', code: 'EXECUTION_BLOCKED', message: `block type "${type}" (${atomLabel(atom)}) cannot run: ${decision.reason} (its pack id, version or atom id is not one the execution contract takes)`, path: page.path })
+      if (decision.reason === 'identity') unidentified.push({ ...usedAtom(atom), name: `block type "${type}"` })
+      else diagnostics.push({ severity: 'error', code: 'EXECUTION_BLOCKED', message: `block type "${type}" (${atomLabel(atom)}) cannot run: ${decision.reason}`, path: page.path })
       continue
     }
     const file = `blocks/${moduleFileName(type, hexOf(atom.hash))}`
@@ -1049,7 +969,7 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   // ── capabilities (5.0) ──────────────────────────────────────────
   // The capability modules the app uses, with their integrity and the same
   // execution decision as a block's (capabilities.ts).
-  const appText = [...app.folder.files].filter(([p]) => p.startsWith('app/') && p.endsWith('.json')).map(([, b]) => new TextDecoder().decode(b)).join('\n')
+  const appText = appTextOf(app.folder)
   const shipped = shipCapabilities(
     atoms,
     appText,
@@ -1067,6 +987,8 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
     (namespace, hex) => `capabilities/${moduleFileName(namespace, hex)}`
   )
   diagnostics.push(...shipped.diagnostics)
+  unidentified.push(...shipped.unidentified.map(({ namespace, atom }) => ({ ...usedAtom(atom), name: `capability "${namespace}"` })))
+  diagnostics.push(...checkExecutionIdentity(app, unidentified))
   for (const [file, bytes] of shipped.modules) modules.set(file, bytes)
   const capabilityManifest = shipped.manifest
 
@@ -1128,25 +1050,8 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   const appDescription = textOf(plan, 'description')
   // Where the app is published (`plan.json` `origin`) and the picture a link
   // preview shows (`image`): each page's canonical address and Open Graph tags.
-  const declaredOrigin = textOf(plan, 'origin')
-  const origin = publicOriginOf(declaredOrigin)
-  if (declaredOrigin !== undefined && (origin === undefined || new URL(declaredOrigin).pathname.replace(/\/+$/, '') !== '')) {
-    diagnostics.push({
-      severity: 'error',
-      code: 'ORIGIN_INVALID',
-      message: `plan.json "origin" is "${declaredOrigin}": it is the app's public origin, scheme and host only (https://example.com); the path the app is served under is the build's --base`,
-      path: 'app/plan.json',
-    })
-  }
-  const image = textOf(plan, 'image')
-  if (image !== undefined && !/^https?:\/\//i.test(image) && !app.folder.files.has(image.replace(/^\.?\//, ''))) {
-    diagnostics.push({
-      severity: 'error',
-      code: 'IMAGE_INVALID',
-      message: `plan.json "image" is "${image}": it is an http(s) address or a file of the app (media/<file>), and the app has no such file`,
-      path: 'app/plan.json',
-    })
-  }
+  const origin = planOriginOf(plan, diagnostics)
+  const image = planImageOf(plan, app.folder.files, diagnostics)
   // What the plan asks of the site beyond its pages (plan-site.ts): scripts,
   // response headers, redirects. Each is checked; a malformed one is an error.
   const planScripts = planScriptsOf(plan, diagnostics)
@@ -1564,7 +1469,7 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
     }
     for (const r of results) diagnostics.push(...r.result.diagnostics)
     // A <style> text two or more pages write, sent once — across every locale.
-    const shared = shareFrameStyles(results.flatMap((r) => r.result.pages))
+    const shared = shareFrameStyles(results.flatMap((r) => r.result.pages), paintable.length * langs.length)
     if (shared.css !== '') {
       const bytes = enc.encode(shared.css)
       frameAsset = hashedName('assets/frame.css', bytes)

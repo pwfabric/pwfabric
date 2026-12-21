@@ -4,6 +4,8 @@
  * and the overlay page print the same list.
  */
 
+import { findingLabel } from '@pwfabric/contracts/findings'
+
 export type AssembleSeverity = 'error' | 'warning' | 'info'
 
 export interface AssembleDiagnostic {
@@ -17,10 +19,10 @@ export interface AssembleDiagnostic {
   readonly column?: number
 }
 
-/** `error  app/surfaces/home.receipt.json:3:7  UNKNOWN_BLOCK_TYPE  …` */
+/** `error  app/surfaces/home.receipt.json:3:7  PWF6001 UNKNOWN_BLOCK_TYPE  …` */
 export function formatDiagnostic(d: AssembleDiagnostic): string {
   const where = d.path ? `${d.path}${d.line !== undefined ? `:${d.line}${d.column !== undefined ? `:${d.column}` : ''}` : ''}  ` : ''
-  return `${d.severity.padEnd(7)} ${where}${d.code}  ${d.message}`
+  return `${d.severity.padEnd(7)} ${where}${findingLabel(d.code)}  ${d.message}`
 }
 
 export function hasErrors(diagnostics: readonly AssembleDiagnostic[]): boolean {
@@ -34,4 +36,19 @@ export function sortDiagnostics(diagnostics: readonly AssembleDiagnostic[]): Ass
     .map((d, i) => [d, i] as const)
     .sort((a, b) => rank[a[0].severity] - rank[b[0].severity] || a[1] - b[1])
     .map(([d]) => d)
+}
+
+/**
+ * `own` with what `more` adds, sorted. A finding `own` has is not said again,
+ * nor one that says the same words under another code (a pack that is not
+ * cached is PACK_NOT_CACHED to the assembly, PIN_NOT_CACHED to validation).
+ */
+export function mergeDiagnostics(own: readonly AssembleDiagnostic[], more: readonly AssembleDiagnostic[]): AssembleDiagnostic[] {
+  const codes = new Map<string, Set<string>>()
+  for (const d of own) codes.set(d.message, (codes.get(d.message) ?? new Set()).add(`${d.code}\u0000${d.path ?? ''}\u0000${d.severity}`))
+  const said = (d: AssembleDiagnostic): boolean => {
+    const at = [...(codes.get(d.message) ?? [])]
+    return at.includes(`${d.code}\u0000${d.path ?? ''}\u0000${d.severity}`) || at.some((c) => !c.startsWith(`${d.code}\u0000`))
+  }
+  return sortDiagnostics([...own, ...more.filter((d) => !said(d))])
 }

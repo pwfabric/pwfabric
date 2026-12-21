@@ -5,17 +5,16 @@
 import { existsSync } from 'node:fs'
 import { mkdir, readdir, readFile, rm, writeFile } from 'node:fs/promises'
 import { dirname, isAbsolute, join, relative, resolve } from 'node:path'
-import { assemblePwapp, atomsLine, type AssembleResult } from '../dev/assemble.js'
-import { formatDiagnostic } from '../dev/diagnostics.js'
+import { assemblePwapp, atomsLine, type AssembleOptions, type AssembleResult } from '../dev/assemble.js'
+import { formatDiagnostic, mergeDiagnostics, sortDiagnostics } from '../dev/diagnostics.js'
 import { OutputFolderError, writePwapp } from '../dev/output.js'
 import { appFolderFiles } from '../dev/out-app.js'
 import { cliVersion } from '../version.js'
 import { ROUTER_MODES, type RouterMode } from '../dev/shell.js'
 import type { Command, CommandIO, ParsedArgs } from './types.js'
 import { CommandFailure } from './lib/failure.js'
-import { UsageError } from './lib/flags.js'
-import { validateProject } from './lib/report.js'
-import { readProject } from './lib/project.js'
+import { guard, UsageError } from './lib/flags.js'
+import { validateFolder } from './lib/report.js'
 
 function shown(cwd: string, path: string): string {
   const rel = relative(cwd, path)
@@ -60,8 +59,25 @@ export interface BuiltProject {
   readonly routing: BuildRouting
 }
 
+const NOTHING_BUILT: AssembleResult['stats'] = { pages: 0, blocks: 0, engines: 0, atoms: 0, compiled: 0, fromCache: 0, failed: 0 }
+
 /**
- * Assembles the app at `root` and, when it has no errors, writes the pwapp to
+ * Validates the app at `root`, then assembles it. What `pwf validate`
+ * refuses is refused here too, before anything is compiled, and its warnings
+ * are in the result beside the assembly's own, each said once: the two
+ * commands report the same findings. (Validate's notes stay with validate.)
+ */
+export async function assembleChecked(root: string, options: AssembleOptions = {}): Promise<AssembleResult> {
+  const started = performance.now()
+  const { result: checked, loaded } = await validateFolder(root)
+  const found = checked.issues.filter((i) => i.severity !== 'info')
+  if (!checked.ok) return { ok: false, files: new Map(), diagnostics: sortDiagnostics(found), stats: NOTHING_BUILT, ms: Math.round(performance.now() - started) }
+  const result = await assemblePwapp(root, { ...options, ...(loaded ? { sources: loaded } : {}) })
+  return { ...result, diagnostics: mergeDiagnostics(result.diagnostics, found) }
+}
+
+/**
+ * Assembles the app at `root` ({@link assembleChecked}) and, when it has no errors, writes the pwapp to
  * `out` (absolute; default `<root>/.pwf/out`), routing as `routing` says
  * (default hash). Throws a {@link CommandFailure} (OUTPUT_FOLDER_IN_USE) when
  * `out` holds something that is not a build.
@@ -75,7 +91,7 @@ export async function buildProject(
   if (epoch !== undefined && (!/^[0-9]+$/.test(epoch) || Number(epoch) > 8640000000000)) {
     throw new Error('Invalid SOURCE_DATE_EPOCH: expected Unix seconds')
   }
-  const result = await assemblePwapp(root, {
+  const result = await assembleChecked(root, {
     ...(epoch === undefined ? {} : { publishedAt: new Date(Number(epoch) * 1000).toISOString() }),
     router: routing.router,
     ...(routing.base !== undefined ? { base: routing.base } : {}),
@@ -140,6 +156,14 @@ export async function writeAppFolder(root: string, result: AssembleResult, out: 
   return files.size
 }
 
+/** Every finding, errors to stderr; after errors, the line that says nothing was written. */
+function printDiagnostics(io: CommandIO, result: AssembleResult): void {
+  for (const d of result.diagnostics) (d.severity === 'error' ? io.err : io.out).call(io, formatDiagnostic(d))
+  if (result.ok) return
+  const errors = result.diagnostics.filter((d) => d.severity === 'error').length
+  io.err(`pwf build: ${errors} error${errors === 1 ? '' : 's'}; nothing written`)
+}
+
 export async function runBuild(args: ParsedArgs, io: CommandIO): Promise<number> {
   const root = resolve(io.cwd, args.positionals[0] ?? '.')
   const outFlag = args.flags['out']
@@ -164,26 +188,10 @@ export async function runBuild(args: ParsedArgs, io: CommandIO): Promise<number>
     io.err(`pwf build: ${e.message}`)
     return 2
   }
-  // What validate refuses, build refuses: an app that does not validate is
-  // not written (a page without its words, a source with no connection).
-  const checked = await validateProject(root, await readProject(root))
-  if (!checked.ok) {
-    const errors = checked.issues.filter((i) => i.severity === 'error')
-    for (const i of errors) io.err(formatDiagnostic({ severity: 'error', code: i.code, message: i.message, ...(i.path ? { path: i.path } : {}) }))
-    io.err(`pwf build: ${errors.length} error${errors.length === 1 ? '' : 's'}; nothing written`)
-    return 1
-  }
   if (typeof appFlag === 'string') {
-    const result = await assemblePwapp(root, { router: 'hash' })
-    for (const d of result.diagnostics) {
-      const line = formatDiagnostic(d)
-      if (d.severity === 'error') io.err(line)
-      else io.out(line)
-    }
-    if (!result.ok) {
-      io.err('pwf build: errors; nothing written')
-      return 1
-    }
+    const result = await assembleChecked(root, { router: 'hash' })
+    printDiagnostics(io, result)
+    if (!result.ok) return 1
     try {
       const n = await writeAppFolder(root, result, resolve(io.cwd, appFlag))
       io.out(buildSummary(result))
@@ -208,16 +216,8 @@ export async function runBuild(args: ParsedArgs, io: CommandIO): Promise<number>
     throw e
   }
   const { result } = built
-  for (const d of result.diagnostics) {
-    const line = formatDiagnostic(d)
-    if (d.severity === 'error') io.err(line)
-    else io.out(line)
-  }
-  if (!built.written) {
-    const errors = result.diagnostics.filter((d) => d.severity === 'error').length
-    io.err(`pwf build: ${errors} error${errors === 1 ? '' : 's'}; nothing written`)
-    return 1
-  }
+  printDiagnostics(io, result)
+  if (!built.written) return 1
   io.out(buildSummary(result))
   const line = routingLine(routing)
   if (line) io.out(line)
@@ -248,6 +248,10 @@ export const buildCommand: Command = {
   --base <path>    the path the app is served under, for path and auto
                    (default /; e.g. --base /shop/)
 
+Validates first, as \`pwf validate\` does: on any error nothing is written, and
+its warnings are printed with the build's own. A warning never stops a build.
+Each finding has a number and a code (PWF2231 PIN_NOT_CACHED), both stable.
+
 Each page's document carries its first frame as visible HTML, its title and
 description, and — when app/plan.json declares the app's public "origin" — its
 canonical address and Open Graph tags; sitemap.xml then lists every page and
@@ -263,5 +267,5 @@ needs a commercial licence: https://pwfabric.com/licence. The build names the
 licence in a header comment on assets/runner.*.js and assets/embed.*.js and
 writes the licence texts and third-party notices to LICENSES/; publish them
 with the app. pwf makes no licence check.`,
-  run: runBuild,
+  run: (args, io) => guard('build', io, () => runBuild(args, io)),
 }

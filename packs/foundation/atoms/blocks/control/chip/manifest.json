@@ -24,7 +24,7 @@
       "Collecting new tokens from the reader — a chip displays or filters; it takes no typed input",
       "A page-level action — use control.button"
     ],
-    "implementation": "With an href it renders as a link; without one, a button — never a div that only looks clickable. A selected chip is filled with the primary colour and its paired ink (and set in 600): a thin ring was measured too faint to tell the chosen filter from the rest. On a phone or touch screen an actionable chip is a real 44px-tall box. Tones mirror control.badge exactly, including its color-mix wash of the label's own token, so a chip stays legible inside a card where --pw-color-text is overridden. Pressing it emits one block:click; the runtime runs its action prop then, as for control.button. A removable chip is one control whose press — label or × — is the removal, named \"Remove <label>\" for a screen reader."
+    "implementation": "With an href it renders as a link; without one, a button — never a div that only looks clickable. A selected chip is filled with the primary colour and its paired ink (and set in 600): a thin ring was measured too faint to tell the chosen filter from the rest. On a phone or touch screen an actionable chip is a real 44px-tall box. Tones mirror control.badge exactly, including its color-mix wash of the label's own token, so a chip stays legible inside a card where --pw-color-text is overridden. Pressing it emits one block:click; the runtime runs its action prop then, as for control.button. A removable chip is one control whose press — label or × — is the removal, named by the app's ui.remove ({name}) for a screen reader."
   },
   "definition": {
     "props": [
@@ -646,6 +646,12 @@
       "selected": false,
       "removable": false
     },
+    "messages": [
+      {
+        "id": "ui.remove",
+        "when": "removable"
+      }
+    ],
     "canHaveChildren": false,
     "icon": "◗",
     "traits": []

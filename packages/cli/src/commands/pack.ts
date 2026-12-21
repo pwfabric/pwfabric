@@ -7,8 +7,8 @@ import { dirname, join } from 'node:path'
 import { hashPack, packContent, writePwpack, type PackIssue } from '@pwfabric/pack'
 import type { Command, CommandIO, ParsedArgs } from './types.js'
 import { guard, stringFlag } from './lib/flags.js'
-import { readProject, resolveFrom } from './lib/project.js'
-import { countLine, printIssues, validateProject } from './lib/report.js'
+import { resolveFrom } from './lib/project.js'
+import { countLine, printIssues, validateFolder } from './lib/report.js'
 import { CommandFailure } from './lib/failure.js'
 import { withoutProjectId } from './lib/project-id.js'
 
@@ -41,9 +41,8 @@ export interface PackedProject {
  * has errors.
  */
 export async function packProject(root: string, out?: string): Promise<PackedProject> {
-  const pack = await readProject(root)
-  const result = await validateProject(root, pack)
-  if (!result.ok || !result.identity) {
+  const { result, pack } = await validateFolder(root)
+  if (!result.ok || !result.identity || !pack) {
     throw new CommandFailure('PROJECT_INVALID', `${root} is not valid (${countLine(result.issues)}); nothing written`, {
       issues: result.issues,
       issuesFirst: true,

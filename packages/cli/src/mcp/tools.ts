@@ -7,6 +7,7 @@
  * and how to fix it.
  */
 import { blockTokenDescriptors } from '@pwfabric/contracts'
+import { findingLabel, withFindingNumber } from '@pwfabric/contracts/findings'
 import { readdir } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import {
@@ -15,6 +16,7 @@ import {
   blockTypeNames,
   resolveBlockType,
   nearestName,
+  PackError,
   UNKNOWN_BLOCK_TYPE,
   validatePack,
   type PackFolder,
@@ -30,7 +32,7 @@ import { CommandFailure } from '../commands/lib/failure.js'
 import { UsageError } from '../commands/lib/flags.js'
 import { pinsOf, readIdentityFile, stripBom, type PackPin } from '../commands/lib/identity.js'
 import { cacheDir, cacheRelDir, readCachedPack, readProject } from '../commands/lib/project.js'
-import { countLine, validateProject } from '../commands/lib/report.js'
+import { countLine, validateFolder } from '../commands/lib/report.js'
 import { addBlock, createPack } from '../commands/lib/scaffold.js'
 import { addConnection, CONNECTION_AUTH } from '../commands/lib/connection.js'
 import { catalogOf, type FoundationBlock } from '../commands/lib/starter.js'
@@ -78,7 +80,7 @@ const FIXES: Readonly<Record<string, string>> = {
 const MAX_LISTED = 40
 
 function issueLine(i: { readonly severity: string; readonly code: string; readonly path?: string; readonly message: string }): string {
-  return `- ${i.severity} ${i.code}${i.path ? ` ${i.path}` : ''}: ${i.message}`
+  return `- ${i.severity} ${findingLabel(i.code)}${i.path ? ` ${i.path}` : ''}: ${i.message}`
 }
 
 function listed(issues: readonly PackIssue[]): string[] {
@@ -93,17 +95,17 @@ function ok(lines: readonly string[], next: string, data: Record<string, unknown
 
 /** A failure as a tool error: code, message, the findings and the fix. */
 export function failureAnswer(e: unknown): ToolAnswer {
-  const code = e instanceof CommandFailure ? e.code : e instanceof UsageError ? 'USAGE' : 'FAILED'
+  const code = e instanceof CommandFailure || e instanceof PackError ? e.code : e instanceof UsageError ? 'USAGE' : 'FAILED'
   const message = e instanceof Error ? e.message : String(e)
   const issues = e instanceof CommandFailure ? e.issues : []
   // A failure that prints its own fix (the PhiWebs ones) carries it in its lines.
   const ownFix = e instanceof CommandFailure ? e.lines?.find((l) => l.startsWith('fix: '))?.slice(5) : undefined
   const fix = FIXES[code] ?? ownFix ?? 'Read the message, correct the input or the folder, and call the tool again.'
-  const text = [`${code}: ${message}`, ...listed(issues), '', `Fix: ${fix}`].join('\n')
+  const text = [`${findingLabel(code)}: ${message}`, ...listed(issues), '', `Fix: ${fix}`].join('\n')
   return {
     isError: true,
     content: [{ type: 'text', text }],
-    structuredContent: { error: { code, message, fix, issues } },
+    structuredContent: { error: { ...withFindingNumber({ code, message }), fix, issues: issues.map(withFindingNumber) } },
   }
 }
 
@@ -535,13 +537,13 @@ export const TOOLS: readonly ToolDefinition[] = [
     name: 'pwf_validate',
     title: 'Validate a project',
     description:
-      'Check an app or pack folder the way `pwf validate` does: the pack format, the pinned packs against their cached builds, every placed block against its manifest, and the words the app must write. Lists errors, warnings and notes, each with a code and the file it is about.',
+      'Check an app or pack folder the way `pwf validate` does: the pack format, the pinned packs against their cached builds, every placed block against its manifest, and the words the app must write. Lists errors, warnings and notes, each with a number and a code (PWF2231 PIN_NOT_CACHED) and the file it is about.',
     inputSchema: { projectDir },
     readOnly: true,
     run: (input) =>
       answer(async () => {
         const root = projectDirOf(input['projectDir'] as string)
-        const result = await validateProject(root, await readProject(root))
+        const { result } = await validateFolder(root)
         const who = result.identity ? `${result.identity.id}@${result.identity.version}` : root
         const isApp = (await readIdentityFile(root).catch(() => ({}) as Record<string, unknown>))['app'] !== undefined
         const head = `${who}: ${result.ok ? 'valid' : 'invalid'} (${countLine(result.issues)}; ${result.atoms.length} atoms)`
@@ -555,7 +557,7 @@ export const TOOLS: readonly ToolDefinition[] = [
           ok: result.ok,
           id: result.identity?.id ?? null,
           version: result.identity?.version ?? null,
-          issues: result.issues,
+          issues: result.issues.map(withFindingNumber),
         })
       }),
   },
@@ -563,7 +565,7 @@ export const TOOLS: readonly ToolDefinition[] = [
     name: 'pwf_build',
     title: 'Build an app',
     description:
-      'Assemble an app folder into a static pwapp (HTML, the engine and the compiled blocks) the way `pwf build` does, ready for any static host or `pwf run`. Writes nothing when the app has errors.',
+      'Assemble an app folder into a static pwapp (HTML, the engine and the compiled blocks) the way `pwf build` does, ready for any static host or `pwf run`. Validates first: writes nothing when the app has errors, and lists the warnings pwf_validate gives.',
     inputSchema: {
       projectDir,
       outDir: z.string().optional().describe('Where to write, inside projectDir (default .pwf/out). Replaces a previous build there.'),
@@ -598,7 +600,7 @@ export const TOOLS: readonly ToolDefinition[] = [
         return ok(
           [buildSummary(built.result), ...(routingLine(routing) ? [routingLine(routing) as string] : []), `Wrote ${built.result.files.size} files to ${built.out}`, ...listed(issues)],
           `the user can serve it with \`pwf run ${built.out}\` (or \`pwf dev\` while editing) in a terminal; pwf_pack writes the .pwpack.`,
-          { out: built.out, files: built.result.files.size, router: routing.router, ...(routing.router !== 'hash' ? { base: routing.base ?? '/' } : {}), stats: { ...built.result.stats }, diagnostics: issues }
+          { out: built.out, files: built.result.files.size, router: routing.router, ...(routing.router !== 'hash' ? { base: routing.base ?? '/' } : {}), stats: { ...built.result.stats }, diagnostics: issues.map(withFindingNumber) }
         )
       }),
   },
@@ -626,7 +628,7 @@ export const TOOLS: readonly ToolDefinition[] = [
             ...listed(packed.warnings),
           ],
           isApp ? 'share the .pwpack.' : 'install it into an app with pwf_add_pack, or share the .pwpack.',
-          { ...packed }
+          { ...packed, warnings: packed.warnings.map(withFindingNumber) }
         )
       }),
   },

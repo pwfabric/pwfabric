@@ -211,13 +211,26 @@ function selectorOf(el: Element, unique: ReadonlySet<string>): string {
   }
 }
 
-/** The block a node belongs to: its own or its nearest ancestor's `data-block-type`. */
-function blockTypeOf(el: Element): string | undefined {
+/**
+ * The block a node belongs to, from the nearest element a block marks as its
+ * own: its type (`data-block-type`), or its id in the page
+ * (`data-block-id`) when it states only that. Undefined: the page's own
+ * markup, or a block that marks nothing.
+ */
+function blockOf(el: Element): ReshapedBlock | undefined {
   for (let at: Element | null = el; at; at = at.parent) {
     const type = at.attrs.get('data-block-type')
-    if (type !== undefined) return type
+    if (type !== undefined) return { type }
+    const id = at.attrs.get('data-block-id')
+    if (id !== undefined) return { id }
   }
   return undefined
+}
+
+/** A block whose markup differs at a wider window, named by its type or else its id; `{}`: no block could be named. */
+export interface ReshapedBlock {
+  readonly type?: string
+  readonly id?: string
 }
 
 /**
@@ -244,10 +257,9 @@ interface LayoutRule {
 }
 
 /** The rules that turn the phone frame `base` into `wide`'s layout, and the blocks whose markup differs. */
-function diffFrames(base: Element, wide: Element, unique: ReadonlySet<string>): { rules: LayoutRule[]; reshaped: Set<string> } {
+function diffFrames(base: Element, wide: Element, unique: ReadonlySet<string>): { rules: LayoutRule[]; reshaped: ReshapedBlock[] } {
   const rules: LayoutRule[] = []
-  const reshaped = new Set<string>()
-  const name = (el: Element): string => blockTypeOf(el) ?? el.tag
+  const reshaped: ReshapedBlock[] = []
   const walk = (a: Element, b: Element): void => {
     if (a.tag !== '#root') {
       const sa = parseStyle(a.attrs.get('style'))
@@ -260,13 +272,13 @@ function diffFrames(base: Element, wide: Element, unique: ReadonlySet<string>): 
       if (decls.length > 0) rules.push({ context: [], selector: selectorOf(a, unique), decls: decls.join(';') })
       // A class or data attribute is what a stylesheet chose the node's look
       // by, and CSS cannot change it.
-      if (selectingAttrs(a) !== selectingAttrs(b)) reshaped.add(name(a))
+      if (selectingAttrs(a) !== selectingAttrs(b)) reshaped.push(blockOf(a) ?? {})
       // A block's own rules for the width it was drawn at: diffed rule by rule.
       if (a.tag === 'style' && a.text !== b.text) rules.push(...diffStyleText(a.text, b.text))
     }
     const same = a.children.length === b.children.length && a.children.every((c, i) => c.tag === (b.children[i] as Element).tag)
     if (!same) {
-      reshaped.add(name(a))
+      reshaped.push(blockOf(a) ?? {})
       return
     }
     a.children.forEach((c, i) => walk(c, b.children[i] as Element))
@@ -438,8 +450,8 @@ export const WIDE_BREAKPOINTS: readonly { readonly name: string; readonly min: n
 export interface StaticLayout {
   /** The stylesheet that lays the phone frame out at every wider breakpoint; empty when nothing differs. */
   readonly css: string
-  /** The block types whose markup (not only their layout) differs at a wider breakpoint. */
-  readonly reshaped: readonly string[]
+  /** The blocks whose markup (not only their layout) differs at a wider breakpoint, each once. */
+  readonly reshaped: readonly ReshapedBlock[]
 }
 
 /**
@@ -451,13 +463,13 @@ export interface StaticLayout {
 export function staticLayoutOf(phone: string, wide: Readonly<Record<string, string>>): StaticLayout {
   const base = parseFrame(phone)
   const unique = uniqueAnchors(base)
-  const reshaped = new Set<string>()
+  const reshaped = new Map<string, ReshapedBlock>()
   const ranges: { min: number; max?: number; body: string }[] = []
   for (const bp of WIDE_BREAKPOINTS) {
     const html = wide[bp.name]
     if (html === undefined) continue
-    const diff = html === phone ? { rules: [] as LayoutRule[], reshaped: new Set<string>() } : diffFrames(base, parseFrame(html), unique)
-    for (const r of diff.reshaped) reshaped.add(r)
+    const diff = html === phone ? { rules: [] as LayoutRule[], reshaped: [] } : diffFrames(base, parseFrame(html), unique)
+    for (const r of diff.reshaped) reshaped.set(`${r.type ?? ''}\u0000${r.id ?? ''}`, r)
     // Nodes that take the same declarations share one rule.
     const body = rulesText(diff.rules)
     const last = ranges[ranges.length - 1]
@@ -470,7 +482,7 @@ export function staticLayoutOf(phone: string, wide: Readonly<Record<string, stri
     .filter((r) => r.body !== '')
     .map((r) => `@media (min-width:${r.min}px)${r.max !== undefined ? ` and (max-width:${r.max}px)` : ''}{${r.body}}`)
     .join('\n')
-  return { css, reshaped: [...reshaped].sort() }
+  return { css, reshaped: [...reshaped].sort(([a], [b]) => (a < b ? -1 : 1)).map(([, r]) => r) }
 }
 
 /** The visible words of a frame's markup: what a reader without scripts, or a crawler, reads. */

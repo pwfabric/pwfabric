@@ -3,8 +3,8 @@
  * the project's pins checked against its local cache.
  */
 import { existsSync, readdirSync, readFileSync } from 'node:fs'
-import { join } from 'node:path'
-import { bundledFoundationPath, FOUNDATION_ID } from './foundation-source.js'
+import { join, relative, sep } from 'node:path'
+import { bundledFoundationPath, FOUNDATION_ID, notCachedMessage } from './foundation-source.js'
 import {
   blockPropsCatalog,
   checkReceiptBlockProps,
@@ -19,6 +19,7 @@ import {
   connectionFieldSets,
   definedBlockTypes,
   hashPack,
+  PackError,
   placedBlockWords,
   validatePack,
   type BlockSource,
@@ -30,19 +31,22 @@ import {
 } from '@pwfabric/pack'
 import { checkDarkPalette, checkThemeBlocks, checkThemeReach } from '@pwfabric/pack'
 import { IdentityMethodSchema, IdentityProviderSchema } from '@pwfabric/contracts/schemas'
-import { isTitleTemplate, pluralProblems, RENDERER_MESSAGE_IDS, RUNNER_MESSAGE_IDS } from '@pwfabric/runner'
+import { isTitleTemplate, RENDERER_MESSAGE_IDS, RUNNER_MESSAGE_IDS } from '@pwfabric/runner'
 import { IDENTITY_METHODS, localesOf, PAGE_SLOT_TYPE, RUNTIME_CONTRACT } from '@pwfabric/contracts'
 import { checkLook, servedPages } from './look.js'
 import { checkPageData } from './page-data.js'
-import { cacheDir, cacheRelDir, readCachedPack } from './project.js'
+import { cacheDir, cacheRelDir, readCachedPack, readProject } from './project.js'
+import { unreadableFinding, unreadablePinFinding } from './unreadable.js'
 import { engineVersion, pinsOf } from './identity.js'
+import { checkApp } from '../../dev/app-checks.js'
 import { faviconOf } from '../../dev/favicon.js'
+import { checkHostSubpaths } from '../../dev/host-subpath.js'
 import { wornThemeFontIssues } from '../../dev/assemble.js'
-import { createCompileCache } from '../../dev/compile.js'
+import { createCompileCache, type CompileCache } from '../../dev/compile.js'
 import { compileHostModule } from '../../dev/host-module.js'
 import { appearanceConfigOf, missingThemeMessage, mixedAppearanceShape, THEME_NOT_FOUND, themeAtomOf, type ThemeAtom } from '../../dev/theme.js'
 import { bodyFontOf, fontAssetsOf, themeFontsOf, unreadableMetricsMessage } from '../../dev/fonts.js'
-import { engineRangeDiagnostics, isRecord, jsonOf, loadSources, type LoadedSources } from '../../dev/sources.js'
+import { engineRangeDiagnostics, isRecord, jsonOf, loadSources, type LoadedSources, type PackMemo } from '../../dev/sources.js'
 import { servedPageKeys } from '../../dev/envelope.js'
 import { connectionEngineOf, withConnectionPaths, type ConnectionEngine } from '../../dev/connection-paths.js'
 import { buildConnections } from '../../dev/envelope.js'
@@ -50,8 +54,41 @@ import { atomKindMeta, resolveSiblingEntry, satisfiesSemverRange } from '@pwfabr
 import { collectCompanions } from '@pwfabric/compiler'
 import type { AssembleDiagnostic } from '../../dev/diagnostics.js'
 import { planScriptsOf } from '../../dev/plan-site.js'
-import { authDeclarationOf, readAuth, readEntities, readReceipt, readSeed, surfaceKeys, type AccessRuleDeclaration, type AuthDeclaration } from '../../host/definitions.js'
+import { AppFileError, authDeclarationOf, readAuth, readEntities, readReceipt, readSeed, surfaceKeys, type AccessRuleDeclaration, type AuthDeclaration } from '../../host/definitions.js'
 import { withSessionSources } from '../../host/session-sources.js'
+
+/** What a pinned pack's copy in the cache says of itself: the errors that stop a build, and its content hash when it can be read. */
+interface PinnedCopy {
+  readonly hash?: string
+  readonly issues: readonly PackIssue[]
+}
+
+/**
+ * What `pwf dev` keeps between its checks, so one edit costs one edit: the
+ * pinned packs as read (their copies change only with `pwf add`) and the
+ * compiled host hook.
+ */
+export interface CheckMemo {
+  readonly packs: PackMemo
+  readonly pins: Map<string, PinnedCopy>
+  readonly compile: CompileCache
+}
+
+async function readPinned(dir: string, rel: string, pin: { readonly id: string; readonly version: string }): Promise<PinnedCopy> {
+  let cached: PackFolder
+  try {
+    cached = await readCachedPack(dir)
+  } catch (e) {
+    if (e instanceof PackError) return { issues: [unreadablePinFinding(pin, rel, e)] }
+    throw e
+  }
+  // A cached pack this engine cannot read (an older format, a category it
+  // does not know): build refuses it, so validate says so, with each finding.
+  const issues = validatePack(cached)
+    .issues.filter((i) => i.severity === 'error')
+    .map((i) => ({ ...i, path: `${rel}/${i.path ?? 'pwpack.json'}`, message: `${pin.id}@${pin.version}: ${i.message} (build refuses this pack; add a version made for this engine)` }))
+  return { hash: hashPack(cached), issues }
+}
 
 /**
  * Checks every `packs[]` pin against `.pwf/packs/<id>@<version>/`.
@@ -59,7 +96,7 @@ import { withSessionSources } from '../../host/session-sources.js'
  * a cached build whose content hash differs from the pin is an error
  * (`PIN_HASH_MISMATCH`).
  */
-export async function checkPins(root: string, identity: PackValidation['identity']): Promise<PackIssue[]> {
+export async function checkPins(root: string, identity: PackValidation['identity'], memo: CheckMemo['pins'] = new Map()): Promise<PackIssue[]> {
   const issues: PackIssue[] = []
   for (const pin of pinsOf(identity)) {
     let dir: string
@@ -76,18 +113,15 @@ export async function checkPins(root: string, identity: PackValidation['identity
         severity: 'error',
         code: 'PIN_NOT_CACHED',
         path: rel,
-        message: `${pin.id}@${pin.version} is pinned in pwpack.json but is not in ${rel}/ — run \`pwf add ${pin.id}@${pin.version}\` (or recreate the app with \`pwf create\`) to put it there`,
+        message: notCachedMessage(pin.id, pin.version, rel),
       })
       continue
     }
-    const cached = await readCachedPack(dir)
-    const actual = hashPack(cached)
-    // A cached pack this engine cannot read (an older format, a category it
-    // does not know): build refuses it, so validate says so, with each finding.
-    for (const i of validatePack(cached).issues) {
-      if (i.severity !== 'error') continue
-      issues.push({ ...i, path: `${rel}/${i.path ?? 'pwpack.json'}`, message: `${pin.id}@${pin.version}: ${i.message} (build refuses this pack; add a version made for this engine)` })
-    }
+    const copy = memo.get(dir) ?? (await readPinned(dir, rel, pin))
+    memo.set(dir, copy)
+    issues.push(...copy.issues)
+    if (copy.hash === undefined) continue
+    const actual = copy.hash
     if (actual !== pin.hash) {
       issues.push({
         severity: 'error',
@@ -180,10 +214,41 @@ export function checkSeeds(root: string): PackIssue[] {
     try {
       readSeed(root, typeId)
     } catch (e) {
-      issues.push({ severity: 'error', code: 'SEED_INVALID', path: `app/data/${typeId}`, message: (e as Error).message })
+      issues.push({ severity: 'error', code: 'SEED_INVALID', ...inApp(root, e, `app/data/${typeId}`) })
     }
   }
   return issues
+}
+
+/** An error on a file of the app, with the file's place in the app in its words, not its place on this computer. */
+function inApp(root: string, e: unknown, otherwise: string): { path: string; message: string } {
+  const message = (e as Error).message
+  if (!(e instanceof AppFileError)) return { path: otherwise, message }
+  const path = relative(root, e.file).split(sep).join('/')
+  return { path, message: message.split(e.file).join(path) }
+}
+
+/** Reads a page's receipt; throws when it is not JSON, as `readReceipt` does. */
+type ReceiptReader = (key: string) => Record<string, unknown> | undefined
+
+/** One reading of each receipt for every check of one validation. */
+function receiptReader(root: string): ReceiptReader {
+  const read = new Map<string, () => Record<string, unknown> | undefined>()
+  return (key) => {
+    let answer = read.get(key)
+    if (!answer) {
+      try {
+        const receipt = readReceipt(root, key)
+        answer = () => receipt
+      } catch (e) {
+        answer = () => {
+          throw e
+        }
+      }
+      read.set(key, answer)
+    }
+    return answer()
+  }
 }
 
 const ENTITIES_SHAPE = '{ "entities": [ { "typeId": "…", "fields": [ { "name": "…", "type": "text", "required": true } ] } ] }'
@@ -195,7 +260,7 @@ const ENTITIES_SHAPE = '{ "entities": [ { "typeId": "…", "fields": [ { "name":
  * registered". Here each is an error (`ENTITY_INVALID`), and so is a page that
  * binds an entity type the file does not declare (`ENTITY_UNDECLARED`).
  */
-export function checkEntities(root: string): PackIssue[] {
+export function checkEntities(root: string, receiptOf: ReceiptReader = (key) => readReceipt(root, key)): PackIssue[] {
   const issues: PackIssue[] = []
   const path = 'app/definitions/entities.json'
   const file = join(root, path)
@@ -246,7 +311,7 @@ export function checkEntities(root: string): PackIssue[] {
         } else walk(x)
       }
     }
-    try { walk(readReceipt(root, key)) } catch { continue }
+    try { walk(receiptOf(key)) } catch { continue }
     for (const type of used) {
       if (!declared.has(type)) {
         issues.push({ severity: 'error', code: 'ENTITY_UNDECLARED', path: `app/surfaces/${key}.receipt.json`, message: `uses entity type "${type}", which ${path} does not declare` })
@@ -292,12 +357,12 @@ export const STATUS_KEY_MEMBERS: readonly string[] = ['loading', 'progress', 'su
  * gone in 3.0: the failure is a code in `reason`, and the page writes its own
  * words for it.
  */
-export function checkStatusKeys(root: string): PackIssue[] {
+export function checkStatusKeys(root: string, receiptOf: ReceiptReader = (key) => readReceipt(root, key)): PackIssue[] {
   const issues: PackIssue[] = []
   const known = new Set(STATUS_KEY_MEMBERS)
   for (const key of surfaceKeys(root)) {
     let receipt: unknown
-    try { receipt = readReceipt(root, key) } catch { continue }
+    try { receipt = receiptOf(key) } catch { continue }
     const path = `app/surfaces/${key}.receipt.json`
     const walk = (v: unknown, at: string): void => {
       if (Array.isArray(v)) return v.forEach((x, i) => walk(x, `${at}[${i}]`))
@@ -332,11 +397,11 @@ const RESERVED_ROOT = /^(?:me|__.*)$/
  * scope already gives. `{{me.name}}` is the visitor (session-protocol
  * "Identity on the page"); a source called `me` would never be read.
  */
-export function checkReservedSources(root: string): PackIssue[] {
+export function checkReservedSources(root: string, receiptOf: ReceiptReader = (key) => readReceipt(root, key)): PackIssue[] {
   const issues: PackIssue[] = []
   for (const key of surfaceKeys(root)) {
     let receipt: unknown
-    try { receipt = readReceipt(root, key) } catch { continue }
+    try { receipt = receiptOf(key) } catch { continue }
     const caps = (receipt as { capabilities?: unknown } | undefined)?.capabilities
     for (const cap of Array.isArray(caps) ? caps : []) {
       const sources = (cap as { config?: { dataSources?: unknown } } | null)?.config?.dataSources
@@ -358,7 +423,7 @@ export function checkReservedSources(root: string): PackIssue[] {
  * says so: ask for a `limit` (at most 500), page with `pagination.page`, and
  * show `{{__hasMore.<id>}}`.
  */
-export function checkSourceLimits(root: string): PackIssue[] {
+export function checkSourceLimits(root: string, receiptOf: ReceiptReader = (key) => readReceipt(root, key)): PackIssue[] {
   let declared: Set<string>
   try {
     declared = new Set(readEntities(root).map((e) => e.typeId))
@@ -369,7 +434,7 @@ export function checkSourceLimits(root: string): PackIssue[] {
   const issues: PackIssue[] = []
   for (const key of surfaceKeys(root)) {
     let receipt: unknown
-    try { receipt = readReceipt(root, key) } catch { continue }
+    try { receipt = receiptOf(key) } catch { continue }
     const caps = (receipt as { capabilities?: unknown } | undefined)?.capabilities
     for (const cap of Array.isArray(caps) ? caps : []) {
       const sources = (cap as { config?: { dataSources?: unknown } } | null)?.config?.dataSources
@@ -452,7 +517,7 @@ export function checkAccess(root: string): PackIssue[] {
  * (`auth.json` methods, or an issuer) and either the account control
  * (`navigation.json` `account`) or a block that fires `auth:signIn`.
  */
-export function checkSignedOutSources(root: string): PackIssue[] {
+export function checkSignedOutSources(root: string, receiptOf: ReceiptReader = (key) => readReceipt(root, key)): PackIssue[] {
   let entities: ReturnType<typeof readEntities>
   let auth: AuthDeclaration | undefined
   try {
@@ -470,7 +535,7 @@ export function checkSignedOutSources(root: string): PackIssue[] {
   const issues: PackIssue[] = []
   for (const key of surfaceKeys(root)) {
     let receipt: Record<string, unknown> | undefined
-    try { receipt = readReceipt(root, key) } catch { continue }
+    try { receipt = receiptOf(key) } catch { continue }
     if (!receipt) continue
     const marked = withSessionSources(receipt, entities, auth)
     const caps = Array.isArray(marked['capabilities']) ? marked['capabilities'] : []
@@ -733,6 +798,25 @@ export function checkMessages(root: string, blockWords: readonly PlacedBlockWord
   // runner message through it, so it has none to set.
   const pwpack = readJsonFile(join(root, 'pwpack.json'))
   if (!isObj(pwpack) || !isObj(pwpack['app'])) return []
+  const { unset, path: wordsPath } = messagesOf(root)
+  const missing = reachableMessageIds(root).filter(unset)
+  const blockIssues = blockWordsMissing(blockWords.filter((w) => unset(w.id)), wordsPath)
+  if (missing.length === 0) return blockIssues
+  return [
+    ...blockIssues,
+    {
+      severity: 'error',
+      code: 'MESSAGES_MISSING',
+      path: wordsPath,
+      message:
+        `the app can show ${missing.length} runner message${missing.length === 1 ? '' : 's'} it does not set in messages, ` +
+        `and the engine writes no words of its own, so the visitor reads nothing there: ${missing.join(', ')}`,
+    },
+  ]
+}
+
+/** The file that holds the app's messages (the default locale's, in an app with locales), and whether an id is not set there. */
+export function messagesOf(root: string): { readonly path: string; readonly unset: (id: string) => boolean } {
   // An app with no plan sets no words: every id it can reach is missing.
   const plan = readJsonFile(join(root, 'app', 'plan.json'))
   // An app with locales keeps its words per locale (envelope §2.3): the
@@ -743,34 +827,10 @@ export function checkMessages(root: string, blockWords: readonly PlacedBlockWord
     return isObj(doc) ? doc : {}
   }
   const messages = locales ? catalogueOf(locales.defaultLocale) : isObj(plan) && isObj(plan['messages']) ? plan['messages'] : {}
-  const wordFiles: [string, Record<string, unknown>][] = locales
-    ? locales.locales.map((l) => [`app/messages/${l}.json`, catalogueOf(l)])
-    : [['app/plan.json', messages]]
-  // A plural the runner cannot pick is written as its text (envelope §2.1): the build's code and words.
-  const plurals: PackIssue[] = []
-  for (const [path, words] of wordFiles) {
-    for (const [id, text] of Object.entries(words)) {
-      if (typeof text !== 'string') continue
-      for (const problem of pluralProblems(text)) plurals.push({ severity: 'error', code: 'MESSAGES_INVALID', path, message: `messages["${id}"]: ${problem}` })
-    }
+  return {
+    path: locales ? `app/messages/${locales.defaultLocale}.json` : 'app/plan.json',
+    unset: (id) => !(typeof messages[id] === 'string' && messages[id] !== ''),
   }
-  const unset = (id: string): boolean => !(typeof messages[id] === 'string' && messages[id] !== '')
-  const missing = reachableMessageIds(root).filter(unset)
-  const wordsPath = locales ? `app/messages/${locales.defaultLocale}.json` : 'app/plan.json'
-  const blockIssues = blockWordsMissing(blockWords.filter((w) => unset(w.id)), wordsPath)
-  if (missing.length === 0) return [...plurals, ...blockIssues]
-  return [
-    ...plurals,
-    ...blockIssues,
-    {
-      severity: 'error',
-      code: 'MESSAGES_MISSING',
-      path: locales ? `app/messages/${locales.defaultLocale}.json` : 'app/plan.json',
-      message:
-        `the app can show ${missing.length} runner message${missing.length === 1 ? '' : 's'} it does not set in messages, ` +
-        `and the engine writes no words of its own, so the visitor reads nothing there: ${missing.join(', ')}`,
-    },
-  ]
 }
 
 /**
@@ -854,7 +914,7 @@ export function checkTitleTemplate(root: string): PackIssue[] {
 export function checkPlanScripts(root: string): PackIssue[] {
   const diagnostics: AssembleDiagnostic[] = []
   planScriptsOf(readJsonFile(join(root, 'app', 'plan.json')), diagnostics)
-  return diagnostics.map((d) => ({ severity: d.severity, code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }) as PackIssue)
+  return diagnostics.map(asIssue)
 }
 
 /**
@@ -955,6 +1015,11 @@ export function checkConnectionPaths(pack: PackFolder, sources: readonly BlockSo
 
 const LAYOUT_RECEIPT = 'app/layout.receipt.json'
 
+/** A finding of the build's, as validation reports it. */
+function asIssue(d: AssembleDiagnostic): PackIssue {
+  return { severity: d.severity, code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }
+}
+
 function propIssues(sources: readonly BlockSource[]): PackIssue[] {
   const app = sources[0]
   if (!app) return []
@@ -974,7 +1039,7 @@ async function atomSources(root: string, identity: PackValidation['identity']): 
   return blockSourcesOf(sources)
 }
 
-function blockSourcesOf(sources: LoadedSources): BlockSource[] {
+export function blockSourcesOf(sources: LoadedSources): BlockSource[] {
   if (!sources.app) return []
   return [
     { folder: sources.app.folder, atoms: sources.app.validation.atoms },
@@ -1016,22 +1081,28 @@ export function checkPages(loaded: LoadedSources): PackIssue[] {
  * and never run: one that does not compile is `HOST_MODULE_INVALID`, after the
  * compiler's own findings, in the build's words.
  */
-export async function checkHostModule(pack: PackFolder): Promise<PackIssue[]> {
-  const compiled = await compileHostModule(pack.files, createCompileCache(null))
-  return (compiled?.diagnostics ?? []).map((d) => ({ severity: d.severity, code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }))
+export async function checkHostModule(pack: PackFolder, cache: CompileCache = createCompileCache(null)): Promise<PackIssue[]> {
+  const compiled = await compileHostModule(pack.files, cache)
+  return (compiled?.diagnostics ?? []).map(asIssue)
 }
 
 /**
- * `validatePack` plus {@link checkPins}, {@link checkPlanScripts}, {@link checkSeeds}, {@link checkEntities},
+ * `validatePack` plus {@link checkApp} (what the build needs and judges with the same code),
+ * {@link checkPins}, {@link checkPlanScripts}, {@link checkSeeds}, {@link checkEntities},
  * {@link checkAccess}, {@link checkPages}, {@link checkProps}, {@link checkHostModule} and the pack library's `checkRowFields`
  * (`FIELD_UNKNOWN` warnings: a receipt reading a row field its data source's rows
  * do not have; a connector-served source is known from the engine that serves
  * its connection, the app's own or a pinned pack's), as one result.
  */
-export async function validateProject(root: string, pack: PackFolder): Promise<PackValidation> {
+export async function validateProject(root: string, pack: PackFolder, memo?: CheckMemo): Promise<PackValidation> {
+  return (await validateLoaded(root, pack, memo)).result
+}
+
+async function validateLoaded(root: string, pack: PackFolder, memo?: CheckMemo): Promise<{ readonly result: PackValidation; readonly loaded: LoadedSources | null }> {
   const result = validatePack(pack)
-  const pinIssues = await checkPins(root, result.identity)
-  const loaded = result.identity ? await loadSources(root) : null
+  const receiptOf = receiptReader(root)
+  const pinIssues = await checkPins(root, result.identity, memo?.pins)
+  const loaded = result.identity ? await loadSources(root, memo?.packs) : null
   const sources = loaded ? blockSourcesOf(loaded) : []
   // A block a theme names may belong to a pack the folder requires but does
   // not pin here (a theme pack styling foundation's blocks): unknown names are
@@ -1042,7 +1113,7 @@ export async function validateProject(root: string, pack: PackFolder): Promise<P
   const fieldIssues = checkRowFields(pack, connectionFieldSets(pack, sources))
   const patternIssues = await checkPatternProps(pack, sources.length > 0 ? sources : [{ folder: pack, atoms: result.atoms }], requiredIds, pinnedIds)
   const engineIssues: PackIssue[] = loaded
-    ? engineRangeDiagnostics(loaded, engineVersion()).map((d) => ({ severity: d.severity, code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }))
+    ? engineRangeDiagnostics(loaded, engineVersion()).map(asIssue)
     : []
   // A folder that states an engine range and no runtime contract: still read, but the range is the old way to say it.
   if (result.identity?.engines?.pwfabric && result.identity.runtime === undefined) {
@@ -1053,12 +1124,41 @@ export async function validateProject(root: string, pack: PackFolder): Promise<P
       message: `pwpack.json declares engines.pwfabric "${result.identity.engines.pwfabric}" and no runtime; add "runtime": "${RUNTIME_CONTRACT.split('.')[0]}" (the runtime contract the ${result.identity.app ? 'app' : 'pack'} is made for) and remove engines`,
     })
   }
-  const hostIssues = result.identity?.app ? await checkHostModule(pack) : []
+  const hostIssues = result.identity?.app ? await checkHostModule(pack, memo?.compile) : []
   const appearanceDoc = readJsonFile(join(root, 'app', 'definitions', 'appearance.json'))
   const mixedShape = isRecord(appearanceDoc) ? mixedAppearanceShape(appearanceDoc) : undefined
   const shapeIssues: PackIssue[] = mixedShape ? [{ severity: 'error', code: 'APPEARANCE_SHAPE_MIXED', path: 'app/definitions/appearance.json', message: mixedShape }] : []
-  const issues = [...result.issues, ...shapeIssues, ...pinIssues, ...checkRequiresAgainstPins(result.identity), ...checkCompanionImports(pack, result.atoms), ...engineIssues, ...checkSeeds(root), ...checkEntities(root), ...checkAccess(root), ...checkSignIn(root), ...checkSignedOutSources(root), ...checkMessages(root, placedBlockWords(sources, injectedProps(root))), ...checkTitleTemplate(root), ...checkPlanScripts(root), ...checkFavicon(root, pack), ...checkFontMetrics(root, pack), ...checkReservedSources(root), ...checkSourceLimits(root), ...checkStatusKeys(root), ...(loaded ? checkPages(loaded) : []), ...propIssues(sources), ...(loaded ? checkThemeBlocks(pack, sources, { judgeNames: themeNamesJudged }) : []), ...(loaded ? checkDarkPalette(pack, sources) : []), ...checkThemeReach(pack), ...(loaded ? checkConnectionPaths(pack, sources) : []), ...(loaded ? checkThemeNames(loaded) : []), ...(loaded ? wornThemeFontIssues(loaded).map((d) => ({ severity: d.severity, code: d.code, message: d.message, ...(d.path ? { path: d.path } : {}) }) as PackIssue) : []), ...fieldIssues, ...patternIssues, ...hostIssues, ...(loaded ? checkLook(loaded) : [])]
-  return { ...result, issues, ok: !issues.some((i) => i.severity === 'error') }
+  const judged = loaded ? checkApp(loaded) : { diagnostics: [], used: [] }
+  const appIssues = judged.diagnostics.map(asIssue)
+  // The folder's own blocks and capabilities, and those the app uses of its packs: what stops the build.
+  const subpathIssues = (
+    await checkHostSubpaths([
+      ...result.atoms.filter((a) => a.kind === 'block' || a.kind === 'capability').map((a) => ({ folder: pack, relPath: a.relPath, label: '' })),
+      ...judged.used.filter((u) => u.source.origin === 'pack').map((u) => ({ folder: u.source.folder, relPath: u.relPath, label: u.source.label })),
+    ])
+  ).map(asIssue)
+  // The entry that is no route stops the build (ENTRY_NOT_A_PAGE): the pack format's own warning of it would say it twice.
+  const own = appIssues.some((i) => i.code === 'ENTRY_NOT_A_PAGE') ? result.issues.filter((i) => i.code !== 'APP_ENTRY_NOT_IN_ORDER') : result.issues
+  const issues = [...own, ...appIssues, ...shapeIssues, ...pinIssues, ...checkRequiresAgainstPins(result.identity), ...checkCompanionImports(pack, result.atoms), ...subpathIssues, ...engineIssues, ...checkSeeds(root), ...checkEntities(root, receiptOf), ...checkAccess(root), ...checkSignIn(root), ...checkSignedOutSources(root, receiptOf), ...checkMessages(root, placedBlockWords(sources, injectedProps(root))), ...checkTitleTemplate(root), ...checkPlanScripts(root), ...checkFavicon(root, pack), ...checkFontMetrics(root, pack), ...checkReservedSources(root, receiptOf), ...checkSourceLimits(root, receiptOf), ...checkStatusKeys(root, receiptOf), ...(loaded ? checkPages(loaded) : []), ...propIssues(sources), ...(loaded ? checkThemeBlocks(pack, sources, { judgeNames: themeNamesJudged }) : []), ...(loaded ? checkDarkPalette(pack, sources) : []), ...checkThemeReach(pack), ...(loaded ? checkConnectionPaths(pack, sources) : []), ...(loaded ? checkThemeNames(loaded) : []), ...(loaded ? wornThemeFontIssues(loaded).map(asIssue) : []), ...fieldIssues, ...patternIssues, ...hostIssues, ...(loaded ? checkLook(loaded) : [])]
+  return { result: { ...result, issues, ok: !issues.some((i) => i.severity === 'error') }, loaded }
+}
+
+/**
+ * Reads the folder at `root` and validates it. One that cannot be read (a
+ * link in it, a name no pack may hold) is a finding like any other, with no
+ * `pack`; what every command that judges a folder starts with. `loaded` is the
+ * app and its packs as read here, for an assembly that follows.
+ */
+export async function validateFolder(root: string, memo?: CheckMemo): Promise<{ readonly result: PackValidation; readonly pack?: PackFolder; readonly loaded?: LoadedSources }> {
+  let pack: PackFolder
+  try {
+    pack = await readProject(root)
+  } catch (e) {
+    if (!(e instanceof PackError)) throw e
+    return { result: { ok: false, issues: [unreadableFinding(e, 'APP_UNREADABLE')], identity: null, layout: 'empty', atoms: [] } }
+  }
+  const { result, loaded } = await validateLoaded(root, pack, memo)
+  return { result, pack, ...(loaded ? { loaded } : {}) }
 }
 
 const PATTERN_FILE = /^atoms\/patterns\/[^/]+\.json$/
