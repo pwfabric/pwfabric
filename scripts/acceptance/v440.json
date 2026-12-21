@@ -2,19 +2,19 @@
   "format": 1,
   "files": {
     "packages/runner/dist/embed.js": {
-      "raw": 544320,
-      "gzip": 171236,
-      "brotli": 144719
+      "raw": 561758,
+      "gzip": 177523,
+      "brotli": 149773
     },
     "packages/runner/dist/runner.js": {
-      "raw": 170672,
-      "gzip": 50942,
-      "brotli": 43704
+      "raw": 163045,
+      "gzip": 56347,
+      "brotli": 49161
     },
     "packages/runner/dist/static.js": {
-      "raw": 643673,
-      "gzip": 200466,
-      "brotli": 165816
+      "raw": 661591,
+      "gzip": 206963,
+      "brotli": 171130
     }
   }
 }
