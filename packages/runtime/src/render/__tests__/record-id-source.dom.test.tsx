@@ -257,6 +257,22 @@ describe('a recordId source', () => {
     }
   })
 
+  it('a write whose declared path resolves to nothing is refused, never sent to the default target', async () => {
+    serve((url, method) => (method === 'GET' ? byId(url) : { status: 200, body: { data: {} } }))
+    const write = { type: 'write', sourceId: 'booking', op: 'create', values: { seats: 1 }, path: '{{state.nowhere}}', statusKeys: { error: 'failed' } }
+    render(
+      <DataBoundSurfaceRenderer
+        surface={page('b-1', booking(), '{{booking.name}}|{{state.failed}}', [{ id: 'w', type: 'act', layout: L, props: { testId: 'mk', action: write } }])}
+        components={components}
+        interactionMode="live"
+      />
+    )
+    await waitFor(() => expect(screen.getByTestId('text').textContent).toBe('Ada|'))
+    fireEvent.click(screen.getByTestId('mk'))
+    await waitFor(() => expect(screen.getByTestId('text').textContent).toBe('Ada|true'))
+    expect(calls.filter((c) => c.method !== 'GET')).toEqual([])
+  })
+
   it('remembers each record under its own cache key, and none for an idle one', () => {
     const source = booking() as never
     expect(dataSourceCacheKey(source, { id: 'a' })).not.toBe(dataSourceCacheKey(source, { id: 'b' }))

@@ -1977,8 +1977,13 @@ function DataBoundInner({
       const declaresId = Object.prototype.hasOwnProperty.call(action, 'id')
       const held = !declaresId && action.op !== 'create' ? heldRecordId(action.sourceId) : undefined
       const id = named ?? held
-      const refusal =
-        action.op === 'create' || id !== undefined
+      // A declared `path` that resolved to nothing is refused too: the write
+      // would go to the source's default target instead.
+      const declaresPath = Object.prototype.hasOwnProperty.call(action, 'path')
+      const emptyPath = declaresPath && (action.path === undefined || action.path === null || String(action.path).trim() === '')
+      const refusal = emptyPath
+        ? 'the address (path) of this write resolved to nothing; nothing was written'
+        : action.op === 'create' || id !== undefined
           ? undefined
           : declaresId
             ? 'the record id of this write resolved to nothing; nothing was written'

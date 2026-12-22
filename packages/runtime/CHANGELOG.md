@@ -15,6 +15,7 @@
 - **A source reads one record by id.** A `rest` or `entity` source with `recordId` asks `GET <endpoint>/<id>`, the id percent-encoded once (`../x` never leaves the collection), and binds the record object, not a list of one (`{{booking.name}}`). An id that resolves to nothing, `.` or `..` leaves the source idle: no request, not "not found", no error. A 404 is its not-found state (`__notFound`, and the page is not found under `notFoundWhenEmpty`); a 401 is "unauthenticated". A `write` that names no id updates or deletes the record the source holds.
 - A `write` that names no `id`, to a `recordId` source, changes the record the source holds only when it has settled and is the one the source asks for now; while it loads, or after the address moved on, the write is refused. A declared `id` that resolves to nothing is refused, never sent to the held record.
 - The `retry` a failed write hands `pw-write-failed` writes the record of the first attempt; it resolved the target again, so after the visitor moved to another record a retry wrote that one. A refusal with no record to name offers no retry.
+- A `write` with a declared `path` that resolves to nothing is refused; it went to the source's default target.
 
 ## 5.2.0
 
