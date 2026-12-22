@@ -272,3 +272,57 @@ describe('selectionStateKey: the selection leaves the table', () => {
     expect(writes(events)).toEqual([])
   })
 })
+
+describe('the selection follows the rows chosen, not their positions', () => {
+  // By position, a sort, a filter, a new page or a refetch moved the ticks and
+  // the state key onto other records, and a bulk delete could hit rows nobody
+  // chose. The selection is by selectionField now.
+  const Comp = TableBlock as unknown as React.FC<Record<string, unknown>>
+  const three = [{ id: 1, name: 'A' }, { id: 2, name: 'B' }, { id: 3, name: 'C' }]
+  const setup = (props: Record<string, unknown>) => {
+    const events: Ev[] = []
+    const el = (p: Record<string, unknown>) => (
+      <AppMessagesContext.Provider value={WORDS}>
+        <BehaviorSurfaceProvider surfaceId="t" onEvent={(e: unknown) => void events.push(e as Ev)}>
+          <Comp props={applied('table', p)} block={{ id: 'tbl', type: 'table', props: p, layout: {} }} context={{ interactionMode: 'live' }} />
+        </BehaviorSurfaceProvider>
+      </AppMessagesContext.Provider>
+    )
+    const r = render(el(props))
+    const writes = () => events.filter((e) => e.type === 'input:change').map((e) => (e.payload as { action?: { value?: unknown } }).action?.value)
+    const ticked = () => screen.getAllByRole('row').slice(1).filter((tr) => (within(tr).getByRole('checkbox') as HTMLInputElement).checked).map((tr) => tr.textContent)
+    return { rerender: (p: Record<string, unknown>) => r.rerender(el(p)), writes, ticked }
+  }
+  const base = { columns: [{ key: 'name', header: 'Name' }], selectable: true, selectionStateKey: 'chosen' }
+
+  it('a sort after choosing keeps the same records ticked and written', () => {
+    const t = setup({ ...base, data: three })
+    fireEvent.click(screen.getAllByRole('checkbox')[1]!) // A (id 1)
+    t.rerender({ ...base, data: [...three].reverse() })
+    expect(t.ticked()).toEqual(['A'])
+    expect(t.writes()).toEqual([[1]])
+  })
+  it('a filter that hides a chosen row drops it and writes the key again', () => {
+    const t = setup({ ...base, data: three })
+    fireEvent.click(screen.getAllByRole('checkbox')[1]!) // A
+    fireEvent.click(screen.getAllByRole('checkbox')[3]!) // C
+    t.rerender({ ...base, data: [three[1], three[2]] })
+    expect(t.ticked()).toEqual(['C'])
+    expect(t.writes()).toEqual([[1], [1, 3], [3]])
+  })
+  it('a refetch with other rows at the same places ticks nothing of them', () => {
+    const t = setup({ ...base, data: three })
+    fireEvent.click(screen.getAllByRole('checkbox')[1]!) // A at position 0
+    t.rerender({ ...base, data: [{ id: 9, name: 'Z' }, { id: 2, name: 'B' }, { id: 3, name: 'C' }] })
+    expect(t.ticked()).toEqual([])
+    expect(t.writes()).toEqual([[1], []])
+  })
+  it('a page that empties the bound key clears the ticks', () => {
+    const t = setup({ ...base, data: three, selected: [] })
+    fireEvent.click(screen.getAllByRole('checkbox')[1]!)
+    t.rerender({ ...base, data: three, selected: [1] })
+    expect(t.ticked()).toEqual(['A'])
+    t.rerender({ ...base, data: three, selected: [] })
+    expect(t.ticked()).toEqual([])
+  })
+})

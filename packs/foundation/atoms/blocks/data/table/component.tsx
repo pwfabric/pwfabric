@@ -73,8 +73,10 @@ export interface TableProps {
   readonly selectable: boolean
   /** State key the chosen rows are written to on every change (their `selectionField` values, in row order). */
   readonly selectionStateKey?: string
-  /** The field of a chosen row written to `selectionStateKey` (default `id`; a row without it is written whole). */
+  /** The field that names a row in the selection and is written to `selectionStateKey` (default `id`; a row without it is known by its whole value). */
   readonly selectionField?: string
+  /** The chosen ids as the page holds them: bind to `{{state.<selectionStateKey>}}` so the ticks follow the key (emptied after a bulk action). */
+  readonly selected?: readonly unknown[]
   /** Bind to `"{{__loading.<sourceId>}}"`; truthy + zero rows renders skeleton rows. */
   readonly loadingWhen?: boolean
   /**
@@ -602,39 +604,85 @@ export const TableBlock: BlockComponent = ({ props, block, context }) => {
   const inert = context?.interactionMode === 'inert'
 
   const [hoveredRow, setHoveredRow] = React.useState<number | null>(null)
-  const [selected, setSelected] = React.useState<Set<number>>(() => new Set())
-
-  const allSelected = data.length > 0 && selected.size === data.length
-  const someSelected = selected.size > 0 && !allSelected
-
+  // THE SELECTION IS BY ROW IDENTITY, never by position: the chosen rows'
+  // `selectionField` (default `id`; a row without it is known by its whole
+  // value). By position, a sort, a filter, a new page or a refetch left the
+  // ticks and the state key on other records than the ones chosen, and a bulk
+  // delete could hit rows nobody ticked. The selection holds only rows the
+  // table shows: a row that leaves `data` leaves the selection too.
+  //
   // THE SELECTION LEAVES THE TABLE (selectionStateKey): every change writes
-  // the chosen rows' `selectionField` (default `id`; a row without it is
-  // written whole) to page state, in the rows' order, so a page can act on
-  // them (a bulk delete, an export). Without the key it stays in the block.
+  // the chosen rows' `selectionField` values, in row order, to page state, so
+  // a page can act on them (a bulk delete, an export). Bind `selected` to the
+  // same key and the table follows it: a page that empties the key after the
+  // bulk action clears the ticks.
   const selectionStateKey = typeof p.selectionStateKey === 'string' && p.selectionStateKey ? p.selectionStateKey : undefined
   const selectionField = typeof p.selectionField === 'string' && p.selectionField ? p.selectionField : 'id'
-  const choose = (next: Set<number>): void => {
-    setSelected(next)
+  const idOf = (row: unknown): unknown =>
+    row && typeof row === 'object' && selectionField in (row as object) ? (row as Record<string, unknown>)[selectionField] : row
+  const keyOf = (id: unknown): string => {
+    try {
+      return typeof id === 'string' ? `s:${id}` : `j:${JSON.stringify(id)}`
+    } catch {
+      return `x:${String(id)}`
+    }
+  }
+  const rowKeys = data.map((row) => keyOf(idOf(row)))
+  const rowKeysKey = rowKeys.join('\u0000')
+  const [selected, setSelected] = React.useState<ReadonlySet<string>>(() => new Set())
+  const write = (keys: ReadonlySet<string>): void => {
     if (!selectionStateKey) return
-    const value = data
-      .map((row, i) => ({ row, i }))
-      .filter(({ i }) => next.has(i))
-      .map(({ row }) => (row && typeof row === 'object' && selectionField in row ? (row as Record<string, unknown>)[selectionField] : row))
+    const value = data.filter((_, i) => keys.has(rowKeys[i]!)).map(idOf)
     emit({ type: SURFACE_EVENTS.INPUT_CHANGE, surfaceId, blockId: block.id, payload: { value, inputId: `${block.id}-selection`, action: { type: 'setState', key: selectionStateKey, value } } } as never)
   }
+  const choose = (next: ReadonlySet<string>): void => {
+    setSelected(next)
+    write(next)
+  }
+
+  // ROWS CHANGED (a sort, a filter, a page, a refetch): ids no longer shown
+  // leave the selection, and the state key is written again when it changed.
+  const lastRows = React.useRef(rowKeysKey)
+  React.useEffect(() => {
+    if (lastRows.current === rowKeysKey) return
+    lastRows.current = rowKeysKey
+    const shown = new Set(rowKeys)
+    const kept = new Set([...selected].filter((k) => shown.has(k)))
+    if (kept.size !== selected.size) choose(kept)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rowKeysKey])
+
+  // THE PAGE'S VALUE (`selected`, bound to the state key): when it changes
+  // from outside — emptied after a bulk action — the ticks follow it.
+  const bound = Array.isArray(p.selected) ? (p.selected as readonly unknown[]) : p.selected === null || (p.selected as unknown) === '' ? [] : undefined
+  const boundKey = bound ? JSON.stringify(bound.map(keyOf).sort()) : undefined
+  const lastBound = React.useRef(boundKey)
+  if (lastBound.current !== boundKey) {
+    lastBound.current = boundKey
+    if (bound) {
+      const next = new Set(bound.map(keyOf).filter((k) => rowKeys.includes(k)))
+      if (next.size !== selected.size || [...next].some((k) => !selected.has(k))) setSelected(next)
+    }
+  }
+
+  const allSelected = data.length > 0 && rowKeys.every((k) => selected.has(k))
+  const someSelected = !allSelected && rowKeys.some((k) => selected.has(k))
 
   const toggleRow = (rowIndex: number): void => {
     if (inert) return
+    const key = rowKeys[rowIndex]
+    if (key === undefined) return
     const next = new Set(selected)
-    if (next.has(rowIndex)) next.delete(rowIndex)
-    else next.add(rowIndex)
+    if (next.has(key)) next.delete(key)
+    else next.add(key)
     choose(next)
   }
 
   const toggleAll = (): void => {
     if (inert) return
-    choose(selected.size === data.length ? new Set() : new Set(data.map((_, i) => i)))
+    choose(allSelected ? new Set() : new Set(rowKeys))
   }
+
 
   const tableStyle: React.CSSProperties = {
     width: '100%',
@@ -1378,7 +1426,7 @@ export const TableBlock: BlockComponent = ({ props, block, context }) => {
           {data.map((row: Record<string, unknown>, rowIndex: number) => {
             const accentRaw = rowAccentKey ? getNestedValue(row, rowAccentKey) : undefined
             const accent = typeof accentRaw === 'string' ? accentRaw : undefined
-            const isSelected = selected.has(rowIndex)
+            const isSelected = selected.has(rowKeys[rowIndex] ?? '')
             return (
               <tr
                 key={rowIndex}
