@@ -7,6 +7,7 @@
 - Added: `BLOCK_STYLE_EXPRESSION` (6110), an error: a `{{…}}` in a block's `style`, at any depth. Style values are written as they stand and were never resolved; the look a page meant did not show, and nothing said so.
 - Added: `BLOCK_KEY_UNKNOWN` (6111), a warning: a block node carries a member it does not have (`events` on a button), which nothing reads; with the member it most likely meant.
 - Added: `BLOCK_STYLE_USE_LAYOUT` (6112), a warning: `order`, or `display: "none"`, in a block's `style` acts on the block inside its wrapper, so the container does not reorder it and a hidden block keeps its gap; `layout.order` and `layout.hideOn` act on the wrapper.
+- `UNKNOWN_TOP_LEVEL` (1012) keeps quiet on the authoring entries a folder holds beside its content: root `*.md`, `*.mjs` and `*.cjs` files, `package.json`, `tsconfig.json`, and the folders `scripts/`, `server/`, `test/`, `tests/` and `node_modules/`. An allowlist: any other entry outside the pack content is still noted. None of them is pack content, so none ends up in the `.pwpack` or the build.
 
 ## 5.2.0
 
