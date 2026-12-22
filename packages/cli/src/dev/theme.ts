@@ -444,8 +444,45 @@ h1, h2, h3, h4, h5, h6 {
 code, pre, kbd {
   font-family: var(--pw-font-family-mono, ui-monospace, SFMono-Regular, Menlo, monospace);
 }
-`
+${PRINT_CSS}`
 }
+
+/**
+ * ON PAPER every app is dark ink on white, whatever it wears on screen: a dark
+ * theme printed its pale text on the printer's white. The ground and ink
+ * tokens are set on every element (the brand colours are kept), and what is
+ * marked `data-pw-print="hide"` — the runner's session bar and sign-in wall,
+ * a block's navigation or toolbar — is left out.
+ *
+ * In a layer, with `!important`: an important declaration in a layer outweighs
+ * every unlayered one, whatever its selector, so the dark palette the runtime
+ * writes on a surface (important, and more specific) gives way on paper.
+ */
+const PRINT_CSS = `
+@layer pw-print {
+  @media print {
+    *, ::before, ::after {
+      --pw-color-background: #ffffff !important;
+      --pw-color-card: #ffffff !important;
+      --pw-color-surface-muted: #f4f4f4 !important;
+      --pw-color-text: #111111 !important;
+      --pw-color-text-on-card: #111111 !important;
+      --pw-color-text-muted: #444444 !important;
+      --pw-color-text-muted-on-card: #444444 !important;
+      --pw-color-border: #999999 !important;
+      --pw-color-control-border: #999999 !important;
+      color-scheme: light !important;
+    }
+    html, body {
+      background: #ffffff !important;
+      color: #111111 !important;
+    }
+    [data-pw-print="hide"] {
+      display: none !important;
+    }
+  }
+}
+`
 
 
 // ============================================================

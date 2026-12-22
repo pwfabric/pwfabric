@@ -20,7 +20,7 @@ import type { AuthBridge } from './auth.js'
 import type { PwappAuth, PwappProject } from './types.js'
 import { signIn, type AppSession } from './app-session.js'
 import { mayTakeFocus } from './page-arrival.js'
-import { applyThemeVars, ensureShellStyles } from './shell-theme.js'
+import { applyThemeVars, ensureShellStyles, PRINT_ATTR } from './shell-theme.js'
 import { NO_MESSAGES, labelWith, providerLabel, type RunnerMessages } from './messages.js'
 
 const GATE_ID = 'pwapp-sign-in-gate'
@@ -159,6 +159,8 @@ export function mountSignInGate(
     ensureShellStyles()
     const gate = document.createElement('div')
     gate.id = GATE_ID
+    // Never printed: the wall is the runner's, not the app's page.
+    gate.setAttribute(PRINT_ATTR, 'hide')
     gate.setAttribute('role', 'dialog')
     gate.setAttribute('aria-modal', 'true')
     gate.setAttribute('aria-labelledby', `${ids}-title`)

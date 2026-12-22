@@ -8,6 +8,7 @@
 - **Signing out clears what the visitor carried in the tab** (`sessionState`, sessionStorage `pwapp_state:<app>`): a sign-out from the page, from the pill, or heard from another tab or the issuer. The next person on a shared computer found it.
 - The `download` action works in an app with its own sign-in; it answered "not connected". The engine registry is built for declared engines without an outside issuer, and a connection that no source names gets its engine too. The session token goes only to a connection declared on the app's own API, never to another host.
 - An app with a single right-to-left `locale` (`"locale": "ar"`) sets `<html lang>` and `dir="rtl"` on the document it owns, as an app with `locales` did. `directionOf` is exported.
+- The session bar, its error line and the sign-in wall carry `data-pw-print="hide"` and are left off paper; the shell sheet hides `[data-pw-print="hide"]` under `@media print`.
 
 ## 5.2.0
 

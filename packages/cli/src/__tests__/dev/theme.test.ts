@@ -357,3 +357,15 @@ describe("the runner's presets are themes too, and only they", () => {
     for (const use of ['theme-linen', 'slate', 'midnight', 'toString', 'constructor']) expect(missingThemeMessage(use, []), use).toContain(`"${use}"`)
   })
 })
+
+describe('the printed page', () => {
+  it('prints dark ink on a white ground whatever the theme, over the dark palette the runtime writes, and leaves out what is marked as chrome', () => {
+    const css = buildThemeCss({ theme: { colors: { background: '#0b0b0b', text: '#f5f5f5' } }, mode: { policy: 'dark' } })
+    const print = css.slice(css.indexOf('@media print'))
+    expect(css).toContain('@layer pw-print')
+    expect(print).toMatch(/--pw-color-background:\s*#ffffff !important/)
+    expect(print).toMatch(/--pw-color-text:\s*#111111 !important/)
+    expect(print).toMatch(/color-scheme:\s*light !important/)
+    expect(print).toMatch(/\[data-pw-print="hide"\]\s*\{\s*display:\s*none !important/)
+  })
+})
