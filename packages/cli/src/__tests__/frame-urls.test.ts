@@ -56,6 +56,17 @@ describe('the shared stylesheet reaches every page', () => {
     expect(shareFrameStyles([page('a', style), page('b', style)], 3).css).not.toContain(dark)
   })
 
+  it('scopes the dark palette of a surface drawn without an id ([data-pw-surface=""]) too: a light-only page does not wear the others\' (5.3.0 regression)', () => {
+    const dark = '[data-pw-theme="dark"] [data-pw-surface=""],[data-pw-surface=""][data-pw-theme="dark"]{--pw-color-background:#0b0f19 !important}@media (prefers-color-scheme:dark){[data-pw-surface=""]:not([data-pw-theme="light"]):not([data-pw-theme="light"] *){--pw-color-background:#0b0f19 !important}}'
+    const style = `<style data-pw-dark-theme-css="true">${dark}</style>`
+    const out = shareFrameStyles([page('a', style), page('b', style), page('light')])
+    // every surface selector of the text carries its page's scope: none matches a surface as written
+    expect(out.css).not.toMatch(/\[data-pw-surface=""\](?!:where)/)
+    expect(sharedStyleTexts(out.css).get(0)).toBe(dark)
+    const scopedWithId = shareFrameStyles([page('a', style.replace(/=""/g, '="s1"')), page('b', style.replace(/=""/g, '="s1"')), page('c')]).css
+    expect(scopedWithId).not.toMatch(/\[data-pw-surface="s1"\](?!:where)/)
+  })
+
   it('leaves a block\'s own rules by block id in their frames, unless every page has them', () => {
     const grid = '<style>[data-block-id="g"][data-block-type="grid"]{gap:1px}</style>'
     const some = shareFrameStyles([page('a', grid), page('b', grid), page('c')])

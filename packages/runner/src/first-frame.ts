@@ -302,8 +302,8 @@ export const FRAME_CSS_ATTR = 'data-pw-frame-css'
 /** The comment before the `<n>`th text in the shared frame stylesheet. */
 export const sharedStyleMarker = (n: number): string => `/*pw-shared:${n}*/`
 
-/** The surface root's selector, as every rule of the renderer begins with it. */
-const SURFACE = '[data-pw-surface]'
+/** The surface root's selector, as every rule of the renderer begins with it: `[data-pw-surface]`, `[data-pw-surface=""]` or `[data-pw-surface="<id>"]`. */
+const SURFACE_SELECTOR = /\[data-pw-surface(?:="(?:[^"\\]|\\.)*")?\]/g
 
 /** What keeps text `<n>` to the frames that hold its marker: no specificity of its own. */
 const sharedStyleScope = (n: number): string => `:where(:has(>style[${SHARED_STYLE_ATTR}="${n}"]))`
@@ -317,7 +317,12 @@ const sharedStyleScope = (n: number): string => `:where(:has(>style[${SHARED_STY
  * surface that holds `<style data-pw-shared="<n>">`, and to nothing once the
  * runner has put the texts back. {@link sharedStyleTexts} reads it as written.
  */
-export const scopeSharedStyle = (n: number, text: string): string => text.split(SURFACE).join(SURFACE + sharedStyleScope(n))
+export const scopeSharedStyle = (n: number, text: string): string =>
+  // Every surface selector, with its id or the empty one (`[data-pw-surface=""]`,
+  // a surface drawn without an id): matched only as `[data-pw-surface]`, the
+  // id-less form a 5.3 renderer writes was shared as written, and a light-only
+  // page wore the dark palette of the others.
+  text.replace(SURFACE_SELECTOR, (sel) => sel + sharedStyleScope(n))
 
 /** The texts of a shared frame stylesheet, by number, as the frames wrote them (a page's scope removed). */
 export function sharedStyleTexts(css: string): Map<number, string> {

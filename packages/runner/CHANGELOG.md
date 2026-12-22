@@ -11,6 +11,7 @@
 - The session bar, its error line and the sign-in wall carry `data-pw-print="hide"` and are left off paper; the shell sheet hides `[data-pw-print="hide"]` under `@media print`.
 - **The tab's `sessionState` belongs to the person who wrote it.** Each signed-in write records its owner beside it; at boot and at every sign-in it is cleared when another person (or nobody) is there, and an expired app session read back from the tab takes it along. A session that expired, or a tab closed without signing out, left one person's basket for the next person who signed in. What was written signed out still carries into the first sign-in.
 - `ownRecordsSource` rewrites an own-records `entity` source with `recordId` into a read of that one record (`<base>/records/<T>` with `recordId`), answered by the `view` grant: a record a visitor may view but not list (a confirmation, a shared link) needs no `list` grant.
+- A light-only page (`appearance.mode.policy: "light"`) stays light on a dark device in an app whose other pages have a dark palette. The shared frame stylesheet scoped a page's dark rules only when they read `[data-pw-surface]`; the id-less form 5.3 writes (`[data-pw-surface=""]`) was shared as written, and every page wore it. `scopeSharedStyle` scopes every surface selector, with or without an id.
 
 ## 5.2.0
 
