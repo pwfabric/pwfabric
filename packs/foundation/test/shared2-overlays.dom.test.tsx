@@ -160,7 +160,8 @@ describe('drawer trigger variant', () => {
     const m = (await import('../atoms/blocks/overlay/modal/manifest.json', opt)).default as typeof d
     const dp = d.definition.props.find((x) => x.name === 'triggerVariant')
     const mp = m.definition.props.find((x) => x.name === 'triggerVariant')
-    expect(dp?.jsonSchema.enum).toEqual(mp?.jsonSchema.enum)
+    // The button looks are shared; the modal's "search" field look (4.4.0) is its own.
+    expect(dp?.jsonSchema.enum).toEqual(mp?.jsonSchema.enum?.filter((v) => v !== 'search'))
     expect(dp?.default).toBe('primary')
   })
 })

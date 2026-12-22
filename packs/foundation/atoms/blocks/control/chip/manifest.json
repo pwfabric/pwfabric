@@ -1,7 +1,7 @@
 {
   "id": "control.chip",
   "kind": "block",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "category": "control",
   "name": "chip",
   "state": "stable",
@@ -262,6 +262,12 @@
                           "minLength": 1
                         }
                       }
+                    },
+                    "onSuccess": {
+                      "type": "array"
+                    },
+                    "onError": {
+                      "type": "array"
                     }
                   },
                   "required": [
@@ -309,6 +315,79 @@
                   },
                   "required": [
                     "type"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "const": "download"
+                    },
+                    "connection": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "path": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "filename": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "loadingKey": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "errorKey": {
+                      "type": "string",
+                      "minLength": 1
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "connection",
+                    "path"
+                  ]
+                },
+                {
+                  "type": "object",
+                  "properties": {
+                    "type": {
+                      "const": "capability"
+                    },
+                    "capability": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "action": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "input": {
+                      "type": "object",
+                      "additionalProperties": {}
+                    },
+                    "loadingKey": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "errorKey": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "resultKey": {
+                      "type": "string",
+                      "minLength": 1
+                    },
+                    "onSuccess": {
+                      "type": "array"
+                    }
+                  },
+                  "required": [
+                    "type",
+                    "capability",
+                    "action"
                   ]
                 }
               ]
@@ -516,6 +595,12 @@
                             "minLength": 1
                           }
                         }
+                      },
+                      "onSuccess": {
+                        "type": "array"
+                      },
+                      "onError": {
+                        "type": "array"
                       }
                     },
                     "required": [
@@ -563,6 +648,79 @@
                     },
                     "required": [
                       "type"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "const": "download"
+                      },
+                      "connection": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "path": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "filename": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "loadingKey": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "errorKey": {
+                        "type": "string",
+                        "minLength": 1
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "connection",
+                      "path"
+                    ]
+                  },
+                  {
+                    "type": "object",
+                    "properties": {
+                      "type": {
+                        "const": "capability"
+                      },
+                      "capability": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "action": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "input": {
+                        "type": "object",
+                        "additionalProperties": {}
+                      },
+                      "loadingKey": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "errorKey": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "resultKey": {
+                        "type": "string",
+                        "minLength": 1
+                      },
+                      "onSuccess": {
+                        "type": "array"
+                      }
+                    },
+                    "required": [
+                      "type",
+                      "capability",
+                      "action"
                     ]
                   }
                 ]
