@@ -347,6 +347,28 @@ export function surfaceNeedsDataBinding(surface: {
 // TYPES
 // ============================================================
 
+/**
+ * Who the visitor is, as a key: their id (`me.id`, else `me.sub`), `''` signed
+ * out. Rows a poll keeps after a failure belong to the person they were read
+ * as; another person, or nobody, never sees them.
+ */
+function whoOf(me: unknown): string {
+  if (me === null || me === undefined || typeof me !== 'object') return ''
+  const m = me as Record<string, unknown>
+  const id = m['id'] ?? m['sub'] ?? m['email']
+  return id === undefined || id === null ? JSON.stringify(m) : String(id)
+}
+
+/**
+ * A failure that may pass on its own: the network or a timeout, a 408, a 429,
+ * a 5xx. Only then does a poll keep the rows it had. A 401, a 403, a 404, a
+ * 410 (access revoked, the record gone) and anything else clear them: kept,
+ * they showed what the visitor may no longer see.
+ */
+function isTransientFailure(code: SourceFailureCode): boolean {
+  return code === 'network' || code === 408 || code === 429 || (typeof code === 'number' && code >= 500)
+}
+
 interface SourceData {
   readonly data: unknown
   readonly loading: boolean
@@ -360,6 +382,8 @@ interface SourceData {
   readonly meta?: Readonly<Record<string, unknown>> | null
   /** How many rows matched and whether more exist past the ones bound (data-protocol §3.1). */
   readonly page?: DataPageInfo | null
+  /** Who was signed in when these rows were answered (see whoOf): rows are never kept across a change of person. */
+  readonly who?: string
   /** Not fetched: a required path value of the endpoint is empty. */
   readonly idle?: boolean
   /** The resolved request `data` answered (see requestKeyOf). */
@@ -1193,6 +1217,7 @@ function useSurfaceData(
             meta: p?.meta ?? null,
             page: p?.page ?? null,
             ...(p?.key !== undefined ? { key: p.key } : {}),
+            ...(p?.who !== undefined ? { who: p.who } : {}),
           }
         }
         return next
@@ -1229,6 +1254,7 @@ function useSurfaceData(
                 meta: outcome.meta,
                 page: outcome.page ?? null,
                 key,
+                who: whoOf(meRef.current),
               }
             } else {
               // A REAL FAILURE BINDS NO ROWS (source-failure) — none of
@@ -1238,13 +1264,23 @@ function useSurfaceData(
               // the page drew a session under a 500. Only "unconnected" binds
               // rows: its `fallback`, cut by the query.
               //
-              // A POLL THAT FAILS KEEPS ITS ROWS: a source asked again by its
-              // own `refreshInterval` keeps the rows its same request last
-              // answered, and binds the failure beside them. A chat's
+              // A POLL THAT FAILS FOR A WHILE KEEPS ITS ROWS: a source asked
+              // again by its own `refreshInterval` keeps the rows its same
+              // request last answered, and binds the failure beside them. A chat's
               // messages vanished on one failed poll and came back on the
               // next good one.
               const p = prev[source.id]
-              const keep = poll && outcome.code !== 'unconnected' && p !== undefined && p.key === key && p.data !== null && p.data !== undefined
+              // Only a failure that may pass on its own (network, timeout, 408,
+              // 429, 5xx), and only for the person the rows were read as: a 401,
+              // 403, 404 or 410, or another person signed in, clears them.
+              const keep =
+                poll &&
+                isTransientFailure(outcome.code) &&
+                p !== undefined &&
+                p.key === key &&
+                p.who === whoOf(meRef.current) &&
+                p.data !== null &&
+                p.data !== undefined
               next[source.id] = keep
                 ? { ...p, loading: false, error: outcome.message, errorCode: outcome.code, status: outcome.status }
                 : {

@@ -80,3 +80,62 @@ describe('a polled source whose refresh fails', () => {
     await waitFor(() => expect(text()).toBe('n=1|first=new|err=|code='))
   })
 })
+
+describe('a polled source keeps rows only through a failure that may pass, and only for the same person', () => {
+  // Kept on any failure, a poll left on screen what the visitor may no
+  // longer see: access revoked (401, 403), the record gone (404, 410), or
+  // another person signed in. Only the network, a timeout, 408, 429 and a
+  // 5xx keep them now.
+  const surface = {
+    id: 'chat',
+    blocks: [probe],
+    capabilities: [{ capability: 'platform/persistence', config: { dataSources: [{ id: 'messages', kind: 'rest', endpoint: 'http://h/api/messages', returns: 'data', refreshInterval: 40 }] } }],
+  } as never
+  const signedIn = (id: string) => ({ state: { signedIn: true, user: { id, name: id }, methods: [], registration: 'open', error: null } }) as never
+  const start = async (identity?: unknown) => {
+    const box: { reply: { status: number; body: unknown } | 'network' } = { reply: { status: 200, body: { data: [{ body: 'hello' }] } } }
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async () => {
+        if (box.reply === 'network') throw new TypeError('Failed to fetch')
+        const r = box.reply
+        return { ok: r.status < 300, status: r.status, statusText: '', json: async () => r.body }
+      }) as never
+    )
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const view = render(<DataBoundSurfaceRenderer surface={surface} components={components} interactionMode="live" {...(identity ? { identity: identity as never } : {})} />)
+    const text = (): string => screen.getByTestId('probe').textContent ?? ''
+    await waitFor(() => expect(text()).toBe('n=1|first=hello|err=|code='))
+    return { box, text, view }
+  }
+
+  for (const status of [401, 403, 404, 410]) {
+    it(`clears them on a ${status}`, async () => {
+      const { box, text } = await start()
+      box.reply = { status, body: {} }
+      await waitFor(() => expect(text()).toContain(`code=${status}`))
+      expect(text()).toMatch(/^n=0\|first=\|/)
+    })
+  }
+  for (const status of [408, 429, 500, 502]) {
+    it(`keeps them on a ${status}`, async () => {
+      const { box, text } = await start()
+      box.reply = { status, body: {} }
+      await waitFor(() => expect(text()).toContain(`code=${status}`))
+      expect(text()).toMatch(/^n=1\|first=hello\|/)
+    })
+  }
+  it('keeps them on a network failure', async () => {
+    const { box, text } = await start()
+    box.reply = 'network'
+    await waitFor(() => expect(text()).toContain('code=network'))
+    expect(text()).toMatch(/^n=1\|first=hello\|/)
+  })
+  it('never keeps them for another person', async () => {
+    const { box, text, view } = await start(signedIn('ada'))
+    box.reply = { status: 503, body: {} }
+    view.rerender(<DataBoundSurfaceRenderer surface={surface} components={components} interactionMode="live" identity={signedIn('bora')} />)
+    await waitFor(() => expect(text()).toContain('code=503'))
+    expect(text()).toMatch(/^n=0\|first=\|/)
+  })
+})
