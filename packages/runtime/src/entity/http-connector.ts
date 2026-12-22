@@ -209,6 +209,17 @@ export function retryAfterMs(header: string | null | undefined, now: number = Da
   return Number.isNaN(at) ? 0 : Math.min(Math.max(at - now, 0), RETRY_AFTER_CAP_MS)
 }
 
+/**
+ * A record id as ONE path segment: encoded once, and refused (null) when it
+ * is empty, `.` or `..`. Written as it came, an id from a row (`../admin`, `a/b`)
+ * changed the path a read, an update or a delete went to.
+ */
+export function idSegment(id: unknown): string | null {
+  const text = typeof id === 'string' || typeof id === 'number' ? String(id) : ''
+  if (text.trim() === '' || text === '.' || text === '..') return null
+  return encodeURIComponent(text)
+}
+
 // ============================================================
 // HTTP ENTITY CONNECTOR
 // ============================================================
@@ -238,8 +249,9 @@ export class HttpEntityConnector implements EntityConnector {
   }
 
   async read(entityType: EntityTypeId, instanceId: EntityInstanceId): Promise<ConnectorResult> {
-    const url = `${this.buildUrl(entityType)}/${instanceId}`
-    return this.request('GET', url)
+    const seg = idSegment(instanceId)
+    if (seg === null) return { success: false, error: `"${String(instanceId)}" is not a record id` }
+    return this.request('GET', `${this.buildUrl(entityType)}/${seg}`)
   }
 
   async update(
@@ -247,13 +259,15 @@ export class HttpEntityConnector implements EntityConnector {
     instanceId: EntityInstanceId,
     data: Record<string, unknown>
   ): Promise<ConnectorResult> {
-    const url = `${this.buildUrl(entityType)}/${instanceId}`
-    return this.request('PATCH', url, data)
+    const seg = idSegment(instanceId)
+    if (seg === null) return { success: false, error: `"${String(instanceId)}" is not a record id` }
+    return this.request('PATCH', `${this.buildUrl(entityType)}/${seg}`, data)
   }
 
   async delete(entityType: EntityTypeId, instanceId: EntityInstanceId): Promise<ConnectorResult> {
-    const url = `${this.buildUrl(entityType)}/${instanceId}`
-    return this.request('DELETE', url)
+    const seg = idSegment(instanceId)
+    if (seg === null) return { success: false, error: `"${String(instanceId)}" is not a record id` }
+    return this.request('DELETE', `${this.buildUrl(entityType)}/${seg}`)
   }
 
   async query(entityType: EntityTypeId, query: EntityQuery): Promise<ConnectorQueryResult> {
