@@ -221,6 +221,15 @@ function pluck(body: unknown, path: string | undefined): unknown {
   return node
 }
 
+/** `pluck`, with `undefined` where the answer holds nothing at the path. */
+function pluckOrNothing(body: unknown, path: string | undefined): unknown {
+  try {
+    return pluck(body, path)
+  } catch {
+    return undefined
+  }
+}
+
 /**
  * What `returns` left behind: the body's top-level fields other than the one
  * the rows were plucked from. `{ products, total, skip, limit }` with
@@ -566,7 +575,11 @@ export class DataService implements DataServiceInterface {
     // with nothing to bind.
     if (response.status === 204) return new RestAnswer(null, response.status, undefined)
     const body: unknown = await response.json()
-    const rows = pluck(body, source.returns)
+    // A WRITE THAT WAS ANSWERED 2xx WAS SAVED. Its answer may carry no
+    // `returns` member (`{ ok: true }` to a source with `returns: "data"`):
+    // that is a success with nothing to bind, not a failure. A read that finds
+    // none is still an error: the list it asked for is not there.
+    const rows = method !== 'GET' ? pluckOrNothing(body, source.returns) : pluck(body, source.returns)
     if (serverQuery && Array.isArray(rows)) {
       // The server filtered, sorted and cut the page: bind it as answered.
       // Its `meta.total` counts every row that matched (§5.2); without one
