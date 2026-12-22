@@ -1259,6 +1259,20 @@ export const DEFAULT_BINDING_HELPERS: Record<string, (...args: unknown[]) => unk
     const dd = String(d.getDate()).padStart(2, '0')
     return `${d.getFullYear()}-${mm}-${dd}`
   },
+  /**
+   * The visitor's local date and time to the minute, as `YYYY-MM-DDTHH:mm`:
+   * the form a `datetime-local` field stores, so it compares as text with a
+   * stored local date-time or a slot's start (`filter(slots, 'start', 'gte',
+   * now())` keeps the times of today still ahead). The optional argument
+   * shifts by whole minutes. `today()` gives the date only.
+   */
+  now: (offsetMinutes?: unknown) => {
+    const d = new Date()
+    const shift = Number(offsetMinutes ?? 0)
+    if (Number.isFinite(shift) && shift !== 0) d.setMinutes(d.getMinutes() + Math.trunc(shift))
+    const two = (n: number): string => String(n).padStart(2, '0')
+    return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`
+  },
   ...CALENDAR_HELPERS,
   ...localeHelpers(undefined),
   percent: (v: unknown, decimals?: unknown) => {
