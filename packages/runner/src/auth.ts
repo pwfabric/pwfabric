@@ -41,6 +41,7 @@ import { isLoopbackHost } from '@pwfabric/contracts/secure-url'
 import { createAuthTabs, digestOf, newSignIn, type SignInRecord } from './auth-tabs.js'
 import type { PwappAuth } from './types.js'
 import { NO_MESSAGES, type RunnerMessages } from './messages.js'
+import { jwtPartJson } from './helpers.js'
 import {
   askIssuer,
   asksOfThePerson,
@@ -78,7 +79,7 @@ function decodeUserFromToken(token: AuthToken): UserIdentity | undefined {
     if (parts.length !== 3) return undefined
     const encoded = parts[1]
     if (!encoded) return undefined
-    const payload = JSON.parse(atob(encoded.replace(/-/g, '+').replace(/_/g, '/'))) as {
+    const payload = jwtPartJson(encoded) as {
       sub?: string
       name?: string
       email?: string
@@ -119,7 +120,7 @@ export function idTokenNonceMatches(idToken: string | undefined, nonce: string |
   try {
     const encoded = idToken.split('.')[1]
     if (!encoded) return false
-    const claims = JSON.parse(atob(encoded.replace(/-/g, '+').replace(/_/g, '/'))) as { nonce?: unknown }
+    const claims = jwtPartJson(encoded) as { nonce?: unknown }
     return claims.nonce === nonce
   } catch {
     return false

@@ -655,3 +655,14 @@ export function seedStateFromQuery<T extends SurfaceReceipt>(receipt: T, params:
   }
   return { ...receipt, capabilities: caps }
 }
+
+/**
+ * The JSON of one base64url part of a JWT, read as UTF-8. `atob` gives one
+ * character per byte, so a claim outside ASCII ("Gökçe") arrived as Latin-1
+ * mojibake when its result was parsed directly. Throws on a part that is not
+ * base64url JSON.
+ */
+export function jwtPartJson(part: string): unknown {
+  const binary = atob(part.replace(/-/g, '+').replace(/_/g, '/'))
+  return JSON.parse(new TextDecoder('utf-8').decode(Uint8Array.from(binary, (c) => c.charCodeAt(0))))
+}

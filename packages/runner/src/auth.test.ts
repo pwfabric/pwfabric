@@ -157,6 +157,24 @@ describe('createAuthBridge — failure visibility', () => {
     expect(replaceState).toHaveBeenCalledWith(null, '', 'https://app.example/reports?tab=2')
   })
 
+  it('reads the claims as UTF-8: a name outside ASCII arrives as written', async () => {
+    const scopeKey = authScopeKey(AUTH)
+    savePendingPkce(g.sessionStorage as Storage, pendingKeyFor(scopeKey), {
+      state: 'st-u',
+      verifier: 'v-u',
+      redirectUri: 'https://app.example/',
+      returnTo: '/',
+    })
+    ;(g.location as Record<string, unknown>).search = '?code=abc&state=st-u'
+    g.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      json: async () => ({ access_token: fakeJwt({ sub: 'u1', name: 'Gökçe Işık' }), refresh_token: 'rt-1', expires_in: 3600 }),
+    })
+    const bridge = createAuthBridge(AUTH)
+    await bridge.init()
+    expect(bridge.session?.user?.name).toBe('Gökçe Işık')
+  })
+
   it('clears a previous error when a new login starts', async () => {
     ;(g.location as Record<string, unknown>).search = '?code=abc&state=stale'
     const bridge = createAuthBridge(AUTH)

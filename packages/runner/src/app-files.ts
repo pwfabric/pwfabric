@@ -15,6 +15,7 @@
  */
 import { insecureTokenUrlReason } from '@pwfabric/contracts/secure-url'
 import { checkEditedFile } from '@pwfabric/contracts/edit-policy'
+import { jwtPartJson } from './helpers.js'
 import type { EditManifestEntry, EditPolicy } from '@pwfabric/contracts/edit-policy'
 
 export interface AppFileReport {
@@ -257,7 +258,7 @@ export function identityOf(token: string | null): string {
   if (!token) return 'anon'
   try {
     const part = token.split('.')[1] ?? ''
-    const json = JSON.parse(globalThis.atob(part.replace(/-/g, '+').replace(/_/g, '/')))
+    const json = jwtPartJson(part) as { oid?: unknown; sub?: unknown }
     return String(json.oid ?? json.sub ?? 'unknown')
   } catch { return 'unknown' }
 }

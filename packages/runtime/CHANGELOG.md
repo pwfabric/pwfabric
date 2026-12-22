@@ -3,6 +3,7 @@
 ## Unreleased
 
 - A surface drawn without an id writes its dark palette for surfaces without an id only (`[data-pw-surface=""]`). The bare `[data-pw-surface]` matched every surface in the document, with `!important`, so an app embedded in a host page and the host repainted each other in dark mode.
+- `OAuth2PkceAuthProvider` reads the claims of an id token as UTF-8; a name outside ASCII arrived as mojibake.
 
 ## 5.2.0
 
