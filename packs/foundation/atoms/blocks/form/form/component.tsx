@@ -347,6 +347,15 @@ function markField(field: Field, form: HTMLFormElement, text: string): void {
 }
 
 /**
+ * Whether React has adopted this node: a node of the build's markup that is
+ * not hydrated yet carries no fiber (React's own `__reactFiber$…` key).
+ */
+function ownedByReact(node: Element): boolean {
+  for (const key in node) if (key.startsWith('__reactFiber$')) return true
+  return false
+}
+
+/**
  * PURE. `fieldErrors` as [name, message] pairs: a list of names gives no
  * message (the app's `ui.form.refused` is used); a map gives its own. Anything
  * else is no error.
@@ -450,18 +459,40 @@ export const FormBlock: BlockComponent = ({ props, children, block, context }) =
   // THE SERVER'S REFUSAL, ON THE FIELDS (fieldErrors): marked when the value
   // changes; a field's mark goes when the visitor changes it (onInput below).
   const fieldErrorsKey = props.fieldErrors === undefined ? undefined : JSON.stringify(props.fieldErrors)
+  // FILLED WHEN THE PAGE LOADS, a field may still be the build's markup, not
+  // yet hydrated (its block loads later): a note written into it then made
+  // React find markup it did not draw (a hydration mismatch, #418). Such a
+  // field is marked once React owns it; after 3 seconds it is marked anyway.
   React.useEffect(() => {
     const form = formRef.current
     if (!form || fieldErrorsKey === undefined) return
     clearAllFieldErrors(form)
-    let first: Field | undefined
-    for (const [name, message] of fieldErrorsOf(props.fieldErrors)) {
-      for (const field of refusedControls(form, name)) {
-        markField(field, form, message ?? messageOf(messages, 'ui.form.refused', '', { label: fieldLabel(field) }).trim())
-        first ??= field
+    const errors = fieldErrorsOf(props.fieldErrors)
+    const done = new Set<Field>()
+    const started = Date.now()
+    let focused = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const mark = (): void => {
+      let waiting = false
+      for (const [name, message] of errors) {
+        for (const field of refusedControls(form, name)) {
+          if (done.has(field)) continue
+          if (!ownedByReact(field) && Date.now() - started < 3000) {
+            waiting = true
+            continue
+          }
+          markField(field, form, message ?? messageOf(messages, 'ui.form.refused', '', { label: fieldLabel(field) }).trim())
+          done.add(field)
+          if (!focused) {
+            field.focus()
+            focused = true
+          }
+        }
       }
+      if (waiting) timer = setTimeout(mark, 50)
     }
-    first?.focus()
+    mark()
+    return () => clearTimeout(timer)
     // Keyed on the value's content: a re-render with the same refusal does not mark again.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [fieldErrorsKey])

@@ -1,7 +1,7 @@
 {
   "id": "form.form",
   "kind": "block",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "category": "form",
   "name": "form",
   "state": "stable",
