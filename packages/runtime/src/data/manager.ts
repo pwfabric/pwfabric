@@ -10,6 +10,7 @@
  */
 
 import { insecureTokenUrlReason } from '@pwfabric/contracts'
+import { ownProperty } from '../binding/own-property.js'
 import { applyEntityQuery, paginationOf } from '../entity/apply-query.js'
 import type { EntityQuery } from '../entity/types.js'
 import type {
@@ -282,7 +283,7 @@ function pluck(body: unknown, path: string | undefined): unknown {
     if (!node || typeof node !== 'object' || Array.isArray(node)) {
       throw new Error(`Response has no '${path}' — nothing at '${key}'`)
     }
-    node = (node as Record<string, unknown>)[key]
+    node = ownProperty(node, key)
   }
   if (node === undefined) throw new Error(`Response has no '${path}'`)
   return node

@@ -17,6 +17,7 @@
  * Expression result
  */
 import { DEFAULT_BINDING_HELPERS, evaluateWithScope, localeHelpers, readProperty } from '../binding/expression.js'
+import { ownName } from '../binding/own-property.js'
 
 export type ExpressionResult<T = unknown> =
   | { readonly success: true; readonly value: T }
@@ -120,9 +121,9 @@ export function evaluate(expression: string, context: ExpressionContext): Expres
         lookup: context.onRead
           ? (name) => {
               context.onRead?.(name)
-              return data[name]
+              return ownName(data, name)
             }
-          : (name) => data[name],
+          : (name) => ownName(data, name),
         helper: (name) =>
           helpers && Object.prototype.hasOwnProperty.call(helpers, name) ? helpers[name] : undefined,
         ...(context.locale ? { locale: context.locale } : {}),

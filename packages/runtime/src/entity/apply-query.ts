@@ -21,6 +21,7 @@
  * @module @pwfabric/runtime/entity/apply-query
  */
 import { foldForSearch } from '@pwfabric/contracts'
+import { ownProperty } from '../binding/own-property.js'
 import type {
   EntityAggregate,
   EntityAggregateGroup,
@@ -33,14 +34,13 @@ import type {
 
 type Row = Record<string, unknown>
 
+/** A row's field, own data only (`ownProperty`): `constructor` or `toString` is no field. */
 function readField(row: Row, field: string): unknown {
-  if (field in row) return row[field]
+  const whole = ownProperty(row, field)
+  if (whole !== undefined || Object.prototype.hasOwnProperty.call(row, field)) return whole
   // dotted path (`owner.displayName`), or a slash path (`start/dateTime`)
   let cur: unknown = row
-  for (const part of field.split(/[./]/)) {
-    if (cur === null || cur === undefined || typeof cur !== 'object') return undefined
-    cur = (cur as Row)[part]
-  }
+  for (const part of field.split(/[./]/)) cur = ownProperty(cur, part)
   return cur
 }
 

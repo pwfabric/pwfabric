@@ -12,6 +12,7 @@
  * @module @pwfabric/runtime/binding/expression
  */
 
+import { hasOwnData, ownName, ownProperty } from './own-property.js'
 import { applyEntityQuery, matchesEntityFilter, matchesSearch, searchWordsOf } from '../entity/apply-query.js'
 import type { EntityFilter } from '../entity/types.js'
 import { CALENDAR_HELPERS, namedDateHelpers } from './date-helpers.js'
@@ -96,22 +97,22 @@ export interface ExpressionDependency {
  * (`{{rows.name}}` → empty while `{{rows[0].name}}` → "banana").
  *
  * So: when the value is an array of EXACTLY ONE element and the array itself
- * does not carry the key (not `length`, not an index, not an array method),
- * the read continues into that one element. A list of two or more is a list —
- * its `.title` stays undefined, as it always was. Both evaluators (this one
- * and surface/expression) read properties through here, so a path means the
- * same thing in a binding and in a block prop.
+ * does not carry the key as its own (not `length`, not an index), the read
+ * continues into that one element. A list of two or more is a list — its
+ * `.title` stays undefined, as it always was. Both evaluators (this one and
+ * surface/expression) read properties through here, so a path means the same
+ * thing in a binding and in a block prop.
+ *
+ * OWN DATA ONLY ({@link ownProperty}). A field named like a method of a list
+ * (`entries`, `keys`, `map`) used to find that method on the list of one
+ * (`length(x.entries)` was 0), and `x.constructor` reached a function.
  */
 export function readProperty(target: unknown, key: string): unknown {
   if (target === null || target === undefined || typeof target !== 'object') return undefined
-  if (Array.isArray(target) && target.length === 1 && !(key in target)) {
-    const only: unknown = target[0]
-    return only !== null && typeof only === 'object'
-      ? (only as Record<string, unknown>)[key]
-      : undefined
-  }
-  return (target as Record<string, unknown>)[key]
+  if (Array.isArray(target) && target.length === 1 && !hasOwnData(target, key)) return ownProperty(target[0], key)
+  return ownProperty(target, key)
 }
+
 
 /**
  * Resolve a dotted path in an object, handling nested properties and array indices
@@ -726,9 +727,8 @@ function evalNode(node: Node, scope: NameResolver): unknown {
       const target = evalNode(node.obj, scope)
       const index = evalNode(node.index, scope)
       if (target === null || target === undefined) return undefined
-      if (Array.isArray(target)) return target[index as number]
-      if (typeof target === 'object') return (target as Record<string, unknown>)[String(index)]
-      return undefined
+      if (typeof target !== 'object') return undefined
+      return ownProperty(target, String(index))
     }
     case 'call': {
       const fn = scope.helper(node.name)
@@ -842,9 +842,9 @@ export function evaluateExpression(
         if (name === 'state') return context.state
         if (name === 'params') return context.params
         // Shorthand access. Priority: params > state > data (most specific first)
-        if (name in context.params) return context.params[name]
-        if (name in context.state) return context.state[name]
-        if (name in context.data) return context.data[name]
+        for (const scope of [context.params, context.state, context.data]) {
+          if (Object.prototype.hasOwnProperty.call(scope, name)) return ownName(scope, name)
+        }
         // A helper named bare (without a call) has always resolved to the
         // function itself here; kept, but after the page's own names: a
         // source or state key called `filter` or `map` is the value.
@@ -1055,7 +1055,7 @@ const FIELD_PATH = /^[A-Za-z_$][\w$-]*(\.[\w$-]+)*$/
 function readPath(value: unknown, path: string): unknown {
   return path
     .split('.')
-    .reduce<unknown>((o, k) => (o !== null && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined), value)
+    .reduce<unknown>((o, k) => ownProperty(o, k), value)
 }
 
 /**
@@ -1139,7 +1139,7 @@ function searchList(list: unknown, text: unknown, ...fields: unknown[]): unknown
   return list.filter((el) => {
     if (el === null || typeof el !== 'object' || Array.isArray(el)) return false
     const row = el as Record<string, unknown>
-    return matchesSearch(only.length ? Object.fromEntries(only.map((f) => [f, row[f]])) : row, words)
+    return matchesSearch(only.length ? Object.fromEntries(only.map((f) => [f, ownProperty(row, f)])) : row, words)
   })
 }
 
@@ -1206,10 +1206,10 @@ export const DEFAULT_BINDING_HELPERS: Record<string, (...args: unknown[]) => unk
     if (whereField !== undefined) {
       if (whereValue === undefined || whereValue === null || whereValue === '') return 0
       const w = String(whereField)
-      list = items.filter((it) => it !== null && typeof it === 'object' && sameKey((it as Record<string, unknown>)[w], whereValue))
+      list = items.filter((it) => sameKey(ownProperty(it, w), whereValue))
     }
     return list.reduce<number>((acc, it) => {
-      const v = f === undefined ? it : (it as Record<string, unknown> | null)?.[f]
+      const v = f === undefined ? it : ownProperty(it, f)
       const n = Number(v)
       return Number.isFinite(n) ? acc + n : acc
     }, 0)
@@ -1219,7 +1219,7 @@ export const DEFAULT_BINDING_HELPERS: Record<string, (...args: unknown[]) => unk
     if (!Array.isArray(items)) return out
     const f = String(field)
     for (const it of items) {
-      const v = (it as Record<string, unknown> | null)?.[f]
+      const v = ownProperty(it, f)
       const key = v === null || v === undefined || v === '' ? 'unknown' : String(v)
       out[key] = (out[key] ?? 0) + 1
     }
@@ -1237,11 +1237,11 @@ export const DEFAULT_BINDING_HELPERS: Record<string, (...args: unknown[]) => unk
     const g = String(groupField)
     const f = String(sumField)
     for (const it of items) {
-      const row = it !== null && typeof it === 'object' ? (it as Record<string, unknown>) : undefined
-      const v = row?.[g]
+      const v = ownProperty(it, g)
       const key = v === null || v === undefined || v === '' ? 'unknown' : String(v)
-      const n = Number(row?.[f])
-      out[key] = (out[key] ?? 0) + (row?.[f] !== null && row?.[f] !== '' && Number.isFinite(n) ? n : 0)
+      const raw = ownProperty(it, f)
+      const n = Number(raw)
+      out[key] = (out[key] ?? 0) + (raw !== null && raw !== '' && Number.isFinite(n) ? n : 0)
     }
     return out
   },
@@ -1258,7 +1258,7 @@ export const DEFAULT_BINDING_HELPERS: Record<string, (...args: unknown[]) => unk
   pluck: (items: unknown, field: unknown) => {
     if (!Array.isArray(items)) return []
     const f = String(field)
-    return items.map((it) => (it !== null && typeof it === 'object' ? (it as Record<string, unknown>)[f] : undefined))
+    return items.map((it) => ownProperty(it, f))
   },
 
   /**
@@ -1292,7 +1292,7 @@ export const DEFAULT_BINDING_HELPERS: Record<string, (...args: unknown[]) => unk
   find: (list: unknown, field: unknown, value: unknown) => {
     if (!Array.isArray(list) || typeof field !== 'string' || field === '') return undefined
     const path = field.split('.')
-    return list.find((item) => sameKey(path.reduce<unknown>((o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined), item), value))
+    return list.find((item) => sameKey(path.reduce<unknown>((o, k) => ownProperty(o, k), item), value))
   },
   first: (arr: unknown) => (Array.isArray(arr) ? arr[0] : undefined),
   last: (arr: unknown) => (Array.isArray(arr) ? arr[arr.length - 1] : undefined),
