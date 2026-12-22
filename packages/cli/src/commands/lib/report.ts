@@ -452,6 +452,55 @@ export function checkReservedSources(root: string, receiptOf: ReceiptReader = (k
 }
 
 /**
+ * A `static` source's `staticData` is data: bound as written, never resolved
+ * (data-protocol §2), so a `{{t('…')}}` or `{{today()}}` in it shows as
+ * written (`STATIC_DATA_EXPRESSION`, warning). One finding per source, at
+ * the first string that holds one.
+ */
+export function checkStaticData(root: string, receiptOf: ReceiptReader = (key) => readReceipt(root, key)): PackIssue[] {
+  const issues: PackIssue[] = []
+  const firstExpression = (value: unknown, at: string): string | undefined => {
+    if (typeof value === 'string') return value.includes('{{') ? at : undefined
+    if (Array.isArray(value)) {
+      for (let i = 0; i < value.length; i++) {
+        const found = firstExpression(value[i], `${at}[${i}]`)
+        if (found) return found
+      }
+      return undefined
+    }
+    if (isObj(value)) {
+      for (const [k, v] of Object.entries(value)) {
+        const found = firstExpression(v, `${at}.${k}`)
+        if (found) return found
+      }
+    }
+    return undefined
+  }
+  for (const key of surfaceKeys(root)) {
+    let receipt: unknown
+    try { receipt = receiptOf(key) } catch { continue }
+    const caps = (receipt as { capabilities?: unknown } | undefined)?.capabilities
+    for (const cap of Array.isArray(caps) ? caps : []) {
+      const sources = (cap as { config?: { dataSources?: unknown } } | null)?.config?.dataSources
+      for (const source of Array.isArray(sources) ? sources : []) {
+        if (!isObj(source) || source['kind'] !== 'static') continue
+        const at = firstExpression(source['staticData'], 'staticData')
+        if (!at) continue
+        issues.push({
+          severity: 'warning',
+          code: 'STATIC_DATA_EXPRESSION',
+          path: `app/surfaces/${key}.receipt.json`,
+          message:
+            `data source "${String(source['id'])}" holds a {{…}} at ${at}: a static source's data is bound as written, never resolved, so it shows as written. ` +
+            `Write the words in the block's props, where {{t('…')}} is read, or as they stand (a page per language holds its own staticData)`,
+        })
+      }
+    }
+  }
+  return issues
+}
+
+/**
  * An own-records list source that asks for no `limit` reads the host's
  * default page — 100 records — and no more (`SOURCE_LIMIT_DEFAULT`, info,
  * data-protocol §5.1). A tracker or a log outgrows it silently unless the page
@@ -1207,7 +1256,7 @@ async function validateLoaded(root: string, pack: PackFolder, memo?: CheckMemo):
   ).map(asIssue)
   // The entry that is no route stops the build (ENTRY_NOT_A_PAGE): the pack format's own warning of it would say it twice.
   const own = appIssues.some((i) => i.code === 'ENTRY_NOT_A_PAGE') ? result.issues.filter((i) => i.code !== 'APP_ENTRY_NOT_IN_ORDER') : result.issues
-  const issues = [...own, ...appIssues, ...shapeIssues, ...pinIssues, ...checkRequiresAgainstPins(result.identity), ...checkCompanionImports(pack, result.atoms), ...subpathIssues, ...engineIssues, ...checkSeeds(root), ...checkEntities(root, receiptOf), ...checkAccess(root), ...checkAssignRights(root), ...checkSignIn(root), ...checkSignedOutSources(root, receiptOf), ...checkMessages(root, placedBlockWords(sources, injectedProps(root))), ...checkTitleTemplate(root), ...checkPlanScripts(root), ...checkFavicon(root, pack), ...checkFontMetrics(root, pack), ...checkReservedSources(root, receiptOf), ...checkSourceLimits(root, receiptOf), ...checkRecordSources(root, receiptOf), ...checkStatusKeys(root, receiptOf), ...(loaded ? checkPages(loaded) : []), ...propIssues(sources), ...(loaded ? checkThemeBlocks(pack, sources, { judgeNames: themeNamesJudged }) : []), ...(loaded ? checkDarkPalette(pack, sources) : []), ...checkThemeReach(pack), ...(loaded ? checkConnectionPaths(pack, sources) : []), ...(loaded ? checkThemeNames(loaded) : []), ...(loaded ? wornThemeFontIssues(loaded).map(asIssue) : []), ...fieldIssues, ...patternIssues, ...hostIssues, ...(loaded ? checkLook(loaded) : [])]
+  const issues = [...own, ...appIssues, ...shapeIssues, ...pinIssues, ...checkRequiresAgainstPins(result.identity), ...checkCompanionImports(pack, result.atoms), ...subpathIssues, ...engineIssues, ...checkSeeds(root), ...checkEntities(root, receiptOf), ...checkAccess(root), ...checkAssignRights(root), ...checkSignIn(root), ...checkSignedOutSources(root, receiptOf), ...checkMessages(root, placedBlockWords(sources, injectedProps(root))), ...checkTitleTemplate(root), ...checkPlanScripts(root), ...checkFavicon(root, pack), ...checkFontMetrics(root, pack), ...checkReservedSources(root, receiptOf), ...checkSourceLimits(root, receiptOf), ...checkStaticData(root, receiptOf), ...checkRecordSources(root, receiptOf), ...checkStatusKeys(root, receiptOf), ...(loaded ? checkPages(loaded) : []), ...propIssues(sources), ...(loaded ? checkThemeBlocks(pack, sources, { judgeNames: themeNamesJudged }) : []), ...(loaded ? checkDarkPalette(pack, sources) : []), ...checkThemeReach(pack), ...(loaded ? checkConnectionPaths(pack, sources) : []), ...(loaded ? checkThemeNames(loaded) : []), ...(loaded ? wornThemeFontIssues(loaded).map(asIssue) : []), ...fieldIssues, ...patternIssues, ...hostIssues, ...(loaded ? checkLook(loaded) : [])]
   return { result: { ...result, issues, ok: !issues.some((i) => i.severity === 'error') }, loaded }
 }
 

@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { checkPageData } from '../../commands/lib/page-data.js'
-import { checkAccess, checkAssignRights, checkSignIn, checkSignedOutSources, checkEntities, checkMessages, checkReservedSources, checkSourceLimits, checkSeeds, checkFontMetrics, checkPlanScripts, checkStatusKeys, checkTitleTemplate, injectedProps, reachableMessageIds } from '../../commands/lib/report.js'
+import { checkAccess, checkAssignRights, checkSignIn, checkSignedOutSources, checkEntities, checkMessages, checkReservedSources, checkSourceLimits, checkStaticData, checkSeeds, checkFontMetrics, checkPlanScripts, checkStatusKeys, checkTitleTemplate, injectedProps, reachableMessageIds } from '../../commands/lib/report.js'
 import { tempDir } from './helpers.js'
 
 async function project(files: Record<string, unknown>): Promise<string> {
@@ -437,6 +437,24 @@ describe('MESSAGES_MISSING', () => {
       ['SOURCE_ID_RESERVED', 'app/surfaces/a.receipt.json'],
       ['SOURCE_ID_RESERVED', 'app/surfaces/b.receipt.json'],
     ])
+  })
+
+  it('STATIC_DATA_EXPRESSION: a {{…}} in a static source\'s data is bound as written (warning)', async () => {
+    const receipt = (staticData: unknown) => ({ blocks: [], capabilities: [{ capability: 'platform/persistence', config: { dataSources: [{ id: 'menu', kind: 'static', staticData }] } }] })
+    const root = await project({
+      'app/surfaces/a.receipt.json': receipt([{ label: "{{t('menu.home')}}", href: '/' }]),
+      'app/surfaces/b.receipt.json': receipt({ deep: [{ text: 'Today is {{today()}}' }] }),
+      'app/surfaces/c.receipt.json': receipt([{ label: 'Home', href: '/' }]),
+      'app/surfaces/d.receipt.json': receipt("{{t('x')}}"),
+    })
+    const issues = checkStaticData(root)
+    expect(issues.map((i) => [i.code, i.severity, i.path])).toEqual([
+      ['STATIC_DATA_EXPRESSION', 'warning', 'app/surfaces/a.receipt.json'],
+      ['STATIC_DATA_EXPRESSION', 'warning', 'app/surfaces/b.receipt.json'],
+      ['STATIC_DATA_EXPRESSION', 'warning', 'app/surfaces/d.receipt.json'],
+    ])
+    expect(issues[0]!.message).toContain('staticData[0].label')
+    expect(issues[1]!.message).toContain('staticData.deep[0].text')
   })
 
   it('SOURCE_LIMIT_DEFAULT: an own-records list with no limit reads the default page only (info)', async () => {

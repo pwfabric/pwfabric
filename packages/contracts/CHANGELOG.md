@@ -14,6 +14,7 @@
 - Added the finding `BLOCK_KEY_UNKNOWN` (6111).
 - Added the finding `BLOCK_STYLE_USE_LAYOUT` (6112).
 - Added the finding `MAP_EXPRESSION_COMPUTED` (6113).
+- Added: the finding `STATIC_DATA_EXPRESSION` (3010), a warning: a `{{…}}` in a `static` source's `staticData`, which is bound as written.
 
 ## 5.2.0
 
