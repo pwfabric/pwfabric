@@ -104,8 +104,14 @@ function extractPersistenceSeeds(surface: {
         behaviors?: readonly RuntimeBehavior[]
         urlState?: readonly string[]
         sessionState?: readonly string[]
+        visitorState?: readonly string[]
       }
     | undefined
+  // The keys whose value came from the visitor (the address, the session):
+  // their text is a value, never an expression (see derivedSeedsOf).
+  if (cfg?.initialState && Array.isArray(cfg.visitorState)) {
+    VISITOR_KEYS.set(cfg.initialState, new Set(cfg.visitorState.filter((k): k is string => typeof k === 'string')))
+  }
   return {
     dataSources: cfg?.dataSources,
     initialState: cfg?.initialState,
@@ -126,11 +132,18 @@ function extractPersistenceSeeds(surface: {
  */
 function derivedSeedsOf(initialState: Readonly<Record<string, unknown>> | undefined): Readonly<Record<string, unknown>> {
   const out: Record<string, unknown> = {}
+  // A value the visitor brought (an address `?q={{me.email}}`, a stored
+  // session) is text: evaluated, it was second-order expression injection.
+  const visitor = initialState ? VISITOR_KEYS.get(initialState) : undefined
   for (const [key, value] of Object.entries(initialState ?? {})) {
+    if (visitor?.has(key)) continue
     if (carriesExpression(value)) out[key] = value
   }
   return out
 }
+
+/** Per `initialState` object (as the persistence config carries it), the keys a runner seeded from the visitor (`visitorState`). */
+const VISITOR_KEYS = new WeakMap<object, ReadonlySet<string>>()
 
 function carriesExpression(value: unknown): boolean {
   if (typeof value === 'string') return /\{\{.+?\}\}/.test(value)

@@ -629,8 +629,18 @@ export function seedStateFromSession<T extends SurfaceReceipt>(receipt: T, store
   const cap = caps[at]!
   const cfg = cap.config ?? {}
   const base = (cfg.initialState as Record<string, unknown> | undefined) ?? {}
-  caps[at] = { ...cap, config: { ...cfg, initialState: { ...base, ...seed } } }
+  caps[at] = { ...cap, config: { ...cfg, initialState: { ...base, ...seed }, visitorState: visitorKeys(cfg, seed) } }
   return { ...receipt, capabilities: caps }
+}
+
+/**
+ * The keys of `initialState` whose value came from the visitor (the address,
+ * the session): the renderer never reads their text as an expression
+ * (`?q={{me.email}}` is the text, not the person's e-mail).
+ */
+function visitorKeys(cfg: Record<string, unknown>, seed: Readonly<Record<string, unknown>>): string[] {
+  const before = Array.isArray(cfg['visitorState']) ? (cfg['visitorState'] as unknown[]).filter((k): k is string => typeof k === 'string') : []
+  return [...new Set([...before, ...Object.keys(seed)])]
 }
 
 /**
@@ -649,9 +659,9 @@ export function seedStateFromQuery<T extends SurfaceReceipt>(receipt: T, params:
     const cap = caps[at]!
     const cfg = cap.config ?? {}
     const base = (cfg.initialState as Record<string, unknown> | undefined) ?? {}
-    caps[at] = { ...cap, config: { ...cfg, initialState: { ...base, ...seed } } }
+    caps[at] = { ...cap, config: { ...cfg, initialState: { ...base, ...seed }, visitorState: visitorKeys(cfg, seed) } }
   } else {
-    caps.push({ capability: 'platform/persistence', config: { initialState: seed } })
+    caps.push({ capability: 'platform/persistence', config: { initialState: seed, visitorState: Object.keys(seed) } })
   }
   return { ...receipt, capabilities: caps }
 }

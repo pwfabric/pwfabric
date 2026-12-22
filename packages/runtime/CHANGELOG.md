@@ -26,6 +26,7 @@
 - `formatDate` writes the time of day: `HH` (00-23), `H` (0-23), `hh` (01-12), `h` (1-12), `mm` (minutes), `ss` (seconds) and `a` (the day period as the app's locale writes it, `PM`, `ÖS`). It printed `HH:mm` as written. The time is the visitor's local time, as the day is; a date without a time is midnight. A single `m` or `s` and every other letter are still written as they stand.
 - A control with only `stateKey` shows what page state already holds: a block whose manifest takes `defaultValue` and no `value` (a select, a textarea) gets the key's value as its `defaultValue` when the author wrote neither. A select whose `?status=open` was in the address showed nothing chosen.
 - `groupCount` and `groupSum` return an object without a prototype: a group named `__proto__`, `constructor` or `toString` is counted like any other (`__proto__` was lost).
+- **Security: what the visitor brought into page state is text, never an expression.** A value seeded from the address or the session into `initialState` (`?q={{…}}`) was read as a derived seed and evaluated against the page's data; the keys a runner names in `visitorState` are now read as written. The `defaultValue` a `stateKey` seeds is put on the resolved props, never resolved itself.
 
 ## 5.2.0
 

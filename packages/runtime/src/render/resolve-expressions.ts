@@ -731,23 +731,37 @@ export function rowScopeOf(block: Block | undefined): RowScope | undefined {
  * `{{state.x}}` must show those braces, not the value.
  */
 function resolveProps(block: Block, given: Record<string, unknown>, context: ResolveContext): Record<string, unknown> {
+  const resolved = resolveAuthorProps(block, given, context)
+  // A control with only `stateKey` shows what state already holds (a select's
+  // choice seeded from the address): its `defaultValue` is the key's value,
+  // an own key of state only, when the author wrote neither value nor default.
+  // Put on the RESULT, never resolved: state is the visitor's data, and a
+  // `{{…}}` in it (an address `?q={{me.email}}`) is text, not an expression.
+  const seeded = stateSeedOf(block, given, context)
+  return seeded !== undefined ? { ...resolved, defaultValue: seeded } : resolved
+}
+
+/** The value a stateKey seeds (see resolveProps), or undefined: a copy, so nothing of it is resolved or shared. */
+function stateSeedOf(block: Block, given: Record<string, unknown>, context: ResolveContext): unknown {
+  if (!context.stateSeeds?.has(block.type)) return undefined
+  if (typeof given['stateKey'] !== 'string' || given['stateKey'] === '' || given['value'] !== undefined || given['defaultValue'] !== undefined) return undefined
+  const state = (context as { data?: Record<string, unknown> }).data?.['state']
+  const key = given['stateKey'] as string
+  if (state === null || typeof state !== 'object' || !Object.prototype.hasOwnProperty.call(state, key)) return undefined
+  const v = (state as Record<string, unknown>)[key]
+  if (typeof v === 'string' || typeof v === 'number') return v
+  if (Array.isArray(v)) return v.filter((x): x is string | number => typeof x === 'string' || typeof x === 'number')
+  return undefined
+}
+
+/** The author's props, resolved: bounds, literal props, expressions. */
+function resolveAuthorProps(block: Block, given: Record<string, unknown>, context: ResolveContext): Record<string, unknown> {
   // A prop that may bind only some roots (`bindableFrom`): a binding that reads
   // another is not resolved, and the prop is left out. Data read from a
   // source must not reach a prop the block acts on (a toast's posts, a
   // table's row actions). `pwf validate` refuses it (BLOCK_PROP_BINDING_SOURCE).
   const bounds = context.boundFrom?.get(block.type)
   let props = given
-  // A control with only `stateKey` shows what state already holds (a select's
-  // choice seeded from the address): its `defaultValue` is the key's value,
-  // an own key of state only, when the author wrote neither value nor default.
-  if (context.stateSeeds?.has(block.type) && typeof given['stateKey'] === 'string' && given['stateKey'] !== '' && given['value'] === undefined && given['defaultValue'] === undefined) {
-    const state = (context as { data?: Record<string, unknown> }).data?.['state']
-    const key = given['stateKey'] as string
-    if (state !== null && typeof state === 'object' && Object.prototype.hasOwnProperty.call(state, key)) {
-      const seeded = (state as Record<string, unknown>)[key]
-      if (seeded !== undefined && seeded !== null && (typeof seeded === 'string' || typeof seeded === 'number' || Array.isArray(seeded))) props = { ...given, defaultValue: seeded }
-    }
-  }
   if (bounds) {
     for (const [key, allowed] of bounds) {
       if (!(key in props)) continue

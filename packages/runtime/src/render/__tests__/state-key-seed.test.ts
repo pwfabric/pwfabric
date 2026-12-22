@@ -32,3 +32,15 @@ describe('stateKey seeds defaultValue', () => {
     expect('defaultValue' in run('select', { stateKey: 'constructor' }, {})).toBe(false)
   })
 })
+
+describe('a seeded value is text, never an expression', () => {
+  // State is the visitor's data (an address `?status={{me.email}}`): put into
+  // the props before they were resolved, it was evaluated as a template.
+  it('a state value "{{me.email}}" renders as that text, alone or inside a list', () => {
+    const ctx = { state: { status: '{{me.email}}', tags: ['a', '{{me.email}}'] }, me: { email: 'ada@example.com' } }
+    const one = resolveBlockExpressions([{ id: 'b', type: 'select', props: { stateKey: 'status' } } as never], ctx, undefined, { stateSeeds: stateSeedsOf(descriptors) })[0]!.props as Record<string, unknown>
+    expect(one['defaultValue']).toBe('{{me.email}}')
+    const many = resolveBlockExpressions([{ id: 'b', type: 'select', props: { stateKey: 'tags' } } as never], ctx, undefined, { stateSeeds: stateSeedsOf(descriptors) })[0]!.props as Record<string, unknown>
+    expect(many['defaultValue']).toEqual(['a', '{{me.email}}'])
+  })
+})
