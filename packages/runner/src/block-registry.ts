@@ -144,6 +144,8 @@ export function staticBlocks(descriptors: BlockManifest, loaders: Readonly<Recor
   // A module that arrived before the renderer defined the runtime (`__pwfabric_runtime`) waits here, and the next
   // `prepare` (which runs after the renderer) registers it: the load had settled, so it was never registered.
   const waiting = new Map<string, { Component: unknown; definition: unknown }>()
+  const runtimeReady = (): boolean =>
+    Boolean((globalThis as { __pwfabric_runtime?: { BlockModuleLoader?: unknown } }).__pwfabric_runtime?.BlockModuleLoader)
   const toRuntime = (type: string, entry: { Component: unknown; definition: unknown }): void => {
     const runtime = (globalThis as { __pwfabric_runtime?: { BlockModuleLoader?: { register(t: string, a: unknown): void } } }).__pwfabric_runtime
     if (runtime?.BlockModuleLoader) {
@@ -184,6 +186,13 @@ export function staticBlocks(descriptors: BlockManifest, loaders: Readonly<Recor
     types: () => descriptors.map((d) => d.blockType),
     // a head start: the modules of a page start loading now (the same load `prepare` waits for later)
     warm: (blocks) => {
+      // NEVER BEFORE THE RUNTIME EXISTS. A host module may need what the
+      // renderer seeds (its JSX runtime) when it is evaluated; evaluated
+      // early it fails, and the browser's module map keeps that failure: every
+      // later import() rejects the same way, and the renderer fell back to
+      // fetching `static:<type>`. Without the runtime, the head start waits
+      // for `prepare`, which runs after the renderer.
+      if (!runtimeReady()) return
       for (const type of typesIn(blocks)) void register(type, true)
     },
     prepare: async (blocks) => {

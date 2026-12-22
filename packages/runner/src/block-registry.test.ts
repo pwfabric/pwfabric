@@ -64,6 +64,27 @@ describe('staticBlocks', () => {
       g.__pwfabric_runtime = runtime
     }
   })
+  it('a module whose evaluation fails before the runtime exists is never evaluated that early (the module map keeps a failure)', async () => {
+    const Component = () => null
+    const g = globalThis as { __pwfabric_runtime?: unknown }
+    const runtime = g.__pwfabric_runtime
+    delete g.__pwfabric_runtime
+    // A browser module map: the first evaluation decides, for ever.
+    let settled: Promise<{ Component: () => null }> | undefined
+    const load = vi.fn(() => (settled ??= g.__pwfabric_runtime ? Promise.resolve({ Component }) : Promise.reject(new Error('jsx runtime is not seeded yet'))))
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    try {
+      const reg = staticBlocks([desc('a')], { a: load })
+      reg.warm([{ type: 'a' }])
+      await new Promise((r) => setTimeout(r, 0))
+      g.__pwfabric_runtime = runtime
+      await reg.prepare([{ type: 'a' }], {} as never)
+      expect(loader.register).toHaveBeenCalledWith('a', { Component, definition: null })
+    } finally {
+      g.__pwfabric_runtime = runtime
+      warn.mockRestore()
+    }
+  })
   it('describes its blocks without a fetchable module', async () => {
     const reg = staticBlocks([desc('a')], { a: async () => ({ Component: () => null }) })
     const out = await reg.descriptors()
