@@ -1005,16 +1005,28 @@ const FILTER_OPERATORS = new Set(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'in', '
 
 /**
  * `filter(list, field, op, value)` — a source query's filter node, applied to
- * a list already bound. No value (`undefined`, `null`, `''`) is no
- * constraint: the list comes back whole, as an emptied search box widens a
- * list. An operator the query language does not have keeps nothing.
+ * a list already bound. `undefined` or `''` is no constraint: the list comes
+ * back whole, as an emptied search box widens a list. An explicit `null`
+ * with `eq` asks for the rows that have NO value — the field `null`, absent
+ * or `''` — and with `neq` for the others; with any other operator it is no
+ * constraint, as before. (It used to be no constraint with every operator,
+ * so `filter(rows, 'owner', 'eq', null)` returned every row.) An operator
+ * the query language does not have keeps nothing.
  */
 function filterList(list: unknown, field: unknown, op: unknown, value: unknown): unknown[] {
   if (!Array.isArray(list)) return []
-  if (value === undefined || value === null || value === '') return [...list]
+  const asksForEmpty = value === null && (op === 'eq' || op === 'neq')
+  if (!asksForEmpty && (value === undefined || value === null || value === '')) return [...list]
   if (typeof field !== 'string' || field === '' || typeof op !== 'string' || !FILTER_OPERATORS.has(op)) return []
+  const isRow = (el: unknown): el is Record<string, unknown> => el !== null && typeof el === 'object' && !Array.isArray(el)
+  if (asksForEmpty) {
+    // Empty is the query's own `eq null` (null or absent) or `eq ''`; `neq` keeps the rest.
+    const empty = (row: Record<string, unknown>): boolean =>
+      matchesEntityFilter(row, { field, operator: 'eq', value: null }) || matchesEntityFilter(row, { field, operator: 'eq', value: '' })
+    return list.filter((el) => isRow(el) && empty(el) === (op === 'eq'))
+  }
   const node = { field, operator: op as EntityFilter['operator'], value }
-  return list.filter((el) => el !== null && typeof el === 'object' && !Array.isArray(el) && matchesEntityFilter(el as Record<string, unknown>, node))
+  return list.filter((el) => isRow(el) && matchesEntityFilter(el, node))
 }
 
 /**

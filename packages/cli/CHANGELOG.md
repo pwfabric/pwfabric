@@ -6,6 +6,7 @@
 - The dark rules of a theme colour a theme sets only in its light palette are no longer `initial` (see contracts).
 - Ships foundation 4.4.0 (see its README): tabs, accordion, table-of-contents, modal, toast region, table and form.
 - The development host keeps an entity field's `minLength`, `maxLength` and `pattern` (they were dropped when entities.json was read), so a write breaking them is refused. `pwf validate` warns on a field rule the server cannot keep (`ENTITY_FIELD_RULE`): a length or a pattern on a field that is not text or e-mail, a length that is not a whole number, a pattern that is not a regular expression, a minimum over its maximum, `min`/`max`/`integer` on a field that is not a number.
+- `ON_SUCCESS_NOT_RUN` also covers an `onError` (of a write action or a form binding): a `write` or `auth:*` action there is not run either.
 
 ## 5.2.0
 
