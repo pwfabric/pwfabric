@@ -13,6 +13,7 @@
 - A write to a `rest` source with `returns` whose 2xx answer has no such member (`{ "ok": true }` to `returns: "data"`) succeeds with nothing to bind. Before, it was reported as failed although the server had saved it. A read without the member is still an error.
 - `filter(list, field, 'eq', null)` keeps the rows whose field is `null`, absent or `""`, and `'neq', null` keeps the others. Before, it returned every row. `undefined` and `""` are still no constraint, as is `null` with any other operator. A page that keeps a select's "All" as `null` should keep it as `""`.
 - **A source reads one record by id.** A `rest` or `entity` source with `recordId` asks `GET <endpoint>/<id>`, the id percent-encoded once (`../x` never leaves the collection), and binds the record object, not a list of one (`{{booking.name}}`). An id that resolves to nothing, `.` or `..` leaves the source idle: no request, not "not found", no error. A 404 is its not-found state (`__notFound`, and the page is not found under `notFoundWhenEmpty`); a 401 is "unauthenticated". A `write` that names no id updates or deletes the record the source holds.
+- A `write` that names no `id`, to a `recordId` source, changes the record the source holds only when it has settled and is the one the source asks for now; while it loads, or after the address moved on, the write is refused. A declared `id` that resolves to nothing is refused, never sent to the held record.
 
 ## 5.2.0
 

@@ -171,6 +171,55 @@ describe('a recordId source', () => {
     expect(calls.find((c) => c.method === 'PATCH')).toEqual({ url: `${COLLECTION}/b-1`, method: 'PATCH', body: JSON.stringify({ seats: 3 }) })
   })
 
+  it('a declared id that resolves to nothing is refused, never sent to the held record', async () => {
+    serve((url, method) => (method === 'GET' ? byId(url) : { status: 200, body: { data: {} } }))
+    const write = { type: 'write', sourceId: 'booking', op: 'delete', id: '{{state.missing}}', statusKeys: { error: 'failed', detail: 'why' } }
+    render(
+      <DataBoundSurfaceRenderer
+        surface={page('b-1', booking(), '{{booking.name}}|{{state.failed}}', [{ id: 'w', type: 'act', layout: L, props: { testId: 'del', action: write } }])}
+        components={components}
+        interactionMode="live"
+      />
+    )
+    await waitFor(() => expect(screen.getByTestId('text').textContent).toBe('Ada|'))
+    fireEvent.click(screen.getByTestId('del'))
+    await waitFor(() => expect(screen.getByTestId('text').textContent).toBe('Ada|true'))
+    expect(calls.filter((c) => c.method !== 'GET')).toEqual([])
+  })
+
+  it('while the record the address names is still loading (the address moved on), a write without an id is refused', async () => {
+    let release: (() => void) | undefined
+    vi.stubGlobal(
+      'fetch',
+      vi.fn(async (url: string, init?: RequestInit) => {
+        const method = init?.method ?? 'GET'
+        calls.push({ url, method })
+        if (method === 'GET' && url.endsWith('/b-2')) await new Promise<void>((r) => (release = r))
+        const body = method === 'GET' ? { data: url.endsWith('/b-2') ? { id: 'b-2', name: 'Bora' } : ADA } : { data: {} }
+        return new Response(JSON.stringify(body), { status: 200, headers: { 'Content-Type': 'application/json' } })
+      })
+    )
+    const write = { type: 'write', sourceId: 'booking', op: 'delete', statusKeys: { error: 'failed' } }
+    const go = { type: 'setState', key: 'id', value: 'b-2' }
+    render(
+      <DataBoundSurfaceRenderer
+        surface={page('b-1', booking(), '{{booking.name}}|{{state.failed}}', [
+          { id: 'w', type: 'act', layout: L, props: { testId: 'del', action: write } },
+          { id: 'g', type: 'act', layout: L, props: { testId: 'go', action: go } },
+        ])}
+        components={components}
+        interactionMode="live"
+      />
+    )
+    await waitFor(() => expect(screen.getByTestId('text').textContent).toBe('Ada|'))
+    fireEvent.click(screen.getByTestId('go'))
+    await waitFor(() => expect(calls.some((c) => c.url.endsWith('/b-2'))).toBe(true))
+    fireEvent.click(screen.getByTestId('del'))
+    await waitFor(() => expect(screen.getByTestId('text').textContent).toContain('|true'))
+    expect(calls.filter((c) => c.method === 'DELETE')).toEqual([])
+    release?.()
+  })
+
   it('remembers each record under its own cache key, and none for an idle one', () => {
     const source = booking() as never
     expect(dataSourceCacheKey(source, { id: 'a' })).not.toBe(dataSourceCacheKey(source, { id: 'b' }))

@@ -1920,14 +1920,28 @@ function DataBoundInner({
     () => createSourceWriter({ dataSources, entityFacade, dataService, engines: connections?.engines }),
     [dataSources, entityFacade, dataService, connections]
   )
+  const readsOneRecordSource = React.useCallback(
+    (sourceId: string): boolean => {
+      const source = dataSources?.find((x) => x.id === sourceId)
+      return Boolean(source && readsOneRecord(source))
+    },
+    [dataSources]
+  )
   /** The id of the record a one-record source (`recordId`) holds now, or undefined. */
   const heldRecordId = React.useCallback(
     (sourceId: string): string | undefined => {
       const source = dataSources?.find((s) => s.id === sourceId)
       if (!source || !readsOneRecord(source)) return undefined
-      const held = expressionDataRef.current[sourceId] as { id?: unknown } | null | undefined
+      // Only a record that has settled AND is the one the source asks for now:
+      // while it loads, or after the address moved on, the record held is not
+      // the one on screen, and a write to it would hit another record.
+      const data = expressionDataRef.current
+      if ((data['__loading'] as Record<string, unknown> | undefined)?.[sourceId] === true) return undefined
+      const held = data[sourceId] as { id?: unknown } | null | undefined
       const id = held && typeof held === 'object' ? held.id : undefined
-      return typeof id === 'string' || typeof id === 'number' ? String(id) : undefined
+      if (typeof id !== 'string' && typeof id !== 'number') return undefined
+      const asked = recordIdOf(source, (data['state'] as Record<string, unknown> | undefined) ?? {}, data['me'], data)
+      return asked !== null && asked !== undefined && asked === String(id) ? String(id) : undefined
     },
     [dataSources]
   )
@@ -1956,10 +1970,24 @@ function DataBoundInner({
       if (sk?.fields) setStateValue(sk.fields, [])
       if (sk?.detail) setStateValue(sk.detail, '')
       const named = action.id === undefined || action.id === null || action.id === '' ? undefined : String(action.id)
-      // A write that names no record, to a source that reads ONE (`recordId`):
-      // the record it holds (data-protocol §1.3).
-      const id = named ?? (action.op !== 'create' ? heldRecordId(action.sourceId) : undefined)
-      const result = await writeRecord(action.sourceId, {
+      // A write that OMITS `id`, to a source that reads ONE (`recordId`): the
+      // record it holds, when it is the one the source asks for now (data-
+      // protocol §1.3). A declared id that resolved to nothing is refused:
+      // falling back to the held record could write to another one.
+      const declaresId = Object.prototype.hasOwnProperty.call(action, 'id')
+      const held = !declaresId && action.op !== 'create' ? heldRecordId(action.sourceId) : undefined
+      const id = named ?? held
+      const refusal =
+        action.op === 'create' || id !== undefined
+          ? undefined
+          : declaresId
+            ? 'the record id of this write resolved to nothing; nothing was written'
+            : readsOneRecordSource(action.sourceId)
+              ? 'the record this write would change is not settled (still loading, or the address moved on); nothing was written'
+              : undefined
+      const result = refusal
+        ? ({ success: false, error: { type: 'unknown', message: refusal } } as Awaited<ReturnType<typeof writeRecord>>)
+        : await writeRecord(action.sourceId, {
         op: action.op,
         ...(id !== undefined ? { id } : {}),
         ...(action.values ? { values: action.values } : {}),
@@ -2001,7 +2029,7 @@ function DataBoundInner({
       for (const next of (action.onError ?? []).filter((n) => n.type !== 'write' && !isAuthAction(n))) dispatchRef.current?.(next)
       return { ok: false, reason: writeFailureReason(result.error), fields: writeFailureFields(result.error), detail }
     },
-    [writeRecord, setStateValue, fetchAllSources, heldRecordId]
+    [writeRecord, setStateValue, fetchAllSources, heldRecordId, readsOneRecordSource]
   )
   runWriteRef.current = runWrite
 
