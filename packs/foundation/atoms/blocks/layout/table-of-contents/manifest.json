@@ -1,7 +1,7 @@
 {
   "id": "layout.table-of-contents",
   "kind": "block",
-  "version": "1.1.1",
+  "version": "1.1.0",
   "category": "layout",
   "name": "table-of-contents",
   "state": "stable",

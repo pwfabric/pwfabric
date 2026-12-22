@@ -1,7 +1,7 @@
 {
   "id": "control.chip",
   "kind": "block",
-  "version": "1.2.1",
+  "version": "1.2.0",
   "category": "control",
   "name": "chip",
   "state": "stable",

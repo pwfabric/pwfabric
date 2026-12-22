@@ -1,7 +1,7 @@
 {
   "id": "layout.app-rail",
   "kind": "block",
-  "version": "0.3.3",
+  "version": "0.3.1",
   "category": "layout",
   "name": "app-rail",
   "state": "experimental",
