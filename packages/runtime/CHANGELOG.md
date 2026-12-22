@@ -16,6 +16,8 @@
 - A `write` that names no `id`, to a `recordId` source, changes the record the source holds only when it has settled and is the one the source asks for now; while it loads, or after the address moved on, the write is refused. A declared `id` that resolves to nothing is refused, never sent to the held record.
 - The `retry` a failed write hands `pw-write-failed` writes the record of the first attempt; it resolved the target again, so after the visitor moved to another record a retry wrote that one. A refusal with no record to name offers no retry.
 - A `write` with a declared `path` that resolves to nothing is refused; it went to the source's default target.
+- One check of a write's own `path`, shared by the write action and the request (`writePathProblem`): read as the request reads it, a path with no segment (`/`, `?x`, `//`), an empty segment (`a//b`, `items/`), `.`/`..` or another address is refused. `"/"` and `"?x"` passed the action's check and wrote to the source itself.
+- The HTTP entity connector sends a record id as one encoded path segment and refuses an empty id, `.` and `..`; an id from data (`../admin`, `a/b`) changed the address a read, an update or a delete went to.
 
 ## 5.2.0
 

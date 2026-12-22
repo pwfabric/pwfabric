@@ -195,12 +195,31 @@ export function uploadWithProgress(url: string, init: RequestInit, onProgress: (
  * names a host. A query string in `path` is kept, and one already on `base` is
  * moved behind it.
  */
-export function underAddress(base: string, path: string): string {
-  const tail = path.replace(/^\/+/, '')
+/**
+ * Why a write's own `path` cannot be used, or undefined when it can — the ONE
+ * check the write action and the request share. Read as the request reads it:
+ * trimmed, cut at `?` or `#`, leading slashes stripped. Refused: no segment
+ * left (`""`, `"/"`, `"?x"`, `"//"`), an empty segment inside or at the end
+ * (`a//b`, `items/`: an expression that resolved to nothing), `.` or `..` (also
+ * encoded), and a path that names a scheme.
+ */
+export function writePathProblem(path: unknown): string | undefined {
+  if (typeof path !== 'string' && typeof path !== 'number') return 'it resolved to nothing'
+  const tail = String(path).trim().replace(/^\/+/, '')
   const [segments = ''] = tail.split(/[?#]/, 1)
-  if (/^[a-z][a-z0-9+.-]*:/i.test(segments) || segments.split('/').some((s) => s === '..' || s === '.' || s.toLowerCase() === '%2e%2e')) {
-    throw new Error(`The write's path "${path}" must stay under the source's address`)
-  }
+  if (segments === '') return 'it names no segment under the source'
+  if (/^[a-z][a-z0-9+.-]*:/i.test(segments)) return "it names another address, not one under the source's"
+  const parts = segments.split('/')
+  if (parts.some((s) => s.trim() === '')) return 'one of its segments is empty (an expression that resolved to nothing)'
+  if (parts.some((s) => { const d = s.toLowerCase().replace(/%2e/g, '.'); return d === '.' || d === '..' })) return "it climbs out of the source's address"
+  return undefined
+}
+
+export function underAddress(base: string, path: string): string {
+  const problem = writePathProblem(path)
+  if (problem) throw new Error(`The write's path "${path}" must stay under the source's address: ${problem}`)
+  const tail = path.trim().replace(/^\/+/, '')
+  const [segments = ''] = tail.split(/[?#]/, 1)
   const at = base.search(/[?#]/)
   const head = (at >= 0 ? base.slice(0, at) : base).replace(/\/+$/, '')
   const rest = at >= 0 ? base.slice(at) : ''

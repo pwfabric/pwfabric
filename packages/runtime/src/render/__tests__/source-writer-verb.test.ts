@@ -6,7 +6,7 @@
  */
 import { describe, it, expect, vi } from 'vitest'
 import { createSourceWriter } from '../source-writer.js'
-import { DataService, underAddress } from '../../data/manager.js'
+import { DataService, underAddress, writePathProblem } from '../../data/manager.js'
 import type { SurfaceDataSourceDefinition } from '../data-binding-types.js'
 
 const source = { id: 'projects', kind: 'rest', endpoint: '/api/projects' } as SurfaceDataSourceDefinition
@@ -83,5 +83,23 @@ describe('underAddress', () => {
   it('moves the base\'s own query behind the path', () => {
     expect(underAddress('https://h/x?token=1', 'go')).toBe('https://h/x/go?token=1')
     expect(underAddress('https://h/x?token=1', 'go?a=2')).toBe('https://h/x/go?a=2&token=1')
+  })
+})
+
+describe('writePathProblem: the one check of a write\'s own path', () => {
+  // The write action checked the raw path while the request normalised it,
+  // so "/", "?x" and "//" passed as non-empty and wrote to the source itself.
+  it('refuses a path with no segment, an empty segment, a climb or another address', () => {
+    for (const bad of [undefined, null, '', '   ', '/', '//', '?x', '#y', '/?a=1', 'a//b', 'items/', '/items/ /x', '..', 'a/./b', '%2e%2e/x', 'a/%2E', 'https://evil.example/x', 'javascript:alert(1)']) {
+      expect(writePathProblem(bad), String(bad)).toBeDefined()
+    }
+  })
+  it('accepts a path under the source, with or without a query', () => {
+    for (const good of ['go', '/go', 'items/7', '/items/7/archive?force=1', 'a?b=', 7]) expect(writePathProblem(good), String(good)).toBeUndefined()
+  })
+  it('underAddress refuses what it refuses', () => {
+    expect(() => underAddress('https://h/x', '/')).toThrow(/must stay under/)
+    expect(() => underAddress('https://h/x', 'items/')).toThrow(/must stay under/)
+    expect(underAddress('https://h/x', '/items/7?force=1')).toBe('https://h/x/items/7?force=1')
   })
 })

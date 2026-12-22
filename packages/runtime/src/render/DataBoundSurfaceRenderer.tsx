@@ -75,6 +75,7 @@ import { useNotFoundReport, useUrlStateSync, withRecordFrameHeld } from './addre
 import { stateValueAfter, useSessionStateSync, type SurfaceSessionState } from './session-state.js'
 import { useAppMessages } from './app-messages.js'
 import { messageHelpers, messageOf, readsMessages } from './messages.js'
+import { writePathProblem } from '../data/manager.js'
 
 // ============================================================
 // extract dataSources + initialState from persistence config
@@ -1980,9 +1981,9 @@ function DataBoundInner({
       // A declared `path` that resolved to nothing is refused too: the write
       // would go to the source's default target instead.
       const declaresPath = Object.prototype.hasOwnProperty.call(action, 'path')
-      const emptyPath = declaresPath && (action.path === undefined || action.path === null || String(action.path).trim() === '')
-      const refusal = emptyPath
-        ? 'the address (path) of this write resolved to nothing; nothing was written'
+      const pathProblem = declaresPath ? writePathProblem(action.path) : undefined
+      const refusal = pathProblem
+        ? `the address (path) of this write cannot be used: ${pathProblem}; nothing was written`
         : action.op === 'create' || id !== undefined
           ? undefined
           : declaresId
