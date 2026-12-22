@@ -302,14 +302,27 @@ describe('a theme that extends another writes only what differs', () => {
 
 describe('a theme’s own dark does not inherit its light block colours', () => {
   const cfg = { theme: { colors: { background: '#ffffff', text: '#111111', heading: '#111111' } }, darkTheme: { colors: { background: '#0b0b0b', text: '#f5f5f5' } } }
-  it('the dark rule resets a block colour its light sets and its dark does not', () => {
+  it('the dark rule moves a block colour its light sets and its dark does not onto the dark ground', () => {
     const css = buildThemeCss(cfg)
     const dark = css.slice(css.indexOf(':root[data-pw-theme="dark"]'))
-    expect(dark).toMatch(/^[^}]*--pw-color-heading: initial;/)
+    expect(dark).not.toMatch(/^[^}]*--pw-color-heading: (initial|#111111);/)
+    expect(dark).toMatch(/^[^}]*--pw-color-heading: #[e-f][0-9a-f]/)
   })
   it('so does a dark-only app (policy dark), whose one rule is light under dark', () => {
     const css = buildThemeCss({ ...cfg, mode: { policy: 'dark' } })
-    expect(css).toMatch(/:root, \[data-pw-surface\] \{[^}]*--pw-color-heading: initial;/)
+    expect(css).toMatch(/:root, \[data-pw-surface\] \{[^}]*--pw-color-heading: #[e-f][0-9a-f]/)
+  })
+  it('a custom colour set only in the light theme has a dark value, never `initial`', () => {
+    // A surface tone a theme adds (`surfaceLow`) was written `initial` under a
+    // dark palette with its own ground, so every block fell back to its default.
+    for (const darkTheme of [undefined, { colors: { primary: '#8888ff' } }, { colors: { background: '#111111' } }]) {
+      const css = buildThemeCss({ theme: { colors: { surfaceLow: '#eef0f3' } }, ...(darkTheme ? { darkTheme } : {}), mode: { policy: 'system' } })
+      const dark = css.slice(css.indexOf(':root[data-pw-theme="dark"]'))
+      const value = /--pw-color-surface-low: ([^;]+);/.exec(dark)?.[1]
+      expect(value).toMatch(/^#[0-9a-f]{6}$/)
+      // a near-ground surface stays near the (dark) ground
+      expect(parseInt(value!.slice(1, 3), 16)).toBeLessThan(0x40)
+    }
   })
   it('a dark that restates the colour keeps it (positive control)', () => {
     const css = buildThemeCss({ ...cfg, darkTheme: { colors: { ...cfg.darkTheme.colors, heading: '#ffffff' } } })

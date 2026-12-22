@@ -208,8 +208,12 @@ describe('color-scheme follows the dark palette', () => {
 
 describe('a surface’s own dark does not inherit its light block colours', () => {
   const config = { theme: { colors: { background: '#ffffff', heading: '#111111' } }, darkTheme: { colors: { background: '#0b0b0b' } } }
-  it('a block colour the light sets and the dark does not is reset in dark', () => {
-    expect(resolveAppearanceDarkVars({ config } as never)['--pw-color-heading']).toBe('initial')
+  it('a block colour the light sets and the dark does not is moved onto the dark ground', () => {
+    // It was reset (`initial`), so every block fell back to its own default.
+    const heading = resolveAppearanceDarkVars({ config } as never)['--pw-color-heading']
+    expect(heading).toMatch(/^#[0-9a-f]{6}$/)
+    expect(heading).not.toBe('#111111')
+    expect(parseInt(heading!.slice(1, 3), 16)).toBeGreaterThan(0xc0)
   })
   it('one the dark restates is kept (positive control)', () => {
     const own = { ...config, darkTheme: { colors: { background: '#0b0b0b', heading: '#fafafa' } } }

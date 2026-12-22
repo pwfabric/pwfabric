@@ -873,6 +873,48 @@ function ensureAgainst(colour: string, grounds: readonly string[], min = 3): str
   return best.colour
 }
 
+/**
+ * A block colour (§3: `surfaceLow`, `codeSurface`, `heading`, …) moved from the
+ * light palette onto a dark one. Its lightness keeps its place between the
+ * ground and the text: a near-ground surface stays near the ground, an ink
+ * stays an ink. Hue and saturation are kept. A value that is not a hex colour
+ * (a `var()`, a colour function) is kept as written.
+ */
+function darkBlockColour(
+  value: string,
+  lightGround: string,
+  lightText: string,
+  darkGround: string,
+  darkText: string
+): string {
+  const hsl = toHsl(value)
+  if (!hsl) return value
+  const lg = lightnessOf(lightGround, 1)
+  const lt = lightnessOf(lightText, 0.1)
+  const dg = lightnessOf(darkGround, 0.08)
+  const dt = lightnessOf(darkText, 0.92)
+  const l = Math.abs(lt - lg) < 0.05 ? 1 - hsl.l : dg + ((hsl.l - lg) * (dt - dg)) / (lt - lg)
+  return hslToHex(hsl.h, hsl.s, clamp(l, 0, 1))
+}
+
+/** The block colours of `light` that `dark` does not set, each moved onto `dark`'s ground. */
+function darkBlockColours(
+  light: Readonly<Record<string, string | undefined>>,
+  dark: Readonly<Record<string, string | undefined>>
+): Record<string, string> {
+  const out: Record<string, string> = {}
+  const lightGround = light['background'] ?? '#ffffff'
+  const lightText = light['text'] ?? '#1e293b'
+  const darkGround = dark['background'] ?? '#0f172a'
+  const darkText = dark['text'] ?? '#f1f5f9'
+  for (const [name, value] of Object.entries(light)) {
+    if (NAMED_COLORS.has(name) || !BLOCK_COLOR_NAME.test(name) || typeof value !== 'string') continue
+    if (typeof dark[name] === 'string' && dark[name] !== light[name]) continue
+    out[name] = darkBlockColour(value.trim(), lightGround, lightText, darkGround, darkText)
+  }
+  return out
+}
+
 export function deriveDarkTheme(light: SurfaceTheme): SurfaceTheme {
   const c: SurfaceThemeColors = light.colors ?? {}
 
@@ -934,6 +976,10 @@ export function deriveDarkTheme(light: SurfaceTheme): SurfaceTheme {
     ...(c.warning !== undefined ? { warning: ensureAgainst(c.warning, darkGrounds, 4.5) } : {}),
     ...(c.info !== undefined ? { info: ensureAgainst(c.info, darkGrounds, 4.5) } : {}),
   }
+  // A block colour the light palette sets (`surfaceLow`, `heading`) is moved
+  // onto the dark ground too: kept as written, a light surface drew a pale
+  // patch on the dark page.
+  Object.assign(colors, darkBlockColours(c as Record<string, string | undefined>, { ...c, ...colors, background: bgDark, ...(colors.text ? { text: colors.text } : {}) } as Record<string, string | undefined>))
 
   // Depth on a dark ground comes from a soft black glow, not a hairline shadow.
   const shadows = light.shadows
@@ -997,7 +1043,16 @@ export function resolveDarkTheme(
   light: SurfaceTheme,
   ...overrides: ReadonlyArray<SurfaceTheme | undefined>
 ): SurfaceTheme {
-  return mergeSurfaceThemes(deriveDarkTheme(light), ...overrides)
+  const dark = mergeSurfaceThemes(deriveDarkTheme(light), ...overrides)
+  // A dark layer that states its own ground drops the light block colours it
+  // does not restate (`mergeColorLayers`). A block colour set only in the light
+  // theme then had no dark value at all (written `initial`), so every block fell
+  // back to its own default. It is moved onto that dark ground instead.
+  const lightColours = (light.colors ?? {}) as Record<string, string | undefined>
+  const darkColours = (dark.colors ?? {}) as Record<string, string | undefined>
+  const missing = Object.fromEntries(Object.entries(lightColours).filter(([name]) => darkColours[name] === undefined))
+  const moved = darkBlockColours(missing.background === undefined ? { ...missing, background: lightColours['background'], text: lightColours['text'] } : missing, darkColours)
+  return Object.keys(moved).length ? { ...dark, colors: { ...darkColours, ...moved } as SurfaceThemeColors } : dark
 }
 
 /** One pair a theme fails, as it would RENDER (after the cascade's pushes). */

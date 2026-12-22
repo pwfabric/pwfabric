@@ -1,5 +1,9 @@
 # @pwfabric/contracts
 
+## Unreleased
+
+- A block colour a theme sets only in its light palette (`surfaceLow`, `heading`, any camelCase name beyond the named ones) has a dark value: its lightness is moved onto the dark ground, keeping its place between the ground and the text, with its hue. Under a `darkTheme` that states its own `background` it was written `initial`, so every block fell back to its own default in dark mode; without one, the light value was kept (a pale patch on the dark page). A value that is not a hex colour is kept as written; a colour the dark palette sets wins.
+
 ## 5.2.0
 
 - `RUNTIME_CONTRACT` is `"5.2"`. A pack that declares `"runtime"` `"5"`, `"5.0"` or `"5.1"` runs as before.

@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { mergeColorLayers, mergeSurfaceThemes, surfaceThemeToCSS } from '../../fabric/appearance-cascade.js'
+import { mergeColorLayers, mergeSurfaceThemes, resolveDarkTheme, surfaceThemeToCSS } from '../../fabric/appearance-cascade.js'
 import { DEFAULT_APPEARANCE_THEME } from '../../fabric/surface-theme.js'
 
 // The case it guards: an app theme (light, a near-black heading) under a page's own
@@ -34,5 +34,26 @@ describe('a layer that states its own ground is a new palette', () => {
 
   it('mergeSurfaceThemes follows the same rule', () => {
     expect(mergeSurfaceThemes(app, page).colors?.['heading' as 'text']).toBeUndefined()
+  })
+})
+
+describe('a block colour set only in the light theme has a dark value', () => {
+  const light = mergeSurfaceThemes(DEFAULT_APPEARANCE_THEME, { colors: { surfaceLow: '#eef0f3', heading: '#0f172a', codeSurface: 'var(--x)' } })
+  const value = (dark: ReturnType<typeof resolveDarkTheme>, name: string) => (dark.colors as Record<string, string>)[name]
+  it('is derived for the dark ground when the dark palette keeps the light one’s ground', () => {
+    const dark = resolveDarkTheme(light)
+    expect(value(dark, 'surfaceLow')).not.toBe('#eef0f3')
+    expect(parseInt(value(dark, 'surfaceLow')!.slice(1, 3), 16)).toBeLessThan(0x40)
+    expect(parseInt(value(dark, 'heading')!.slice(1, 3), 16)).toBeGreaterThan(0xc0)
+  })
+  it('is derived when the dark palette states its own ground (it was dropped, then written `initial`)', () => {
+    const dark = resolveDarkTheme(light, { colors: { background: '#101010', text: '#f0f0f0' } })
+    expect(value(dark, 'surfaceLow')).toMatch(/^#[0-9a-f]{6}$/)
+    expect(parseInt(value(dark, 'surfaceLow')!.slice(1, 3), 16)).toBeLessThan(0x40)
+    expect(surfaceThemeToCSS(dark)['--pw-color-surface-low']).toBe(value(dark, 'surfaceLow'))
+  })
+  it('a value that is not a hex colour is kept as written; one the dark restates is kept (positive control)', () => {
+    expect(value(resolveDarkTheme(light), 'codeSurface')).toBe('var(--x)')
+    expect(value(resolveDarkTheme(light, { colors: { background: '#101010', surfaceLow: '#202020' } }), 'surfaceLow')).toBe('#202020')
   })
 })
