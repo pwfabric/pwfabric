@@ -57,3 +57,21 @@ describe('a block colour set only in the light theme has a dark value', () => {
     expect(value(resolveDarkTheme(light, { colors: { background: '#101010', surfaceLow: '#202020' } }), 'surfaceLow')).toBe('#202020')
   })
 })
+
+describe('a block look token set only in the light theme has a dark value too', () => {
+  // `theme.blocks.<block>.<token>` colours were carried into dark as written:
+  // a pale surface a theme gave a block stayed pale on the dark page.
+  const light = mergeSurfaceThemes(DEFAULT_APPEARANCE_THEME, { blocks: { card: { surface: '#f4f4f5', radius: '12px' }, tabs: { indicator: 'var(--pw-color-primary)' } } } as never)
+  const tokens = (t: ReturnType<typeof resolveDarkTheme>) => (t as { blocks?: Record<string, Record<string, string>> }).blocks ?? {}
+  it('a hex colour is moved onto the dark ground; other values are kept', () => {
+    const dark = tokens(resolveDarkTheme(light))
+    expect(dark['card']!['surface']).not.toBe('#f4f4f5')
+    expect(parseInt(dark['card']!['surface']!.slice(1, 3), 16)).toBeLessThan(0x40)
+    expect(dark['card']!['radius']).toBe('12px')
+    expect(dark['tabs']!['indicator']).toBe('var(--pw-color-primary)')
+  })
+  it('under a dark palette with its own ground too, and one the dark theme sets wins', () => {
+    expect(parseInt(tokens(resolveDarkTheme(light, { colors: { background: '#101010' } }))['card']!['surface']!.slice(1, 3), 16)).toBeLessThan(0x40)
+    expect(tokens(resolveDarkTheme(light, { blocks: { card: { surface: '#222222' } } } as never))['card']!['surface']).toBe('#222222')
+  })
+})

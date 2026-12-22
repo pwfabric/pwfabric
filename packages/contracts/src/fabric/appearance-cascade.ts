@@ -1052,7 +1052,27 @@ export function resolveDarkTheme(
   const darkColours = (dark.colors ?? {}) as Record<string, string | undefined>
   const missing = Object.fromEntries(Object.entries(lightColours).filter(([name]) => darkColours[name] === undefined))
   const moved = darkBlockColours(missing.background === undefined ? { ...missing, background: lightColours['background'], text: lightColours['text'] } : missing, darkColours)
-  return Object.keys(moved).length ? { ...dark, colors: { ...darkColours, ...moved } as SurfaceThemeColors } : dark
+  const colours = Object.keys(moved).length ? ({ ...darkColours, ...moved } as SurfaceThemeColors) : darkColours
+  // The same for a block's look tokens (`theme.blocks.<block>.<token>`): a hex
+  // colour the light theme set and the dark one did not restate was carried
+  // into dark as written (a pale surface on the dark page).
+  const lightGround = lightColours['background'] ?? '#ffffff'
+  const lightText = lightColours['text'] ?? '#1e293b'
+  const darkGround = (colours as Record<string, string | undefined>)['background'] ?? '#0f172a'
+  const darkText = (colours as Record<string, string | undefined>)['text'] ?? '#f1f5f9'
+  const lightBlocks = (light.blocks ?? {}) as Record<string, Record<string, unknown>>
+  const darkBlocks = (dark.blocks ?? {}) as Record<string, Record<string, unknown>>
+  let blocks: Record<string, Record<string, unknown>> | undefined
+  for (const [block, tokens] of Object.entries(lightBlocks)) {
+    if (!tokens || typeof tokens !== 'object') continue
+    for (const [token, value] of Object.entries(tokens)) {
+      if (typeof value !== 'string' || !/^#[0-9a-f]{3,8}$/i.test(value.trim())) continue
+      if (darkBlocks[block]?.[token] !== value) continue
+      blocks ??= Object.fromEntries(Object.entries(darkBlocks).map(([b, t]) => [b, { ...t }]))
+      blocks[block] = { ...blocks[block], [token]: darkBlockColour(value.trim(), lightGround, lightText, darkGround, darkText) }
+    }
+  }
+  return colours === darkColours && !blocks ? dark : { ...dark, colors: colours, ...(blocks ? { blocks: blocks as SurfaceThemeBlocks } : {}) }
 }
 
 /** One pair a theme fails, as it would RENDER (after the cascade's pushes). */

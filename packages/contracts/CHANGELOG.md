@@ -8,6 +8,7 @@
 - Added: a block word (`definition.messages`) may say `includes` beside `when`: it is read only while that prop, a list, holds one of the values (a toolbar asks for its link words only when `tools` holds `link`). `is` never matched a list.
 - The `write` action's schema has `onError`, the page actions run once the write has failed.
 - Added the findings `ACCESS_CREATE_CANNOT_ASSIGN` (4106) and `FRAME_ORIGIN_UNKNOWN` (6109).
+- The same for a block's look tokens: a hex colour a theme sets in `theme.blocks.<block>.<token>` and its dark palette does not restate is moved onto the dark ground; it was carried into dark as written.
 
 ## 5.2.0
 
