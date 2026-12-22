@@ -205,8 +205,10 @@ export function checkThemeBlocks(app: PackFolder, sources: readonly BlockSource[
             issues.push({ severity: 'warning', code: THEME_BLOCK_TOKEN_TYPE, path, message: `${at}.${block}.${token}: ${JSON.stringify(value)} ${problem}; it is a ${d.type} (the block draws ${d.default} instead)` })
             continue
           }
-          // A var() reference follows the scheme by itself; only a literal colour needs a dark twin.
-          if (d.type === 'color' && !/^var\(/.test(String(value).trim())) {
+          // A var() reference follows the scheme by itself, and a #hex colour
+          // is moved onto the dark ground by the build (5.3); only another
+          // literal colour (rgb(), a name …) is drawn dark as written.
+          if (d.type === 'color' && !/^var\(/.test(String(value).trim()) && !/^#[0-9a-f]{3,8}$/i.test(String(value).trim())) {
             const key = `${block}.${token}`
             if (scheme === 'theme') lightColours.set(key, path)
             else darkSet.add(key)
@@ -222,7 +224,7 @@ export function checkThemeBlocks(app: PackFolder, sources: readonly BlockSource[
         severity: 'warning',
         code: THEME_BLOCK_TOKEN_NO_DARK,
         path,
-        message: `theme.blocks.${key} is a colour set for light only: the dark scheme draws the same value. Set darkTheme.blocks.${key} too (or the app's mode policy to "light")`,
+        message: `theme.blocks.${key} is a colour set for light only that the dark scheme cannot derive (only a #hex colour is moved onto the dark ground), so dark draws the same value. Write it as a #hex, set darkTheme.blocks.${key} too, or set the app's mode policy to "light"`,
       })
     }
   }

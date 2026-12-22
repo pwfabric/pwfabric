@@ -65,10 +65,17 @@ describe('theme blocks against the manifests', () => {
     expect(codes(checkThemeBlocks(app, sources(app)))).toContain(THEME_BLOCK_UNKNOWN)
   })
 
-  it('a colour set for light only warns, unless the app is light-only', () => {
-    const light = { theme: { blocks: { sidebar: { currentInk: '#218379' } } }, mode: { policy: 'system' } }
+  it('a hex colour set for light only is derived for dark (#218379 → #98e5dd): no warning', () => {
+    const app = appWith({ theme: { blocks: { sidebar: { currentInk: '#218379' } } }, mode: { policy: 'system' } })
+    expect(checkThemeBlocks(app, sources(app))).toEqual([])
+  })
+
+  it('a colour the build cannot derive (not a hex), set for light only, warns, unless the app is light-only', () => {
+    const light = { theme: { blocks: { sidebar: { currentInk: 'rgb(33 131 121)' } } }, mode: { policy: 'system' } }
     const app = appWith(light)
-    expect(codes(checkThemeBlocks(app, sources(app)))).toEqual([THEME_BLOCK_TOKEN_NO_DARK])
+    const issues = checkThemeBlocks(app, sources(app))
+    expect(codes(issues)).toEqual([THEME_BLOCK_TOKEN_NO_DARK])
+    expect(issues[0]!.message).toMatch(/only a #hex colour is moved onto the dark ground/)
     const followsScheme = appWith({ theme: { blocks: { sidebar: { currentInk: 'var(--pw-color-text-muted)' } } } })
     expect(checkThemeBlocks(followsScheme, sources(followsScheme))).toEqual([])
     const onlyLight = appWith({ ...light, mode: { policy: 'light' } })
@@ -82,7 +89,7 @@ describe('theme blocks against the manifests', () => {
 
   it('an app that wears a theme with a dark palette may be drawn dark (positive control)', () => {
     const app = appWith(
-      { use: 'theme-x', theme: { blocks: { sidebar: { currentInk: '#218379' } } } },
+      { use: 'theme-x', theme: { blocks: { sidebar: { currentInk: 'teal' } } } },
       { 'atoms/appearance/theme-x/manifest.json': JSON.stringify({ id: 'theme-x', theme: {}, darkTheme: { colors: { background: '#0b0b0b' } } }) }
     )
     const own = [{ folder: app, atoms: [{ kind: 'ui-appearance', id: 'theme-x', relPath: 'atoms/appearance/theme-x/manifest.json' } as AtomRef] }, ...sources(app).slice(1)]
