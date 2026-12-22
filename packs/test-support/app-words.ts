@@ -70,6 +70,7 @@ export const TEST_APP_WORDS: Readonly<Record<string, string>> = {
   'ui.nav.main': 'Main',
   'ui.nav.rail': 'Application navigation',
   'ui.nav.search': 'Search…',
+  'ui.notifications': 'Notifications',
   'ui.otp.cell': '{label} digit {n}',
   'ui.pagination.first': 'First page',
   'ui.pagination.label': 'Pagination',
