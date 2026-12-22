@@ -59,6 +59,30 @@ changes; consumers pin to it.
 
 Newest first.
 
+### 4.4.0
+
+New abilities an admin screen, a knowledge base and a booking flow need, and two fixes. Every new prop is optional; a page that sets none draws as before. Ships with engine 5.3.0.
+
+- `tabs`: the selected tab reads at a glance: a 3px line in the primary and a 600 label weight (tokens `indicatorWidth`, `activeWeight`). The underlined strip no longer shows a vertical scrollbar: its rule and the line are drawn inside the strip, where the selected tab was pulled 2px over a border. foundation-lit's `tabs` too.
+- `accordion`: `contentFormat: "html"` draws each item's body as HTML through prose's sanitizer (FAQ answers kept as HTML). Children fill the items' bodies in order, as tabs' children fill its panels. `status` and `statusTone` draw a short chip beside an item's title ("Read").
+- `table-of-contents`: `content`, bound to the same field the page's prose block draws, lists that body's headings (`levels`, default 2 and 3), linked to the anchors prose writes (`anchors` as prose's).
+- `prose`: every heading of an HTML body has an anchor: one without an id gets one from its text, as Markdown headings do. An id it has is kept.
+- `prose`, `accordion`, `table-of-contents`: a numeric character reference that names no character (`&#99999999;`, a surrogate, zero) reads as U+FFFD, as a browser reads it. It threw, and one stored value broke the page.
+- `modal`: `trigger: "none"` draws no button of its own; the page opens the dialog (`open` bound to a state key an action writes, `openOnQuery`, `defaultOpen`). Any block may sit inside the dialog: the `modal-content` trait is no longer required.
+- `toast`: `mode: "region"` is a fixed stack (`position`, `duration`, `max`) with a polite live region, named by the new word `ui.notifications`. A block of any pack posts with the surface event `toast:show`; a page appends posts to a state list bound to `toasts`. A post is `{ message, title?, tone?, actionLabel?, action?, duration?, id? }`. The action button sends `toast:action`; a toast closes with its button or Escape (`toast:dismiss`) and pauses while hovered or focused; an error stays until closed.
+  - A post read through `toasts` is data and carries no action: its button sends only the `toastId`, and a behavior the author writes on `toast:action` decides what runs. `toasts` may bind page state only (`bindableFrom`); `pwf validate` refuses anything else (`BLOCK_PROP_BINDING_SOURCE`). Only a post a block sends with `toast:show` carries its action.
+- `table`: `rowActions` puts buttons at the end of each row; `"{field}"` and `"{*}"` in an action are filled from the row, and an action with `confirm` asks in the row first. They are the author's: the prop binds the app's words only (`bindableFrom: []`). `pageStateKey` and `pageSize` draw a pager that writes the row offset a source reads (server-side paging, as `sortStateKey` is server-side sorting); `totalRows` shows the range. `filters` draws a select per filter (a status) that writes its state key. A new sort, search or filter goes back to the first page.
+- `form`: `fieldErrors` marks the fields a write refused (a write's `statusKeys.fields`, or a map of messages). `disabledWhen` shows a record read-only: the fields are disabled and no submit is drawn.
+- Words an app may be asked for when it moves to 4.4.0 (`pwf validate` names the ones its pages show, `MESSAGES_MISSING`):
+
+  | Id | Read by | English | Turkish |
+  |---|---|---|---|
+  | `ui.notifications` | toast with mode region | Notifications | Bildirimler |
+  | `ui.table.actions` | table with rowActions, without actionsHeader | Actions | İşlemler |
+  | `ui.table.cancel` | table with rowActions, without cancelLabel | Cancel | Vazgeç |
+  | `ui.table.range` | table with totalRows | {from}–{to} of {total} | {total} kayıttan {from}–{to} |
+  | `ui.form.refused` | form with fieldErrors as a list | {label} was not accepted. | {label} kabul edilmedi. |
+
 ### 4.3.0
 
 Look faults found by placing the blocks in forty themes. No prop or name changed.
