@@ -588,6 +588,64 @@ export interface RootRead {
 }
 
 /**
+ * How many `map(…)` calls in an expression take a second argument that is
+ * not written in the page (a string literal): the condition `map` refuses at
+ * run time, and pwf validate reports (MAP_EXPRESSION_COMPUTED). `null` when
+ * the expression does not parse.
+ */
+export function computedMapArguments(expression: string): number | null {
+  let tree: Node
+  try {
+    tree = parseCached(expression, { hyphenNames: true })
+  } catch {
+    return null
+  }
+  let n = 0
+  const walk = (node: Node | undefined): void => {
+    if (!node) return
+    switch (node.k) {
+      case 'call':
+        if (node.name === 'map' && node.args.length >= 2 && node.args[1]!.k !== 'lit') n++
+        node.args.forEach(walk)
+        return
+      case 'method':
+        walk(node.obj)
+        node.args.forEach(walk)
+        return
+      case 'member':
+        walk(node.obj)
+        return
+      case 'index':
+        walk(node.obj)
+        walk(node.index)
+        return
+      case 'unary':
+        walk(node.arg)
+        return
+      case 'binary':
+        walk(node.l)
+        walk(node.r)
+        return
+      case 'cond':
+        walk(node.test)
+        walk(node.then)
+        walk(node.else)
+        return
+      case 'array':
+        node.items.forEach(walk)
+        return
+      case 'object':
+        node.entries.forEach(([, v]) => walk(v))
+        return
+      default:
+        return
+    }
+  }
+  walk(tree)
+  return n
+}
+
+/**
  * The root names an expression (the text between `{{` and `}}`) reads, from
  * its parsed tree — never a word scan. A member after `.` (`order.returns`),
  * an object key (`{ lose: 1 }`), the text of a string (`'lose'`, the
@@ -737,7 +795,11 @@ function evalNode(node: Node, scope: NameResolver): unknown {
       if (typeof fn !== 'function') throw new Error(`Unknown helper: ${node.name}`)
       const args = node.args.map((a) => evalNode(a, scope))
       // Its expression is read where it stands: with the page's helpers, in the app's locale.
-      return fn === DEFAULT_BINDING_HELPERS['map'] ? mapList(args[0], args[1], scope) : fn(...args)
+      // Only an expression the AUTHOR wrote (a string literal in the call) is
+      // code; a computed one (state, built text, a record's field) is a field
+      // path or nothing (mapList), never evaluated.
+      if (fn === DEFAULT_BINDING_HELPERS['map']) return mapList(args[0], args[1], scope, node.args[1]?.k === 'lit', args[2])
+      return fn(...args)
     }
     case 'method': {
       // `<namespace>.<helper>(…)`: a capability's helper (5.0), when the
@@ -1069,15 +1131,33 @@ function readPath(value: unknown, path: string): unknown {
  * call stands in: a date is written in the app's locale and `t('…')` reads
  * the app's words.
  */
-function mapList(list: unknown, f: unknown, page?: Pick<NameResolver, 'helper' | 'locale'>): unknown[] {
+function mapList(
+  list: unknown,
+  f: unknown,
+  page?: Pick<NameResolver, 'helper' | 'locale'>,
+  written = true,
+  vars?: unknown
+): unknown[] {
   if (!Array.isArray(list)) return []
   const text = typeof f === 'string' ? f.trim() : ''
   if (text === '') return [...list]
-  const head = text.split('.')[0]
-  if (FIELD_PATH.test(text) && head !== 'item' && head !== 'index') return list.map((el) => readPath(el, text))
+  // The SAME condition pwf validate uses (MAP_EXPRESSION_COMPUTED): the
+  // second argument is written in the page, or the call does nothing. A
+  // computed field name goes through pluck(list, field).
+  if (!written) {
+    console.warn('[pwfabric] map: its second argument must be written in the page; a computed one is not used (pluck(list, field) reads a computed field; pass values to an expression as a third argument, { name: value })')
+    return []
+  }
+  const named = vars !== null && typeof vars === 'object' && !Array.isArray(vars) ? (vars as Record<string, unknown>) : undefined
+  const head = text.split('.')[0] ?? ''
+  const isVar = named !== undefined && ownProperty(named, head) !== undefined
+  if (FIELD_PATH.test(text) && head !== 'item' && head !== 'index' && !isVar) return list.map((el) => readPath(el, text))
+  // Named, read-only values for the expression (`map(rows, 'item.x * rate',
+  // { rate: state.rate })`): looked up by name, never parsed; `item` and
+  // `index` cannot be shadowed.
   return list.map((item, index) =>
     evaluateWithScope(text, {
-      lookup: (name) => (name === 'item' ? item : name === 'index' ? index : undefined),
+      lookup: (name) => (name === 'item' ? item : name === 'index' ? index : named ? ownProperty(named, name) : undefined),
       helper:
         page?.helper ??
         ((name) => (Object.prototype.hasOwnProperty.call(DEFAULT_BINDING_HELPERS, name) ? DEFAULT_BINDING_HELPERS[name] : undefined)),

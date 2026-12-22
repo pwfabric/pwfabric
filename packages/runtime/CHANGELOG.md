@@ -27,6 +27,7 @@
 - A control with only `stateKey` shows what page state already holds: a block whose manifest takes `defaultValue` and no `value` (a select, a textarea) gets the key's value as its `defaultValue` when the author wrote neither. A select whose `?status=open` was in the address showed nothing chosen.
 - `groupCount` and `groupSum` return an object without a prototype: a group named `__proto__`, `constructor` or `toString` is counted like any other (`__proto__` was lost).
 - **Security: what the visitor brought into page state is text, never an expression.** A value seeded from the address or the session into `initialState` (`?q={{…}}`) was read as a derived seed and evaluated against the page's data; the keys a runner names in `visitorState` are now read as written. The `defaultValue` a `stateKey` seeds is put on the resolved props, never resolved itself.
+- **Security: `map(list, expression)` evaluates only an expression written in the page.** Any string was evaluated, one computed at run time too (`map(rows, state.f)`, a `concat(…)` of state, a record's own text), so visitor state or data became code. A second argument that is not a string literal is not used (a console word names the way out). Outer values reach a written expression as named, read-only variables, a third argument: `map(rows, 'item.x * rate', { rate: state.rate })`; their values are never parsed. A computed field name goes through `pluck`. Added `computedMapArguments`.
 
 ## 5.2.0
 

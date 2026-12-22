@@ -13,6 +13,7 @@
 - Added the finding `BLOCK_STYLE_EXPRESSION` (6110).
 - Added the finding `BLOCK_KEY_UNKNOWN` (6111).
 - Added the finding `BLOCK_STYLE_USE_LAYOUT` (6112).
+- Added the finding `MAP_EXPRESSION_COMPUTED` (6113).
 
 ## 5.2.0
 

@@ -102,6 +102,8 @@ export {
   BLOCK_STYLE_EXPRESSION,
   BLOCK_KEY_UNKNOWN,
   BLOCK_STYLE_USE_LAYOUT,
+  MAP_EXPRESSION_COMPUTED,
+  computedMapCalls,
   blockPropDescriptors,
   blockPropsCatalog,
   blockTypeNames,

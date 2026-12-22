@@ -443,3 +443,23 @@ describe('BLOCK_STYLE_USE_LAYOUT: order and display none belong to layout', () =
     expect(run({ id: 't', type: 'text', style: { display: 'flex' }, layout: { order: { xs: -1 } } })).toEqual([])
   })
 })
+
+describe('MAP_EXPRESSION_COMPUTED: map takes an expression written in the page only', () => {
+  it('computedMapCalls counts what the runtime refuses (the same cases as its parser)', async () => {
+    const { computedMapCalls } = await import('../index.js')
+    expect(computedMapCalls("map(rows, 'item.x')")).toBe(0)
+    expect(computedMapCalls('map(rows, state.f)')).toBe(1)
+    expect(computedMapCalls("sum(map(rows, concat('item.', state.f)))")).toBe(1)
+    expect(computedMapCalls("map(rows, 'item.x * r', { r: state.r })")).toBe(0)
+    expect(computedMapCalls("map(rows, 'item.' + state.f)")).toBe(1)
+    expect(computedMapCalls("map(filter(rows, 'a', 'eq', 1), \"item.x, y\")")).toBe(0)
+    expect(computedMapCalls("pluck(rows, state.f)")).toBe(0)
+    expect(computedMapCalls("rows.map(x)")).toBe(0)
+  })
+  it('is an error on a placed block', () => {
+    const catalog: BlockPropsCatalog = new Map([['text', { atomId: 'text.text', props: [{ name: 'content' }] }]])
+    const run = (block: Record<string, unknown>) => checkReceiptBlockProps({ blocks: [block] }, catalog, 'p').map((i) => [i.code, i.severity])
+    expect(run({ id: 't', type: 'text', props: { content: '{{sum(map(rows, state.f))}}' } })).toEqual([['MAP_EXPRESSION_COMPUTED', 'error']])
+    expect(run({ id: 't', type: 'text', props: { content: "{{sum(map(rows, 'item.x * r', { r: state.r }))}}" } })).toEqual([])
+  })
+})

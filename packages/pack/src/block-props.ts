@@ -43,6 +43,52 @@ export const BLOCK_PROP_UNKNOWN = 'BLOCK_PROP_UNKNOWN'
 export const BLOCK_PROP_ENUM = 'BLOCK_PROP_ENUM'
 /** A value's JSON type is not one the prop's `jsonSchema` accepts. */
 export const BLOCK_PROP_TYPE = 'BLOCK_PROP_TYPE'
+/** A `map(list, …)` whose second argument is not written in the page: the runtime does not use it. An error. */
+export const MAP_EXPRESSION_COMPUTED = 'MAP_EXPRESSION_COMPUTED'
+
+/**
+ * How many `map(` calls in one `{{…}}` expression take a second argument that
+ * is not one string literal — the condition the runtime refuses
+ * (@pwfabric/runtime `computedMapArguments`, which parses; this scanner reads
+ * the same thing without the runtime: strings skipped, brackets counted).
+ */
+export function computedMapCalls(expression: string): number {
+  let n = 0
+  const s = expression
+  const re = /(^|[^\w$.])map\s*\(/g
+  for (let m = re.exec(s); m; m = re.exec(s)) {
+    let i = m.index + m[0].length
+    // skip the first argument, to the comma at depth 0
+    let depth = 0
+    for (; i < s.length; i++) {
+      const c = s[i]!
+      if (c === "'" || c === '"' || c === '`') { i = skipString(s, i); continue }
+      if (c === '(' || c === '[' || c === '{') depth++
+      else if (c === ')' || c === ']' || c === '}') { if (depth === 0) break; depth-- }
+      else if (c === ',' && depth === 0) break
+    }
+    if (s[i] !== ',') continue // one argument: nothing to judge
+    let j = i + 1
+    while (j < s.length && /\s/.test(s[j]!)) j++
+    const q = s[j]
+    if (q !== "'" && q !== '"') { n++; continue }
+    let k = skipString(s, j) + 1
+    while (k < s.length && /\s/.test(s[k]!)) k++
+    if (s[k] !== ',' && s[k] !== ')') n++
+  }
+  return n
+}
+
+/** The index of the quote that closes the string opening at `at`. */
+function skipString(s: string, at: number): number {
+  const q = s[at]
+  for (let i = at + 1; i < s.length; i++) {
+    if (s[i] === '\\') { i++; continue }
+    if (s[i] === q) return i
+  }
+  return s.length
+}
+
 /** `order` or `display: none` in a block's style, which act inside the wrapper: use layout.order / layout.hideOn. A warning. */
 export const BLOCK_STYLE_USE_LAYOUT = 'BLOCK_STYLE_USE_LAYOUT'
 
@@ -577,6 +623,27 @@ export function checkReceiptBlockProps(receipt: unknown, catalog: BlockPropsCata
           message:
             `${where} sets ${unread.join(', ')} beside its children; ${entry.atomId} reads ${unread.length === 1 ? 'it' : 'them'} only when it has no children (withChildren: false), so ${unread.length === 1 ? 'it draws' : 'they draw'} nothing: ` +
             `keep the children and remove ${unread.length === 1 ? 'this prop' : 'these props'}, or remove the children (and "repeat") to use ${unread.length === 1 ? 'it' : 'them'}`,
+        })
+      }
+    }
+    // A map(…) whose expression is computed at run time is refused there:
+    // said here, so the page is fixed before it ships.
+    {
+      const found: string[] = []
+      const scan = (v: unknown): void => {
+        if (typeof v === 'string') {
+          for (const m of v.matchAll(/\{\{([\s\S]*?)\}\}/g)) if (computedMapCalls(m[1] ?? '') > 0) found.push(m[0])
+        } else if (Array.isArray(v)) v.forEach(scan)
+        else if (isRecord(v)) Object.entries(v).forEach(([k, x]) => { if (k !== 'children') scan(x) })
+      }
+      scan(node)
+      for (const text of found) {
+        const id = typeof node['id'] === 'string' && node['id'] ? ` "${node['id']}"` : ''
+        issues.push({
+          severity: 'error',
+          code: MAP_EXPRESSION_COMPUTED,
+          path,
+          message: `${at} (${String(node['type'] ?? 'block')}${id}) calls map with an expression that is not written in the page (${short(text)}); it is not used. Write the expression as text, pass outer values as a third argument (map(rows, 'item.x * rate', { rate: state.rate })), or read a computed field with pluck(rows, field)`,
         })
       }
     }

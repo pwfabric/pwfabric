@@ -51,6 +51,7 @@ export {
   interpolate as interpolateBinding,
   createExpressionEvaluator,
   DEFAULT_BINDING_HELPERS,
+  computedMapArguments,
 } from './expression.js'
 
 // ============================================================
