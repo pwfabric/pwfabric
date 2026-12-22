@@ -278,20 +278,13 @@ function eventValues(event: SurfaceEvent): Readonly<Record<string, unknown>> | u
 }
 
 /**
- * Does any block read the visitor's identity (`{{me.*}}`, `{{__auth.*}}`)?
- * Such a page needs the data-bound path even with no source: the passthrough
- * resolves no expression, and the greeting would read "Welcome, {{me.name}}".
+ * Does any block carry an expression at all? Only the data-bound path
+ * resolves one: a page with no capability drew `Today {{today()}}` as written.
+ * (Reading the identity or the app's words were two cases of it.)
  */
-const READS_AUTH = /\{\{[^}]*\b(?:me|__auth)\b/
-function blockTreeReadsAuth(blocks: readonly Block[] | undefined): boolean {
+function blockTreeHasExpression(blocks: readonly Block[] | undefined): boolean {
   if (!blocks || blocks.length === 0) return false
-  return READS_AUTH.test(JSON.stringify(blocks))
-}
-
-/** Does any block read the app's words (`{{t('…')}}`, expressions §6)? Only the data-bound path resolves them. */
-function blockTreeReadsMessages(blocks: readonly Block[] | undefined): boolean {
-  if (!blocks || blocks.length === 0) return false
-  return readsMessages(JSON.stringify(blocks))
+  return /\{\{/.test(JSON.stringify(blocks))
 }
 
 function blockTreeHasAction(blocks: readonly Block[] | undefined): boolean {
@@ -353,8 +346,7 @@ export function surfaceNeedsDataBinding(surface: {
     hasEntityFormBindings(surface) ||
     blockTreeHasAction(surface.blocks) ||
     blockTreeHasCondition(surface.blocks) ||
-    blockTreeReadsAuth(surface.blocks) ||
-    blockTreeReadsMessages(surface.blocks)
+    blockTreeHasExpression(surface.blocks)
   )
 }
 

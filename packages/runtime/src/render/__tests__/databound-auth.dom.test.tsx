@@ -188,7 +188,9 @@ describe('I4 — the page reads who is signed in', () => {
 
   it('a text reading only {{me.name}} is not left to the passthrough', () => {
     expect(surfaceNeedsDataBinding({ blocks: [{ id: 'a', type: 'text', layout: L, props: { text: 'Hi {{me.name}}' } }] as never })).toBe(true)
-    expect(surfaceNeedsDataBinding({ blocks: [{ id: 'a', type: 'text', layout: L, props: { text: 'Hi {{state.name}}' } }] as never })).toBe(false)
+    // Any expression needs the data-bound path now (5.3): the passthrough resolves none.
+    expect(surfaceNeedsDataBinding({ blocks: [{ id: 'a', type: 'text', layout: L, props: { text: 'Hi {{state.name}}' } }] as never })).toBe(true)
+    expect(surfaceNeedsDataBinding({ blocks: [{ id: 'a', type: 'text', layout: L, props: { text: 'Hi there' } }] as never })).toBe(false)
   })
 
   it('without a host the page reads "signed out", never an unresolved value', async () => {

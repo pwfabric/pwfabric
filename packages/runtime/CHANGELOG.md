@@ -28,6 +28,7 @@
 - `groupCount` and `groupSum` return an object without a prototype: a group named `__proto__`, `constructor` or `toString` is counted like any other (`__proto__` was lost).
 - **Security: what the visitor brought into page state is text, never an expression.** A value seeded from the address or the session into `initialState` (`?q={{…}}`) was read as a derived seed and evaluated against the page's data; the keys a runner names in `visitorState` are now read as written. The `defaultValue` a `stateKey` seeds is put on the resolved props, never resolved itself.
 - **Security: `map(list, expression)` evaluates only an expression written in the page.** Any string was evaluated, one computed at run time too (`map(rows, state.f)`, a `concat(…)` of state, a record's own text), so visitor state or data became code. A second argument that is not a string literal is not used (a console word names the way out). Outer values reach a written expression as named, read-only variables, a third argument: `map(rows, 'item.x * rate', { rate: state.rate })`; their values are never parsed. A computed field name goes through `pluck`. Added `computedMapArguments`.
+- A page with no capability resolves its expressions: it was drawn by the passthrough renderer, which resolves none, and showed `Today {{today()}}`. Any `{{…}}` in its blocks now takes it to the data-bound renderer.
 
 ## 5.2.0
 
