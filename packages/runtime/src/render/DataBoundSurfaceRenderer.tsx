@@ -2020,7 +2020,7 @@ function DataBoundInner({
       // A write that fails must never be silent: tell the host page, which shows one notice with "retry" (the page's own status keys still drive any form).
       if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
         window.dispatchEvent(
-          new CustomEvent('pw-write-failed', { detail: { sourceId: action.sourceId, op: action.op, reason: writeFailureReason(result.error), detail, retry: () => void runWriteRef.current?.(action) } })
+          new CustomEvent('pw-write-failed', { detail: { sourceId: action.sourceId, op: action.op, reason: writeFailureReason(result.error), detail, ...(refusal && id === undefined ? {} : { retry: () => void runWriteRef.current?.(id !== undefined ? { ...action, id } : action) }) } })
         )
       }
       // `onError`, the mirror of `onSuccess`: page actions run in order once

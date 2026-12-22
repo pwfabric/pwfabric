@@ -220,6 +220,43 @@ describe('a recordId source', () => {
     release?.()
   })
 
+  it('a retry writes the record of the first attempt, never the one the address moved to', async () => {
+    let failing = true
+    serve((url, method) => {
+      if (method === 'PATCH') return failing ? { status: 500, body: {} } : { status: 200, body: { data: { ...ADA, seats: 3 } } }
+      if (url.endsWith('/b-2')) return { status: 200, body: { data: { id: 'b-2', name: 'Bora' } } }
+      return byId(url)
+    })
+    const retries: (() => void)[] = []
+    const onFail = (e: Event): void => void retries.push((e as CustomEvent<{ retry?: () => void }>).detail.retry ?? (() => undefined))
+    window.addEventListener('pw-write-failed', onFail)
+    try {
+      const write = { type: 'write', sourceId: 'booking', op: 'update', values: { seats: 3 } }
+      const go = { type: 'setState', key: 'id', value: 'b-2' }
+      render(
+        <DataBoundSurfaceRenderer
+          surface={page('b-1', booking(), '{{booking.name}}', [
+            { id: 'w', type: 'act', layout: L, props: { testId: 'save', action: write } },
+            { id: 'g', type: 'act', layout: L, props: { testId: 'go', action: go } },
+          ])}
+          components={components}
+          interactionMode="live"
+        />
+      )
+      await waitFor(() => expect(screen.getByTestId('text').textContent).toBe('Ada'))
+      fireEvent.click(screen.getByTestId('save'))
+      await waitFor(() => expect(retries).toHaveLength(1))
+      fireEvent.click(screen.getByTestId('go'))
+      await waitFor(() => expect(screen.getByTestId('text').textContent).toBe('Bora'))
+      failing = false
+      retries[0]!()
+      await waitFor(() => expect(calls.filter((c) => c.method === 'PATCH')).toHaveLength(2))
+      expect(calls.filter((c) => c.method === 'PATCH').map((c) => c.url)).toEqual([`${COLLECTION}/b-1`, `${COLLECTION}/b-1`])
+    } finally {
+      window.removeEventListener('pw-write-failed', onFail)
+    }
+  })
+
   it('remembers each record under its own cache key, and none for an idle one', () => {
     const source = booking() as never
     expect(dataSourceCacheKey(source, { id: 'a' })).not.toBe(dataSourceCacheKey(source, { id: 'b' }))
