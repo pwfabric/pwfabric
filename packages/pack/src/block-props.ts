@@ -43,6 +43,8 @@ export const BLOCK_PROP_UNKNOWN = 'BLOCK_PROP_UNKNOWN'
 export const BLOCK_PROP_ENUM = 'BLOCK_PROP_ENUM'
 /** A value's JSON type is not one the prop's `jsonSchema` accepts. */
 export const BLOCK_PROP_TYPE = 'BLOCK_PROP_TYPE'
+/** A `{{…}}` in a block's `style`: style values are written as they stand, never resolved. An error. */
+export const BLOCK_STYLE_EXPRESSION = 'BLOCK_STYLE_EXPRESSION'
 /** A binding reads a root the prop's `bindableFrom` does not name (data where only state may go); the runtime leaves the prop out. An error. */
 export const BLOCK_PROP_BINDING_SOURCE = 'BLOCK_PROP_BINDING_SOURCE'
 /** A `{{…}}` template sits in a prop declared `bindable: false`; it is not resolved and renders as written. */
@@ -565,6 +567,20 @@ export function checkReceiptBlockProps(receipt: unknown, catalog: BlockPropsCata
             `keep the children and remove ${unread.length === 1 ? 'this prop' : 'these props'}, or remove the children (and "repeat") to use ${unread.length === 1 ? 'it' : 'them'}`,
         })
       }
+    }
+    // A block's `style` is written as it stands: a `{{…}}` in it is not
+    // resolved (receipt, "style"), so the look a page meant never shows. An
+    // error, where it was ignored in silence: bind a prop or a look token instead.
+    const style = node['style']
+    if (isRecord(style) && carriesBinding(style)) {
+      const id = typeof node['id'] === 'string' && node['id'] ? ` "${node['id']}"` : ''
+      const keys = Object.entries(style).filter(([, v]) => carriesBinding(v)).map(([k]) => k)
+      issues.push({
+        severity: 'error',
+        code: BLOCK_STYLE_EXPRESSION,
+        path,
+        message: `${at} (${typeof node['type'] === 'string' ? node['type'] : 'block'}${id}) writes {{…}} in style (${keys.join(', ')}); a style value is used as written, never resolved. Use a prop the block declares, a variant, or visibleWhen for a state-driven look`,
+      })
     }
     const children = node['children']
     if (Array.isArray(children)) children.forEach((c, i) => walk(c, `${at}.children[${i}]`))

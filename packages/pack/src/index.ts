@@ -99,6 +99,7 @@ export {
   BLOCK_PROP_UNKNOWN,
   BLOCK_PROP_WITH_CHILDREN,
   BLOCK_PROP_BINDING_SOURCE,
+  BLOCK_STYLE_EXPRESSION,
   blockPropDescriptors,
   blockPropsCatalog,
   blockTypeNames,

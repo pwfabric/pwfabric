@@ -218,6 +218,7 @@ export const FINDING_LIST: Readonly<Record<FindingRange, readonly FindingEntry[]
     [6107, 'BLOCK_PROP_DECLARATION'],
     [6108, 'BLOCK_PROP_BINDING_SOURCE'],
     [6109, 'FRAME_ORIGIN_UNKNOWN'],
+    [6110, 'BLOCK_STYLE_EXPRESSION'],
     // A block's own files
     [6201, 'BLOCK_ENTRY_MISSING'],
     [6202, 'BLOCK_EVENT_INVALID'],

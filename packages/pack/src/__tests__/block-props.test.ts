@@ -404,3 +404,17 @@ describe('bindableFrom: a prop the block acts on reads only the roots it names (
     expect(run('table', { rowActions: '{{actionsFromApi}}' })).toEqual([['BLOCK_PROP_BINDING_SOURCE', 'error']])
   })
 })
+
+describe('BLOCK_STYLE_EXPRESSION: a {{…}} in a block style is never resolved', () => {
+  const catalog: BlockPropsCatalog = new Map([['box', { atomId: 'layout.box', props: [{ name: 'label' }] }]])
+  const run = (block: Record<string, unknown>) => checkReceiptBlockProps({ blocks: [block] }, catalog, 'p').map((i) => [i.code, i.severity])
+  it('is an error at any depth of the style, also on a block of an unknown type and in children', () => {
+    expect(run({ id: 'a', type: 'box', style: { color: '{{state.c}}' } })).toEqual([['BLOCK_STYLE_EXPRESSION', 'error']])
+    expect(run({ id: 'a', type: 'box', style: { padding: { xs: '4px', md: '{{state.p}}' } } })).toEqual([['BLOCK_STYLE_EXPRESSION', 'error']])
+    expect(run({ id: 'a', type: 'unknown', style: { width: 'calc({{x}}px)' } })).toEqual([['BLOCK_STYLE_EXPRESSION', 'error']])
+    expect(run({ id: 'a', type: 'box', children: [{ id: 'b', type: 'box', style: { opacity: '{{o}}' } }] })).toEqual([['BLOCK_STYLE_EXPRESSION', 'error']])
+  })
+  it('a literal style says nothing (positive control)', () => {
+    expect(run({ id: 'a', type: 'box', style: { color: 'var(--pw-color-primary)', padding: { xs: '4px', md: '8px' } } })).toEqual([])
+  })
+})

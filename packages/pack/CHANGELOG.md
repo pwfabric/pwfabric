@@ -4,6 +4,7 @@
 
 - Added: `BLOCK_PROP_BINDING_SOURCE`, an error: a placed block binds a prop that declares `bindableFrom` to a root the declaration does not name.
 - `placedBlockWords` reads `includes`: a word under a list prop is asked for only while the list holds one of the values; a bound list, or a bound item of it, counts.
+- Added: `BLOCK_STYLE_EXPRESSION` (6110), an error: a `{{…}}` in a block's `style`, at any depth. Style values are written as they stand and were never resolved; the look a page meant did not show, and nothing said so.
 
 ## 5.2.0
 
