@@ -193,6 +193,9 @@ describe('embed.js, the visitor bundle', () => {
     // with progress, write-only sources named by a write action, navigate _top.
     // 5.0.1: about 176,100 bytes — object literals in expressions, ctx.perform,
     // array interaction inputs, and files sent straight to storage.
-    expect(gzipSync(code, { level: 9 }).length).toBeLessThan(177_000)
+    // 5.3.0: 177,886 bytes — props that bind only the roots their manifest names
+    // (bindableFrom: the expression-root reader), now(), an embedded app's own
+    // surface id, id-token claims read as UTF-8, block colours derived for dark.
+    expect(gzipSync(code, { level: 9 }).length).toBeLessThan(178_500)
   })
 })

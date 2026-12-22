@@ -1,8 +1,10 @@
 # @pwfabric/cli
 
-## Unreleased
+## 5.3.0
 
 - `pwf validate` refuses a binding to a root a prop's `bindableFrom` does not name (`BLOCK_PROP_BINDING_SOURCE`, an error), and `blocks/manifest.json` carries `bindableFrom` to the renderer.
+- The dark rules of a theme colour a theme sets only in its light palette are no longer `initial` (see contracts).
+- Ships foundation 4.4.0 (see its README): tabs, accordion, table-of-contents, modal, toast region, table and form.
 
 ## 5.2.0
 

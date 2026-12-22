@@ -1,6 +1,6 @@
 # @pwfabric/pack
 
-## Unreleased
+## 5.3.0
 
 - Added: `BLOCK_PROP_BINDING_SOURCE`, an error: a placed block binds a prop that declares `bindableFrom` to a root the declaration does not name.
 

@@ -1,6 +1,6 @@
 # @pwfabric/runner
 
-## Unreleased
+## 5.3.0
 
 - An app opened inside a host page (`mountApp`, `createAppLibrary().open`) draws its page as a surface of its own id (`pwapp-<instance>`), so its dark palette stays on it. In dark mode the host's own header took the colours of the app it had opened. A page-owning app (`runApp`) is unchanged.
 - The claims of an id token are read as UTF-8: a name outside ASCII ("Gökçe") reached `session.user.name` as Latin-1 mojibake ("GÃ¶kÃ§e"). The same for the nonce check and the cache key of app files.
