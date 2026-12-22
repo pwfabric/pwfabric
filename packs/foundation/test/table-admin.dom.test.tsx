@@ -326,3 +326,77 @@ describe('the selection follows the rows chosen, not their positions', () => {
     expect(t.ticked()).toEqual([])
   })
 })
+
+describe('table security: row actions, addresses, selection, filters', () => {
+  const Comp = TableBlock as unknown as React.FC<Record<string, unknown>>
+  const setup = (props: Record<string, unknown>) => {
+    const events: Ev[] = []
+    const el = (p: Record<string, unknown>) => (
+      <AppMessagesContext.Provider value={WORDS}>
+        <BehaviorSurfaceProvider surfaceId="t" onEvent={(e: unknown) => void events.push(e as Ev)}>
+          <Comp props={applied('table', p)} block={{ id: 'tbl', type: 'table', props: p, layout: {} }} context={{ interactionMode: 'live' }} />
+        </BehaviorSurfaceProvider>
+      </AppMessagesContext.Provider>
+    )
+    const r = render(el(props))
+    return { events, rerender: (p: Record<string, unknown>) => r.rerender(el(p)) }
+  }
+  const cols = [{ key: 'name', header: 'Name' }]
+  const two = [{ id: 1, name: 'Ada' }, { id: 2, name: 'Bora' }]
+  const del = [{ id: 'delete', label: 'Delete', confirm: 'Delete {name}?', confirmLabel: 'Yes', action: { type: 'write', sourceId: 'items', op: 'delete', id: '{id}' } }]
+  const ran = (events: Ev[]) => events.filter((e) => e.type === 'table:row-action').map((e) => (e.payload as { row: { id: number } }).row.id)
+
+  it('after a sort the question stays with its record, not its position: the yes never hits the row now at that place', () => {
+    const t = setup({ columns: cols, data: two, rowActions: del })
+    fireEvent.click(screen.getAllByRole('button', { name: /Delete/ })[0]!) // asks about Ada (id 1), first row
+    t.rerender({ columns: cols, data: [...two].reverse(), rowActions: del })
+    const rows = screen.getAllByRole('row').slice(1)
+    expect(within(rows[0]!).queryByRole('alert')).toBeNull() // Bora is first now
+    expect(within(rows[1]!).getByRole('alert').textContent).toBe('Delete Ada?')
+    fireEvent.click(screen.getByRole('button', { name: 'Yes' }))
+    expect(ran(t.events)).toEqual([1])
+  })
+  it('a confirm follows its record when it moves, and runs on it', () => {
+    const t = setup({ columns: cols, data: two, rowActions: del })
+    fireEvent.click(screen.getAllByRole('button', { name: /Delete/ })[0]!)
+    t.rerender({ columns: cols, data: [{ id: 0, name: 'Zed' }, ...two], rowActions: del })
+    const alert = screen.getByRole('alert')
+    expect(alert.textContent).toBe('Delete Ada?')
+    fireEvent.click(screen.getByRole('button', { name: 'Yes' }))
+    expect(ran(t.events)).toEqual([1])
+  })
+  it('a confirm ends when its record changes', () => {
+    const t = setup({ columns: cols, data: two, rowActions: del })
+    fireEvent.click(screen.getAllByRole('button', { name: /Delete/ })[0]!)
+    t.rerender({ columns: cols, data: [{ id: 1, name: 'Ada Lovelace' }, two[1]], rowActions: del })
+    expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('row data in an address is encoded per segment; "." and ".." and a foreign whole address are refused', () => {
+    const go = [{ id: 'open', label: 'Open', action: { type: 'navigate', url: '/items/{slug}?q={q}' } }, { id: 'jump', label: 'Jump', action: { type: 'navigate', url: '{link}' } }]
+    const rows = [
+      { id: 1, name: 'A', slug: 'a/../../admin', q: 'x&y=1', link: '/ok/1' },
+      { id: 2, name: 'B', slug: '..', q: '', link: 'https://evil.example/x' },
+      { id: 3, name: 'C', slug: 'c', q: '', link: '//evil.example' },
+    ]
+    const t = setup({ columns: cols, data: rows, rowActions: go })
+    for (const b of screen.getAllByRole('button', { name: /^(Open|Jump)/ })) fireEvent.click(b)
+    const urls = t.events.filter((e) => e.type === 'table:row-action').map((e) => (e.payload as { action?: { url?: unknown } }).action?.url)
+    expect(urls).toEqual(['/items/a%2F..%2F..%2Fadmin?q=x%26y%3D1', '/ok/1', undefined, undefined, '/items/c?q=', undefined])
+  })
+
+  it('the selection starts as the bound value cut to the rows shown, and the cut list is written back', () => {
+    const t = setup({ columns: cols, data: two, selectable: true, selectionStateKey: 'chosen', selected: [2, 99] })
+    const ticked = screen.getAllByRole('row').slice(1).filter((tr) => (within(tr).getByRole('checkbox') as HTMLInputElement).checked).map((tr) => tr.textContent)
+    expect(ticked).toEqual(['Bora'])
+    const writes = t.events.filter((e) => e.type === 'input:change').map((e) => (e.payload as { action?: { value?: unknown } }).action?.value)
+    expect(writes).toEqual([[2]])
+  })
+
+  it('filters bind nothing but the app’s words (bindableFrom [])', async () => {
+    const { readFileSync } = await import('node:fs')
+    const { join } = await import('node:path')
+    const m = JSON.parse(readFileSync(join(__dirname, '..', 'atoms', 'blocks', 'data', 'table', 'manifest.json'), 'utf8')) as { definition: { props: Array<{ name: string; bindableFrom?: string[] }> } }
+    expect(m.definition.props.find((p) => p.name === 'filters')?.bindableFrom).toEqual([])
+  })
+})

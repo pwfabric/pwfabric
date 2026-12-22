@@ -459,7 +459,7 @@
       {
         "name": "rowActions",
         "type": "[{id, label, variant, icon, action, confirm, confirmLabel}]",
-        "description": "Buttons at the end of each row (edit, delete). A press emits table:row-action carrying the action with the row filled in; one with confirm asks in the row first. Written in the receipt: a binding may use the app's words ({{t('…')}}) and nothing else (bindableFrom []), so data never supplies an action.",
+        "description": "Buttons at the end of each row (edit, delete). A press emits table:row-action carrying the action with the row filled in; one with confirm asks in the row first. Written in the receipt: a binding may use the app's words ({{t('…')}}) and nothing else (bindableFrom []), so data never supplies an action. In an address member (url, path, href, endpoint, successRedirect) each {field} is one encoded segment (a value \".\" or \"..\" refuses it), and a whole-value {field} must be an in-app path.",
         "jsonSchema": {
           "type": "array",
           "items": {
@@ -571,7 +571,7 @@
       {
         "name": "filters",
         "type": "[{stateKey, label, allLabel, options}]",
-        "description": "Choice filters above the table (a status, a category). Each is a labelled select whose first option (\"\" = all) is allLabel; picking writes its value to stateKey, and the page or the source filters, e.g. data \"{{filter(rows, 'status', 'eq', state.status)}}\" or a source query param.",
+        "description": "Choice filters above the table (a status, a category). Each is a labelled select whose first option (\"\" = all) is allLabel; picking writes its value to stateKey, and the page or the source filters, e.g. data \"{{filter(rows, 'status', 'eq', state.status)}}\" or a source query param. Written in the receipt: a binding may use the app's words ({{t('…')}}) only (bindableFrom []), so data never chooses which state key a filter writes.",
         "jsonSchema": {
           "type": "array",
           "items": {
@@ -622,7 +622,8 @@
           }
         },
         "bindable": true,
-        "default": []
+        "default": [],
+        "bindableFrom": []
       }
     ],
     "events": [

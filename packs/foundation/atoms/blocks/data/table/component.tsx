@@ -174,18 +174,54 @@ export interface TableFilter {
  * the whole row, and `{field}` inside a longer string its text. Objects and
  * lists are filled member by member.
  */
-export function fillRowTemplate(value: unknown, row: Readonly<Record<string, unknown>>): unknown {
+export function fillRowTemplate(value: unknown, row: Readonly<Record<string, unknown>>, member?: string): unknown {
+  const address = member !== undefined && ADDRESS_MEMBERS.has(member)
   if (typeof value === 'string') {
-    if (value === '{*}') return row
+    if (value === '{*}') return address ? undefined : row
     const whole = /^\{([\w.]+)\}$/.exec(value)
-    if (whole) return getNestedValue(row as Record<string, unknown>, whole[1]!)
-    return value.replace(/\{([\w.]+)\}/g, (_m, field: string) => displayValue(getNestedValue(row as Record<string, unknown>, field)))
+    if (whole) {
+      const v = getNestedValue(row as Record<string, unknown>, whole[1]!)
+      // A whole address from the row: only an in-app path, checked like a link.
+      if (address) return inAppPath(v)
+      return v
+    }
+    if (!address) return value.replace(/\{([\w.]+)\}/g, (_m, field: string) => displayValue(getNestedValue(row as Record<string, unknown>, field)))
+    // In an address each value is ONE path segment or query value: encoded,
+    // and never `.` or `..` (which would climb out of the path the author wrote).
+    let refused = false
+    const filled = value.replace(/\{([\w.]+)\}/g, (_m, field: string) => {
+      const v = getNestedValue(row as Record<string, unknown>, field)
+      const text = v === null || v === undefined ? '' : String(v)
+      if (text === '.' || text === '..') refused = true
+      return encodeURIComponent(text)
+    })
+    return refused ? undefined : filled
   }
   if (Array.isArray(value)) return value.map((v) => fillRowTemplate(v, row))
   if (value !== null && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([k, v]) => [k, fillRowTemplate(v, row)]))
+    return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([k, v]) => [k, fillRowTemplate(v, row, k)]))
   }
   return value
+}
+
+/** The members of an action that are addresses: a row's data reaches them only encoded. */
+const ADDRESS_MEMBERS: ReadonlySet<string> = new Set(['url', 'path', 'href', 'endpoint', 'successRedirect'])
+
+/** A row value used as a whole address: an in-app path (`/orders/7`) passed through safeHref, else nothing. */
+function inAppPath(v: unknown): string | undefined {
+  const text = typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : ''
+  if (!text.startsWith('/') || text.startsWith('//') || text.startsWith('/\\')) return undefined
+  if (text.split(/[/?#]/).some((seg) => seg === '.' || seg === '..')) return undefined
+  return safeHref(text)
+}
+
+/** A row's content as one string, to tell whether it changed. */
+function contentOf(row: unknown): string {
+  try {
+    return JSON.stringify(row) ?? ''
+  } catch {
+    return String(row)
+  }
 }
 
 /** The text of a row template (a confirm question): every `{field}` as text. */
@@ -556,7 +592,11 @@ export const TableBlock: BlockComponent = ({ props, block, context }) => {
   const words = useAppMessages()
   const actionsHeader = typeof p.actionsHeader === 'string' && p.actionsHeader.trim() ? p.actionsHeader.trim() : messageOf(words, 'ui.table.actions', '')
   const cancelLabel = typeof p.cancelLabel === 'string' && p.cancelLabel.trim() ? p.cancelLabel.trim() : messageOf(words, 'ui.table.cancel', '')
-  const [confirming, setConfirming] = React.useState<{ row: number; action: string } | null>(null)
+  // THE QUESTION IS ABOUT ONE RECORD, never a position: the row's identity
+  // key and its content when asked. A sort, a refetch or an edit that moves or
+  // changes the row ends the question (see the reconcile effect below), and
+  // the answer runs on the row as it was asked about.
+  const [confirming, setConfirming] = React.useState<{ key: string; content: string; action: string } | null>(null)
   const cancelRef = React.useRef<HTMLButtonElement | null>(null)
   const focusBackRef = React.useRef<string | null>(null)
   const actionButtonId = (rowIndex: number, actionId: string): string => `${block.id}-row${rowIndex}-${actionId}`
@@ -584,7 +624,10 @@ export const TableBlock: BlockComponent = ({ props, block, context }) => {
     } as never)
   }
   const endConfirm = (): void => {
-    if (confirming) focusBackRef.current = actionButtonId(confirming.row, confirming.action)
+    if (confirming) {
+      const at = rowKeysRef.current.indexOf(confirming.key)
+      if (at >= 0) focusBackRef.current = actionButtonId(at, confirming.action)
+    }
     setConfirming(null)
   }
 
@@ -629,7 +672,19 @@ export const TableBlock: BlockComponent = ({ props, block, context }) => {
   }
   const rowKeys = data.map((row) => keyOf(idOf(row)))
   const rowKeysKey = rowKeys.join('\u0000')
-  const [selected, setSelected] = React.useState<ReadonlySet<string>>(() => new Set())
+  const rowKeysRef = React.useRef(rowKeys)
+  rowKeysRef.current = rowKeys
+  // A question whose record left the rows, or changed, ends.
+  React.useEffect(() => {
+    if (!confirming) return
+    const at = rowKeys.indexOf(confirming.key)
+    if (at < 0 || contentOf(data[at]) !== confirming.content) setConfirming(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rowKeysKey, data])
+  // The page's value (`selected`, bound to the state key), as keys.
+  const bound = Array.isArray(p.selected) ? (p.selected as readonly unknown[]) : p.selected === null || (p.selected as unknown) === '' ? [] : undefined
+  // Starts as the page's value, cut to the rows shown: the ticks and the key agree from the first draw.
+  const [selected, setSelected] = React.useState<ReadonlySet<string>>(() => new Set(bound ? bound.map(keyOf).filter((k) => rowKeys.includes(k)) : []))
   const write = (keys: ReadonlySet<string>): void => {
     if (!selectionStateKey) return
     const value = data.filter((_, i) => keys.has(rowKeys[i]!)).map(idOf)
@@ -654,7 +709,6 @@ export const TableBlock: BlockComponent = ({ props, block, context }) => {
 
   // THE PAGE'S VALUE (`selected`, bound to the state key): when it changes
   // from outside — emptied after a bulk action — the ticks follow it.
-  const bound = Array.isArray(p.selected) ? (p.selected as readonly unknown[]) : p.selected === null || (p.selected as unknown) === '' ? [] : undefined
   const boundKey = bound ? JSON.stringify(bound.map(keyOf).sort()) : undefined
   const lastBound = React.useRef(boundKey)
   if (lastBound.current !== boundKey) {
@@ -664,6 +718,17 @@ export const TableBlock: BlockComponent = ({ props, block, context }) => {
       if (next.size !== selected.size || [...next].some((k) => !selected.has(k))) setSelected(next)
     }
   }
+
+  // THE KEY NEVER NAMES A ROW THE TABLE DOES NOT SHOW: when the page's value
+  // holds ids that are not among the rows (on the first draw too), the cut
+  // list is written back, so a bulk action never reaches a record nobody sees
+  // ticked.
+  React.useEffect(() => {
+    if (!selectionStateKey || !bound) return
+    const shown = new Set(rowKeys)
+    if (bound.some((v) => !shown.has(keyOf(v)))) write(new Set(bound.map(keyOf).filter((k) => shown.has(k))))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [boundKey, rowKeysKey, selectionStateKey])
 
   const allSelected = data.length > 0 && rowKeys.every((k) => selected.has(k))
   const someSelected = !allSelected && rowKeys.some((k) => selected.has(k))
@@ -1090,7 +1155,8 @@ export const TableBlock: BlockComponent = ({ props, block, context }) => {
   })
 
   const renderActionsCell = (row: Record<string, unknown>, rowIndex: number): React.ReactNode => {
-    const asking = confirming?.row === rowIndex ? rowActions.find((a) => a.id === confirming.action) : undefined
+    const asking =
+      confirming && confirming.key === rowKeys[rowIndex] && confirming.content === contentOf(row) ? rowActions.find((a) => a.id === confirming.action) : undefined
     if (asking) {
       const question = fillRowText(asking.confirm ?? '', row)
       const yes = typeof asking.confirmLabel === 'string' && asking.confirmLabel.trim() ? asking.confirmLabel.trim() : asking.label
@@ -1115,7 +1181,8 @@ export const TableBlock: BlockComponent = ({ props, block, context }) => {
             data-pw-table-control=""
             style={smallButtonStyle(asking.variant ?? 'secondary')}
             onClick={() => {
-              runRowAction(asking, row, rowIndex)
+              // Only the record the question was about, unchanged.
+              if (confirming && confirming.key === rowKeys[rowIndex] && confirming.content === contentOf(row)) runRowAction(asking, row, rowIndex)
               endConfirm()
             }}
           >
@@ -1147,7 +1214,7 @@ export const TableBlock: BlockComponent = ({ props, block, context }) => {
               style={smallButtonStyle(a.variant ?? 'secondary')}
               onClick={(e) => {
                 e.stopPropagation()
-                if (typeof a.confirm === 'string' && a.confirm.trim() !== '') setConfirming({ row: rowIndex, action: a.id })
+                if (typeof a.confirm === 'string' && a.confirm.trim() !== '') setConfirming({ key: rowKeys[rowIndex] ?? '', content: contentOf(row), action: a.id })
                 else runRowAction(a, row, rowIndex)
               }}
             >
