@@ -219,7 +219,15 @@ function resolveValue(value: unknown, context: ResolveContext): unknown {
     // inside its row — like the action's own values.
     // The same for a `capability` action (5.0): `result` is its JSON result.
     const writeAction = (value as { type?: unknown }).type === 'write' || (value as { type?: unknown }).type === 'capability'
+    // WHICH CAPABILITY AN ACTION CALLS IS THE AUTHOR'S: a capability action's
+    // `capability` and `action` are kept as written, never resolved, so data
+    // can never choose them. (A `{{…}}` there names nothing the runtime calls.)
+    const capabilityAction = (value as { type?: unknown }).type === 'capability'
     for (const [key, val] of Object.entries(value)) {
+      if (capabilityAction && (key === 'capability' || key === 'action')) {
+        resolved[key] = val
+        continue
+      }
       resolved[key] = resolveValue(
         val,
         writeAction && key === 'onSuccess' && context.resultPass !== 'after' ? { ...context, resultPass: 'before' } : context
