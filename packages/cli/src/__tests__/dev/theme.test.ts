@@ -55,6 +55,16 @@ describe('resolvePageAppearance (a page names its own theme)', () => {
   const app = { config: { theme: { colors: { primary: '#18181b', text: '#09090b', accent: 'gold' } }, mode: { policy: 'light' } }, theme: zinc }
   const path = 'app/surfaces/p.receipt.json'
 
+  it('a page config without `use` keeps the app’s theme and font, its own groups merged over them (guard, 5.3.0)', () => {
+    const withFont = { config: { theme: { colors: { primary: '#7c3aed' }, typography: { fontFamily: 'Georgia, serif' } } }, theme: undefined }
+    const out = resolvePageAppearance({ config: { theme: { colors: { background: '#fff7ed' } } } }, withFont, [], [], path)
+    expect(out.wears).toBe('own')
+    const theme = (out as { config: { theme: { colors: Record<string, string>; typography: Record<string, string> } } }).config.theme
+    expect(theme.colors.primary).toBe('#7c3aed')
+    expect(theme.colors.background).toBe('#fff7ed')
+    expect(theme.typography.fontFamily).toContain('Georgia')
+  })
+
   it('a page that names another theme wears it, dark variant its own, the app’s other members kept', () => {
     const d: AssembleDiagnostic[] = []
     expect(resolvePageAppearance({ use: 'dusk' }, app, [zinc, dusk], d, path)).toEqual({
