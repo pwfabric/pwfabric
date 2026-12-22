@@ -21,7 +21,7 @@
 
 import * as React from 'react'
 import { SurfaceRenderer } from './renderer.js'
-import { executeSurfaceAction } from './action-executor.js'
+import { executeSurfaceAction, runActionsInOrder } from './action-executor.js'
 import { capabilityAction, hasCapability } from '../capability-modules.js'
 import { isNamespacedEvent, warnLegacyEvent } from './event-names.js'
 import { boundFromOf, literalPropsOf, resolveBlockExpressions, rowScopeOf, type RowScope } from './resolve-expressions.js'
@@ -1121,7 +1121,9 @@ function useSurfaceData(
 
   // ---- Fetch a set of sources for the current state ----
   const fetchSources = React.useCallback(
-    async (sources: readonly SurfaceDataSourceDefinition[]) => {
+    // `poll`: asked again by its own `refreshInterval` — a failure keeps the
+    // rows of the same request (A POLL THAT FAILS KEEPS ITS ROWS, below).
+    async (sources: readonly SurfaceDataSourceDefinition[], poll = false) => {
       const state = stateRef.current
       const settled: { source: SurfaceDataSourceDefinition; data: SourceData }[] = []
       const writeOnlySettled: SurfaceDataSourceDefinition[] = []
@@ -1231,19 +1233,29 @@ function useSurfaceData(
             } else {
               // A REAL FAILURE BINDS NO ROWS (source-failure) — none of
               // another request's, and none of this one's from before either:
-              // a refresh or a poll that fails, or rows seeded from the data
-              // cache, left yesterday's record on screen next to
-              // `__errorCodes.<id>`, and the page drew a session under a 500.
-              // Only "unconnected" binds rows: its `fallback`, cut by the query.
-              next[source.id] = {
-                data: outcome.fallback ? outcome.fallback.data : null,
-                loading: false,
-                error: outcome.message,
-                errorCode: outcome.code,
-                status: outcome.status,
-                meta: null,
-                key,
-              }
+              // a refresh that fails, or rows seeded from the data cache, left
+              // yesterday's record on screen next to `__errorCodes.<id>`, and
+              // the page drew a session under a 500. Only "unconnected" binds
+              // rows: its `fallback`, cut by the query.
+              //
+              // A POLL THAT FAILS KEEPS ITS ROWS: a source asked again by its
+              // own `refreshInterval` keeps the rows its same request last
+              // answered, and binds the failure beside them. A chat's
+              // messages vanished on one failed poll and came back on the
+              // next good one.
+              const p = prev[source.id]
+              const keep = poll && outcome.code !== 'unconnected' && p !== undefined && p.key === key && p.data !== null && p.data !== undefined
+              next[source.id] = keep
+                ? { ...p, loading: false, error: outcome.message, errorCode: outcome.code, status: outcome.status }
+                : {
+                    data: outcome.fallback ? outcome.fallback.data : null,
+                    loading: false,
+                    error: outcome.message,
+                    errorCode: outcome.code,
+                    status: outcome.status,
+                    meta: null,
+                    key,
+                  }
             }
             return next
           })
@@ -1276,10 +1288,10 @@ function useSurfaceData(
 
   // ---- Refresh a single source ----
   const refreshSource = React.useCallback(
-    async (sourceId: string) => {
+    async (sourceId: string, poll = false) => {
       const source = sourcesRef.current?.find((s) => s.id === sourceId)
       if (!source) return
-      await fetchSources([source])
+      await fetchSources([source], poll)
     },
     [fetchSources]
   )
@@ -1335,7 +1347,7 @@ function useSurfaceData(
     for (const source of dataSources) {
       if (source.refreshInterval && source.refreshInterval > 0) {
         const interval = setInterval(() => {
-          void refreshSource(source.id)
+          void refreshSource(source.id, true)
         }, source.refreshInterval)
         intervals.push(interval)
       }
@@ -1894,6 +1906,10 @@ function DataBoundInner({
           new CustomEvent('pw-write-failed', { detail: { sourceId: action.sourceId, op: action.op, reason: writeFailureReason(result.error), detail, retry: () => void runWriteRef.current?.(action) } })
         )
       }
+      // `onError`, the mirror of `onSuccess`: page actions run in order once
+      // the write has failed, after its status keys are written. No `write`
+      // or `auth:*` among them; read with the rest of the action, at the click.
+      for (const next of (action.onError ?? []).filter((n) => n.type !== 'write' && !isAuthAction(n))) dispatchRef.current?.(next)
       return { ok: false, reason: writeFailureReason(result.error), fields: writeFailureFields(result.error), detail }
     },
     [writeRecord, setStateValue, fetchAllSources]
@@ -2109,17 +2125,19 @@ function DataBoundInner({
         const payload = event.payload as Record<string, unknown> | undefined
         const action = payload?.action
 
-        // One action, or a list run in order (like a block's `action` prop).
-        // A value that is no action, or a list holding one that is not, is
-        // said once in the console instead of vanishing.
-        // (A string is a form's submit address, not an action.)
+        // One action, or a list run in order (like a block's `action` prop):
+        // a write in it is awaited, and the list stops at the first write
+        // that fails (runActionsInOrder). A value that is no action, or a
+        // list holding one that is not, is said once in the console instead
+        // of vanishing. (A string is a form's submit address, not an action.)
         if (typeof action === 'object' && action !== null) {
           const named = blockActionsOf(action)
           const count = Array.isArray(action) ? action.length : 1
           if (named.length < count) {
             console.warn(`[surface] block "${event.blockId}" sent a payload.action that is not a surface action (or a list of them); ${count - named.length} of ${count} ignored`)
           }
-          for (const each of named) dispatchAction(each, eventValues(event))
+          const values = eventValues(event)
+          void runActionsInOrder(named, (each) => dispatchAction(each, values))
         }
 
         const fired = event.type
@@ -2133,7 +2151,7 @@ function DataBoundInner({
         // its own row's values.
         const source = findResolvedBlock(resolvedBlocks, event.blockId)
         if (fired === 'block:click') {
-          blockActionsOf(appliedBlockAction(source, descriptors)).forEach((a) => dispatchAction(a))
+          void runActionsInOrder(blockActionsOf(appliedBlockAction(source, descriptors)), (a) => dispatchAction(a))
         }
 
         // Execute stored behaviors whose trigger matches this canonical event.
@@ -2141,7 +2159,14 @@ function DataBoundInner({
           for (const b of behaviors) {
             if (canonicalizeEventType(b.event) !== fired) continue
             if (b.targetBlockId && !behaviorTargets(b.targetBlockId, event.blockId)) continue
-            for (const action of b.actions) dispatchAction(resolveBehaviorAction(action, rowScopeOf(source)), eventValues(event))
+            // Each resolved at the event, as the page is then; run in order,
+            // a write awaited and the first failed write ending the list.
+            const row = rowScopeOf(source)
+            const values = eventValues(event)
+            void runActionsInOrder(
+              b.actions.map((action) => resolveBehaviorAction(action, row)),
+              (action) => dispatchAction(action, values)
+            )
           }
         }
       }

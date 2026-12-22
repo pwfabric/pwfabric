@@ -39,3 +39,40 @@ export function executeSurfaceAction(e: ActionEffects, action: SurfaceAction, va
   }
   return undefined
 }
+
+/**
+ * AN ACTION LIST WAITS FOR ITS WRITES. The actions run in order; a `write` is
+ * awaited before the next action starts, and the list stops at the first
+ * write that fails (its outcome is not `{ ok: true }`, or it threw). Until the
+ * first write every action runs at once, in the same tick, so a list without
+ * a write runs exactly as before. `dispatch` runs one action and returns what
+ * `executeSurfaceAction` returned (a write's promise of its outcome).
+ *
+ * The second write of a list used to start before the first had answered,
+ * and ran even when the first had been refused.
+ */
+export function runActionsInOrder(
+  actions: readonly SurfaceAction[],
+  dispatch: (action: SurfaceAction) => unknown
+): Promise<void> | undefined {
+  for (let i = 0; i < actions.length; i++) {
+    const action = actions[i] as SurfaceAction
+    const ran = dispatch(action)
+    if (action.type !== 'write') continue
+    const rest = actions.slice(i + 1)
+    return Promise.resolve(ran).then(
+      (outcome) => {
+        if (!writeSucceeded(outcome)) return undefined
+        return runActionsInOrder(rest, dispatch)
+      },
+      (err: unknown) => {
+        console.warn(`[surface] write to "${action.sourceId}" failed: ${err instanceof Error ? err.message : String(err)}; the actions after it were not run`)
+      }
+    )
+  }
+  return undefined
+}
+
+function writeSucceeded(outcome: unknown): boolean {
+  return typeof outcome === 'object' && outcome !== null && (outcome as { ok?: unknown }).ok === true
+}

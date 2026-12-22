@@ -442,6 +442,9 @@ export const surfaceActionSchema = z.discriminatedUnion('type', [
     // Run in order once the write has succeeded (after the refetch), never
     // after a failed one: empty the basket, go to the thank-you page.
     onSuccess: z.array(pageActionSchema).optional(),
+    // Run in order once the write has failed (after its status keys), never
+    // after a success: open the help panel, say so in a toast.
+    onError: z.array(pageActionSchema).optional(),
   }),
   /**
    * Run an ACTION of a capability module (5.0, contracts capability-module):

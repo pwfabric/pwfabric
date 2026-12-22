@@ -39,8 +39,18 @@ export interface FormEntityBridgeConfig {
    * If omitted, form values are passed as-is.
    */
   mapping?: (values: Record<string, unknown>) => Record<string, unknown>
-  /** Called when entity creation fails. */
-  onError?: (error: EntityOperationError) => void
+  /**
+   * Page actions run in order once the write has FAILED, after the status
+   * keys (data-protocol §4.4) — the mirror of `onSuccess`: show the help,
+   * move a wizard back a step. Each is resolved at that moment against the
+   * page scope (there is no `result`); why it failed is in the status keys
+   * (`reason`, `fields`, `detail`). A `write` or an `auth:*` action among
+   * them is not run.
+   *
+   * A host that attaches the bridge itself may give a function instead: it
+   * is called with the error.
+   */
+  onError?: readonly { readonly type: string; readonly [k: string]: unknown }[] | ((error: EntityOperationError) => void)
   /**
    * Optional path to navigate to after success.
    * Uses window.location.assign (client-side only).
@@ -143,8 +153,9 @@ export function attachFormEntityBridge(
   /**
    * Resolves one `onSuccess` action the same way: the page scope as bound
    * after the write, plus `result`. Without it the action runs as written.
+   * An `onError` action is resolved by it too, without a `result`.
    */
-  resolveAction?: <A extends { readonly type: string }>(action: A, result: Record<string, unknown>) => A
+  resolveAction?: <A extends { readonly type: string }>(action: A, result?: Record<string, unknown>) => A
 ): () => void {
   // Drive a surface-state boolean via setState on the bus → handleEvent
   // (DataBoundInner) applies it. Lets the UI reflect the REAL create lifecycle.
@@ -157,6 +168,27 @@ export function attachFormEntityBridge(
       payload: { action: { type: 'setState', key, value } },
       timestamp: Date.now(),
     })
+  }
+
+  // `onSuccess` / `onError`: each action resolved now, then handed to the
+  // page in order; a `write` or an `auth:*` action is not run.
+  const runPageActions = (
+    surfaceId: string,
+    blockId: string | undefined,
+    declared: readonly { readonly type: string; readonly [k: string]: unknown }[] | undefined,
+    result?: Record<string, unknown>
+  ): void => {
+    for (const each of declared ?? []) {
+      if (each.type === 'write' || each.type.startsWith('auth:')) continue
+      const action = resolveAction ? resolveAction(each, result) : each
+      bus.emit({
+        type: 'capability:form-status',
+        surfaceId,
+        ...(blockId ? { blockId } : {}),
+        payload: { action },
+        timestamp: Date.now(),
+      })
+    }
   }
 
   return bus.on('form:submit', async (descriptor) => {
@@ -207,17 +239,7 @@ export function attachFormEntityBridge(
       // The record the write returned, with its id: `result` to onSuccess
       // and to successRedirect.
       const written = { ...((result.data ?? {}) as Record<string, unknown>), id: result.id }
-      for (const declared of config.onSuccess ?? []) {
-        if (declared.type === 'write' || declared.type.startsWith('auth:')) continue
-        const action = resolveAction ? resolveAction(declared, written) : declared
-        bus.emit({
-          type: 'capability:form-status',
-          surfaceId: descriptor.surfaceId,
-          ...(descriptor.blockId ? { blockId: descriptor.blockId } : {}),
-          payload: { action },
-          timestamp: Date.now(),
-        })
-      }
+      runPageActions(descriptor.surfaceId, descriptor.blockId, config.onSuccess, written)
       if (config.successRedirect) {
         const target = resolveRedirect ? resolveRedirect(config.successRedirect, written) : config.successRedirect
         // Client-side navigation — safe to call in browser context. A target
@@ -227,12 +249,14 @@ export function attachFormEntityBridge(
         }
       }
     } else {
-      config.onError?.(result.error)
+      if (typeof config.onError === 'function') config.onError(result.error)
       // Failure is bound to the API result: why, which fields, and the detail.
       if (sk?.error) setState(descriptor.surfaceId, descriptor.blockId, sk.error, true)
       if (sk?.reason) setState(descriptor.surfaceId, descriptor.blockId, sk.reason, writeFailureReason(result.error))
       if (sk?.fields) setState(descriptor.surfaceId, descriptor.blockId, sk.fields, writeFailureFields(result.error))
       if (sk?.detail) setState(descriptor.surfaceId, descriptor.blockId, sk.detail, writeFailureDetail(result.error))
+      // Then `onError`, the mirror of `onSuccess`.
+      if (Array.isArray(config.onError)) runPageActions(descriptor.surfaceId, descriptor.blockId, config.onError)
     }
   })
 }

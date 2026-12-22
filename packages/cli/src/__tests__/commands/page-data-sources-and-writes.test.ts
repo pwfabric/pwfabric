@@ -41,6 +41,16 @@ describe('ON_SUCCESS_NOT_RUN', () => {
     const all = issues.map((i) => i.message).join('\n')
     for (const part of ['form binding of "order" names a "write"', 'form binding of "order" names a "auth:signOut"', 'block "buy"', '"pay.start" (block "pay") names a "capability"', 'a behavior']) expect(all).toContain(part)
   })
+  it('finds it in an onError too (5.3): a write there is not run either', () => {
+    const issues = checkPageData(
+      page({
+        blocks: [{ id: 'save', type: 'button', props: { action: { type: 'write', sourceId: 'orders', op: 'create', onError: [{ type: 'setState', key: 'failed', value: true }, write([])] } } }],
+        capabilities: [{ capability: 'platform/entities', config: { formBindings: [{ formId: 'order', sourceId: 'orders', onError: [{ type: 'auth:signOut' }] }] } }],
+      })
+    )
+    expect(issues.map((i) => i.code)).toEqual(['ON_SUCCESS_NOT_RUN', 'ON_SUCCESS_NOT_RUN'])
+    expect(issues.map((i) => i.message).join('\n')).toContain('the onError of the form binding of "order" names a "auth:signOut"')
+  })
   it('says nothing of the actions that run', () => {
     expect(checkPageData(page({ blocks: [{ id: 'b', type: 'button', props: { action: write([{ type: 'navigate', url: '/thanks' }, { type: 'refreshAll' }]) } }] }))).toEqual([])
   })

@@ -297,6 +297,14 @@ export interface WriteAction {
    * is read with the rest of the action, at the click.
    */
   readonly onSuccess?: readonly SurfaceAction[]
+  /**
+   * Page actions run in order once the write has FAILED (after its status
+   * keys are written), never after a successful one — no `write` or `auth:*`
+   * among them. Read with the rest of the action, at the click; why it
+   * failed is in `statusKeys.reason` / `fields` / `detail`. In an action
+   * list, a failed write also ends the list: the actions after it do not run.
+   */
+  readonly onError?: readonly SurfaceAction[]
 }
 
 /** Run an action of a capability module (5.0; see the contracts schema, `capability`). */

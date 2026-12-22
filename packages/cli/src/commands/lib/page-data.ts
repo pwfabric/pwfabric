@@ -140,7 +140,7 @@ export function checkOnSuccess(page: PageForData): PackIssue[] {
   const receipt = page.drawn
   if (!isRec(receipt)) return []
   const issues: PackIssue[] = []
-  const judge = (actions: unknown, owner: string, capability: boolean): void => {
+  const judge = (actions: unknown, owner: string, capability: boolean, hook: 'onSuccess' | 'onError' = 'onSuccess'): void => {
     for (const action of Array.isArray(actions) ? actions : []) {
       const type = isRec(action) && typeof action['type'] === 'string' ? action['type'] : ''
       if (type !== 'write' && !type.startsWith('auth:') && !(capability && type === 'capability')) continue
@@ -149,19 +149,24 @@ export function checkOnSuccess(page: PageForData): PackIssue[] {
         code: ON_SUCCESS_NOT_RUN,
         path: page.path,
         message:
-          `the onSuccess of ${owner} names a "${type}" action, which is not run there, so nothing happens. ` +
+          `the ${hook} of ${owner} names a "${type}" action, which is not run there, so nothing happens. ` +
           (type === 'write' ? 'Write one record: put what belongs together in it, or let the visitor fire the second write' : 'Let the visitor fire it, from a block of its own'),
       })
     }
   }
   for (const config of configsOf(receipt, 'entities')) {
-    for (const b of Array.isArray(config['formBindings']) ? config['formBindings'] : []) if (isRec(b)) judge(b['onSuccess'], `the form binding of "${String(b['formId'] ?? '')}"`, false)
+    for (const b of Array.isArray(config['formBindings']) ? config['formBindings'] : []) {
+      if (!isRec(b)) continue
+      judge(b['onSuccess'], `the form binding of "${String(b['formId'] ?? '')}"`, false)
+      judge(b['onError'], `the form binding of "${String(b['formId'] ?? '')}"`, false, 'onError')
+    }
   }
   const visit = (value: unknown, at: string): void => {
     if (Array.isArray(value)) return value.forEach((v) => visit(v, at))
     if (!isRec(value)) return
     const here = typeof value['id'] === 'string' && typeof value['type'] === 'string' && isRec(value['props']) ? `block "${value['id']}"` : at
     if (value['type'] === 'write') judge(value['onSuccess'], `the write to "${String(value['sourceId'] ?? '')}" (${here})`, false)
+    if (value['type'] === 'write') judge(value['onError'], `the write to "${String(value['sourceId'] ?? '')}" (${here})`, false, 'onError')
     if (value['type'] === 'capability' && typeof value['action'] === 'string') judge(value['onSuccess'], `the action "${String(value['capability'] ?? '')}.${value['action']}" (${here})`, true)
     for (const v of Object.values(value)) visit(v, here)
   }
