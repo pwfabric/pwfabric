@@ -461,7 +461,7 @@ export const AppRailBlock: BlockComponent = ({ props, block, context }) => {
         inert={inert}
         block={block}
       />
-        <div id={block.id} data-block-id={block.id} data-block-type="app-rail" data-pw-shape="side-rail" style={outerStyle}>
+        <div id={block.id} data-block-id={block.id} data-block-type="app-rail" data-pw-print="hide" data-pw-shape="side-rail" style={outerStyle}>
           <style>{PRESS_CSS + RAIL_LABEL_CSS}</style>
           <nav
             aria-label={ariaLabel}

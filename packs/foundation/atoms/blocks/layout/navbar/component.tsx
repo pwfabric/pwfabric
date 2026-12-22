@@ -1349,7 +1349,7 @@ export const NavbarBlock: BlockComponent = ({ props, block, context, children })
       data-pw-nav-look={look}
       lang={lang}
       style={{ ...navStyle, ...block.style }}
-      data-block-type="navbar"
+      data-block-type="navbar" data-pw-print="hide"
     >
       {stickyOffsetCss}
       {skipTo && skipLabel && (

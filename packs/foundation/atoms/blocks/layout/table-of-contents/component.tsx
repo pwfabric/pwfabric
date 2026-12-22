@@ -169,7 +169,7 @@ export const TableOfContentsBlock: BlockComponent = ({ props, block, context }) 
     <nav
       id={block.id}
       data-block-id={block.id}
-      data-block-type="table-of-contents"
+      data-block-type="table-of-contents" data-pw-print="hide"
       data-pw-toc=""
       aria-labelledby={title ? titleId : undefined}
       style={{ display: 'flex', flexDirection: 'column', gap: 'var(--pw-table-of-contents-row-gap, 8px)', minWidth: 0, ...block.style }}

@@ -346,7 +346,7 @@ export const SidebarBlock: BlockComponent = ({ props, block, context }) => {
     <nav
       id={block.id}
       data-block-id={block.id}
-      data-block-type="sidebar"
+      data-block-type="sidebar" data-pw-print="hide"
       {...name}
       style={{ display: 'flex', flexDirection: 'column', gap: '8px', minWidth: 0, ...block.style }}
     >

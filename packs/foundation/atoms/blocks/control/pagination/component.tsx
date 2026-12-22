@@ -145,7 +145,7 @@ export const PaginationBlock: BlockComponent = ({ props, block }) => {
     <nav
       id={block.id}
       data-block-id={block.id}
-      data-block-type="pagination"
+      data-block-type="pagination" data-pw-print="hide"
       aria-label={messageOf(appWords, 'ui.pagination.label', '')}
       data-pw-pagination=""
       style={{ display: 'flex', alignItems: 'center', flexWrap: 'wrap' , ...block.style }}

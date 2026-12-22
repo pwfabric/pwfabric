@@ -1,7 +1,7 @@
 {
   "id": "control.theme-toggle",
   "kind": "block",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "category": "control",
   "name": "theme-toggle",
   "state": "stable",
@@ -23,7 +23,7 @@
       "Writing the choice into state or a form: the host keeps it",
       "variant select: kept only so older apps validate, it draws the icon button; leave variant unset in a bar"
     ],
-    "implementation": "DEFAULT (variant icon): ONE ICON BUTTON, 36px square, 44px on a phone or touch screen, so it fits a 390px navbar beside the brand and the menu button at every width. Its icon is the current choice (sun, moon, screen); a press moves to the next (Light → Dark → System → Light; Light ↔ Dark with showSystem: false). Its accessible name and tooltip are the app's words, \"{ui.colorScheme}: {current choice}\" (ui.colorScheme, ui.colorScheme.light / .dark / .system). variant segmented: a group of radios side by side, for a settings page where the words help; showLabels: false draws icons only, and up to 640px the segments are icons anyway. variant select is no longer a list: it draws the icon button, and exists only so apps that set it still validate. It reads context.colorScheme and calls context.setColorScheme; the host stores the choice and applies it before the first paint. The first frame and the hydrating render say \"system\", so the first render never depends on the stored choice. In the editor it shows the current scheme and does not switch."
+    "implementation": "DEFAULT (variant icon): ONE ICON BUTTON, 36px square, 44px on a phone or touch screen, so it fits a 390px navbar beside the brand and the menu button at every width. Its icon is the current choice (sun, moon, screen); a press moves to the next (Light → Dark → System → Light; Light ↔ Dark with showSystem: false). Its accessible name and tooltip are the app's words, \"{ui.colorScheme}: {current choice}\" (ui.colorScheme, ui.colorScheme.light / .dark / .system). variant segmented: a group of radios side by side, for a settings page where the words help; showLabels: false draws icons only, and up to 640px the segments are icons anyway. variant select is no longer a list: it draws the icon button, and exists only so apps that set it still validate. It reads context.colorScheme and calls context.setColorScheme; the host stores the choice and applies it before the first paint. The first frame and the hydrating render say \"system\", so the first render never depends on the stored choice. In the editor it shows the current scheme and does not switch.\nPRINT: the block is app chrome and carries data-pw-print=\"hide\"; the build's print rules leave it off paper."
   },
   "definition": {
     "props": [

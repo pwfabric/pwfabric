@@ -1,7 +1,7 @@
 {
   "id": "control.pagination",
   "kind": "block",
-  "version": "1.1.0",
+  "version": "1.1.1",
   "category": "control",
   "name": "pagination",
   "state": "stable",
@@ -22,7 +22,7 @@
       "Stepper-style wizard — one form per step, with a progress line or badges for the steps",
       "Use on collections of fewer than ~20 items"
     ],
-    "implementation": "Further use cases:\n- Blog or article archive listing"
+    "implementation": "Further use cases:\n- Blog or article archive listing\nPRINT: the block is app chrome and carries data-pw-print=\"hide\"; the build's print rules leave it off paper."
   },
   "definition": {
     "props": [

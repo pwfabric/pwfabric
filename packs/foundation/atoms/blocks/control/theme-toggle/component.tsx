@@ -137,7 +137,7 @@ export const ThemeToggleBlock: BlockComponent = ({ props, block, context }) => {
           type="button"
           id={block.id}
           data-block-id={block.id}
-          data-block-type="theme-toggle"
+          data-block-type="theme-toggle" data-pw-print="hide"
           data-pw-scheme-cycle=""
           data-pw-scheme={current}
           data-pw-press=""
@@ -174,7 +174,7 @@ export const ThemeToggleBlock: BlockComponent = ({ props, block, context }) => {
     <fieldset
       id={block.id}
       data-block-id={block.id}
-      data-block-type="theme-toggle"
+      data-block-type="theme-toggle" data-pw-print="hide"
       style={{
         display: 'inline-flex',
         alignItems: 'stretch',
