@@ -379,3 +379,13 @@ describe('the printed page', () => {
     expect(print).toMatch(/\[data-pw-print="hide"\]\s*\{\s*display:\s*none !important/)
   })
 })
+
+describe('the base font size is applied once', () => {
+  it('html takes the base size and body inherits it, so a rem base is not applied twice', () => {
+    const css = buildThemeCss({ theme: { typography: { baseFontSize: '1.125rem' } } })
+    expect(css).toMatch(/html, body \{[^}]*font-size: var\(--pw-font-size-base, 16px\)/)
+    expect(css).toMatch(/\nbody \{[^}]*font-size: 100%;/)
+    // the body rule comes after the shared one, so it wins for body
+    expect(css.indexOf('\nbody {')).toBeGreaterThan(css.indexOf('html, body {'))
+  })
+})

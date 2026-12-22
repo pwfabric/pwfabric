@@ -438,6 +438,11 @@ html, body {
   color: var(--pw-color-text, #1e293b);
   background: var(--pw-color-background, #ffffff);
 }
+body {
+  /* The base size is set once, on html: a rem base (1.125rem) on both was
+     applied twice (body measured against html: 20.25px for 18px). */
+  font-size: 100%;
+}
 h1, h2, h3, h4, h5, h6 {
   font-family: var(--pw-font-family-heading, inherit);
 }
