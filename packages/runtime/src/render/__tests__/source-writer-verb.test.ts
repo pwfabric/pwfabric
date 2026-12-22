@@ -116,4 +116,8 @@ describe('one condition for a record id (recordIdText), shared by the page and t
     for (const good of ['café', 'items/7', 'a%20b', "it's", 'v1@x:2']) expect(writePathProblem(good), good).toBeUndefined()
     for (const bad of ['a<b', 'a"b', 'a b', 'a%zz', 'a%2', 'a`b', 'a{b}']) expect(writePathProblem(bad), bad).toBeDefined()
   })
+  it('each segment is checked decoded: an encoded separator, backslash, control character, dot segment or second encoding is refused', () => {
+    for (const bad of ['..%2f..%2fadmin', '..%5cadmin', 'a%00b', '%252e%252e', 'a%2Fb', '%2e%2e', '%2E', 'x/%20', 'a%0ab']) expect(writePathProblem(bad), bad).toBeDefined()
+    for (const good of ['a%20b', 'caf%C3%A9', 'items/7']) expect(writePathProblem(good), good).toBeUndefined()
+  })
 })

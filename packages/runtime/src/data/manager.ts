@@ -233,7 +233,20 @@ export function writePathProblem(path: unknown): string | undefined {
   // An allowlist of what a segment may hold (RFC 3986 pchar, letters of any
   // language, and percent-encodings that are whole): anything else is refused.
   if (!parts.every((seg) => /^(?:[\p{L}\p{N}\-._~!$&'()*+,;=:@]|%[0-9A-Fa-f]{2})+$/u.test(seg))) return 'one of its segments holds a character a path may not'
-  if (parts.some((s) => { const d = s.toLowerCase().replace(/%2e/g, '.'); return d === '.' || d === '..' })) return "it climbs out of the source's address"
+  // Each segment as the server will read it: decoded once. A segment that does
+  // not decode, or decodes to a separator, a backslash, a control character,
+  // a `%` (double encoding), or `.` / `..`, is refused.
+  for (const seg of parts) {
+    let d: string
+    try {
+      d = decodeURIComponent(seg)
+    } catch {
+      return 'one of its segments is not a whole percent-encoding'
+    }
+    // eslint-disable-next-line no-control-regex
+    if (/[/\\%\u0000-\u001f\u007f]/.test(d)) return 'one of its segments decodes to a separator, a control character or another encoding'
+    if (d.trim() === '' || d === '.' || d === '..') return "it climbs out of the source's address"
+  }
   return undefined
 }
 
