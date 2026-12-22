@@ -41,6 +41,12 @@ export interface ModalProps {
   readonly closeOnOverlayClick: boolean
   readonly closeOnEscape: boolean
   readonly showCloseButton: boolean
+  /**
+   * Whether the modal draws its own button: "button" (default; its label is
+   * triggerLabel, else the title) or "none" (opened by the page only: a bound
+   * `open`, `openOnQuery`, `defaultOpen`, or an action writing the state key).
+   */
+  readonly trigger?: 'button' | 'none'
   /** Look of the built-in trigger button — the same variants as control.button. */
   readonly triggerVariant: 'primary' | 'secondary' | 'accent' | 'outline' | 'ghost' | 'destructive'
   /**
@@ -135,8 +141,12 @@ export const ModalBlock: BlockComponent = ({ props, children, block, context }) 
   const title = typeof p.title === 'string' && p.title ? p.title : undefined
   // A modal opened from state (a bound `open`) is opened by a button elsewhere,
   // so its title does not also become a trigger — only an explicit triggerLabel.
+  // `trigger: "none"`: the page opens it (a bound `open`, openOnQuery, an
+  // action writing the state key), and it draws no button of its own.
   const triggerLabel =
-    typeof p.triggerLabel === 'string' && p.triggerLabel ? p.triggerLabel : boundOpen === undefined ? title : undefined
+    p.trigger === 'none'
+      ? undefined
+      : typeof p.triggerLabel === 'string' && p.triggerLabel ? p.triggerLabel : boundOpen === undefined ? title : undefined
   const dialogRef = React.useRef<HTMLDivElement | null>(null)
   const returnFocusRef = React.useRef<HTMLElement | null>(null)
   const size = p.size
