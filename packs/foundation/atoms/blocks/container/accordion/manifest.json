@@ -1,7 +1,7 @@
 {
   "id": "container.accordion",
   "kind": "block",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "category": "container",
   "name": "accordion",
   "state": "stable",
@@ -10,25 +10,31 @@
     "useCases": [
       "FAQ list",
       "Settings sections that hide rare options",
-      "Mobile navigation collapse"
+      "Mobile navigation collapse",
+      "FAQ whose answers are kept as HTML (lists, links, bold): contentFormat \"html\"",
+      "Policy or reading list with a status per item (\"Read\", \"Updated\")"
     ],
     "composesWith": [
       "layout.section",
       "layout.container",
-      "container.card"
+      "container.card",
+      "text.prose",
+      "data.table"
     ],
     "antiPatterns": [
       "Top-level page navigation — use layout.navbar",
       "Single collapsible block — show the content plainly instead",
-      "Carousel of slides — an accordion folds its panels, it does not page through them"
+      "Carousel of slides — an accordion folds its panels, it does not page through them",
+      "A whole article as one item's HTML — use text.prose with a table-of-contents",
+      "A status chip as the only sign of a required step — say it in the item's text too"
     ],
-    "implementation": "Further use cases:\n- Long product spec breakdown"
+    "implementation": "Further use cases:\n- Long product spec breakdown\n\nRich bodies: contentFormat \"html\" draws each item's content through the prose sanitizer (scripts, handlers and unsafe links removed; links written by the app's router). Children fill the items' bodies in order, after any content: the first child is the first item's body, as tabs' children fill its panels. status / statusTone (neutral, info, success, warning, error) draw a short chip beside the title; the button's name stays the title's plus the status text."
   },
   "definition": {
     "props": [
       {
         "name": "items",
-        "type": "[{id, title, content, disabled}]",
+        "type": "[{id, title, content?, disabled?, status?, statusTone?}]",
         "jsonSchema": {
           "type": "array",
           "items": {
@@ -45,17 +51,30 @@
               },
               "disabled": {
                 "type": "boolean"
+              },
+              "status": {
+                "type": "string"
+              },
+              "statusTone": {
+                "type": "string",
+                "enum": [
+                  "neutral",
+                  "info",
+                  "success",
+                  "warning",
+                  "error"
+                ]
               }
             },
             "required": [
               "id",
-              "title",
-              "content"
+              "title"
             ]
           }
         },
         "bindable": true,
-        "default": []
+        "default": [],
+        "description": "The items, in order. content is the body (text, or HTML with contentFormat \"html\"); it may be left out when a child fills the body. status is a short chip beside the title, toned by statusTone (default neutral)."
       },
       {
         "name": "allowMultiple",
@@ -100,14 +119,29 @@
         },
         "bindable": false,
         "default": "default"
+      },
+      {
+        "name": "contentFormat",
+        "type": "\"text\" | \"html\"",
+        "description": "How each item's content is read: as text (default), or as HTML drawn through the same sanitizer as prose (lists, links, emphasis, tables kept; scripts and handlers removed).",
+        "jsonSchema": {
+          "type": "string",
+          "enum": [
+            "text",
+            "html"
+          ]
+        },
+        "bindable": false,
+        "default": "text"
       }
     ],
     "defaultProps": {
       "items": [],
       "allowMultiple": false,
-      "variant": "default"
+      "variant": "default",
+      "contentFormat": "text"
     },
-    "canHaveChildren": false,
+    "canHaveChildren": true,
     "icon": "▾",
     "traits": []
   },
