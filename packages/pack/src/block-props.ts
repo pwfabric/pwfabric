@@ -43,6 +43,9 @@ export const BLOCK_PROP_UNKNOWN = 'BLOCK_PROP_UNKNOWN'
 export const BLOCK_PROP_ENUM = 'BLOCK_PROP_ENUM'
 /** A value's JSON type is not one the prop's `jsonSchema` accepts. */
 export const BLOCK_PROP_TYPE = 'BLOCK_PROP_TYPE'
+/** `order` or `display: none` in a block's style, which act inside the wrapper: use layout.order / layout.hideOn. A warning. */
+export const BLOCK_STYLE_USE_LAYOUT = 'BLOCK_STYLE_USE_LAYOUT'
+
 /** A member a block node does not have (receipt §2): carried, read by nothing. A warning. */
 export const BLOCK_KEY_UNKNOWN = 'BLOCK_KEY_UNKNOWN'
 
@@ -591,6 +594,21 @@ export function checkReceiptBlockProps(receipt: unknown, catalog: BlockPropsCata
           path,
           message: `${at} (${node['type'] as string}${id}) has "${key}", which a block node does not have (receipt §2: ${[...BLOCK_NODE_MEMBERS].join(', ')}); nothing reads it${near ? `; did you mean "${near}"?` : ''}. A behaviour goes in the page's capabilities, an action in props`,
         })
+      }
+    }
+    // `order` and `display: none` in a block's style land on the block, inside
+    // the wrapper its container lays out: the order has no effect and a hidden
+    // block leaves its wrapper (and the container's gap). `layout.order` and
+    // `layout.hideOn` act on the wrapper.
+    if (isRecord(node['style'])) {
+      const st = node['style'] as Record<string, unknown>
+      const hides = (v: unknown): boolean => v === 'none' || (isRecord(v) && Object.values(v).includes('none'))
+      const id = typeof node['id'] === 'string' && node['id'] ? ` "${node['id']}"` : ''
+      if (st['order'] !== undefined) {
+        issues.push({ severity: 'warning', code: BLOCK_STYLE_USE_LAYOUT, path, message: `${at} (${String(node['type'])}${id}) sets style.order; it applies to the block inside its wrapper, so the container does not reorder it. Use layout.order (per breakpoint) instead` })
+      }
+      if (hides(st['display'])) {
+        issues.push({ severity: 'warning', code: BLOCK_STYLE_USE_LAYOUT, path, message: `${at} (${String(node['type'])}${id}) hides itself with style.display "none"; its wrapper stays and the container keeps its gap. Use layout.hideOn (breakpoints) or visibleWhen instead` })
       }
     }
     // A block's `style` is written as it stands: a `{{…}}` in it is not

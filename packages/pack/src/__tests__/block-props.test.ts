@@ -430,3 +430,16 @@ describe('BLOCK_KEY_UNKNOWN: a member a block node does not have', () => {
     expect(run({ id: 'b', type: 'button', props: { label: 'Go' }, style: { color: 'red' }, layout: { hideOn: ['xs'] }, visibleWhen: '{{x}}', chrome: true, states: { hover: { color: 'blue' } } })).toEqual([])
   })
 })
+
+describe('BLOCK_STYLE_USE_LAYOUT: order and display none belong to layout', () => {
+  const catalog: BlockPropsCatalog = new Map([['text', { atomId: 'text.text', props: [{ name: 'content' }] }]])
+  const run = (block: Record<string, unknown>) => checkReceiptBlockProps({ blocks: [block] }, catalog, 'p').map((i) => i.code)
+  it('warns of style.order and of style.display none (flat or per breakpoint)', () => {
+    expect(run({ id: 't', type: 'text', style: { order: { xs: -1 } } })).toEqual(['BLOCK_STYLE_USE_LAYOUT'])
+    expect(run({ id: 't', type: 'text', style: { display: { xs: 'none', md: 'block' } } })).toEqual(['BLOCK_STYLE_USE_LAYOUT'])
+    expect(run({ id: 't', type: 'text', style: { display: 'none' } })).toEqual(['BLOCK_STYLE_USE_LAYOUT'])
+  })
+  it('another display and layout.order say nothing (positive control)', () => {
+    expect(run({ id: 't', type: 'text', style: { display: 'flex' }, layout: { order: { xs: -1 } } })).toEqual([])
+  })
+})

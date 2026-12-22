@@ -101,6 +101,7 @@ export {
   BLOCK_PROP_BINDING_SOURCE,
   BLOCK_STYLE_EXPRESSION,
   BLOCK_KEY_UNKNOWN,
+  BLOCK_STYLE_USE_LAYOUT,
   blockPropDescriptors,
   blockPropsCatalog,
   blockTypeNames,
