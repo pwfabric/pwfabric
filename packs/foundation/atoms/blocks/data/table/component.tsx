@@ -300,6 +300,25 @@ function inAppPath(v: unknown): string | undefined {
     return undefined
   }
   if (parsed.origin !== 'http://app.invalid') return undefined
+  // Every segment of the parsed path, decoded once, is a plain name: never a
+  // separator, a backslash, a path parameter (`;`), a control character, a
+  // second encoding, padding, `.` or `..`, and never empty except at the end.
+  const segs = parsed.pathname.split('/').slice(1)
+  for (let i = 0; i < segs.length; i++) {
+    const seg = segs[i]!
+    if (seg === '') {
+      if (i === segs.length - 1) continue
+      return undefined
+    }
+    let d: string
+    try {
+      d = decodeURIComponent(seg)
+    } catch {
+      return undefined
+    }
+    // eslint-disable-next-line no-control-regex
+    if (/[/\\%;\u0000-\u001f\u007f]/.test(d) || d !== d.trim() || d === '.' || d === '..') return undefined
+  }
   const out = parsed.pathname + parsed.search + parsed.hash
   if (!out.startsWith('/') || out.startsWith('//')) return undefined
   const safe = safeHref(out)

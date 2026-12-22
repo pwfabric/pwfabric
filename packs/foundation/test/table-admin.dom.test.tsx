@@ -439,7 +439,7 @@ describe('table security: row actions, addresses, selection, filters', () => {
 
   it('a whole-value address is normalised before it is checked', () => {
     const jump = [{ id: 'jump', label: 'Jump', action: { type: 'navigate', url: '{link}' } }]
-    const bad = ['/\t/evil.com', '/\x09/evil.com', '/%2e%2e/admin', '/%2E%2E%2Fadmin', '\\\\evil.com', '/\\evil.com', '/ok\n/x', '/%2fevil.com', '/%5cevil.com']
+    const bad = ['/\t/evil.com', '/\x09/evil.com', '/%2e%2e/admin', '/%2E%2E%2Fadmin', '\\\\evil.com', '/\\evil.com', '/ok\n/x', '/%2fevil.com', '/%5cevil.com', '/..;/admin', '/..%3B/admin', '/..%20/admin', '/a/%00b', '/a//b', '/%252e%252e/x']
     const rows = [...bad.map((link, i) => ({ id: i + 1, name: `R${i}`, link: link.replace('\\t', '\t').replace('\\x09', '\x09').replace('\\n', '\n') })), { id: 99, name: 'Good', link: '/orders/7' }]
     const t = setup({ columns: cols, data: rows, rowActions: jump })
     for (const b of screen.getAllByRole('button', { name: /^Jump/ })) fireEvent.click(b)
