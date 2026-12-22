@@ -199,6 +199,9 @@ describe('embed.js, the visitor bundle', () => {
     // 5.3.0 with the data fixes: 179,167 bytes — an action list that waits for
     // its writes and onError, polls that keep rows, a source that reads one
     // record by id (recordId).
-    expect(gzipSync(code, { level: 9 }).length).toBeLessThan(180_000)
+    // 5.3.0 with the write-path checks: 180,011 bytes — one record-id and one
+    // write-path condition shared by the page and the request (decoded,
+    // allowlisted segments), the held-record and retry guards.
+    expect(gzipSync(code, { level: 9 }).length).toBeLessThan(181_000)
   })
 })
