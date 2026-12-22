@@ -3,6 +3,7 @@
 ## Unreleased
 
 - A block colour a theme sets only in its light palette (`surfaceLow`, `heading`, any camelCase name beyond the named ones) has a dark value: its lightness is moved onto the dark ground, keeping its place between the ground and the text, with its hue. Under a `darkTheme` that states its own `background` it was written `initial`, so every block fell back to its own default in dark mode; without one, the light value was kept (a pale patch on the dark page). A value that is not a hex colour is kept as written; a colour the dark palette sets wins.
+- Added: a prop descriptor may state `bindableFrom`, the roots a binding in the prop may read (`["state"]`; `[]` for helpers and literals only), with `expressionRoots` and `rootsOutside` to read them, and the finding `BLOCK_PROP_BINDING_SOURCE` (6108). For a prop whose value the block acts on, so data read from a source cannot make the app run an action.
 
 ## 5.2.0
 

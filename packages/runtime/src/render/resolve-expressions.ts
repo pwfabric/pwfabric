@@ -16,7 +16,7 @@
  */
 
 import type { Block } from '@pwfabric/core'
-import type { DynamicBlockDescriptor } from '@pwfabric/contracts'
+import { rootsOutside, type DynamicBlockDescriptor } from '@pwfabric/contracts'
 import { BREAKPOINT_ORDER } from '@pwfabric/core'
 import { evaluate, interpolate, createExpressionContext } from '../surface/expression.js'
 import type { ExpressionContext } from '../surface/expression.js'
@@ -29,6 +29,7 @@ import { isExpressionLink, isLinkMember, safeDataLink, type LinkHref } from './l
 type ResolveContext = ExpressionContext & {
   readonly linkHref?: LinkHref
   readonly literalProps?: LiteralProps
+  readonly boundFrom?: BoundFrom
   /** Inside a `repeat`: the innermost row and its index (see rowScopeOf). */
   readonly row?: RowScope
   /**
@@ -90,6 +91,19 @@ export function literalPropsOf(descriptors: Iterable<DynamicBlockDescriptor>): M
   for (const d of descriptors) {
     const names = (d.definition.props ?? []).filter((p) => p.bindable === false).map((p) => p.name)
     if (names.length > 0) out.set(d.blockType, new Set(names))
+  }
+  return out
+}
+
+/** Block type → its props that may bind only some roots (`bindableFrom`) → those roots. */
+export type BoundFrom = ReadonlyMap<string, ReadonlyMap<string, readonly string[]>>
+
+/** The props of each block type that declare `bindableFrom`, read from the descriptors. */
+export function boundFromOf(descriptors: Iterable<DynamicBlockDescriptor>): Map<string, ReadonlyMap<string, readonly string[]>> {
+  const out = new Map<string, ReadonlyMap<string, readonly string[]>>()
+  for (const d of descriptors) {
+    const props = (d.definition.props ?? []).filter((p) => Array.isArray(p.bindableFrom))
+    if (props.length > 0) out.set(d.blockType, new Map(props.map((p) => [p.name, p.bindableFrom as readonly string[]])))
   }
   return out
 }
@@ -318,12 +332,13 @@ export function resolveBlockExpressions(
   blocks: readonly Block[],
   data: Record<string, unknown>,
   helpers?: Record<string, (...args: unknown[]) => unknown>,
-  options: { readonly linkHref?: LinkHref; readonly literalProps?: LiteralProps; readonly locale?: string } = {}
+  options: { readonly linkHref?: LinkHref; readonly literalProps?: LiteralProps; readonly boundFrom?: BoundFrom; readonly locale?: string } = {}
 ): Block[] {
   const context: ResolveContext = {
     ...createExpressionContext(data, helpers, options.locale),
     ...(options.linkHref ? { linkHref: options.linkHref } : {}),
     ...(options.literalProps && options.literalProps.size > 0 ? { literalProps: options.literalProps } : {}),
+    ...(options.boundFrom && options.boundFrom.size > 0 ? { boundFrom: options.boundFrom } : {}),
   }
   const pending = pendingSourcesOf(data)
   return blocks
@@ -699,7 +714,23 @@ export function rowScopeOf(block: Block | undefined): RowScope | undefined {
  * `bindable: false`, which are copied as written: a code sample that shows
  * `{{state.x}}` must show those braces, not the value.
  */
-function resolveProps(block: Block, props: Record<string, unknown>, context: ResolveContext): Record<string, unknown> {
+function resolveProps(block: Block, given: Record<string, unknown>, context: ResolveContext): Record<string, unknown> {
+  // A prop that may bind only some roots (`bindableFrom`): a binding that reads
+  // another is not resolved, and the prop is left out. Data read from a
+  // source must not reach a prop the block acts on (a toast's posts, a
+  // table's row actions). `pwf validate` refuses it (BLOCK_PROP_BINDING_SOURCE).
+  const bounds = context.boundFrom?.get(block.type)
+  let props = given
+  if (bounds) {
+    for (const [key, allowed] of bounds) {
+      if (!(key in props)) continue
+      const outside = rootsOutside(props[key], allowed)
+      if (outside.length === 0) continue
+      if (props === given) props = { ...given }
+      delete props[key]
+      console.warn(`[pwfabric] ${block.type} "${block.id}": ${key} may bind only ${allowed.length ? allowed.join(', ') : 'helpers'}, and reads ${outside.join(', ')}; it is left out`)
+    }
+  }
   const literal = context.literalProps?.get(block.type)
   if (!literal) return resolveValue(props, context) as Record<string, unknown>
   const bound: Record<string, unknown> = {}

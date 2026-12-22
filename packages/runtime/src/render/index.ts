@@ -122,7 +122,7 @@ export { DataBoundSurfaceRenderer, surfaceNeedsDataBinding, blockActionsOf } fro
 export { resolveEndpoint, encodeEndpointValue } from './endpoint.js'
 export { dataSourceCacheKey } from './data-cache.js'
 export type { SurfaceDataCache } from './data-cache.js'
-export { literalPropsOf, resolveBlockExpressions, resolveString, type LiteralProps } from './resolve-expressions.js'
+export { boundFromOf, literalPropsOf, resolveBlockExpressions, resolveString, type BoundFrom, type LiteralProps } from './resolve-expressions.js'
 export { blockPropsForRender, isDevHost } from './block-props.js'
 export { appHrefOf, isHrefKey, isLinkMember, isExpressionLink, isMediaLink, mediaLinkOf, MEDIA_PATH_PREFIX, safeDataLink } from './links.js'
 export type { LinkHref } from './links.js'

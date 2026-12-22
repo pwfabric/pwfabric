@@ -1,5 +1,9 @@
 # @pwfabric/pack
 
+## Unreleased
+
+- Added: `BLOCK_PROP_BINDING_SOURCE`, an error: a placed block binds a prop that declares `bindableFrom` to a root the declaration does not name.
+
 ## 5.2.0
 
 - `RUNTIME_UNSUPPORTED` says what the folder declares and the `runtime` to write (`"5"`, the major).

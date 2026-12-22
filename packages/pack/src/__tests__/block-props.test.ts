@@ -382,3 +382,25 @@ describe('resolveBlockType — which block a receipt type names', () => {
     expect(resolveBlockType('nothing', [b('layout.panel')])).toBeUndefined()
   })
 })
+
+describe('bindableFrom: a prop the block acts on reads only the roots it names (BLOCK_PROP_BINDING_SOURCE)', () => {
+  const catalog: BlockPropsCatalog = new Map([
+    ['toast', { atomId: 'feedback.toast', props: [{ name: 'toasts', bindableFrom: ['state'] }, { name: 'message' }] }],
+    ['table', { atomId: 'data.table', props: [{ name: 'rowActions', bindableFrom: [] }] }],
+  ])
+  const run = (type: string, props: Record<string, unknown>) =>
+    checkReceiptBlockProps({ blocks: [{ id: 'b', type, props }] }, catalog, 'p').map((i) => [i.code, i.severity])
+  it('a binding to page state passes; one to a source, the session or a param is an error', () => {
+    expect(run('toast', { toasts: '{{state.toasts}}' })).toEqual([])
+    expect(run('toast', { toasts: '{{inbox}}' })).toEqual([['BLOCK_PROP_BINDING_SOURCE', 'error']])
+    expect(run('toast', { toasts: '{{concat(state.a, notices)}}' })).toEqual([['BLOCK_PROP_BINDING_SOURCE', 'error']])
+    expect(run('toast', { toasts: [{ message: '{{params.m}}' }] })).toEqual([['BLOCK_PROP_BINDING_SOURCE', 'error']])
+    // another prop of the block binds freely (positive control)
+    expect(run('toast', { message: '{{inbox.title}}' })).toEqual([])
+  })
+  it('[]: words and literals only — the app\'s words pass, data does not', () => {
+    expect(run('table', { rowActions: [{ id: 'e', label: "{{t('table.edit')}}", action: { type: 'navigate', url: '/edit/{id}' } }] })).toEqual([])
+    expect(run('table', { rowActions: '{{state.actions}}' })).toEqual([['BLOCK_PROP_BINDING_SOURCE', 'error']])
+    expect(run('table', { rowActions: '{{actionsFromApi}}' })).toEqual([['BLOCK_PROP_BINDING_SOURCE', 'error']])
+  })
+})

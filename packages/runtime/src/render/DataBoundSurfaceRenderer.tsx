@@ -24,7 +24,7 @@ import { SurfaceRenderer } from './renderer.js'
 import { executeSurfaceAction } from './action-executor.js'
 import { capabilityAction, hasCapability } from '../capability-modules.js'
 import { isNamespacedEvent, warnLegacyEvent } from './event-names.js'
-import { literalPropsOf, resolveBlockExpressions, rowScopeOf, type RowScope } from './resolve-expressions.js'
+import { boundFromOf, literalPropsOf, resolveBlockExpressions, rowScopeOf, type RowScope } from './resolve-expressions.js'
 import { useDynamicBlocks } from './dynamic-artifact-context.js'
 import { readableUrl, urlSchemeOf, type LinkHref } from './links.js'
 import { endpointMissingPathValue, resolveEndpoint, withAggregateFilter } from './endpoint.js'
@@ -2011,16 +2011,18 @@ function DataBoundInner({
   // written; the descriptors the host handed the renderer carry them.
   const { blocks: descriptors } = useDynamicBlocks()
   const literalProps = React.useMemo(() => literalPropsOf(descriptors.values()), [descriptors])
+  const boundFrom = React.useMemo(() => boundFromOf(descriptors.values()), [descriptors])
 
   // Resolve expressions in blocks
   const resolvedBlocks = React.useMemo(
     () =>
       resolveBlockExpressions(blocks as Block[], expressionData, wordHelpers, {
         literalProps,
+        boundFrom,
         ...(linkHref ? { linkHref } : {}),
         ...(locale ? { locale } : {}),
       }),
-    [blocks, expressionData, linkHref, literalProps, locale, wordHelpers]
+    [blocks, expressionData, linkHref, literalProps, boundFrom, locale, wordHelpers]
   )
 
   // Shared action dispatcher. `values` are the fields of the form whose

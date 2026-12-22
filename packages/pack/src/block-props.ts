@@ -34,7 +34,7 @@
  * `withChildren: false` names such a prop; set beside children it is a
  * warning of its own (BLOCK_PROP_WITH_CHILDREN), once per block.
  */
-import { checkPropValue, coercePropValue, type AtomRef, type PropShape } from '@pwfabric/contracts'
+import { checkPropValue, coercePropValue, rootsOutside, type AtomRef, type PropShape } from '@pwfabric/contracts'
 import type { PackFolder, PackIssue } from './types.js'
 
 /** A prop is named that the block's manifest does not declare — or a member its schema does not name; the block ignores it. */
@@ -43,6 +43,8 @@ export const BLOCK_PROP_UNKNOWN = 'BLOCK_PROP_UNKNOWN'
 export const BLOCK_PROP_ENUM = 'BLOCK_PROP_ENUM'
 /** A value's JSON type is not one the prop's `jsonSchema` accepts. */
 export const BLOCK_PROP_TYPE = 'BLOCK_PROP_TYPE'
+/** A binding reads a root the prop's `bindableFrom` does not name (data where only state may go); the runtime leaves the prop out. An error. */
+export const BLOCK_PROP_BINDING_SOURCE = 'BLOCK_PROP_BINDING_SOURCE'
 /** A `{{…}}` template sits in a prop declared `bindable: false`; it is not resolved and renders as written. */
 export const BLOCK_PROP_NOT_BINDABLE = 'BLOCK_PROP_NOT_BINDABLE'
 /**
@@ -60,6 +62,8 @@ export interface BlockPropDescriptor {
   readonly jsonSchema?: unknown
   /** `false`: the prop takes a literal only (block-manifest, "Prop descriptor"). Absent means bindable. */
   readonly bindable?: boolean
+  /** The roots a binding in this prop may read (block-manifest, "Prop descriptor"; BLOCK_PROP_BINDING_SOURCE). */
+  readonly bindableFrom?: readonly string[]
   /**
    * `true`: the prop is words a visitor reads (a label, a heading, an
    * accessible name) — the app's to write, in its language (block-manifest,
@@ -505,6 +509,17 @@ export function checkReceiptBlockProps(receipt: unknown, catalog: BlockPropsCata
               path,
               message: `${where} sets ${template.at} to ${short(template.text)}, but ${entry.atomId} declares ${prop} bindable: false; the {{…}} is not resolved and renders as written`,
             })
+          }
+          if (!literal && Array.isArray(spec.bindableFrom)) {
+            const outside = rootsOutside(value, spec.bindableFrom)
+            if (outside.length > 0) {
+              issues.push({
+                severity: 'error',
+                code: BLOCK_PROP_BINDING_SOURCE,
+                path,
+                message: `${where} binds ${prop} to ${outside.join(', ')}, but ${entry.atomId} lets ${prop} read only ${spec.bindableFrom.length ? spec.bindableFrom.map((r) => `${r}.*`).join(', ') : 'helpers and literals (the app\'s words)'}: data must not reach a prop the block acts on; the prop is left out`,
+              })
+            }
           }
           const found = valueIssue(where, prop, value, spec.jsonSchema, entry.atomId, literal)
           if (found) issues.push({ severity: 'warning', path, ...found })

@@ -84,6 +84,9 @@ prop (BLOCK_PROP_UNKNOWN), a value outside the prop's enum (BLOCK_PROP_ENUM)
 or of the wrong JSON type (BLOCK_PROP_TYPE) is a warning; {{…}} bindings are
 not checked, except that a {{…}} in a prop the manifest declares
 bindable: false is a warning (BLOCK_PROP_NOT_BINDABLE): it renders as written.
+A binding that reads a root the prop's bindableFrom does not name (a source's
+rows where only state may go) is an error (BLOCK_PROP_BINDING_SOURCE): the
+runtime leaves the prop out.
 A value of the right type that breaks the rest of its declared shape (a
 bound, length, pattern, format, or a member of a nested object or array
 item) is a warning too (BLOCK_PROP_SHAPE): the block gets it as written.

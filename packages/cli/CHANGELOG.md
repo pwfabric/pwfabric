@@ -1,5 +1,9 @@
 # @pwfabric/cli
 
+## Unreleased
+
+- `pwf validate` refuses a binding to a root a prop's `bindableFrom` does not name (`BLOCK_PROP_BINDING_SOURCE`, an error), and `blocks/manifest.json` carries `bindableFrom` to the renderer.
+
 ## 5.2.0
 
 - `hideOn` and `showOn` (and `states`, `conditionalStates`, responsive styles, group states) of a page stay on that page. Two pages that wrote the same rules had them moved to `assets/frame.<hash>.css`, which every page links, keyed by block id alone: a `navbar` with id `top` hidden on two pages was hidden on a third. Such a text is now scoped to the frames that hold its marker, unless every page of the app carries it. The dark palette of a page with its own theme reached the others the same way. A block's own `<style>` keyed by its block id stays in its frames unless every page carries it.
