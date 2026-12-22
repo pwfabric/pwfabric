@@ -58,14 +58,24 @@ const DATA_VALUES: Record<string, (v: string) => boolean> = {
 }
 
 /**
+ * The character a numeric reference names, or U+FFFD for one no character has
+ * (zero, a surrogate, past U+10FFFF), as a browser reads it. `String.fromCodePoint`
+ * throws a RangeError on those: one stored `&#99999999;` broke every page
+ * that drew it.
+ */
+export function codePointText(n: number): string {
+  return Number.isInteger(n) && n > 0 && n <= 0x10ffff && !(n >= 0xd800 && n <= 0xdfff) ? String.fromCodePoint(n) : '\uFFFD'
+}
+
+/**
  * Decode the character references a browser would decode inside an attribute
  * before it reads the scheme: `jav&#x61;script:` and `javascript&colon;` are
  * `javascript:` to the browser, so they must be to this check too.
  */
 function decodeRefs(value: string): string {
   return value
-    .replace(/&#x([0-9a-f]+);?/gi, (_m, h: string) => String.fromCodePoint(parseInt(h, 16) || 0))
-    .replace(/&#(\d+);?/g, (_m, d: string) => String.fromCodePoint(Number(d) || 0))
+    .replace(/&#x([0-9a-f]+);?/gi, (_m, h: string) => codePointText(parseInt(h, 16)))
+    .replace(/&#(\d+);?/g, (_m, d: string) => codePointText(Number(d)))
     .replace(/&colon;/gi, ':')
     .replace(/&(tab|newline);/gi, '')
     .replace(/&amp;/gi, '&')
@@ -340,7 +350,8 @@ function plainOf(html: string): string {
     .replace(/&gt;/gi, '>')
     .replace(/&quot;/gi, '"')
     .replace(/&#39;|&apos;/gi, "'")
-    .replace(/&#(\d+);/g, (_m, d: string) => String.fromCodePoint(Number(d) || 32))
+    .replace(/&#x([0-9a-f]+);/gi, (_m, h: string) => codePointText(parseInt(h, 16)))
+    .replace(/&#(\d+);/g, (_m, d: string) => codePointText(Number(d)))
     .replace(/&amp;/gi, '&')
     .replace(/\s+/g, ' ')
     .trim()
