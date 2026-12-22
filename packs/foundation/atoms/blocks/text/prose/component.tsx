@@ -4,6 +4,7 @@ import type { BlockComponent } from '../../../lib/component-types.js'
 import { messageOf, useAppMessages } from '@pwfabric/runtime'
 import { cssUnit, textOf } from '../../../lib/_shared-utils.js'
 import { useClipboardCopy } from '../../../lib/_shared-copy.js'
+import { HtmlBody } from '../../../lib/_shared-html-body.js'
 import { anchorHtmlHeadings, CODE_TOKENS, escapeAttr, headingIdWriter, headingSlug, looksLikeHtml, markdownHeadingText, regexStrip, safeUrl, sanitizeHtml, type AnchorStyle } from '../../../lib/_shared-html.js'
 
 // The sanitizer lives in lib/_shared-html.ts (accordion and table-of-contents read HTML too); its names stay exported here.
@@ -546,7 +547,7 @@ export const ProseBlock: BlockComponent = ({ props, block, context }) => {
   return (
     <div id={block.id} data-block-id={block.id} style={wrapStyle} data-block-type="prose">
       <style>{css}</style>
-      <div data-prose-id={proseId} onClick={copyButton ? onClick : undefined} dangerouslySetInnerHTML={{ __html: sanitized }} />
+      <HtmlBody data-prose-id={proseId} onClick={copyButton ? onClick : undefined} html={sanitized} />
       {copyButton ? (
         // The copy is announced, not silent.
         <span

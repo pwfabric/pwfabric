@@ -1,7 +1,7 @@
 {
   "id": "text.prose",
   "kind": "block",
-  "version": "1.4.0",
+  "version": "1.4.1",
   "category": "text",
   "name": "prose",
   "state": "stable",

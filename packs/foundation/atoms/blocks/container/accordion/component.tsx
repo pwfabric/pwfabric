@@ -3,6 +3,7 @@ import type { BlockDefinition } from '@pwfabric/core'
 import type { BlockComponent } from '../../../lib/component-types.js'
 import { MOTION, listOf, safeRenderValue, transitionOf, PRESS_CSS } from '../../../lib/_shared-utils.js'
 import { sanitizeHtml } from '../../../lib/_shared-html.js'
+import { HtmlBody } from '../../../lib/_shared-html-body.js'
 
 /** A visitor who asks for less motion gets the panel open and closed at once. */
 const ACCORDION_CSS =
@@ -233,7 +234,7 @@ export const AccordionBlock: BlockComponent = ({ props, block, children, context
               <div style={{ minHeight: 0, overflow: 'hidden' }}>
                 <div style={{ padding: '12px 16px' }}>
                   {html && typeof item.content === 'string' ? (
-                    <div data-pw-accordion-html="" dangerouslySetInnerHTML={{ __html: sanitizeHtml(item.content, context?.appHref) }} />
+                    <HtmlBody data-pw-accordion-html="" html={sanitizeHtml(item.content, context?.appHref)} />
                   ) : (
                     safeRenderValue(item.content)
                   )}

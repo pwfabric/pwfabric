@@ -85,6 +85,7 @@ New abilities an admin screen, a knowledge base and a booking flow need, and two
 - Navigation chrome is left off paper: `navbar`, `bottom-bar`, `app-rail`, `sidebar`, `table-of-contents`, `language-switch`, `theme-toggle` and `pagination` carry `data-pw-print="hide"`, which the build's print rules hide.
 - `navbar` and `app-rail` hide their skip link with the clip pattern (a 1px clipped box at the inline start, shown on focus), not at `left: -9999px`: a right-to-left page counted the far-off link as scroll width, so the navbar folded into its burger menu on a wide screen. foundation-lit's skip link style too.
 - `button` and `chip`: a `capability` action follows the contract: `capability` is a namespace (`^[a-z][a-z0-9_]{0,31}$`), `action` a member name (`^[a-z][A-Za-z0-9_]{0,63}$`), and its `onSuccess`, like a write's `onSuccess` and `onError`, lists page steps only (state, sources, blocks, `navigate`, `download`). `pwf validate` names a step the runtime would drop (a write, a capability or an identity action) or a name it would not run.
+- `prose`, and `accordion` with `contentFormat: "html"`, show the visitor's body after hydration: React never patches markup set as HTML while it hydrates, so a `{{today()}}` in the body kept the day the site was built. The body is compared once mounted and written when it differs.
 - Words an app may be asked for when it moves to 4.4.0 (`pwf validate` names the ones its pages show, `MESSAGES_MISSING`):
 
   | Id | Read by | English | Turkish |
