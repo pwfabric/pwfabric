@@ -13,7 +13,7 @@ const TABLE_STACK_CSS = [
   '[data-pw-table], [data-pw-table] tbody, [data-pw-table] tr { display: block !important; width: 100% !important; }',
   '[data-pw-table] tbody tr { padding: 8px 0 !important; border-bottom: 1px solid var(--pw-color-border) !important; }',
   '[data-pw-table] tbody tr:last-child { border-bottom: 0 !important; }',
-  '[data-pw-table] td { display: grid !important; grid-template-columns: minmax(88px, 38%) minmax(0, 1fr); gap: 12px; align-items: baseline; justify-items: start; width: 100% !important; box-sizing: border-box; padding: 4px 14px !important; border: 0 !important; text-align: left !important; overflow-wrap: anywhere; }',
+  '[data-pw-table] td { display: grid !important; grid-template-columns: minmax(88px, 38%) minmax(0, 1fr); gap: 12px; align-items: baseline; justify-items: start; width: 100% !important; box-sizing: border-box; padding: 4px 14px !important; border: 0 !important; text-align: start !important; overflow-wrap: anywhere; }',
   '[data-pw-table] td:not([data-label]), [data-pw-table] td[data-label=""] { display: block !important; }',
   '[data-pw-table] td[data-label]:not([data-label=""])::before { content: attr(data-label); color: var(--pw-color-text-muted, #71717a); font-weight: 500; }',
   // phoneLayout "rows": one compact row per record, the header kept.
@@ -71,6 +71,10 @@ export interface TableProps {
   readonly rowAccentKey?: string
   /** Render a leading checkbox column with select-all + per-row selection. */
   readonly selectable: boolean
+  /** State key the chosen rows are written to on every change (their `selectionField` values, in row order). */
+  readonly selectionStateKey?: string
+  /** The field of a chosen row written to `selectionStateKey` (default `id`; a row without it is written whole). */
+  readonly selectionField?: string
   /** Bind to `"{{__loading.<sourceId>}}"`; truthy + zero rows renders skeleton rows. */
   readonly loadingWhen?: boolean
   /**
@@ -232,7 +236,7 @@ interface TableColumnData {
   key: string
   header: string
   width?: number | string
-  align?: 'left' | 'center' | 'right'
+  align?: 'start' | 'left' | 'center' | 'right' | 'end'
   type?: 'text' | 'number' | 'currency' | 'badge' | 'link' | 'avatar' | 'image' | 'button' | 'icon' | 'date'
   decimals?: number
   /** `currency`: the ISO 4217 code (TRY, EUR, USD), or `currencyKey` for a row's own. */
@@ -463,7 +467,7 @@ export const TableBlock: BlockComponent = ({ props, block, context }) => {
       .map((key) =>
         isNumberColumn(key)
           ? { key, header: key, align: 'right' as const, type: 'number' as const }
-          : { key, header: key, align: 'left' as const }
+          : { key, header: key, align: 'start' as const }
       )
   }, [p.columnsFrom, rawData])
   const columns =
@@ -603,19 +607,33 @@ export const TableBlock: BlockComponent = ({ props, block, context }) => {
   const allSelected = data.length > 0 && selected.size === data.length
   const someSelected = selected.size > 0 && !allSelected
 
+  // THE SELECTION LEAVES THE TABLE (selectionStateKey): every change writes
+  // the chosen rows' `selectionField` (default `id`; a row without it is
+  // written whole) to page state, in the rows' order, so a page can act on
+  // them (a bulk delete, an export). Without the key it stays in the block.
+  const selectionStateKey = typeof p.selectionStateKey === 'string' && p.selectionStateKey ? p.selectionStateKey : undefined
+  const selectionField = typeof p.selectionField === 'string' && p.selectionField ? p.selectionField : 'id'
+  const choose = (next: Set<number>): void => {
+    setSelected(next)
+    if (!selectionStateKey) return
+    const value = data
+      .map((row, i) => ({ row, i }))
+      .filter(({ i }) => next.has(i))
+      .map(({ row }) => (row && typeof row === 'object' && selectionField in row ? (row as Record<string, unknown>)[selectionField] : row))
+    emit({ type: SURFACE_EVENTS.INPUT_CHANGE, surfaceId, blockId: block.id, payload: { value, inputId: `${block.id}-selection`, action: { type: 'setState', key: selectionStateKey, value } } } as never)
+  }
+
   const toggleRow = (rowIndex: number): void => {
     if (inert) return
-    setSelected((prev) => {
-      const next = new Set(prev)
-      if (next.has(rowIndex)) next.delete(rowIndex)
-      else next.add(rowIndex)
-      return next
-    })
+    const next = new Set(selected)
+    if (next.has(rowIndex)) next.delete(rowIndex)
+    else next.add(rowIndex)
+    choose(next)
   }
 
   const toggleAll = (): void => {
     if (inert) return
-    setSelected((prev) => (prev.size === data.length ? new Set() : new Set(data.map((_, i) => i))))
+    choose(selected.size === data.length ? new Set() : new Set(data.map((_, i) => i)))
   }
 
   const tableStyle: React.CSSProperties = {
@@ -625,7 +643,7 @@ export const TableBlock: BlockComponent = ({ props, block, context }) => {
     ...(p.fixedLayout ? { tableLayout: 'fixed' as const } : {}),
   }
 
-  const cellStyle = (align: 'left' | 'center' | 'right' = 'left'): React.CSSProperties => ({
+  const cellStyle = (align: 'start' | 'left' | 'center' | 'right' | 'end' = 'start'): React.CSSProperties => ({
     padding: compact
       ? '8px 12px'
       : '12px 16px',
@@ -635,7 +653,7 @@ export const TableBlock: BlockComponent = ({ props, block, context }) => {
     borderRight: bordered ? '1px solid var(--pw-color-border)' : undefined,
   })
 
-  const headerStyle = (align: 'left' | 'center' | 'right' = 'left'): React.CSSProperties => ({
+  const headerStyle = (align: 'start' | 'left' | 'center' | 'right' | 'end' = 'start'): React.CSSProperties => ({
     ...cellStyle(align),
     backgroundColor: headerColor ?? 'var(--pw-color-card)',
     color: headerTextColor ?? 'var(--pw-color-text-on-card, var(--pw-color-text))',
@@ -1280,7 +1298,7 @@ export const TableBlock: BlockComponent = ({ props, block, context }) => {
               and announced — a tooltip reached nobody. */}
           {failed ? (
             <tr data-source-error>
-              <td colSpan={bodyColSpan} style={cellStyle('left')}>
+              <td colSpan={bodyColSpan} style={cellStyle('start')}>
                 <div
                   role="alert"
                   style={{

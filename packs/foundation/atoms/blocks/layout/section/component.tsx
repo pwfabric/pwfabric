@@ -24,7 +24,7 @@ export interface SectionProps {
   readonly backgroundGradient?: string | Gradient
   /** Frosted-glass blur for the band: sm/md/lg → blur(4px|10px|20px). */
   readonly backdropBlur?: 'none' | 'sm' | 'md' | 'lg'
-  readonly textAlign?: 'left' | 'center' | 'right'
+  readonly textAlign?: 'start' | 'left' | 'center' | 'right' | 'end'
   readonly maxWidth?: number | string
   readonly minHeight?: number | string
   /** CSS aspect-ratio ('16/9', '4/3', or a number). */
@@ -74,7 +74,8 @@ export const SectionBlock: BlockComponent = ({ props, children, block }) => {
   // Outer wrapper is always full-bleed: its backgroundColor spans the full
   // window width. maxWidth is applied to the INNER wrapper only, so a colored
   // section keeps a full-width background while its content sits in a centered
-  // max-width column. textAlign defaults to 'left' (it inline-inherits to all
+  // max-width column. textAlign defaults to 'start' — the left edge in a
+  // left-to-right page, the right one in Arabic or Hebrew (it inline-inherits to all
   // descendants); heroes/CTAs opt into centering explicitly.
   // Vertical/horizontal padding: explicit paddingY/paddingX win, else the uniform
   // `padding` alias, else the theme's fluid section tokens. The CSS var carries an
@@ -109,7 +110,7 @@ export const SectionBlock: BlockComponent = ({ props, children, block }) => {
     backgroundColor: (props.backgroundColor as string) ?? 'transparent',
     ...(gradient ? { backgroundImage: gradient } : {}),
     ...(backdropBlur ? { backdropFilter: backdropBlur, WebkitBackdropFilter: backdropBlur } : {}),
-    textAlign: (props.textAlign as React.CSSProperties['textAlign']) ?? 'left',
+    textAlign: (props.textAlign as React.CSSProperties['textAlign']) ?? 'start',
     ...(props.minHeight ? { minHeight: cssUnit(props.minHeight as CSSUnit) } : {}),
     ...(props.aspectRatio != null ? { aspectRatio: String(props.aspectRatio) } : {}),
     ...block.style,

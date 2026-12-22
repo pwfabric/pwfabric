@@ -238,3 +238,37 @@ describe('table rowActions are the author\'s, never data', () => {
     expect(m.definition.props.find((p) => p.name === 'rowActions')?.bindableFrom).toEqual([])
   })
 })
+
+describe('selectionStateKey: the selection leaves the table', () => {
+  // The selection stayed inside the block, so "bulk actions" on the chosen
+  // rows were not possible. With selectionStateKey every change writes the
+  // chosen rows' ids (selectionField, default "id") to page state.
+  const writes = (events: Ev[]) =>
+    events.filter((e) => e.type === 'input:change').map((e) => (e.payload as { action?: { key?: string; value?: unknown } }).action)
+  it('writes the chosen ids on each change, and all or none from the header box', () => {
+    const events = mount({ columns, data: rows, selectable: true, selectionStateKey: 'chosen' })
+    const boxes = screen.getAllByRole('checkbox')
+    fireEvent.click(boxes[2]!)
+    fireEvent.click(boxes[1]!)
+    fireEvent.click(boxes[2]!)
+    fireEvent.click(boxes[0]!)
+    fireEvent.click(boxes[0]!)
+    expect(writes(events)).toEqual([
+      { type: 'setState', key: 'chosen', value: [8] },
+      { type: 'setState', key: 'chosen', value: [7, 8] },
+      { type: 'setState', key: 'chosen', value: [7] },
+      { type: 'setState', key: 'chosen', value: [7, 8] },
+      { type: 'setState', key: 'chosen', value: [] },
+    ])
+  })
+  it('selectionField names another field', () => {
+    const events = mount({ columns, data: rows, selectable: true, selectionStateKey: 'chosen', selectionField: 'name' })
+    fireEvent.click(screen.getAllByRole('checkbox')[1]!)
+    expect(writes(events)).toEqual([{ type: 'setState', key: 'chosen', value: ['Ada'] }])
+  })
+  it('without the key nothing is written (guard)', () => {
+    const events = mount({ columns, data: rows, selectable: true })
+    fireEvent.click(screen.getAllByRole('checkbox')[1]!)
+    expect(writes(events)).toEqual([])
+  })
+})

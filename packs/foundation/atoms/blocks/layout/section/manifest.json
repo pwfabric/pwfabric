@@ -1,7 +1,7 @@
 {
   "id": "layout.section",
   "kind": "block",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "category": "layout",
   "name": "section",
   "state": "stable",
@@ -144,16 +144,20 @@
       },
       {
         "name": "textAlign",
-        "type": "\"left\" | \"center\" | \"right\"",
+        "type": "\"start\" | \"left\" | \"center\" | \"right\" | \"end\"",
         "jsonSchema": {
           "type": "string",
           "enum": [
+            "start",
             "left",
             "center",
-            "right"
+            "right",
+            "end"
           ]
         },
-        "bindable": false
+        "bindable": false,
+        "default": "start",
+        "description": "Text alignment inside the section. start (default) is the edge the page's language starts from: left in English, right in Arabic or Hebrew. left and right are those sides whatever the language."
       },
       {
         "name": "maxWidth",

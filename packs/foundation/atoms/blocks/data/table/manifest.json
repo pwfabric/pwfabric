@@ -8,7 +8,7 @@
   "knowledge": {
     "purpose": "Data-grid for tabular data: configurable columns with per-cell renderers (text/number/date/badge/link/avatar/image/button/icon — so cells can host an owner avatar chip, a picture drawn as itself (image), a row action button, or a status icon, not just text), a styleable (teal/dark) header, optional per-row left-edge accent/status stripes, and an optional selection checkbox column. Renders from a data source.",
     "useCases": [
-      "Admin record list with status badges and a selection column (bulk actions)",
+      "Admin record list with status badges and a selection column whose chosen ids go to page state (selectionStateKey) for a bulk action",
       "Enterprise data-grid with branded (teal/dark) header and per-row status stripes",
       "CRUD index page for an entity with linked cells (open/edit)",
       "List with a link to each row detail page: link column with hrefTemplate \"/product?id={id}\"",
@@ -31,7 +31,7 @@
       "control.pagination under a table that has pageStateKey — the table's own pager already writes the offset and goes back to the first page on a sort or filter change",
       "rowActions bound to a source's rows or to state — refused: the actions are the author's; a row only fills {field} values into them"
     ],
-    "implementation": "Further use cases:\n- Sortable comparison or reporting table\nLOADING FRAME: loadingWhen \"{{__loading.<sourceId>}}\" + loadingRows (the rows the source usually holds). Each skeleton cell takes the shape its column will draw — an image column its imageSize square, an avatar its circle, a button its height — so a loaded row is no taller than its frame. emptyText never shows while loading.\nTOUCH: the sort buttons, the filter box and link cells are at least 24px tall and 44px on a phone or a touch screen (their own box, not only a hit area) — keep sortable and filterable on a phone; nothing needs removing to pass a target-size check. Link cells underline thicker on hover and show the focus ring. A link column with `linkLabel` shows the same word in every row (\"İndir\") instead of the cell value.\nROW ACTIONS: rowActions draws a trailing actions column (header actionsHeader, else ui.table.actions). A press emits table:row-action { actionId, row, rowIndex, action }; the runtime runs payload.action (one action or a list). In the action, \"{field}\" alone becomes the row's raw value, \"{*}\" the whole row, and {field} inside longer text its text. An action with confirm swaps the row's buttons for the question, the yes button (confirmLabel, else its label) and cancel (cancelLabel, else ui.table.cancel); focus goes to cancel, Escape cancels, focus returns to the button.\nPAGING: pageStateKey + pageSize draw a pager under the table when there is another page (Previous/Next named by ui.pagination.previous / ui.pagination.next, the nav by ui.pagination.label, the range by ui.table.range with totalRows). It writes the offset ((page - 1) * pageSize) to pageStateKey. Server paging: the source query reads {{state.<pageStateKey>}}; client paging: data \"{{slice(rows, state.offset, state.offset + 20)}}\". Initialise the key to 0 in initialState. A sort, search or filter change also writes 0 there.\nFILTERS: filters [{stateKey, label, allLabel, options}] draws a select per filter beside the search box; the value (\"\" = all) goes to stateKey, and the page or the source filters (filter(rows, field, \"eq\", state.x) treats \"\" as no filter).\nEMPTY: emptyText is the empty state (shown with no rows, nothing loading or failed); write one that fits a filtered list too."
+    "implementation": "Further use cases:\n- Sortable comparison or reporting table\nLOADING FRAME: loadingWhen \"{{__loading.<sourceId>}}\" + loadingRows (the rows the source usually holds). Each skeleton cell takes the shape its column will draw — an image column its imageSize square, an avatar its circle, a button its height — so a loaded row is no taller than its frame. emptyText never shows while loading.\nTOUCH: the sort buttons, the filter box and link cells are at least 24px tall and 44px on a phone or a touch screen (their own box, not only a hit area) — keep sortable and filterable on a phone; nothing needs removing to pass a target-size check. Link cells underline thicker on hover and show the focus ring. A link column with `linkLabel` shows the same word in every row (\"İndir\") instead of the cell value.\nROW ACTIONS: rowActions draws a trailing actions column (header actionsHeader, else ui.table.actions). A press emits table:row-action { actionId, row, rowIndex, action }; the runtime runs payload.action (one action or a list). In the action, \"{field}\" alone becomes the row's raw value, \"{*}\" the whole row, and {field} inside longer text its text. An action with confirm swaps the row's buttons for the question, the yes button (confirmLabel, else its label) and cancel (cancelLabel, else ui.table.cancel); focus goes to cancel, Escape cancels, focus returns to the button.\nPAGING: pageStateKey + pageSize draw a pager under the table when there is another page (Previous/Next named by ui.pagination.previous / ui.pagination.next, the nav by ui.pagination.label, the range by ui.table.range with totalRows). It writes the offset ((page - 1) * pageSize) to pageStateKey. Server paging: the source query reads {{state.<pageStateKey>}}; client paging: data \"{{slice(rows, state.offset, state.offset + 20)}}\". Initialise the key to 0 in initialState. A sort, search or filter change also writes 0 there.\nFILTERS: filters [{stateKey, label, allLabel, options}] draws a select per filter beside the search box; the value (\"\" = all) goes to stateKey, and the page or the source filters (filter(rows, field, \"eq\", state.x) treats \"\" as no filter).\nEMPTY: emptyText is the empty state (shown with no rows, nothing loading or failed); write one that fits a filtered list too.\nSELECTION: selectable draws the checkbox column; with selectionStateKey every change writes the chosen rows' selectionField values (default id) to page state as a list, so a page acts on them (a button whose action deletes {{state.<key>}}). The selection is by row position on screen: clear the key after a bulk action."
   },
   "definition": {
     "props": [
@@ -56,12 +56,14 @@
                 ]
               },
               "align": {
-                "default": "left",
+                "default": "start",
                 "type": "string",
                 "enum": [
+                  "start",
                   "left",
                   "center",
-                  "right"
+                  "right",
+                  "end"
                 ]
               },
               "type": {
@@ -285,6 +287,25 @@
         },
         "bindable": false,
         "default": false
+      },
+      {
+        "name": "selectionStateKey",
+        "type": "string",
+        "description": "With selectable: the state key the chosen rows are written to on every change, as a list of their selectionField values in row order ({{state.<key>}} then feeds a bulk action: a delete of those ids, an export). Without it the selection stays in the table.",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": false
+      },
+      {
+        "name": "selectionField",
+        "type": "string",
+        "description": "The field of a chosen row that selectionStateKey receives (default id; a row without it is written whole).",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": false,
+        "default": "id"
       },
       {
         "name": "sortable",
