@@ -196,6 +196,9 @@ describe('embed.js, the visitor bundle', () => {
     // 5.3.0: 177,886 bytes — props that bind only the roots their manifest names
     // (bindableFrom: the expression-root reader), now(), an embedded app's own
     // surface id, id-token claims read as UTF-8, block colours derived for dark.
-    expect(gzipSync(code, { level: 9 }).length).toBeLessThan(178_500)
+    // 5.3.0 with the data fixes: 179,167 bytes — an action list that waits for
+    // its writes and onError, polls that keep rows, a source that reads one
+    // record by id (recordId).
+    expect(gzipSync(code, { level: 9 }).length).toBeLessThan(180_000)
   })
 })

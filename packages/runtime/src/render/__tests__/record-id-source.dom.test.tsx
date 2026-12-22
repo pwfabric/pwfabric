@@ -1,0 +1,204 @@
+// @vitest-environment jsdom
+/**
+ * A source that reads ONE record by id (`recordId`, data-protocol §2.2).
+ *
+ * An own-records `entity` source with `recordId` is served as the rest source
+ * `{ endpoint: "<base>/records/<T>", recordId, returns: "data" }`. The
+ * runtime resolves `recordId` against the page, percent-encodes it once and
+ * asks `GET <endpoint>/<id>`:
+ *   - it binds the record OBJECT (`{{booking.name}}`), never a list of one;
+ *   - an empty id leaves the source idle: no request, no "not found", no error;
+ *   - a 404 is the not-found state (`__notFound`), and with
+ *     `notFoundWhenEmpty` the page is not found; a 401 is "unauthenticated";
+ *   - the id cannot change the path (`../x`, `..`, `a/b?c`);
+ *   - a `write` that names no id updates the record the source holds.
+ */
+import '../../__tests__/dom-test-setup.js'
+import { describe, it, expect, afterEach, beforeEach, vi } from 'vitest'
+import * as React from 'react'
+import { render, cleanup, screen, waitFor, fireEvent } from '@testing-library/react'
+import { DEFAULT_BLOCK_LAYOUT } from '@pwfabric/core'
+import { DataBoundSurfaceRenderer } from '../DataBoundSurfaceRenderer.js'
+import { dataSourceCacheKey } from '../data-cache.js'
+import type { SurfaceAddress } from '../address.js'
+import type { BlockComponentRegistry } from '../types.js'
+
+const L = DEFAULT_BLOCK_LAYOUT
+const COLLECTION = 'https://api.example.com/records/Booking'
+
+type Reply = { status: number; body: unknown }
+let calls: { url: string; method: string; body?: string }[] = []
+
+function serve(route: (url: string, method: string) => Reply): void {
+  vi.stubGlobal(
+    'fetch',
+    vi.fn(async (url: string, init?: RequestInit) => {
+      const method = init?.method ?? 'GET'
+      calls.push({ url, method, ...(typeof init?.body === 'string' ? { body: init.body } : {}) })
+      const r = route(url, method)
+      return new Response(JSON.stringify(r.body), { status: r.status, headers: { 'Content-Type': 'application/json' } })
+    })
+  )
+}
+
+const ADA = { id: 'b-1', name: 'Ada', seats: 2 }
+const byId = (url: string): Reply =>
+  url === `${COLLECTION}/b-1` ? { status: 200, body: { data: ADA } } : { status: 404, body: { error: { code: 'NOT_FOUND', message: 'No such record.' } } }
+
+beforeEach(() => {
+  calls = []
+})
+afterEach(() => {
+  cleanup()
+  vi.unstubAllGlobals()
+})
+
+const Text = ({ props }: { props: Record<string, unknown> }) => <div data-testid="text">{String(props.content ?? '')}</div>
+const Act = ({ props, context }: { props: Record<string, unknown>; context: { onEvent?: (e: unknown) => void } }) => (
+  <button
+    data-testid={String(props.testId)}
+    onClick={() => context.onEvent?.({ type: 'block:click', surfaceId: 's', blockId: String(props.testId), timestamp: Date.now(), payload: { action: props.action } })}
+  >
+    act
+  </button>
+)
+const components: Partial<BlockComponentRegistry> = { text: Text as never, act: Act as never }
+
+function memoryAddress(): SurfaceAddress & { readonly notFound: ReturnType<typeof vi.fn> } {
+  return { query: () => '', writeQuery: () => undefined, notFound: vi.fn() }
+}
+
+const booking = (extra: Record<string, unknown> = {}): Record<string, unknown> => ({
+  id: 'booking',
+  kind: 'rest',
+  method: 'GET',
+  endpoint: COLLECTION,
+  recordId: '{{state.id}}',
+  returns: 'data',
+  ...extra,
+})
+
+function page(id: unknown, source: Record<string, unknown>, content: string, more: unknown[] = []): never {
+  return {
+    blocks: [{ id: 't', type: 'text', layout: L, props: { content } }, ...more],
+    capabilities: [{ capability: 'platform/persistence', config: { initialState: { id }, dataSources: [source] } }],
+  } as never
+}
+
+describe('a recordId source', () => {
+  it('asks GET <endpoint>/<id> and binds the record object, not a list of one', async () => {
+    serve(byId)
+    render(<DataBoundSurfaceRenderer surface={page('b-1', booking(), '{{booking.name}}|{{booking.seats}}|{{isArray(booking)}}|{{__status.booking}}')} components={components} />)
+    await waitFor(() => expect(screen.getByTestId('text').textContent).toBe('Ada|2|false|200'))
+    expect(calls).toEqual([{ url: `${COLLECTION}/b-1`, method: 'GET' }])
+  })
+
+  it('with an empty id it is idle: no request, neither not found nor an error — and the page is not replaced', async () => {
+    serve(byId)
+    const address = memoryAddress()
+    render(
+      <DataBoundSurfaceRenderer
+        surface={page('', booking(), '{{__idle.booking}}|{{__notFound.booking}}|{{__errors.booking}}|{{__loading.booking}}')}
+        components={components}
+        address={address}
+      />
+    )
+    await waitFor(() => expect(screen.getByTestId('text').textContent).toBe('true|false||false'))
+    await new Promise((r) => setTimeout(r, 20))
+    expect(calls).toEqual([])
+    expect(address.notFound).not.toHaveBeenCalled()
+  })
+
+  it('a 404 is the not-found state; with notFoundWhenEmpty the page is not found, once', async () => {
+    serve(byId)
+    render(<DataBoundSurfaceRenderer surface={page('nope', booking(), '{{__notFound.booking}}|{{__errors.booking}}|{{booking.name}}')} components={components} />)
+    await waitFor(() => expect(screen.getByTestId('text').textContent).toBe('true|not_found|'))
+    cleanup()
+
+    const address = memoryAddress()
+    render(<DataBoundSurfaceRenderer surface={page('nope', booking({ notFoundWhenEmpty: true }), '{{booking.name}}')} components={components} address={address} />)
+    await waitFor(() => expect(address.notFound).toHaveBeenCalledTimes(1))
+  })
+
+  it('a 401 is "unauthenticated", not not-found', async () => {
+    serve(() => ({ status: 401, body: { error: { code: 'SIGN_IN_REQUIRED', message: 'Sign in.' } } }))
+    const address = memoryAddress()
+    render(
+      <DataBoundSurfaceRenderer
+        surface={page('b-1', booking({ notFoundWhenEmpty: true }), '{{__errors.booking}}|{{__errorCodes.booking}}|{{__notFound.booking}}')}
+        components={components}
+        address={address}
+      />
+    )
+    await waitFor(() => expect(screen.getByTestId('text').textContent).toBe('unauthenticated|401|false'))
+    expect(address.notFound).not.toHaveBeenCalled()
+  })
+
+  it('percent-encodes the id once: it can never change the path', async () => {
+    serve(() => ({ status: 404, body: { error: { code: 'NOT_FOUND', message: 'x' } } }))
+    const ids = ['../x', 'a b/c?d=1#e', '%2e%2e', 'ü']
+    for (const id of ids) {
+      render(<DataBoundSurfaceRenderer surface={page(id, booking(), '{{__notFound.booking}}')} components={components} />)
+      await waitFor(() => expect(screen.getByTestId('text').textContent).toBe('true'))
+      cleanup()
+    }
+    expect(calls.map((c) => c.url)).toEqual(ids.map((id) => `${COLLECTION}/${encodeURIComponent(id)}`))
+  })
+
+  it('an id that is exactly "." or ".." asks for nothing (it would climb the path)', async () => {
+    serve(byId)
+    for (const id of ['.', '..', '  ']) {
+      render(<DataBoundSurfaceRenderer surface={page(id, booking(), '{{__idle.booking}}')} components={components} />)
+      await waitFor(() => expect(screen.getByTestId('text').textContent).toBe('true'))
+      cleanup()
+    }
+    expect(calls).toEqual([])
+  })
+
+  it('a write that names no id updates the record the source holds: PATCH <endpoint>/<id>', async () => {
+    serve((url, method) => (method === 'PATCH' ? { status: 200, body: { data: { ...ADA, seats: 3 } } } : byId(url)))
+    const write = { type: 'write', sourceId: 'booking', op: 'update', values: { seats: 3 } }
+    render(
+      <DataBoundSurfaceRenderer
+        surface={page('b-1', booking(), '{{booking.name}}', [{ id: 'w', type: 'act', layout: L, props: { testId: 'save', action: write } }])}
+        components={components}
+        interactionMode="live"
+      />
+    )
+    await waitFor(() => expect(screen.getByTestId('text').textContent).toBe('Ada'))
+    fireEvent.click(screen.getByTestId('save'))
+    await waitFor(() => expect(calls.some((c) => c.method === 'PATCH')).toBe(true))
+    expect(calls.find((c) => c.method === 'PATCH')).toEqual({ url: `${COLLECTION}/b-1`, method: 'PATCH', body: JSON.stringify({ seats: 3 }) })
+  })
+
+  it('remembers each record under its own cache key, and none for an idle one', () => {
+    const source = booking() as never
+    expect(dataSourceCacheKey(source, { id: 'a' })).not.toBe(dataSourceCacheKey(source, { id: 'b' }))
+    expect(dataSourceCacheKey(source, { id: '' })).toBeUndefined()
+  })
+})
+
+describe('a recordId entity source served by a facade (no records base)', () => {
+  it('binds the one record of that id, or the not-found state when there is none', async () => {
+    const rows = [{ id: 'b-1', name: 'Ada' }, { id: 'b-2', name: 'Grace' }]
+    const facade = {
+      resolveBinding: vi.fn(async (_t: string, q: { filter?: { field: string; value: unknown } }) => {
+        const items = rows.filter((r) => !q?.filter || r.id === q.filter.value)
+        return { items, total: items.length, hasMore: false }
+      }),
+      store: {},
+    }
+    const source = { id: 'booking', kind: 'entity', entityType: 'Booking', recordId: '{{state.id}}' }
+    render(<DataBoundSurfaceRenderer surface={page('b-2', source, '{{booking.name}}|{{isArray(booking)}}')} components={components} entityFacade={facade as never} />)
+    await waitFor(() => expect(screen.getByTestId('text').textContent).toBe('Grace|false'))
+    cleanup()
+    render(<DataBoundSurfaceRenderer surface={page('b-9', source, '{{__notFound.booking}}|{{booking}}')} components={components} entityFacade={facade as never} />)
+    await waitFor(() => expect(screen.getByTestId('text').textContent).toBe('true|'))
+  })
+
+  it('with nothing connected, draws the fallback row of that id', async () => {
+    const source = { id: 'booking', kind: 'entity', entityType: 'Booking', recordId: '{{state.id}}', fallback: [{ id: 'b-1', name: 'Ada' }, { id: 'b-2', name: 'Grace' }] }
+    render(<DataBoundSurfaceRenderer surface={page('b-2', source, '{{booking.name}}|{{__errors.booking}}')} components={components} />)
+    await waitFor(() => expect(screen.getByTestId('text').textContent).toBe('Grace|unconnected'))
+  })
+})

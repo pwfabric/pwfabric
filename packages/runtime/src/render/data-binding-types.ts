@@ -59,6 +59,13 @@ export interface SurfaceDataSourceDefinition {
    */
   readonly notFoundWhenEmpty?: boolean
   /**
+   * Contract parity with `dataSourceSchema.recordId`: the source reads ONE
+   * record, the one with this id (an expression, `{{state.id}}`). A `rest`
+   * source asks `GET <endpoint>/<encoded id>`; it binds the record object;
+   * resolved to nothing it is idle (render/record-id.ts).
+   */
+  readonly recordId?: string | number
+  /**
    * Contract parity with `dataSourceSchema.requiresSession`: only a signed-in
    * visitor can be answered for this source (data-protocol §2.6). While the
    * host says nobody is signed in it is not asked: it settles as a refused

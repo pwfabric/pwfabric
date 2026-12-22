@@ -298,6 +298,18 @@ export const dataSourceSchema = z.object({
    */
   notFoundWhenEmpty: z.boolean().optional(),
   /**
+   * ONE RECORD BY ID (data-protocol §2.2): the source reads the record with
+   * this id — an expression, `"{{state.id}}"` — and binds that record, not a
+   * list (`{{<id>.<field>}}`). An own-records `entity` source asks
+   * `GET <base>/records/<entityType>/<id>`, which the host answers by the
+   * `view` grant, not `list`; a `rest` source asks `<endpoint>/<id>`. The id
+   * is percent-encoded once; resolved to nothing (or to `.`/`..`) the source
+   * is idle. A 404 is its not-found state. It never takes a list member
+   * (`query`, `aggregate`, `serverQuery`). A `write` that names no id writes
+   * the record it holds.
+   */
+  recordId: z.union([z.string(), z.number()]).optional(),
+  /**
    * ONLY A SIGNED-IN VISITOR CAN BE ANSWERED FOR THIS SOURCE (data-protocol
    * §2.6): the app's access rules grant a visitor who is not signed in no
    * read of it (a `read own` model, an app that requires sign-in). While the

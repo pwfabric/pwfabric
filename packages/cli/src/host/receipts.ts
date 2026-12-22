@@ -14,6 +14,10 @@
  *                "<base>/records/<T>/aggregate?fn=&field=&filter=", so the
  *                bound value is `{ fn, field?, value, count }` exactly as an
  *                entity aggregate binds it.
+ *   recordId   → { kind: "rest", method: "GET", endpoint: "<base>/records/<T>",
+ *                  recordId, authProviderRef: "<base>", returns: "data" }: ONE
+ *                record, read by the runtime at "<endpoint>/<encoded id>" and
+ *                bound as the object, not a list.
  *
  * `authProviderRef` equal to the base is what makes the runner attach the
  * visitor's session as a bearer token (session-protocol §7). Sources that name
@@ -38,8 +42,17 @@ function rewriteSource(source: unknown, base: string, declared: ReadonlySet<stri
   if (typeof type !== 'string' || !declared.has(type) || (typeof source.connector === 'string' && source.connector)) {
     return source
   }
-  const { entityType: _t, connector: _c, aggregate, ...rest } = source
   const collection = `${base}/records/${encodeURIComponent(type)}`
+  // ONE RECORD BY ID (`recordId`, data-protocol §2.2): the collection address
+  // and the id, which the runtime resolves, percent-encodes once and asks as
+  // `GET <endpoint>/<id>`; an empty id leaves the source idle. It binds the
+  // record object and the host judges it by the `view` grant, not `list`. The
+  // list members (`query`, `aggregate`, `serverQuery`) have no meaning here.
+  if (source.recordId !== undefined) {
+    const { entityType: _t, connector: _c, aggregate: _a, query: _q, serverQuery: _s, ...one } = source
+    return { ...one, kind: 'rest', method: 'GET', endpoint: collection, authProviderRef: base, returns: 'data' }
+  }
+  const { entityType: _t, connector: _c, aggregate, ...rest } = source
   let endpoint = collection
   if (isObject(aggregate)) {
     const fn = typeof aggregate.fn === 'string' ? aggregate.fn : 'count'

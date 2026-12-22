@@ -1,0 +1,14 @@
+{
+  "name": "l-record",
+  "version": "0.1.0",
+  "app": {
+    "entry": "ticket",
+    "surfaceOrder": [
+      "ticket",
+      "pass",
+      "secret"
+    ]
+  },
+  "runtime": "5",
+  "formatVersion": "1.3"
+}

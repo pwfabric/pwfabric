@@ -13,6 +13,7 @@
 import type { SurfaceDataSourceDefinition } from './data-binding-types.js'
 import { queryAsksForNothing, resolveQueryState } from './query-state.js'
 import { endpointMissingPathValue, resolveEndpoint } from './endpoint.js'
+import { readsOneRecord, recordIdOf } from './record-id.js'
 
 export interface SurfaceDataCache {
   /** The last successful result for this key, or undefined. */
@@ -42,8 +43,12 @@ export function dataSourceCacheKey(
   if (source.kind === 'rest' && source.endpoint !== undefined && endpointMissingPathValue(source.endpoint, state)) {
     return undefined
   }
+  // One record by id: under its id, and none while it asks for none.
+  const one = recordIdOf(source, state, me)
+  if (one === null) return undefined
   // So is one whose query asks for no record (an empty record key).
   if (
+    !readsOneRecord(source) &&
     (source.kind === 'rest' || source.kind === 'entity') &&
     source.aggregate === undefined &&
     queryAsksForNothing(source.query, state, source.notFoundWhenEmpty === true, me)
@@ -65,5 +70,6 @@ export function dataSourceCacheKey(
     source.returns ?? null,
     query,
     aggregate,
+    ...(one !== undefined ? [one] : []),
   ])
 }

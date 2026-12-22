@@ -11,6 +11,7 @@
 - Every built app prints dark ink on white: theme.css has a layered `@media print` block that sets the ground and ink tokens over any dark palette and hides `[data-pw-print="hide"]` (app chrome). A dark app printed pale grey on white with its menus and buttons.
 - An embed address with spaces inside its braces (`https://host/embed/{{ state.id }}`) gives its host to `frame-src`, as the spaceless form did; the frame was empty. `pwf validate` warns `FRAME_ORIGIN_UNKNOWN` (6109) when an `embed` or `iframe` block's `src` gives no host for `frame-src`.
 - `pwf validate` warns `ACCESS_CREATE_CANNOT_ASSIGN` (4106) for a declared role that may create records of a model with a `match` rule but holds no `update` on it without `own` or `match`: every record it creates for someone else is refused (403), as the spec says.
+- **One record by id:** the development host serves `entity` sources with `recordId`, and the build marks one `requiresSession` by the `view` reach, not `list`. `pwf validate` reports `SOURCE_RECORD_ID_INVALID` (3008, error) for `recordId` with `query`, `aggregate` or `serverQuery`, or on a `static` or `state` source; `ACCESS_VIEW_MISSING` (4107, error) when the rules name the type but grant nobody `view`; and notes `SOURCE_RECORD_ID_SUGGESTED` (3009, info) for a list that asks for one row by `id eq`.
 
 ## 5.2.0
 

@@ -29,6 +29,7 @@ import { useDynamicBlocks } from './dynamic-artifact-context.js'
 import { readableUrl, urlSchemeOf, type LinkHref } from './links.js'
 import { endpointMissingPathValue, resolveEndpoint, withAggregateFilter } from './endpoint.js'
 import { queryAsksForNothing, resolveQueryState } from './query-state.js'
+import { oneRecordQuery, readsOneRecord, recordIdOf } from './record-id.js'
 import { sourceCycle, sourceDeps, warnSourceCycle } from './source-deps.js'
 import { dataSourceCacheKey, type SurfaceDataCache } from './data-cache.js'
 import { DataCapabilityProvider, useDataService } from '../data/DataCapabilityProvider.js'
@@ -608,6 +609,9 @@ function isIdleSource(source: SurfaceDataSourceDefinition, state: Readonly<Recor
   if (source.kind === 'rest' && Boolean(source.endpoint) && endpointMissingPathValue(source.endpoint as string, state)) {
     return true
   }
+  // One record by id: idle when the id resolves to none (record-id.ts); its
+  // `query` and `aggregate`, list members, are not read.
+  if (readsOneRecord(source)) return recordIdOf(source, state, me, scope?.data) === null
   // A number over the rows another source showed: over none of them, there is nothing to ask.
   if (scope && source.aggregate) return queryAsksForNothing(source.aggregate, state, false, me, scope.data)
   return (
@@ -659,10 +663,12 @@ function requestKeyOf(
   switch (source.kind) {
     case 'rest': {
       if (!source.endpoint) return def
+      if (readsOneRecord(source)) return `${def}|${restEndpointOf(source, state, me, scope?.data)}|#${recordIdOf(source, state, me, scope?.data)}`
       const query = source.query ? safeJson(resolveQueryState(source.query, state, me, scope?.data)) : ''
       return `${def}|${restEndpointOf(source, state, me, scope?.data)}|${query}`
     }
     case 'entity': {
+      if (readsOneRecord(source)) return `${def}|#${recordIdOf(source, state, me, scope?.data)}`
       const query = source.query ? safeJson(resolveQueryState(source.query, state, me, scope?.data)) : ''
       // The resolved aggregate too: a counter whose filter reads
       // `{{state.status}}` must ask again when the status changes.
@@ -946,7 +952,7 @@ function useSurfaceData(
   )
 
   // ---- Fetch a single source ----
-  const fetchSource = React.useCallback(
+  const fetchListed = React.useCallback(
     async (
       source: SurfaceDataSourceDefinition,
       state: Record<string, unknown>,
@@ -1111,9 +1117,12 @@ function useSurfaceData(
 
       // Everything else goes through the DataService, registered for THIS state.
       registerSource(source, state)
+      // One record by id: `GET <endpoint>/<id>`, the id encoded by the data service, once.
+      const one = recordIdOf(source, state, meRef.current, scopeOfRef.current(source)?.data)
       const result = await dataService.fetchData(source.id, {
         signal,
         ...(source.headers ? { headers: source.headers } : {}),
+        ...(typeof one === 'string' ? { recordId: one } : {}),
       })
       if (result.success) {
         return {
@@ -1141,6 +1150,34 @@ function useSurfaceData(
       }
     },
     [dataService, registerSource]
+  )
+
+  /**
+   * A source fetched: a list, an aggregate — or ONE RECORD (`recordId`). An
+   * entity source that reads one record asks its facade or connector for the
+   * row with that id and binds the row itself; finding none is the not-found
+   * state (404), as the record endpoint answers. With nothing connected it
+   * draws the fallback row of that id, or none.
+   */
+  const fetchSource = React.useCallback(
+    async (source: SurfaceDataSourceDefinition, state: Record<string, unknown>, signal: AbortSignal): Promise<FetchOutcome> => {
+      if (source.kind !== 'entity' || !readsOneRecord(source)) return fetchListed(source, state, signal)
+      const id = recordIdOf(source, state, meRef.current, scopeOfRef.current(source)?.data)
+      // Idle is decided before a fetch; asked anyway, it finds nothing.
+      if (typeof id !== 'string') return { kind: 'ok', data: null, status: null, meta: null }
+      const { recordId: _r, aggregate: _a, ...rest } = source
+      const outcome = await fetchListed({ ...rest, query: oneRecordQuery(id) }, state, signal)
+      const first = (rows: unknown): unknown => (Array.isArray(rows) ? (rows[0] ?? null) : rows)
+      if (outcome.kind === 'error') {
+        return outcome.fallback ? { ...outcome, fallback: { data: first(outcome.fallback.data) } } : outcome
+      }
+      const record = first(outcome.data)
+      if (record === null || record === undefined) {
+        return { kind: 'error', message: `No ${source.entityType} record "${id}"`, code: 404, status: 404 }
+      }
+      return { kind: 'ok', data: record, status: outcome.status, meta: null }
+    },
+    [fetchListed]
   )
 
   // ---- Fetch a set of sources for the current state ----
@@ -1473,8 +1510,10 @@ function useSurfaceData(
     const aggregateIds = new Set(
       (dataSources ?? []).filter((s) => (s.kind === 'entity' || s.kind === 'rest') && s.aggregate !== undefined).map((s) => s.id)
     )
+    // ONE RECORD (`recordId`) binds the record object: `{{booking.name}}`.
+    const oneRecordIds = new Set((dataSources ?? []).filter(readsOneRecord).map((s) => s.id))
     for (const [key, value] of Object.entries(sourceData)) {
-      const listy = LIST_KINDS.has(kindById.get(key) ?? '') && !aggregateIds.has(key)
+      const listy = LIST_KINDS.has(kindById.get(key) ?? '') && !aggregateIds.has(key) && !oneRecordIds.has(key)
       ctx[key] =
         listy && value.data != null && !Array.isArray(value.data) ? [value.data] : value.data
     }
@@ -1881,6 +1920,17 @@ function DataBoundInner({
     () => createSourceWriter({ dataSources, entityFacade, dataService, engines: connections?.engines }),
     [dataSources, entityFacade, dataService, connections]
   )
+  /** The id of the record a one-record source (`recordId`) holds now, or undefined. */
+  const heldRecordId = React.useCallback(
+    (sourceId: string): string | undefined => {
+      const source = dataSources?.find((s) => s.id === sourceId)
+      if (!source || !readsOneRecord(source)) return undefined
+      const held = expressionDataRef.current[sourceId] as { id?: unknown } | null | undefined
+      const id = held && typeof held === 'object' ? held.id : undefined
+      return typeof id === 'string' || typeof id === 'number' ? String(id) : undefined
+    },
+    [dataSources]
+  )
 
   /**
    * THE WRITE ACTION: one record created, updated or deleted, the page state
@@ -1905,7 +1955,10 @@ function DataBoundInner({
       if (sk?.reason) setStateValue(sk.reason, '')
       if (sk?.fields) setStateValue(sk.fields, [])
       if (sk?.detail) setStateValue(sk.detail, '')
-      const id = action.id === undefined || action.id === null || action.id === '' ? undefined : String(action.id)
+      const named = action.id === undefined || action.id === null || action.id === '' ? undefined : String(action.id)
+      // A write that names no record, to a source that reads ONE (`recordId`):
+      // the record it holds (data-protocol §1.3).
+      const id = named ?? (action.op !== 'create' ? heldRecordId(action.sourceId) : undefined)
       const result = await writeRecord(action.sourceId, {
         op: action.op,
         ...(id !== undefined ? { id } : {}),
@@ -1948,7 +2001,7 @@ function DataBoundInner({
       for (const next of (action.onError ?? []).filter((n) => n.type !== 'write' && !isAuthAction(n))) dispatchRef.current?.(next)
       return { ok: false, reason: writeFailureReason(result.error), fields: writeFailureFields(result.error), detail }
     },
-    [writeRecord, setStateValue, fetchAllSources]
+    [writeRecord, setStateValue, fetchAllSources, heldRecordId]
   )
   runWriteRef.current = runWrite
 

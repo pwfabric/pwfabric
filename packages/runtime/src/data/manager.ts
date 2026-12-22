@@ -497,6 +497,10 @@ export class DataService implements DataServiceInterface {
     // One record of the collection, when the call names it. The source's
     // address is the collection; `<collection>/<id>` is how the platform (and
     // every REST API worth the name) addresses a row of it.
+    // `.` and `..` are not ids: as a path segment they climb out of the collection.
+    if (options?.recordId === '.' || options?.recordId === '..') {
+      throw new Error(`[pwapp] request refused: "${options.recordId}" is not a record id`)
+    }
     const recordUrl =
       options?.recordId !== undefined
         ? `${collection.replace(/\/+$/, '')}/${encodeURIComponent(options.recordId)}`

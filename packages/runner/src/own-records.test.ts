@@ -78,6 +78,40 @@ describe('ownRecordsSource — a connector-less entity source reads the app\'s o
     ).toMatchObject({ endpoint: '/_host/records/T/aggregate?fn=count&field=x' })
   })
 
+  it('a recordId source reads ONE record: the collection endpoint plus its recordId, no list query (data-protocol §2.2)', () => {
+    const source = { id: 'booking', kind: 'entity', entityType: 'Booking', recordId: '{{state.id}}', requiresSession: true, fields: { name: 'text' } }
+    expect(ownRecordsSource(source, BASE)).toEqual({
+      id: 'booking',
+      kind: 'rest',
+      method: 'GET',
+      endpoint: '/_host/records/Booking',
+      recordId: '{{state.id}}',
+      authProviderRef: '/_host',
+      returns: 'data',
+      requiresSession: true,
+      fields: { name: 'text' },
+    })
+    // Neither serverQuery nor a query: the runtime asks GET <endpoint>/<encoded id>.
+    expect(ownRecordsSource(source, BASE)).not.toHaveProperty('serverQuery')
+  })
+
+  it('a recordId source drops list-only members a validator refuses (query, aggregate)', () => {
+    const out = ownRecordsSource(
+      { id: 'b', kind: 'entity', entityType: 'Booking', recordId: '{{state.id}}', query: { filter: { field: 'id', operator: 'eq', value: 'x' } }, aggregate: { fn: 'count' } },
+      BASE
+    ) as Record<string, unknown>
+    expect(out.endpoint).toBe('/_host/records/Booking')
+    expect(out).not.toHaveProperty('query')
+    expect(out).not.toHaveProperty('aggregate')
+  })
+
+  it('an empty recordId is a recordId all the same: the runtime leaves the source idle', () => {
+    expect(ownRecordsSource({ id: 'b', kind: 'entity', entityType: 'Booking', recordId: '' }, BASE)).toMatchObject({
+      endpoint: '/_host/records/Booking',
+      recordId: '',
+    })
+  })
+
   it('leaves a source that names a connector — rest-lists included — as written', () => {
     const named = { kind: 'entity', entityType: 'Announcements', connector: 'rest-lists' }
     expect(ownRecordsSource(named, BASE)).toBe(named)
@@ -179,6 +213,8 @@ describe('kept in step with the CLI local host (pwf dev)', () => {
         { id: 'e', kind: 'entity', entityType: 'News', connector: 'rest-lists' },
         { id: 'f', kind: 'entity', entityType: 'Undeclared' },
         { id: 'g', kind: 'rest', endpoint: '/x' },
+        { id: 'h', kind: 'entity', entityType: 'Order', recordId: '{{state.id}}', notFoundWhenEmpty: true },
+        { id: 'i', kind: 'entity', entityType: 'Order', recordId: '{{state.id}}', query: { limit: 1 } },
       ]),
       { capability: 'platform/entities', config: {} },
     ],

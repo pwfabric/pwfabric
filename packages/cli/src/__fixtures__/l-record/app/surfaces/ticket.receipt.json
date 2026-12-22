@@ -1,0 +1,16 @@
+{
+  "title": "Ticket",
+  "blocks": [],
+  "capabilities": [
+    {
+      "capability": "platform/persistence",
+      "config": {
+        "initialState": { "id": "" },
+        "dataSources": [
+          { "id": "ticket", "kind": "entity", "entityType": "Ticket", "recordId": "{{state.id}}", "notFoundWhenEmpty": true },
+          { "id": "tickets", "kind": "entity", "entityType": "Ticket", "query": { "pagination": { "limit": 10 } } }
+        ]
+      }
+    }
+  ]
+}

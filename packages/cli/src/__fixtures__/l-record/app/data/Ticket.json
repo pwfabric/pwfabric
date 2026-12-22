@@ -1,0 +1,6 @@
+{
+  "data": [
+    { "id": "t-1", "name": "Ada", "seats": 2 },
+    { "id": "t-2", "name": "Grace", "seats": 1 }
+  ]
+}

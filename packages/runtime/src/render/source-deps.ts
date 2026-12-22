@@ -1,7 +1,7 @@
 /**
  * A QUERY THAT READS OTHER SOURCES (data-protocol §3).
  *
- * A value of a source's `query`, or of its aggregate's `filter`, may name
+ * A value of a source's `query`, of its aggregate's `filter`, or its `recordId`, may name
  * another source of the page (`{{pluck(ann, 'id')}}`): the likes of the
  * announcements on show, not of every announcement. Such a source WAITS (no
  * request) until each source it reads has settled, then asks with their rows,
@@ -41,6 +41,7 @@ function namedBy(source: Source, all: readonly Source[]): string[] {
   const exprs: string[] = []
   expressionsIn(source.query, exprs)
   expressionsIn(source.aggregate?.filter, exprs)
+  expressionsIn(source.recordId, exprs)
   return exprs.length === 0 ? [] : all.filter((o) => exprs.some((e) => readsName(e, o.id))).map((o) => o.id)
 }
 

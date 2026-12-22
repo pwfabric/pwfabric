@@ -10,6 +10,7 @@
 - An app with a single right-to-left `locale` (`"locale": "ar"`) sets `<html lang>` and `dir="rtl"` on the document it owns, as an app with `locales` did. `directionOf` is exported.
 - The session bar, its error line and the sign-in wall carry `data-pw-print="hide"` and are left off paper; the shell sheet hides `[data-pw-print="hide"]` under `@media print`.
 - **The tab's `sessionState` belongs to the person who wrote it.** Each signed-in write records its owner beside it; at boot and at every sign-in it is cleared when another person (or nobody) is there, and an expired app session read back from the tab takes it along. A session that expired, or a tab closed without signing out, left one person's basket for the next person who signed in. What was written signed out still carries into the first sign-in.
+- `ownRecordsSource` rewrites an own-records `entity` source with `recordId` into a read of that one record (`<base>/records/<T>` with `recordId`), answered by the `view` grant: a record a visitor may view but not list (a confirmation, a shared link) needs no `list` grant.
 
 ## 5.2.0
 

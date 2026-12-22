@@ -134,6 +134,8 @@ export const FINDING_LIST: Readonly<Record<FindingRange, readonly FindingEntry[]
     [3005, 'FIELD_UNKNOWN'],
     [3006, 'STATUS_KEY_UNKNOWN'],
     [3007, 'SOURCE_CYCLE'],
+    [3008, 'SOURCE_RECORD_ID_INVALID'],
+    [3009, 'SOURCE_RECORD_ID_SUGGESTED'],
     // The app's records
     [3101, 'ENTITY_INVALID'],
     [3102, 'ENTITY_UNDECLARED'],
@@ -169,6 +171,7 @@ export const FINDING_LIST: Readonly<Record<FindingRange, readonly FindingEntry[]
     [4104, 'APP_ACCESS_AGGREGATE'],
     [4105, 'APP_CONTENT_UNREADABLE'],
     [4106, 'ACCESS_CREATE_CANNOT_ASSIGN'],
+    [4107, 'ACCESS_VIEW_MISSING'],
   ],
   'theme and look': [
     // The theme
