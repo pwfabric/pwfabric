@@ -1,0 +1,240 @@
+/**
+ * The table on an admin screen: row actions (one with a confirm step), a
+ * pager that writes the offset a source reads, status filters that write
+ * state, and going back to the first page when the sort or a filter changes.
+ * The table holds no words of its own: labels come from props, the rest
+ * from the app's words. With none of the new props the table draws as before.
+ */
+import { describe, it, expect, afterEach } from 'vitest'
+import * as React from 'react'
+import { render, screen, cleanup, fireEvent, act, within } from '@testing-library/react'
+import { AppMessagesContext, BehaviorSurfaceProvider, DataBoundSurfaceRenderer } from '@pwfabric/runtime'
+import { TableBlock } from '../atoms/blocks/data/table/component.js'
+import { applied } from '../../test-support/applied-props.js'
+import { TEST_APP_WORDS } from '../../test-support/app-words.js'
+
+afterEach(() => cleanup())
+
+if (typeof window.matchMedia !== 'function') {
+  Object.defineProperty(window, 'matchMedia', { configurable: true, value: (query: string) => ({ matches: false, media: query, onchange: null, addListener() {}, removeListener() {}, addEventListener() {}, removeEventListener() {}, dispatchEvent: () => false }) })
+}
+
+const WORDS: Record<string, string> = {
+  ...TEST_APP_WORDS,
+  'ui.table.actions': 'Actions',
+  'ui.table.cancel': 'Cancel',
+  'ui.table.range': '{from}–{to} of {total}',
+  'ui.pagination.label': 'Pagination',
+  'ui.pagination.previous': 'Previous page',
+  'ui.pagination.next': 'Next page',
+}
+
+type Ev = { type: string; blockId?: string; payload?: Record<string, unknown> }
+
+function mount(props: Record<string, unknown>, words: Record<string, string> = WORDS): Ev[] {
+  const events: Ev[] = []
+  const Comp = TableBlock as unknown as React.FC<Record<string, unknown>>
+  render(
+    <AppMessagesContext.Provider value={words}>
+      <BehaviorSurfaceProvider surfaceId="t" onEvent={(e: unknown) => void events.push(e as Ev)}>
+        <Comp props={applied('table', props)} block={{ id: 'tbl', type: 'table', props, layout: {} }} context={{ interactionMode: 'live' }} />
+      </BehaviorSurfaceProvider>
+    </AppMessagesContext.Provider>,
+  )
+  return events
+}
+
+const columns = [
+  { key: 'name', header: 'Name' },
+  { key: 'status', header: 'Status' },
+]
+const rows = [
+  { id: 7, name: 'Ada', status: 'open' },
+  { id: 8, name: 'Bora', status: 'closed' },
+]
+
+describe('row actions', () => {
+  const rowActions = [
+    { id: 'edit', label: 'Edit', action: [{ type: 'setState', key: 'editing', value: '{*}' }, { type: 'showBlock', blockId: 'edit-modal' }] },
+    { id: 'delete', label: 'Delete', variant: 'destructive', confirm: 'Delete {name}?', confirmLabel: 'Yes, delete', action: { type: 'write', sourceId: 'items', op: 'delete', id: '{id}' } },
+  ]
+
+  it('draws one button per action in each row, under a named actions column', () => {
+    mount({ columns, data: rows, rowActions })
+    const headers = screen.getAllByRole('columnheader').map((th) => th.textContent)
+    expect(headers).toEqual(['Name', 'Status', 'Actions'])
+    const body = screen.getAllByRole('row').slice(1)
+    for (const tr of body) {
+      expect(within(tr).getAllByRole('button').map((b) => b.textContent)).toEqual(['Edit', 'Delete'])
+    }
+    // Each button is named with its row, so the list of buttons is not "Edit, Edit".
+    expect(within(body[0]!).getByRole('button', { name: /Edit/ }).getAttribute('aria-label')).toBe('Edit: Ada')
+  })
+
+  it('actionsHeader replaces the word', () => {
+    mount({ columns, data: rows, rowActions, actionsHeader: 'İşlemler' })
+    expect(screen.getAllByRole('columnheader').map((th) => th.textContent)).toContain('İşlemler')
+  })
+
+  it('an action without confirm emits table:row-action with the row filled into its action', () => {
+    const events = mount({ columns, data: rows, rowActions })
+    fireEvent.click(within(screen.getAllByRole('row')[2]!).getByRole('button', { name: /Edit/ }))
+    const ev = events.find((e) => e.type === 'table:row-action')!
+    expect(ev.blockId).toBe('tbl')
+    expect(ev.payload).toMatchObject({ actionId: 'edit', rowIndex: 1, row: rows[1] })
+    expect(ev.payload!.action).toEqual([{ type: 'setState', key: 'editing', value: rows[1] }, { type: 'showBlock', blockId: 'edit-modal' }])
+  })
+
+  it('an action with confirm asks first; cancel puts the buttons back, confirm emits with the row id', () => {
+    const events = mount({ columns, data: rows, rowActions })
+    const first = (): HTMLElement => screen.getAllByRole('row')[1]!
+    fireEvent.click(within(first()).getByRole('button', { name: /Delete/ }))
+    expect(events.filter((e) => e.type === 'table:row-action')).toHaveLength(0)
+    expect(within(first()).getByText('Delete Ada?')).toBeTruthy()
+    const cancel = within(first()).getByRole('button', { name: 'Cancel' })
+    expect(document.activeElement).toBe(cancel)
+    fireEvent.click(cancel)
+    expect(within(first()).queryByText('Delete Ada?')).toBeNull()
+    expect(within(first()).getAllByRole('button').map((b) => b.textContent)).toEqual(['Edit', 'Delete'])
+
+    fireEvent.click(within(first()).getByRole('button', { name: /Delete/ }))
+    fireEvent.click(within(first()).getByRole('button', { name: 'Yes, delete' }))
+    const ev = events.find((e) => e.type === 'table:row-action')!
+    expect(ev.payload).toMatchObject({ actionId: 'delete', rowIndex: 0 })
+    expect(ev.payload!.action).toEqual({ type: 'write', sourceId: 'items', op: 'delete', id: 7 })
+    expect(within(first()).queryByText('Delete Ada?')).toBeNull()
+  })
+
+  it('Escape cancels a confirm; cancelLabel replaces the word', () => {
+    mount({ columns, data: rows, rowActions, cancelLabel: 'Vazgeç' })
+    const first = screen.getAllByRole('row')[1]!
+    fireEvent.click(within(first).getByRole('button', { name: /Delete/ }))
+    const cancel = within(first).getByRole('button', { name: 'Vazgeç' })
+    fireEvent.keyDown(cancel, { key: 'Escape' })
+    expect(within(first).queryByText('Delete Ada?')).toBeNull()
+  })
+
+  it('the skeleton, empty and error rows span the actions column too', () => {
+    mount({ columns, data: [], rowActions, emptyText: 'No records yet.' })
+    const td = screen.getByText('No records yet.').closest('td')!
+    expect(td.getAttribute('colspan')).toBe('3')
+  })
+})
+
+describe('the pager writes the offset a source reads', () => {
+  it('shows nothing when everything fits on one page', () => {
+    mount({ columns, data: rows, pageStateKey: 'offset', pageSize: 5, totalRows: 2 })
+    expect(screen.queryByRole('navigation')).toBeNull()
+  })
+
+  it('emits table:page with a setState of the offset; the range reads the app word', () => {
+    const events = mount({ columns, data: rows, pageStateKey: 'offset', pageSize: 2, totalRows: 5 })
+    const nav = screen.getByRole('navigation', { name: 'Pagination' })
+    expect(within(nav).getByText('1–2 of 5')).toBeTruthy()
+    const prev = within(nav).getByRole('button', { name: 'Previous page' }) as HTMLButtonElement
+    expect(prev.disabled).toBe(true)
+    fireEvent.click(within(nav).getByRole('button', { name: 'Next page' }))
+    const ev = events.find((e) => e.type === 'table:page')!
+    expect(ev.payload).toMatchObject({ offset: 2, action: { type: 'setState', key: 'offset', value: 2 } })
+  })
+
+  it('without totalRows, next stays on while a page comes back full', () => {
+    mount({ columns, data: rows, pageStateKey: 'offset', pageSize: 2 })
+    const next = screen.getByRole('button', { name: 'Next page' }) as HTMLButtonElement
+    expect(next.disabled).toBe(false)
+    expect(screen.getByText('1–2')).toBeTruthy()
+  })
+
+  it('through the engine: next, a status filter and a sort, on rows in page state', async () => {
+    const all = [
+      { id: 1, name: 'A', status: 'open' },
+      { id: 2, name: 'B', status: 'closed' },
+      { id: 3, name: 'C', status: 'open' },
+      { id: 4, name: 'D', status: 'open' },
+      { id: 5, name: 'E', status: 'closed' },
+    ]
+    const surface = {
+      id: 't',
+      blocks: [{
+        id: 'tbl', type: 'table', layout: {},
+        props: {
+          columns,
+          data: "{{slice(sortBy(filter(state.rows, 'status', 'eq', state.status), state.sort.key, state.sort.dir), state.offset, state.offset + 2)}}",
+          totalRows: "{{length(filter(state.rows, 'status', 'eq', state.status))}}",
+          pageStateKey: 'offset', pageSize: 2,
+          sortable: true, sortStateKey: 'sort',
+          filters: [{ stateKey: 'status', label: 'Status', allLabel: 'Any status', options: [{ value: 'open', label: 'Open' }, { value: 'closed', label: 'Closed' }] }],
+        },
+      }],
+      capabilities: [{ capability: 'platform/persistence', config: { initialState: { rows: all, offset: 0, status: '', sort: null } } }],
+    }
+    render(
+      <AppMessagesContext.Provider value={WORDS}>
+        <DataBoundSurfaceRenderer surface={surface as never} components={{ table: TableBlock } as never} />
+      </AppMessagesContext.Provider>,
+    )
+    const names = (): string[] => [...document.querySelectorAll('tbody tr')].map((tr) => tr.querySelector('td')?.textContent ?? '')
+    expect(names()).toEqual(['A', 'B'])
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Next page' })) })
+    expect(names()).toEqual(['C', 'D'])
+    expect(screen.getByText('3–4 of 5')).toBeTruthy()
+
+    // A filter goes back to the first page.
+    const status = screen.getByRole('combobox', { name: 'Status' }) as HTMLSelectElement
+    expect([...status.options].map((o) => o.textContent)).toEqual(['Any status', 'Open', 'Closed'])
+    await act(async () => { fireEvent.change(status, { target: { value: 'open' } }) })
+    expect(names()).toEqual(['A', 'C'])
+    expect(screen.getByText('1–2 of 3')).toBeTruthy()
+
+    // So does a sort.
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Next page' })) })
+    expect(names()).toEqual(['D'])
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: /Name/ })) })
+    expect(names()).toEqual(['A', 'C'])
+  })
+})
+
+describe('status filters', () => {
+  it('a filter is a labelled select whose first option is all; picking writes its state key', () => {
+    const events = mount({ columns, data: rows, filters: [{ stateKey: 'status', label: 'Status', allLabel: 'All', options: ['open', 'closed'] }] })
+    const select = screen.getByRole('combobox', { name: 'Status' }) as HTMLSelectElement
+    expect([...select.options].map((o) => [o.value, o.textContent])).toEqual([['', 'All'], ['open', 'open'], ['closed', 'closed']])
+    fireEvent.change(select, { target: { value: 'closed' } })
+    const ev = events.find((e) => e.type === 'input:change')!
+    expect(ev.payload).toMatchObject({ value: 'closed', action: { type: 'setState', key: 'status', value: 'closed' } })
+  })
+
+  it('a filter without a state key draws nothing', () => {
+    mount({ columns, data: rows, filters: [{ label: 'Status', options: ['open'] }] })
+    expect(screen.queryByRole('combobox')).toBeNull()
+  })
+})
+
+describe('without the new props the table is as before', () => {
+  it('no actions column, no pager, no filter, sort writes one action', () => {
+    const events = mount({ columns, data: rows, sortable: true, sortStateKey: 'sort' })
+    expect(screen.getAllByRole('columnheader')).toHaveLength(2)
+    expect(screen.queryByRole('navigation')).toBeNull()
+    expect(screen.queryByRole('combobox')).toBeNull()
+    fireEvent.click(screen.getByRole('button', { name: /Name/ }))
+    expect(events.find((e) => e.type === 'table:sort')!.payload!.action).toEqual({ type: 'setState', key: 'sort', value: { key: 'name', dir: 'asc' } })
+  })
+
+  it('with a pager, the sort also puts the offset back to 0', () => {
+    const events = mount({ columns, data: rows, sortable: true, sortStateKey: 'sort', pageStateKey: 'offset', pageSize: 2 })
+    fireEvent.click(screen.getByRole('button', { name: /Name/ }))
+    expect(events.find((e) => e.type === 'table:sort')!.payload!.action).toEqual([
+      { type: 'setState', key: 'sort', value: { key: 'name', dir: 'asc' } },
+      { type: 'setState', key: 'offset', value: 0 },
+    ])
+  })
+})
+
+describe('table rowActions are the author\'s, never data', () => {
+  it('the manifest lets rowActions bind nothing but helpers (bindableFrom [])', async () => {
+    const { readFileSync } = await import('node:fs')
+    const { join } = await import('node:path')
+    const m = JSON.parse(readFileSync(join(__dirname, '..', 'atoms', 'blocks', 'data', 'table', 'manifest.json'), 'utf8')) as { definition: { props: Array<{ name: string; bindableFrom?: string[] }> } }
+    expect(m.definition.props.find((p) => p.name === 'rowActions')?.bindableFrom).toEqual([])
+  })
+})
