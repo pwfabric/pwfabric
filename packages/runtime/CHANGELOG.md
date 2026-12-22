@@ -19,6 +19,7 @@
 - One check of a write's own `path`, shared by the write action and the request (`writePathProblem`): read as the request reads it, a path with no segment (`/`, `?x`, `//`), an empty segment (`a//b`, `items/`), `.`/`..` or another address is refused. `"/"` and `"?x"` passed the action's check and wrote to the source itself.
 - The HTTP entity connector sends a record id as one encoded path segment and refuses an empty id, `.` and `..`; an id from data (`../admin`, `a/b`) changed the address a read, an update or a delete went to.
 - `writePathProblem` refuses a control character or a backslash anywhere in a write's path before it reads its segments, and `underAddress` resolves the final address as a browser does and refuses one that leaves the base's origin or path. A declared path is forwarded on the same condition the check uses: a path that resolves to the number 0 is sent, not dropped to the default target.
+- One condition for a record id (`recordIdText`), shared by a `recordId` source, a write's `id` and the request: trimmed text or a number, never blank, `.`, `..`, an unresolved expression or a control character. A write's path segment is an allowlist (RFC 3986 path characters, letters of any language, whole percent-encodings).
 
 ## 5.2.0
 

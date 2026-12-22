@@ -75,7 +75,7 @@ import { useNotFoundReport, useUrlStateSync, withRecordFrameHeld } from './addre
 import { stateValueAfter, useSessionStateSync, type SurfaceSessionState } from './session-state.js'
 import { useAppMessages } from './app-messages.js'
 import { messageHelpers, messageOf, readsMessages } from './messages.js'
-import { writePathProblem } from '../data/manager.js'
+import { recordIdText, writePathProblem } from '../data/manager.js'
 
 // ============================================================
 // extract dataSources + initialState from persistence config
@@ -1970,7 +1970,9 @@ function DataBoundInner({
       if (sk?.reason) setStateValue(sk.reason, '')
       if (sk?.fields) setStateValue(sk.fields, [])
       if (sk?.detail) setStateValue(sk.detail, '')
-      const named = action.id === undefined || action.id === null || action.id === '' ? undefined : String(action.id)
+      // A declared id is used only as the request will use it (recordIdText):
+      // one that is blank, `.`, `..` or unresolved is no id, and is refused below.
+      const named = recordIdText(action.id) ?? undefined
       // A write that OMITS `id`, to a source that reads ONE (`recordId`): the
       // record it holds, when it is the one the source asks for now (data-
       // protocol §1.3). A declared id that resolved to nothing is refused:

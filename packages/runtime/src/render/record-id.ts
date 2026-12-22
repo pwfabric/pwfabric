@@ -19,6 +19,7 @@
  */
 import type { SurfaceDataSourceDefinition } from './data-binding-types.js'
 import { resolveQueryState } from './query-state.js'
+import { recordIdText } from '../data/manager.js'
 
 /** Whether `source` reads one record by id. */
 export function readsOneRecord(source: Pick<SurfaceDataSourceDefinition, 'kind' | 'recordId'>): boolean {
@@ -37,10 +38,8 @@ export function recordIdOf(
 ): string | null | undefined {
   if (!readsOneRecord(source)) return undefined
   const value: unknown = resolveQueryState(source.recordId, state, me, scope)
-  if (typeof value !== 'string' && typeof value !== 'number') return null
-  const text = String(value).trim()
-  if (text === '' || text === '.' || text === '..' || text.includes('{{')) return null
-  return text
+  // The same condition the request uses (data/manager.ts recordIdText).
+  return recordIdText(value)
 }
 
 /** The query a facade is asked for one record with. */

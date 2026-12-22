@@ -196,6 +196,20 @@ export function uploadWithProgress(url: string, init: RequestInit, onProgress: (
  * moved behind it.
  */
 /**
+ * A record id as it is used, or null when it is no id — the ONE condition the
+ * page (recordId, a write's id) and the request share: text or a number,
+ * trimmed, not empty, not `.` or `..`, no control character, no unresolved
+ * `{{…}}`. The request encodes what this returns once.
+ */
+export function recordIdText(id: unknown): string | null {
+  if (typeof id !== 'string' && typeof id !== 'number') return null
+  const text = String(id).trim()
+  // eslint-disable-next-line no-control-regex
+  if (text === '' || text === '.' || text === '..' || text.includes('{{') || /[\u0000-\u001f\u007f]/.test(text)) return null
+  return text
+}
+
+/**
  * Why a write's own `path` cannot be used, or undefined when it can — the ONE
  * check the write action and the request share. Read as the request reads it:
  * trimmed, cut at `?` or `#`, leading slashes stripped. Refused: no segment
@@ -216,6 +230,9 @@ export function writePathProblem(path: unknown): string | undefined {
   if (/^[a-z][a-z0-9+.-]*:/i.test(segments)) return "it names another address, not one under the source's"
   const parts = segments.split('/')
   if (parts.some((s) => s.trim() === '')) return 'one of its segments is empty (an expression that resolved to nothing)'
+  // An allowlist of what a segment may hold (RFC 3986 pchar, letters of any
+  // language, and percent-encodings that are whole): anything else is refused.
+  if (!parts.every((seg) => /^(?:[\p{L}\p{N}\-._~!$&'()*+,;=:@]|%[0-9A-Fa-f]{2})+$/u.test(seg))) return 'one of its segments holds a character a path may not'
   if (parts.some((s) => { const d = s.toLowerCase().replace(/%2e/g, '.'); return d === '.' || d === '..' })) return "it climbs out of the source's address"
   return undefined
 }
@@ -533,12 +550,13 @@ export class DataService implements DataServiceInterface {
     // address is the collection; `<collection>/<id>` is how the platform (and
     // every REST API worth the name) addresses a row of it.
     // `.` and `..` are not ids: as a path segment they climb out of the collection.
-    if (options?.recordId === '.' || options?.recordId === '..') {
-      throw new Error(`[pwapp] request refused: "${options.recordId}" is not a record id`)
+    // The same condition the page used (recordIdText).
+    if (options?.recordId !== undefined && recordIdText(options.recordId) === null) {
+      throw new Error(`[pwapp] request refused: "${String(options.recordId)}" is not a record id`)
     }
     const recordUrl =
       options?.recordId !== undefined
-        ? `${collection.replace(/\/+$/, '')}/${encodeURIComponent(options.recordId)}`
+        ? `${collection.replace(/\/+$/, '')}/${encodeURIComponent(recordIdText(options.recordId) as string)}`
         : serverQuery
           ? withListParams(collection, source.query)
           : collection
