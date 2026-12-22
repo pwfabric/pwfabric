@@ -33,7 +33,7 @@ import { authorizedBlocks, defaultBlockDecision } from './block-registry.js'
 import { APP_ATTR, nextInstanceId, registerHost } from './host-registry.js'
 import { createHostedRouter } from './hosted-router.js'
 import type { AddressAdapter } from './address-adapters.js'
-import { browserSessionState } from './session-state.js'
+import { browserSessionState, sessionStateKey } from './session-state.js'
 import { loadRenderer } from './renderer.js'
 import { applyCanonical, applyDescription, applyNoindex, canonicalOf } from './description.js'
 import { type ToHref, composeTitle, doorHeaders, queryStateSeed, receiptFilesOf, rewriteHrefs, seedStateFromQuery } from './helpers.js'
@@ -165,7 +165,9 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
   // gone before anything reads the query string.
   const appId = project.id ?? project.title ?? 'app'
   // The visitor's session for the pages' `sessionState` keys: this tab, this app.
-  const visitorSession = browserSessionState(`pwapp_state:${appId}`)
+  // Owned by the person who wrote it (session-state.ts): `personNow` is
+  // defined below and read only when a page writes.
+  const visitorSession = browserSessionState(sessionStateKey(appId), globalThis.sessionStorage, () => ownerNow())
   // The app's words (envelope §2): every word the runner draws is read
   // here, and one the app does not set is drawn as nothing.
   // THE APP'S LANGUAGES (envelope §2.3): with `locales`, the words are one
@@ -447,6 +449,8 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
   // wall comes down onto an empty page and the visitor reloads to fix it.
   const onSignedIn = (session: AppSession): void => {
     appSession = session
+    // Another person's basket does not carry into this sign-in.
+    visitorSession.claim(ownerNow())
     authError = null
     signInMode = null
     writeAppSession(sessionStorage, appId, session)
@@ -655,6 +659,13 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     const user = authUserOf({ bridgeSession: bridge?.session })
     return user ? ['issuer', user.id || 'signed in', ...[...user.roles].sort()].join(':') : ''
   }
+  /** The person alone, without their roles: a right given or taken is the same person's session. */
+  function ownerNow(): string {
+    return personNow().split(':').slice(0, 2).join(':')
+  }
+  // Who is here now owns the tab's session: one another person wrote (a
+  // session that expired, a tab closed without signing out) is cleared.
+  visitorSession.claim(ownerNow())
 
   /** The ways in, for `__auth.methods` — decided once, like `door`. */
   const methods = authMethodsOf({ project, auth, bridge })

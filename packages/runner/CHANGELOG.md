@@ -9,6 +9,7 @@
 - The `download` action works in an app with its own sign-in; it answered "not connected". The engine registry is built for declared engines without an outside issuer, and a connection that no source names gets its engine too. The session token goes only to a connection declared on the app's own API, never to another host.
 - An app with a single right-to-left `locale` (`"locale": "ar"`) sets `<html lang>` and `dir="rtl"` on the document it owns, as an app with `locales` did. `directionOf` is exported.
 - The session bar, its error line and the sign-in wall carry `data-pw-print="hide"` and are left off paper; the shell sheet hides `[data-pw-print="hide"]` under `@media print`.
+- **The tab's `sessionState` belongs to the person who wrote it.** Each signed-in write records its owner beside it; at boot and at every sign-in it is cleared when another person (or nobody) is there, and an expired app session read back from the tab takes it along. A session that expired, or a tab closed without signing out, left one person's basket for the next person who signed in. What was written signed out still carries into the first sign-in.
 
 ## 5.2.0
 
