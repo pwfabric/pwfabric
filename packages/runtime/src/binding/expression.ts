@@ -726,9 +726,11 @@ function evalNode(node: Node, scope: NameResolver): unknown {
     case 'index': {
       const target = evalNode(node.obj, scope)
       const index = evalNode(node.index, scope)
-      if (target === null || target === undefined) return undefined
-      if (typeof target !== 'object') return undefined
-      return ownProperty(target, String(index))
+      // A key is a text or a whole number, read as a dot reads it (a list of
+      // one is read through: `order[item.at]` on a `rest` source that answered
+      // one object). Anything else (`true`, an object, `1.5`) is no key.
+      const key = typeof index === 'string' ? index : Number.isSafeInteger(index) ? String(index) : undefined
+      return key === undefined ? undefined : readProperty(target, key)
     }
     case 'call': {
       const fn = scope.helper(node.name)
