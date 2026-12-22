@@ -90,11 +90,12 @@ function view(k: Kit, p: Props, ctx: BlockMountContext, st: State): unknown {
     : {
         display: 'flex',
         gap: variant === 'pills' ? '8px' : '0',
-        borderBottom: variant === 'pills' ? undefined : '2px solid var(--pw-color-border)',
+        // the rule inside the strip, the selected line over it (foundation's tabs)
+        boxShadow: variant === 'pills' ? undefined : 'inset 0 -2px 0 var(--pw-color-border)',
         marginBottom: '16px',
         maxWidth: '100%',
         minWidth: 0,
-        ...(variant === 'pills' ? { flexWrap: 'wrap' } : { overflowX: 'auto', scrollbarWidth: 'thin' }),
+        ...(variant === 'pills' ? { flexWrap: 'wrap' } : { overflowX: 'auto', overflowY: 'hidden', scrollbarWidth: 'thin' }),
       }
   const tabStyle = (isActive: boolean, disabled?: boolean): Style => {
     const base: Style = {
@@ -115,7 +116,8 @@ function view(k: Kit, p: Props, ctx: BlockMountContext, st: State): unknown {
     if (isVertical) {
       return {
         ...base,
-        borderLeft: isActive ? '2px solid var(--pw-color-primary)' : '2px solid transparent',
+        borderLeft: isActive ? 'var(--pw-tabs-indicator-width, 3px) solid var(--pw-color-primary)' : 'var(--pw-tabs-indicator-width, 3px) solid transparent',
+        ...(isActive ? { fontWeight: 'var(--pw-tabs-active-weight, 600)' } : {}),
         backgroundColor: isActive ? 'color-mix(in srgb, var(--pw-color-primary) 10%, transparent)' : 'transparent',
         color: isActive ? 'var(--pw-color-text)' : 'var(--pw-color-text-muted)',
         borderRadius: '0 var(--pw-tabs-vertical-radius, var(--pw-border-radius-sm)) var(--pw-tabs-vertical-radius, var(--pw-border-radius-sm)) 0',
@@ -137,9 +139,8 @@ function view(k: Kit, p: Props, ctx: BlockMountContext, st: State): unknown {
     if (variant === 'default' || variant === 'underline') {
       return {
         ...base,
-        borderBottom: isActive ? '2px solid var(--pw-color-primary)' : '2px solid transparent',
+        ...(isActive ? { boxShadow: 'inset 0 calc(-1 * var(--pw-tabs-indicator-width, 3px)) 0 var(--pw-color-primary)', fontWeight: 'var(--pw-tabs-active-weight, 600)' } : {}),
         color: isActive ? 'var(--pw-color-text)' : 'var(--pw-color-text-muted)',
-        marginBottom: '-2px',
       }
     }
     return base

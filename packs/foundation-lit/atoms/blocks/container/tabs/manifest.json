@@ -1,7 +1,7 @@
 {
   "id": "container.tabs",
   "kind": "block",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "category": "container",
   "name": "tabs",
   "state": "stable",
@@ -152,6 +152,18 @@
         "type": "length",
         "default": "var(--pw-border-radius-sm)",
         "description": "Corner radius of the open side of a tab in a vertical strip."
+      },
+      {
+        "name": "indicatorWidth",
+        "type": "length",
+        "default": "3px",
+        "description": "Thickness of the selected tab's line (default and underline styles, and the vertical strip's edge)."
+      },
+      {
+        "name": "activeWeight",
+        "type": "fontWeight",
+        "default": "600",
+        "description": "Label weight of the selected tab (the others are 500)."
       }
     ]
   },
