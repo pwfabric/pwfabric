@@ -326,7 +326,12 @@ const ToastRegion: BlockComponent = ({ props, block }) => {
   const rules = React.useRef({ duration, max })
   rules.current = { duration, max }
 
-  const show = React.useCallback((raw: unknown): void => {
+  // `withAction`: only a post that block code sends (`toast:show`) may carry
+  // an action. A toast read through the bindable `toasts` prop is data (a
+  // source anyone can write to may be bound there): its `action` is dropped,
+  // and its button sends only `toastId`, so a behaviour the author wrote on
+  // `toast:action` decides what runs. Data never makes the app act.
+  const show = React.useCallback((raw: unknown, withAction = false): void => {
     if (!isRecord(raw)) return
     const message = wordOf(raw['message'])
     const title = wordOf(raw['title'])
@@ -352,7 +357,7 @@ const ToastRegion: BlockComponent = ({ props, block }) => {
       title,
       tone,
       actionLabel,
-      action: raw['action'],
+      action: withAction ? raw['action'] : undefined,
       stay,
     }
     setShown((list) => [...list, toast].slice(-rules.current.max))
@@ -361,7 +366,7 @@ const ToastRegion: BlockComponent = ({ props, block }) => {
   // POSTING BY EVENT: any block on the page sends `toast:show`.
   React.useEffect(() => {
     if (!bus) return undefined
-    return bus.on(TOAST_SHOW_EVENT, (event) => show(event.payload))
+    return bus.on(TOAST_SHOW_EVENT, (event) => show(event.payload, true))
   }, [bus, show])
 
   // POSTING BY STATE: `toasts` bound to a page state key. A list (filled by
@@ -376,7 +381,7 @@ const ToastRegion: BlockComponent = ({ props, block }) => {
       if (posted.length < seen.count) seen.count = posted.length
       const fresh = posted.slice(seen.count)
       seen.count = posted.length
-      fresh.forEach(show)
+      fresh.forEach((item) => show(item))
     } else if (isRecord(posted)) {
       const key = JSON.stringify(posted)
       if (key !== taken.current.last) {

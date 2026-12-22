@@ -212,3 +212,34 @@ describe('toast region', () => {
     expect(container.querySelector('style')!.textContent).toContain('prefers-reduced-motion')
   })
 })
+
+describe('toast region: data never makes the app act', () => {
+  // A toast read through the bindable `toasts` prop is data: a source anyone
+  // can write to may be bound there. Its `action` would have been sent as
+  // toast:action's payload.action, which the runtime runs: a write, a
+  // download, a sign-in. It is dropped; the button sends only the toastId,
+  // and a behaviour the author wrote on toast:action decides what runs.
+  const evil = { type: 'write', sourceId: 'users', op: 'delete', id: '1' }
+  for (const [name, toasts] of [
+    ['a list item', [{ message: 'Click me', actionLabel: 'Open', action: evil, id: 'x' }]],
+    ['an object', { message: 'Click me', actionLabel: 'Open', action: [evil], id: 'x' }],
+  ] as const) {
+    it(`${name} of the bound toasts carries no action: its button sends only the toastId`, () => {
+      const { container } = render(el({ mode: 'region', toasts }))
+      const button = [...container.querySelectorAll<HTMLButtonElement>('[data-pw-toast-item] button')].find((b) => b.textContent === 'Open')!
+      expect(button).toBeTruthy()
+      act(() => button.click())
+      const fired = sent.filter((e) => e.type === 'toast:action')
+      expect(fired).toHaveLength(1)
+      expect(fired[0]!.payload).toEqual({ toastId: 'x' })
+      expect(JSON.stringify(sent)).not.toContain('"write"')
+    })
+  }
+  it('a post a block sends (toast:show) keeps its action (positive control)', () => {
+    const { container } = render(el({ mode: 'region' }))
+    post({ message: 'Row deleted', actionLabel: 'Undo', action: evil, id: 'y' })
+    const button = [...container.querySelectorAll<HTMLButtonElement>('[data-pw-toast-item] button')].find((b) => b.textContent === 'Undo')!
+    act(() => button.click())
+    expect(sent.find((e) => e.type === 'toast:action')!.payload).toEqual({ action: evil, toastId: 'y' })
+  })
+})
