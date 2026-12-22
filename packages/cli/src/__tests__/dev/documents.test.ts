@@ -193,6 +193,14 @@ describe('the title template (plan.json titleTemplate, receipt §1.1)', () => {
       expect(r.diagnostics.filter((d) => d.severity === 'error').map((d) => d.code), bad).toContain('PLAN_TITLE_TEMPLATE_INVALID')
     }
   })
+
+  it('refuses a template with a {{…}}, which is text as it stands and would show as written', async () => {
+    for (const bad of ["%s · {{t('app.name')}}", '{{state.x}} %s']) {
+      const r = await assemblePwapp(await site({ titleTemplate: bad }), { cacheDir: null })
+      expect(read(text(r.files.get('index.html'))).doc.title, bad).not.toContain('{{')
+      expect(r.diagnostics.filter((d) => d.severity === 'error').map((d) => d.code), bad).toContain('PLAN_TITLE_TEMPLATE_INVALID')
+    }
+  })
 })
 
 describe('documents helpers', () => {

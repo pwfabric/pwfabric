@@ -15,6 +15,7 @@
 - `pwf validate` refuses a `{{…}}` in a block's `style` (`BLOCK_STYLE_EXPRESSION`, an error); it was ignored in silence.
 - `pwf validate` warns of a member a block node does not have (`BLOCK_KEY_UNKNOWN`): `events` on a button passed in silence and the button did nothing.
 - `IMAGE_ALT_MISSING` no longer fires on a picture placed with `alt: ""`, the way to mark it decorative; a picture with no `alt` at all is still reported.
+- `PLAN_TITLE_TEMPLATE_INVALID` also refuses a `{{…}}` in `plan.json` `titleTemplate` (`"%s · {{t('app.name')}}"`): the template is text as it stands, so the expression showed as written in every tab title, and `pwf validate` was silent. `pwf build` and `pwf validate` read the template with one function.
 
 ## 5.2.0
 

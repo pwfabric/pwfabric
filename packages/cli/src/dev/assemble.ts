@@ -63,9 +63,9 @@ import { authDeclarationOf, entityDeclarationsOf, externalAuthEnvelope } from '.
 import { deriveCsp, engineCachePaths, headersFile } from './csp.js'
 import { documentHead, isRecordPage, pageDocuments, wordedText, robotsTxt, SERVED_FOLDERS, sitemapXml, sitemapXmlLocales, type PageDocument } from './documents.js'
 import { CHROME_TRAIT, chromeOf, llmsFullTxt, llmsFullTxtLocales, llmsTxt, llmsTxtLocales, type LlmsPage } from './llms.js'
-import { planHeadersOf, planRedirectsOf, planScriptOrigins, planScriptsOf, redirectsFile } from './plan-site.js'
+import { planHeadersOf, planRedirectsOf, planScriptOrigins, planScriptsOf, redirectsFile, titleTemplateOf } from './plan-site.js'
 import { PaintSession, firstPaintData, framePreloadsAgainstBase, onPageFragmentLinks, paintPages, shareFrameStyles, staticPageFile, staticPageFragment, staticRootHtml, type PaintedPage } from './static-paint.js'
-import { assemblePage, RENDERER_MESSAGE_IDS, RUNNER_MESSAGE_IDS, canonicalOf, colorSchemeScript, hashHref, isTitleTemplate, pathHref } from '@pwfabric/runner'
+import { assemblePage, RENDERER_MESSAGE_IDS, RUNNER_MESSAGE_IDS, canonicalOf, colorSchemeScript, hashHref, pathHref } from '@pwfabric/runner'
 import {
   BOOT_FILES,
   FIRST_PAINT_SCRIPT,
@@ -247,24 +247,6 @@ function declaredOrigins(atom: CompiledAtom, diagnostics: AssembleDiagnostic[]):
  */
 function titleOf(plan: unknown): string {
   return textOf(plan, 'title') ?? ''
-}
-
-/**
- * The app's title template (`plan.json` `titleTemplate`, receipt §1.1):
- * exactly one `%s`, `%%` for a `%`. Any other is an error, and no template
- * is used.
- */
-function titleTemplateOf(plan: unknown, diagnostics: AssembleDiagnostic[]): string | undefined {
-  const raw = isRecord(plan) ? plan['titleTemplate'] : undefined
-  if (raw === undefined) return undefined
-  if (isTitleTemplate(raw)) return raw
-  diagnostics.push({
-    severity: 'error',
-    code: 'PLAN_TITLE_TEMPLATE_INVALID',
-    message: `plan.json "titleTemplate" is ${JSON.stringify(raw)}: it holds exactly one %s, which the page's title replaces, and writes a % as %%`,
-    path: 'app/plan.json',
-  })
-  return undefined
 }
 
 /** A receipt member that is text as it stands — not empty, no expression — trimmed. */

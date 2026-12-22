@@ -25,6 +25,7 @@ import type { BlockOrigins } from '@pwfabric/contracts'
 import { safeParseBlockOrigins } from '@pwfabric/contracts/schemas'
 import type { AssembleDiagnostic } from './diagnostics.js'
 import { isRecord } from './sources.js'
+import { isTitleTemplate } from '@pwfabric/runner'
 
 const PLAN = 'app/plan.json'
 
@@ -286,4 +287,28 @@ export function redirectsFile(redirects: readonly PlanRedirect[], base = '/'): s
   const root = base.replace(/\/+$/, '')
   const under = (p: string): string => (SITE_PATH.test(p) ? `${root}${p}` : p)
   return redirects.map((r) => `${under(r.from)} ${under(r.to)} ${r.status}\n`).join('')
+}
+
+/**
+ * The app's title template (`plan.json` `titleTemplate`, receipt §1.1):
+ * exactly one `%s`, `%%` for a `%`, and no `{{…}}`. The template is text as
+ * it stands: nothing resolves an expression in it, so `{{t('app.name')}}`
+ * would show as written in every tab. Any other is an error
+ * (`PLAN_TITLE_TEMPLATE_INVALID`), and no template is used. `pwf build` and
+ * `pwf validate` both read it here.
+ */
+export function titleTemplateOf(plan: unknown, diagnostics: AssembleDiagnostic[]): string | undefined {
+  const raw = isRecord(plan) ? plan['titleTemplate'] : undefined
+  if (raw === undefined) return undefined
+  if (isTitleTemplate(raw) && !raw.includes('{{')) return raw
+  diagnostics.push({
+    severity: 'error',
+    code: 'PLAN_TITLE_TEMPLATE_INVALID',
+    message:
+      typeof raw === 'string' && raw.includes('{{')
+        ? `plan.json "titleTemplate" is ${JSON.stringify(raw)}: a {{…}} there is not resolved and shows as written; write the words as they stand (one %s for the page's title), or give each page its whole title with "titleTemplate": false`
+        : `plan.json "titleTemplate" is ${JSON.stringify(raw)}: it holds exactly one %s, which the page's title replaces, and writes a % as %%`,
+    path: 'app/plan.json',
+  })
+  return undefined
 }

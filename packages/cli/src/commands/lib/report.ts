@@ -32,7 +32,7 @@ import {
 import { checkDarkPalette, checkThemeBlocks, checkThemeReach } from '@pwfabric/pack'
 import { IdentityMethodSchema, IdentityProviderSchema } from '@pwfabric/contracts/schemas'
 import { recordPatternOf } from '@pwfabric/contracts/record-write'
-import { isTitleTemplate, RENDERER_MESSAGE_IDS, RUNNER_MESSAGE_IDS } from '@pwfabric/runner'
+import { RENDERER_MESSAGE_IDS, RUNNER_MESSAGE_IDS } from '@pwfabric/runner'
 import { IDENTITY_METHODS, localesOf, PAGE_SLOT_TYPE, RUNTIME_CONTRACT } from '@pwfabric/contracts'
 import { checkLook, servedPages } from './look.js'
 import { checkPageData } from './page-data.js'
@@ -55,7 +55,7 @@ import { buildConnections } from '../../dev/envelope.js'
 import { atomKindMeta, resolveSiblingEntry, satisfiesSemverRange } from '@pwfabric/contracts/pack'
 import { collectCompanions } from '@pwfabric/compiler'
 import type { AssembleDiagnostic } from '../../dev/diagnostics.js'
-import { planScriptsOf } from '../../dev/plan-site.js'
+import { planScriptsOf, titleTemplateOf } from '../../dev/plan-site.js'
 import { AppFileError, authDeclarationOf, readAuth, readEntities, readReceipt, readSeed, surfaceKeys, type AccessRuleDeclaration, type AuthDeclaration } from '../../host/definitions.js'
 import { withSessionSources } from '../../host/session-sources.js'
 import { rolesThatCannotAssign } from '../../host/records.js'
@@ -964,22 +964,14 @@ export function checkFontMetrics(root: string, pack: PackFolder): PackIssue[] {
 }
 
 /**
- * The app's title template (`app/plan.json` `titleTemplate`, receipt §1.1):
- * exactly one `%s`, and `%%` for a `%` (`PLAN_TITLE_TEMPLATE_INVALID`, the
- * build's code and words).
+ * The app's title template (`app/plan.json` `titleTemplate`, receipt §1.1),
+ * read as `pwf build` reads it (`PLAN_TITLE_TEMPLATE_INVALID`): exactly one
+ * `%s`, `%%` for a `%`, and no `{{…}}`.
  */
 export function checkTitleTemplate(root: string): PackIssue[] {
-  const plan = readJsonFile(join(root, 'app', 'plan.json'))
-  const raw = isObj(plan) ? plan['titleTemplate'] : undefined
-  if (raw === undefined || isTitleTemplate(raw)) return []
-  return [
-    {
-      severity: 'error',
-      code: 'PLAN_TITLE_TEMPLATE_INVALID',
-      path: 'app/plan.json',
-      message: `plan.json "titleTemplate" is ${JSON.stringify(raw)}: it holds exactly one %s, which the page's title replaces, and writes a % as %%`,
-    },
-  ]
+  const diagnostics: AssembleDiagnostic[] = []
+  titleTemplateOf(readJsonFile(join(root, 'app', 'plan.json')), diagnostics)
+  return diagnostics.map(asIssue)
 }
 
 /**

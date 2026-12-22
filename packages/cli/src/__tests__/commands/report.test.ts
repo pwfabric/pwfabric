@@ -538,7 +538,7 @@ describe('PLAN_TITLE_TEMPLATE_INVALID', () => {
   })
 
   it('refuses any other', async () => {
-    for (const bad of ['Acme', '%s %s', '%s at 5%', 7]) {
+    for (const bad of ['Acme', '%s %s', '%s at 5%', 7, "%s · {{t('app.name')}}", '{{state.x}} %s']) {
       expect(codes(checkTitleTemplate(await project({ 'app/plan.json': { titleTemplate: bad } }))), String(bad)).toEqual(['PLAN_TITLE_TEMPLATE_INVALID'])
     }
   })
