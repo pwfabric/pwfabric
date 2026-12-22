@@ -30,6 +30,7 @@ type ResolveContext = ExpressionContext & {
   readonly linkHref?: LinkHref
   readonly literalProps?: LiteralProps
   readonly boundFrom?: BoundFrom
+  readonly stateSeeds?: ReadonlySet<string>
   /** Inside a `repeat`: the innermost row and its index (see rowScopeOf). */
   readonly row?: RowScope
   /**
@@ -104,6 +105,20 @@ export function boundFromOf(descriptors: Iterable<DynamicBlockDescriptor>): Map<
   for (const d of descriptors) {
     const props = (d.definition.props ?? []).filter((p) => Array.isArray(p.bindableFrom))
     if (props.length > 0) out.set(d.blockType, new Map(props.map((p) => [p.name, p.bindableFrom as readonly string[]])))
+  }
+  return out
+}
+
+/**
+ * The block types a `stateKey` seeds: those whose manifest takes
+ * `defaultValue` and `stateKey` but no `value` (a select, a textarea). A block
+ * that declares `value` follows its key itself.
+ */
+export function stateSeedsOf(descriptors: Iterable<DynamicBlockDescriptor>): Set<string> {
+  const out = new Set<string>()
+  for (const d of descriptors) {
+    const names = new Set((d.definition.props ?? []).map((p) => p.name))
+    if (names.has('stateKey') && names.has('defaultValue') && !names.has('value')) out.add(d.blockType)
   }
   return out
 }
@@ -332,13 +347,14 @@ export function resolveBlockExpressions(
   blocks: readonly Block[],
   data: Record<string, unknown>,
   helpers?: Record<string, (...args: unknown[]) => unknown>,
-  options: { readonly linkHref?: LinkHref; readonly literalProps?: LiteralProps; readonly boundFrom?: BoundFrom; readonly locale?: string } = {}
+  options: { readonly linkHref?: LinkHref; readonly literalProps?: LiteralProps; readonly boundFrom?: BoundFrom; readonly stateSeeds?: ReadonlySet<string>; readonly locale?: string } = {}
 ): Block[] {
   const context: ResolveContext = {
     ...createExpressionContext(data, helpers, options.locale),
     ...(options.linkHref ? { linkHref: options.linkHref } : {}),
     ...(options.literalProps && options.literalProps.size > 0 ? { literalProps: options.literalProps } : {}),
     ...(options.boundFrom && options.boundFrom.size > 0 ? { boundFrom: options.boundFrom } : {}),
+    ...(options.stateSeeds && options.stateSeeds.size > 0 ? { stateSeeds: options.stateSeeds } : {}),
   }
   const pending = pendingSourcesOf(data)
   return blocks
@@ -721,6 +737,17 @@ function resolveProps(block: Block, given: Record<string, unknown>, context: Res
   // table's row actions). `pwf validate` refuses it (BLOCK_PROP_BINDING_SOURCE).
   const bounds = context.boundFrom?.get(block.type)
   let props = given
+  // A control with only `stateKey` shows what state already holds (a select's
+  // choice seeded from the address): its `defaultValue` is the key's value,
+  // an own key of state only, when the author wrote neither value nor default.
+  if (context.stateSeeds?.has(block.type) && typeof given['stateKey'] === 'string' && given['stateKey'] !== '' && given['value'] === undefined && given['defaultValue'] === undefined) {
+    const state = (context as { data?: Record<string, unknown> }).data?.['state']
+    const key = given['stateKey'] as string
+    if (state !== null && typeof state === 'object' && Object.prototype.hasOwnProperty.call(state, key)) {
+      const seeded = (state as Record<string, unknown>)[key]
+      if (seeded !== undefined && seeded !== null && (typeof seeded === 'string' || typeof seeded === 'number' || Array.isArray(seeded))) props = { ...given, defaultValue: seeded }
+    }
+  }
   if (bounds) {
     for (const [key, allowed] of bounds) {
       if (!(key in props)) continue

@@ -1,0 +1,34 @@
+/**
+ * A control with only `stateKey` shows what page state already holds.
+ *
+ * A select (or a textarea) that writes its choice to `stateKey` but has no
+ * `value` / `defaultValue` of its own showed nothing for a key the address or
+ * the session had already seeded (`?status=open`): the author had to write
+ * `defaultValue: "{{state.status}}"` beside it. A block whose manifest takes
+ * `defaultValue` (and no `value`) is now seeded from the key.
+ */
+import { describe, expect, it } from 'vitest'
+import { resolveBlockExpressions, stateSeedsOf } from '../resolve-expressions.js'
+
+const descriptors = [
+  { blockType: 'select', moduleUrl: '', integrity: '', definition: { name: 'select', props: [{ name: 'stateKey' }, { name: 'defaultValue' }, { name: 'options' }] } },
+  { blockType: 'input', moduleUrl: '', integrity: '', definition: { name: 'input', props: [{ name: 'stateKey' }, { name: 'defaultValue' }, { name: 'value' }] } },
+] as never
+const run = (type: string, props: Record<string, unknown>, state: Record<string, unknown>) =>
+  resolveBlockExpressions([{ id: 'b', type, props } as never], { state }, undefined, { stateSeeds: stateSeedsOf(descriptors) })[0]!.props as Record<string, unknown>
+
+describe('stateKey seeds defaultValue', () => {
+  it('a select with only stateKey takes the value state holds', () => {
+    expect(run('select', { stateKey: 'status' }, { status: 'open' })['defaultValue']).toBe('open')
+  })
+  it('a value written by the author wins; nothing is seeded when state holds nothing', () => {
+    expect(run('select', { stateKey: 'status', defaultValue: 'all' }, { status: 'open' })['defaultValue']).toBe('all')
+    expect('defaultValue' in run('select', { stateKey: 'status' }, {})).toBe(false)
+  })
+  it('a block that declares value (it follows state itself) is left alone', () => {
+    expect('defaultValue' in run('input', { stateKey: 'q' }, { q: 'tea' })).toBe(false)
+  })
+  it('only an own key of state, never a prototype member', () => {
+    expect('defaultValue' in run('select', { stateKey: 'constructor' }, {})).toBe(false)
+  })
+})
