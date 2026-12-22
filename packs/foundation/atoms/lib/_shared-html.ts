@@ -276,3 +276,121 @@ export function sanitizeHtml(html: string, appHref?: (path: string) => string): 
  * ({@link sanitizeHtml}); the name stays for callers that import it.
  */
 export const regexStrip = sanitizeHtml
+
+// ============================================================
+// HEADINGS — the anchors prose writes, read the same way by table-of-contents
+// ============================================================
+
+// HTML is a fragment that starts with a tag, or that closes one (`</b>`) outside
+// code, or holds a void one (`<br>`, `<img …>`, which never close) and no Markdown
+// structure; anything else is Markdown. Searching the whole string for any tag read
+// Markdown that names one — `pwf <command>` in a code span, "a <page> folder" — as
+// HTML, and none of it was converted; and one `<br>` inside a Markdown table must
+// not turn the whole document into raw HTML.
+
+/** Whether a text is HTML rather than Markdown (prose and table-of-contents read it the same way). */
+export function looksLikeHtml(s: string): boolean {
+  if (/^\s*<[a-z!]/i.test(s)) return true
+  // Fences, including indented ones, and code spans are code, not markup.
+  const outsideCode = s.replace(/^[ \t]*```[\s\S]*?^[ \t]*```/gm, '').replace(/`[^`\n]*`/g, '')
+  if (/<\/[a-z][a-z0-9-]*\s*>/i.test(outsideCode)) return true
+  const markdown = /^[ \t]*(?:#{1,6}\s|\||[-*+]\s|>\s?|\d+[.)]\s|```)/m.test(s)
+  return !markdown && /<(?:br|hr|img|wbr)(?:\s[^<>]*)?\/?>/i.test(outsideCode)
+}
+
+/**
+ * The anchor ids of one body's headings, in order, each unique within it: a
+ * second "Options" is `options-2` (compact) or `options-1` (github, as GitHub
+ * numbers them). `taken` are ids already in the body, never given again.
+ */
+export function headingIdWriter(anchors: AnchorStyle, taken: Iterable<string> = []): (plain: string) => string {
+  const used = new Set<string>(taken)
+  return (plain) => {
+    const base = headingSlug(plain, anchors)
+    let id = base
+    for (let n = anchors === 'github' ? 1 : 2; used.has(id); n++) id = `${base}-${n}`
+    used.add(id)
+    return id
+  }
+}
+
+/** A Markdown heading's text as its anchor reads it: images and links by their words, no code or emphasis marks. */
+export function markdownHeadingText(text: string): string {
+  return text
+    .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
+    .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
+    .replace(/[`*_]/g, '')
+}
+
+/** One heading of a body: its level (1–6), its text and its anchor id. */
+export interface ContentHeading {
+  readonly level: number
+  readonly text: string
+  readonly id: string
+}
+
+const HTML_HEADING = /<h([1-6])\b([^>]*)>([\s\S]*?)<\/h\1\s*>/gi
+
+/** The text of a piece of HTML: tags dropped, the common references decoded, spaces folded. */
+function plainOf(html: string): string {
+  return html
+    .replace(/<[^>]*>/g, '')
+    .replace(/&nbsp;/gi, ' ')
+    .replace(/&lt;/gi, '<')
+    .replace(/&gt;/gi, '>')
+    .replace(/&quot;/gi, '"')
+    .replace(/&#39;|&apos;/gi, "'")
+    .replace(/&#(\d+);/g, (_m, d: string) => String.fromCodePoint(Number(d) || 32))
+    .replace(/&amp;/gi, '&')
+    .replace(/\s+/g, ' ')
+    .trim()
+}
+
+/**
+ * Sanitised HTML with every heading given an anchor: one that has an id keeps
+ * it, one without gets one from its text (unique within the body), so a
+ * table of contents can link to the headings of HTML kept elsewhere (an
+ * article, a policy). Also returns the headings, in order.
+ */
+export function anchorHtmlHeadings(html: string, anchors: AnchorStyle = 'compact'): { html: string; headings: ContentHeading[] } {
+  const taken: string[] = []
+  for (const m of html.matchAll(HTML_HEADING)) {
+    const id = /\bid="([^"]*)"/.exec(m[2] ?? '')?.[1]
+    if (id) taken.push(id)
+  }
+  const next = headingIdWriter(anchors, taken)
+  const headings: ContentHeading[] = []
+  const out = html.replace(HTML_HEADING, (whole, level: string, attrs: string, inner: string) => {
+    const text = plainOf(inner)
+    const own = /\bid="([^"]*)"/.exec(attrs)?.[1]
+    const id = own || next(text)
+    headings.push({ level: Number(level), text, id })
+    return own ? whole : `<h${level} id="${id}"${attrs}>${inner}</h${level}>`
+  })
+  return { html: out, headings }
+}
+
+/** The headings of a Markdown body, with the ids prose writes for them (fenced code skipped). */
+export function markdownHeadings(md: string, anchors: AnchorStyle = 'compact'): ContentHeading[] {
+  const next = headingIdWriter(anchors)
+  const out: ContentHeading[] = []
+  let fenced = false
+  for (const line of md.replace(/\r\n/g, '\n').split('\n')) {
+    const t = line.trim()
+    if (/^```/.test(t)) {
+      fenced = !fenced
+      continue
+    }
+    if (fenced) continue
+    const h = /^(#{1,6})\s+(.*)$/.exec(t)
+    if (!h) continue
+    const plain = markdownHeadingText(h[2] ?? '')
+    out.push({ level: (h[1] ?? '#').length, text: plain.trim(), id: next(plain) })
+  }
+  return out
+}
+
+/** The headings of a body as prose draws it, HTML or Markdown, with their anchor ids. */
+export function contentHeadings(content: string, anchors: AnchorStyle = 'compact'): ContentHeading[] {
+  return looksLikeHtml(content) ? anchorHtmlHeadings(sanitizeHtml(content), anchors).headings : markdownHeadings(content, anchors)
+}

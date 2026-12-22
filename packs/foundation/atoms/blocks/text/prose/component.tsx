@@ -4,10 +4,10 @@ import type { BlockComponent } from '../../../lib/component-types.js'
 import { messageOf, useAppMessages } from '@pwfabric/runtime'
 import { cssUnit, textOf } from '../../../lib/_shared-utils.js'
 import { useClipboardCopy } from '../../../lib/_shared-copy.js'
-import { CODE_TOKENS, escapeAttr, headingSlug, regexStrip, safeUrl, sanitizeHtml, type AnchorStyle } from '../../../lib/_shared-html.js'
+import { anchorHtmlHeadings, CODE_TOKENS, escapeAttr, headingIdWriter, headingSlug, looksLikeHtml, markdownHeadingText, regexStrip, safeUrl, sanitizeHtml, type AnchorStyle } from '../../../lib/_shared-html.js'
 
 // The sanitizer lives in lib/_shared-html.ts (accordion and table-of-contents read HTML too); its names stay exported here.
-export { CODE_TOKENS, headingSlug, regexStrip, safeUrl, sanitizeHtml, type AnchorStyle }
+export { CODE_TOKENS, headingSlug, looksLikeHtml, regexStrip, safeUrl, sanitizeHtml, type AnchorStyle }
 
 // ============================================================
 // PROPS — declared in manifest.json, applied by the runtime
@@ -67,20 +67,6 @@ export const proseDefinition: BlockDefinition = {
 // MINIMAL MARKDOWN → HTML
 // ============================================================
 
-// HTML is a fragment that starts with a tag, or that closes one (`</b>`) outside
-// code, or holds a void one (`<br>`, `<img …>`, which never close) and no Markdown
-// structure; anything else is Markdown. Searching the whole string for any tag read
-// Markdown that names one — `pwf <command>` in a code span, "a <page> folder" — as
-// HTML, and none of it was converted; and one `<br>` inside a Markdown table must
-// not turn the whole document into raw HTML.
-export function looksLikeHtml(s: string): boolean {
-  if (/^\s*<[a-z!]/i.test(s)) return true
-  // Fences, including indented ones, and code spans are code, not markup.
-  const outsideCode = s.replace(/^[ \t]*```[\s\S]*?^[ \t]*```/gm, '').replace(/`[^`\n]*`/g, '')
-  if (/<\/[a-z][a-z0-9-]*\s*>/i.test(outsideCode)) return true
-  const markdown = /^[ \t]*(?:#{1,6}\s|\||[-*+]\s|>\s?|\d+[.)]\s|```)/m.test(s)
-  return !markdown && /<(?:br|hr|img|wbr)(?:\s[^<>]*)?\/?>/i.test(outsideCode)
-}
 
 function escapeHtml(s: string): string {
   return s
@@ -278,18 +264,9 @@ function markdownToHtml(md: string, anchors: AnchorStyle = 'compact'): string {
   const out: string[] = []
   // Every heading gets an anchor id from its text, unique within the block:
   // a second "Options" is `options-2` (compact) or `options-1` (github, as GitHub numbers them).
-  const used = new Set<string>()
-  const headingId = (text: string): string => {
-    const plain = text
-      .replace(/!\[([^\]]*)\]\([^)]*\)/g, '$1')
-      .replace(/\[([^\]]+)\]\([^)]*\)/g, '$1')
-      .replace(/[`*_]/g, '')
-    const base = headingSlug(plain, anchors)
-    let id = base
-    for (let n = anchors === 'github' ? 1 : 2; used.has(id); n++) id = `${base}-${n}`
-    used.add(id)
-    return id
-  }
+  // (lib/_shared-html.ts: table-of-contents reads the same ids from the same text.)
+  const nextId = headingIdWriter(anchors)
+  const headingId = (text: string): string => nextId(markdownHeadingText(text))
   let i = 0
   let listType: 'ul' | 'ol' | null = null
   const closeList = (): void => {
@@ -476,7 +453,9 @@ export const ProseBlock: BlockComponent = ({ props, block, context }) => {
   const { status, key, copy } = useClipboardCopy()
   const raw = textOf(p.content)
   // Markdown vs HTML detection, then sanitize the resulting HTML in both paths.
-  const html = looksLikeHtml(raw) ? raw : markdownToHtml(raw, p.anchors === 'github' ? 'github' : 'compact')
+  const anchors: AnchorStyle = p.anchors === 'github' ? 'github' : 'compact'
+  const isHtml = looksLikeHtml(raw)
+  const html = isHtml ? raw : markdownToHtml(raw, anchors)
   const copyButton = p.copyButton === true
   // Behaviours, not looks: how wide a table runs and when the copy button shows.
   const tableWidth = p.tableWidth === 'content' ? 'auto' : '100%'
@@ -486,7 +465,10 @@ export const ProseBlock: BlockComponent = ({ props, block, context }) => {
   const copiedLabel = textOf(p.copiedLabel) || messageOf(appWords, 'ui.copied', '')
   const copied = status === 'copied' ? key : null
   // Written after the sanitizer: the block's own markup, never the content's.
-  const clean = withTableScroll(sanitizeHtml(html, context?.appHref))
+  // An HTML body's headings get anchors too (a heading without an id gets one
+  // from its text), so a table of contents reading the same content links to them.
+  const safe = sanitizeHtml(html, context?.appHref)
+  const clean = withTableScroll(isHtml ? anchorHtmlHeadings(safe, anchors).html : safe)
   const linked = p.headingLinks === true ? withHeadingLinks(clean, context?.appHref) : clean
   const sanitized = copyButton ? withCopyButtons(linked, (n) => (copied === String(n) ? copiedLabel : copyLabel)) : linked
   // One listener for every button: the content is markup, not elements of ours.
