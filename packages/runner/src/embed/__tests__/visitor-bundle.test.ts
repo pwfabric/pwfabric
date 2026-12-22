@@ -202,6 +202,9 @@ describe('embed.js, the visitor bundle', () => {
     // 5.3.0 with the write-path checks: 180,011 bytes — one record-id and one
     // write-path condition shared by the page and the request (decoded,
     // allowlisted segments), the held-record and retry guards.
-    expect(gzipSync(code, { level: 9 }).length).toBeLessThan(181_000)
+    // 5.3.0 final: 181,219 bytes — map's written-expression rule, own-data
+    // reads, visitor state kept as text, seeds and behaviours after the
+    // event's own writes, expression pages on the data-bound path.
+    expect(gzipSync(code, { level: 9 }).length).toBeLessThan(182_500)
   })
 })
