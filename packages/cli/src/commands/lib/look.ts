@@ -465,7 +465,7 @@ export function checkImageAlts(receipt: unknown, path: string, pageKey: string, 
       severity: 'warning',
       code: IMAGE_ALT_MISSING,
       path,
-      message: `${where(node, at)} (${type}) shows ${isPicture(src) ? `"${src.length > 60 ? `${src.slice(0, 57)}…` : src}"` : 'a declared picture'} with no alt: write what it shows in alt, or mark it decorative with alt: \"\" (or \`pwf media add <file> --decorative\`)`,
+      message: `${where(node, at)} (${type}) shows ${isPicture(src) ? `"${src.length > 60 ? `${src.slice(0, 57)}…` : src}"` : 'a declared picture'} with no alt: write what it shows in alt, or mark it decorative with alt: "" (or \`pwf media add <file> --decorative\`)`,
     })
   })
   return issues
