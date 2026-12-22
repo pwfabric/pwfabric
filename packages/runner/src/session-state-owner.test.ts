@@ -7,7 +7,7 @@
  * into the first sign-in.
  */
 import { describe, expect, it } from 'vitest'
-import { browserSessionState, sessionStateKey } from './session-state.js'
+import { appSessionOwner, browserSessionState, sessionStateKey } from './session-state.js'
 import { readAppSession, writeAppSession } from './app-session.js'
 
 function memory(): Storage {
@@ -74,5 +74,52 @@ describe('sessionState and its owner', () => {
     writeAppSession(storage, 'shop', { token: 't', expiresAt: new Date(Date.now() + 60_000).toISOString(), principal: { id: 'ada' } } as never)
     expect(readAppSession(storage, 'shop')).not.toBeNull()
     expect(s.read()).toEqual({ basket: ['tea'] })
+  })
+})
+
+describe('the owner, from the raw parts', () => {
+  it('ids with ":" never collide', () => {
+    expect(appSessionOwner({ token: 't1', principal: { id: 'org:1:ada' } })).not.toBe(appSessionOwner({ token: 't2', principal: { id: 'org:1:bora' } }))
+    expect(appSessionOwner({ token: 't1', principal: { id: 'a:b' } })).not.toBe(appSessionOwner({ token: 't1', principal: { id: 'a' } }))
+  })
+  it('before the profile is known, two people never share an owner; the same token does', () => {
+    const a = appSessionOwner({ token: 'token-of-ada' })
+    const b = appSessionOwner({ token: 'token-of-bora' })
+    expect(a).not.toBe(b)
+    expect(appSessionOwner({ token: 'token-of-ada' })).toBe(a)
+    expect(a).not.toContain('token-of-ada')
+  })
+  it('claimed before hydration, the state moves to the person once known — for the same token only', () => {
+    const storage = memory()
+    const early = appSessionOwner({ token: 'tok-a' })
+    let who = early
+    const s = browserSessionState(sessionStateKey('shop'), storage, () => who)
+    s.write({ basket: ['tea'] })
+    const known = appSessionOwner({ token: 'tok-a', principal: { id: 'ada' } })
+    s.rebind(appSessionOwner({ token: 'tok-b' }), known) // another token: nothing moves
+    who = known
+    s.claim(known)
+    expect(s.read()).toEqual({})
+    // again, with the same token
+    who = early
+    s.write({ basket: ['tea'] })
+    s.rebind(early, known)
+    who = known
+    s.claim(known)
+    expect(s.read()).toEqual({ basket: ['tea'] })
+  })
+  it('anonymous, then A, then B: A takes it, B finds nothing; A again keeps it', () => {
+    const storage = memory()
+    const s = browserSessionState(sessionStateKey('shop'), storage, () => '')
+    s.write({ basket: ['tea'] })
+    const A = appSessionOwner({ token: 'x', principal: { id: 'ada' } })
+    const B = appSessionOwner({ token: 'y', principal: { id: 'bora' } })
+    s.claim(A)
+    expect(s.read()).toEqual({ basket: ['tea'] })
+    expect(storage.getItem(`${sessionStateKey('shop')}:owner`)).toBe(A)
+    s.claim(A)
+    expect(s.read()).toEqual({ basket: ['tea'] })
+    s.claim(B)
+    expect(s.read()).toEqual({})
   })
 })

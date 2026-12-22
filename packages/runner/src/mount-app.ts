@@ -33,7 +33,7 @@ import { authorizedBlocks, defaultBlockDecision } from './block-registry.js'
 import { APP_ATTR, nextInstanceId, registerHost } from './host-registry.js'
 import { createHostedRouter } from './hosted-router.js'
 import type { AddressAdapter } from './address-adapters.js'
-import { browserSessionState, sessionStateKey } from './session-state.js'
+import { appSessionOwner, browserSessionState, sessionStateKey, tokenDigest } from './session-state.js'
 import { loadRenderer } from './renderer.js'
 import { applyCanonical, applyDescription, applyNoindex, canonicalOf } from './description.js'
 import { type ToHref, composeTitle, doorHeaders, queryStateSeed, receiptFilesOf, rewriteHrefs, seedStateFromQuery } from './helpers.js'
@@ -168,6 +168,22 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
   // Owned by the person who wrote it (session-state.ts): `personNow` is
   // defined below and read only when a page writes.
   const visitorSession = browserSessionState(sessionStateKey(appId), globalThis.sessionStorage, () => ownerNow())
+  /**
+   * WHO OWNS THE TAB'S SESSION, from the raw parts (never a joined string an
+   * id with ":" could collide in): the app session's person, else the
+   * issuer's. A person whose id is not known yet (the profile is still on its
+   * way) is known by a digest of their own token, so two such people never
+   * share an owner; once the id is known the state moves to it (rebind).
+   */
+  const sessionOwnerOf = appSessionOwner
+  function ownerNow(): string {
+    if (appSession) return sessionOwnerOf(appSession)
+    const user = authUserOf({ bridgeSession: bridge?.session })
+    if (!user) return ''
+    if (user.id) return JSON.stringify(['issuer', user.id])
+    const token = (bridge?.session as { token?: { accessToken?: unknown } } | undefined)?.token?.accessToken
+    return JSON.stringify(['issuer-token', typeof token === 'string' ? tokenDigest(token) : `${Date.now()}-${Math.random()}`])
+  }
   // The app's words (envelope §2): every word the runner draws is read
   // here, and one the app does not set is drawn as nothing.
   // THE APP'S LANGUAGES (envelope §2.3): with `locales`, the words are one
@@ -398,8 +414,14 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
   const hydrateProfile = async (session: AppSession): Promise<AppSession> => {
     const full = await withProfile(session, auth?.sessionUrl)
     if (full !== session && appSession?.token === session.token) {
+      // The session the tab knew by its token is now known by its person:
+      // the state written under that token moves to them (the same token
+      // only), and one another person wrote is cleared.
+      const before = sessionOwnerOf(session)
       appSession = full
       writeAppSession(sessionStorage, appId, full)
+      visitorSession.rebind(before, ownerNow())
+      visitorSession.claim(ownerNow())
     }
     return full
   }
@@ -658,10 +680,6 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
   const issuersPerson = (): string => {
     const user = authUserOf({ bridgeSession: bridge?.session })
     return user ? ['issuer', user.id || 'signed in', ...[...user.roles].sort()].join(':') : ''
-  }
-  /** The person alone, without their roles: a right given or taken is the same person's session. */
-  function ownerNow(): string {
-    return personNow().split(':').slice(0, 2).join(':')
   }
   // Who is here now owns the tab's session: one another person wrote (a
   // session that expired, a tab closed without signing out) is cleared.
