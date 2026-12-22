@@ -6,6 +6,7 @@
 - `OAuth2PkceAuthProvider` reads the claims of an id token as UTF-8; a name outside ASCII arrived as mojibake.
 - Added: the expression helper `now(minutes = 0)`, the visitor's local date and time to the minute as `YYYY-MM-DDTHH:mm` (the form a `datetime-local` field stores), shifted by whole minutes. `today()` gave the date only, so a page could not hide the times of today that have passed.
 - A prop that declares `bindableFrom` resolves only from those roots: a binding that reads another (a source's rows where only page state may go) leaves the prop out, with a console word (`boundFromOf`, `resolveBlockExpressions` option `boundFrom`).
+- **A POST or a PATCH is never sent twice by the HTTP connector.** The retry loop ignored the method, so a create that got 408, 429, 5xx, a timeout or a broken answer was sent up to four times without an idempotency key, and one form press stored two to four records (orders, payments, bookings). GET, HEAD, PUT and DELETE are retried as before. A connection whose server honours `Idempotency-Key` may opt in with `retry.retryNonIdempotent`; every attempt of one write then carries the same key.
 
 ## 5.2.0
 
