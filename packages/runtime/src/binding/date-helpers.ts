@@ -98,6 +98,17 @@ export const CALENDAR_HELPERS: Record<string, (...args: unknown[]) => unknown> =
   },
 }
 
+/**
+ * The time of day of `v` in the visitor's time zone, as {@link calendarDay}
+ * reads its day: a date-only value is midnight. Null when it is no date.
+ */
+function clockOf(v: unknown): { h: number; m: number; s: number } | null {
+  if (typeof v === 'string' && DATE_ONLY.test(v.trim())) return calendarDay(v) === null ? null : { h: 0, m: 0, s: 0 }
+  const d = typeof v === 'string' ? new Date(v.trim()) : v instanceof Date ? v : typeof v === 'number' && Number.isFinite(v) ? new Date(v) : null
+  if (d === null || Number.isNaN(d.getTime())) return null
+  return { h: d.getHours(), m: d.getMinutes(), s: d.getSeconds() }
+}
+
 const NAME_STYLES = new Set(['long', 'short', 'narrow'])
 const DATE_STYLES = new Set(['short', 'medium', 'long', 'full'])
 
@@ -107,6 +118,22 @@ const utcDate = (day: number): Date => new Date(day * DAY_MS)
 /**
  * The date helpers that write names, in `tag` (the app's locale; `undefined`
  * is the visitor's): `weekday(d, style?)` and `formatDate(d, format?, locale?)`.
+ *
+ * `formatDate`'s `format` is `short`, `medium`, `long` or `full` (the
+ * locale's own date style), or a pattern of these tokens:
+ *
+ *  - `yyyy` year, `yy` its last two digits;
+ *  - `MMMM` month name, `MMM` short month name, `MM` month 01-12, `M` 1-12;
+ *  - `dd` day 01-31, `d` 1-31;
+ *  - `EEEE` weekday name, `EEE` short weekday name;
+ *  - `HH` hour 00-23, `H` 0-23, `hh` hour 01-12, `h` 1-12;
+ *  - `mm` minutes 00-59, `ss` seconds 00-59;
+ *  - `a` the day period (AM/PM) as the locale writes it (`PM`, `ÖS`);
+ *  - `'text'` in single quotes, written as it is.
+ *
+ * Names and the day period are in the locale; the time is the visitor's
+ * local time, and a date without a time is midnight. Any other letter (a
+ * single `m` or `s` too) is written as it stands.
  */
 export function namedDateHelpers(tag: string | undefined): Record<string, (...args: unknown[]) => unknown> {
   const fmt = (locale: string | undefined, options: Intl.DateTimeFormatOptions, day: number): string =>
@@ -140,7 +167,10 @@ export function namedDateHelpers(tag: string | undefined): Record<string, (...ar
       const y = date.getUTCFullYear()
       const m = date.getUTCMonth() + 1
       const dd = date.getUTCDate()
-      return f.replace(/'([^']*)'|yyyy|yy|MMMM|MMM|MM|M|dd|d|EEEE|EEE/g, (token: string, literal?: string) => {
+      const clock = clockOf(d) ?? { h: 0, m: 0, s: 0 }
+      const two = (n: number): string => String(n).padStart(2, '0')
+      const h12 = clock.h % 12 === 0 ? 12 : clock.h % 12
+      return f.replace(/'([^']*)'|yyyy|yy|MMMM|MMM|MM|M|dd|d|EEEE|EEE|HH|H|hh|h|mm|ss|a/g, (token: string, literal?: string) => {
         if (literal !== undefined) return literal
         switch (token) {
           case 'yyyy': return String(y).padStart(4, '0')
@@ -153,9 +183,22 @@ export function namedDateHelpers(tag: string | undefined): Record<string, (...ar
           case 'd': return String(dd)
           case 'EEEE': return fmt(loc, { weekday: 'long' }, day)
           case 'EEE': return fmt(loc, { weekday: 'short' }, day)
+          case 'HH': return two(clock.h)
+          case 'H': return String(clock.h)
+          case 'hh': return two(h12)
+          case 'h': return String(h12)
+          case 'mm': return two(clock.m)
+          case 'ss': return two(clock.s)
+          case 'a': return dayPeriod(loc, clock.h)
         }
         return token
       })
     },
   }
+}
+
+/** AM or PM as `locale` writes it beside a 12-hour clock (`PM`, `ÖS`); `AM`/`PM` when it names none. */
+function dayPeriod(locale: string | undefined, hour: number): string {
+  const parts = new Intl.DateTimeFormat(locale, { hour: 'numeric', hour12: true, timeZone: 'UTC' }).formatToParts(new Date(Date.UTC(2000, 0, 1, hour)))
+  return parts.find((p) => p.type === 'dayPeriod')?.value ?? (hour < 12 ? 'AM' : 'PM')
 }
