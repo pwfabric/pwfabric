@@ -1217,7 +1217,8 @@ export const DEFAULT_BINDING_HELPERS: Record<string, (...args: unknown[]) => unk
     }, 0)
   },
   groupCount: (items: unknown, field: unknown) => {
-    const out: Record<string, number> = {}
+    // No prototype: a group named `__proto__` or `constructor` is a group like any other.
+    const out: Record<string, number> = Object.create(null) as Record<string, number>
     if (!Array.isArray(items)) return out
     const f = String(field)
     for (const it of items) {
@@ -1234,7 +1235,8 @@ export const DEFAULT_BINDING_HELPERS: Record<string, (...args: unknown[]) => unk
    * not numbers are skipped; a missing group is `"unknown"`, as groupCount.
    */
   groupSum: (items: unknown, groupField: unknown, sumField: unknown) => {
-    const out: Record<string, number> = {}
+    // No prototype: a group named `__proto__` or `constructor` is a group like any other.
+    const out: Record<string, number> = Object.create(null) as Record<string, number>
     if (!Array.isArray(items)) return out
     const g = String(groupField)
     const f = String(sumField)

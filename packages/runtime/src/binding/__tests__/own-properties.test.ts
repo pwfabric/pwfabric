@@ -98,3 +98,17 @@ describe('a root name is the page own', () => {
     expect(bind('entries', { entries: [1] })).toEqual([1])
   })
 })
+
+describe('groupCount and groupSum: a group may be named like a prototype member', () => {
+  it('counts and sums __proto__, constructor and toString as plain groups', async () => {
+    const { DEFAULT_BINDING_HELPERS: H } = await import('../expression.js')
+    const rows = [{ g: '__proto__', n: 2 }, { g: 'constructor', n: 3 }, { g: '__proto__', n: 4 }, { g: 'toString', n: 1 }]
+    const count = (H['groupCount'] as (...a: unknown[]) => Record<string, number>)(rows, 'g')
+    const sum = (H['groupSum'] as (...a: unknown[]) => Record<string, number>)(rows, 'g', 'n')
+    expect(Object.getOwnPropertyDescriptor(count, '__proto__')?.value).toBe(2)
+    expect(count['constructor']).toBe(1)
+    expect(Object.getOwnPropertyDescriptor(sum, '__proto__')?.value).toBe(6)
+    expect(sum['toString']).toBe(1)
+    expect(({} as Record<string, unknown>)['polluted']).toBeUndefined()
+  })
+})

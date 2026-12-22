@@ -25,6 +25,7 @@
 - A bracket reads a text key as a dot does. `{{order[item.at]}}` with a text key gave nothing when `order` was a `rest` source that answered one object (bound as a list of one), while `order.large` read it. Now a key in brackets is a text or a whole number, read through a list of one like a dot; any other value (`true`, an object, `1.5`) reads nothing, and the key is an own data property as for a dot.
 - `formatDate` writes the time of day: `HH` (00-23), `H` (0-23), `hh` (01-12), `h` (1-12), `mm` (minutes), `ss` (seconds) and `a` (the day period as the app's locale writes it, `PM`, `ÖS`). It printed `HH:mm` as written. The time is the visitor's local time, as the day is; a date without a time is midnight. A single `m` or `s` and every other letter are still written as they stand.
 - A control with only `stateKey` shows what page state already holds: a block whose manifest takes `defaultValue` and no `value` (a select, a textarea) gets the key's value as its `defaultValue` when the author wrote neither. A select whose `?status=open` was in the address showed nothing chosen.
+- `groupCount` and `groupSum` return an object without a prototype: a group named `__proto__`, `constructor` or `toString` is counted like any other (`__proto__` was lost).
 
 ## 5.2.0
 
