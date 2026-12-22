@@ -3,7 +3,7 @@ import type { BlockDefinition } from '@pwfabric/core'
 import type { BlockComponent } from '../../../lib/component-types.js'
 import { SURFACE_EVENTS } from '@pwfabric/contracts'
 import { useSurfaceEvents, useSurfaceId } from '../../../lib/hooks.js'
-import { HIT_AREA_CSS, OVERLAY_DISMISS_EVENT, OVERLAY_SCRIM, TRIGGER_VARIANTS, lockBodyScroll, PRESS_CSS } from '../../../lib/_shared-utils.js'
+import { HIT_AREA_CSS, OVERLAY_DISMISS_EVENT, OVERLAY_OPEN_EVENT, OVERLAY_SCRIM, TRIGGER_VARIANTS, lockBodyScroll, PRESS_CSS } from '../../../lib/_shared-utils.js'
 import { useAppMessage } from '@pwfabric/runtime'
 
 // ============================================================
@@ -48,7 +48,9 @@ export interface ModalProps {
    */
   readonly trigger?: 'button' | 'none'
   /** Look of the built-in trigger button — the same variants as control.button. */
-  readonly triggerVariant: 'primary' | 'secondary' | 'accent' | 'outline' | 'ghost' | 'destructive'
+  readonly triggerVariant: 'primary' | 'secondary' | 'accent' | 'outline' | 'ghost' | 'destructive' | 'search'
+  /** With triggerVariant "search": the shortcut shown in the trigger ("Ctrl K"); it is also its aria-keyshortcuts. */
+  readonly triggerShortcut?: string
   /**
    * Open state from the page: bind `"open": "{{state.<key>}}"` and a button
    * elsewhere opens the dialog with `{type:'setState', key, value:true}`; a
@@ -120,6 +122,16 @@ export const modalDefinition: BlockDefinition = {
 // COMPONENT
 // ============================================================
 
+/** "Ctrl K" as aria-keyshortcuts writes it: "Control+K". */
+function keyShortcutsOf(text: string): string {
+  const names: Record<string, string> = { ctrl: 'Control', control: 'Control', cmd: 'Meta', '⌘': 'Meta', meta: 'Meta', alt: 'Alt', option: 'Alt', shift: 'Shift' }
+  return text
+    .split(/[\s+]+/)
+    .filter(Boolean)
+    .map((k) => names[k.toLowerCase()] ?? (k.length === 1 ? k.toUpperCase() : k))
+    .join('+')
+}
+
 export const ModalBlock: BlockComponent = ({ props, children, block, context }) => {
   const { emit } = useSurfaceEvents()
   const surfaceId = useSurfaceId()
@@ -166,6 +178,18 @@ export const ModalBlock: BlockComponent = ({ props, children, block, context }) 
     full: '100%',
   }
 
+  // A BLOCK INSIDE ASKS TO OPEN (`pw:overlay-open`, bubbling): a command
+  // palette's shortcut opens the dialog around it, with no state key.
+  const rootRef = React.useRef<HTMLDivElement | null>(null)
+  const openRef = React.useRef<() => void>(() => undefined)
+  React.useEffect(() => {
+    const root = rootRef.current
+    if (!root || isInert) return undefined
+    const onOpen = (): void => openRef.current()
+    root.addEventListener(OVERLAY_OPEN_EVENT, onOpen)
+    return () => root.removeEventListener(OVERLAY_OPEN_EVENT, onOpen)
+  }, [isInert])
+
   const openModal = (): void => {
     returnFocusRef.current = (document.activeElement as HTMLElement | null) ?? null
     setIsOpen(true)
@@ -177,6 +201,9 @@ export const ModalBlock: BlockComponent = ({ props, children, block, context }) 
     })
   }
 
+  openRef.current = (): void => {
+    if (!isOpen) openModal()
+  }
   const closeModal = React.useCallback((): void => {
     setIsOpen(false)
     if (queryKey) removeAddressParam(queryKey)
@@ -373,20 +400,43 @@ export const ModalBlock: BlockComponent = ({ props, children, block, context }) 
     flex: 1,
   }
 
-  // The trigger speaks control.button's variants (shared with the drawer).
-  const triggerVariant = TRIGGER_VARIANTS[p.triggerVariant] ? p.triggerVariant : 'primary'
-  const triggerBtnStyle: React.CSSProperties = {
-    padding: '10px 16px',
-    ...TRIGGER_VARIANTS[triggerVariant],
-    borderRadius: 'var(--pw-border-radius, 6px)',
-    cursor: 'pointer',
-    fontWeight: 'var(--pw-font-weight-heading, 600)',
-    fontFamily: 'inherit',
-    fontSize: 'var(--pw-font-size-sm)',
-  }
+  // The trigger speaks control.button's variants (shared with the drawer), or
+  // looks like a search field (`search`): an icon, the label as its
+  // placeholder and a shortcut chip, as an app launcher's search reads.
+  const searchLook = p.triggerVariant === 'search'
+  const triggerVariant = searchLook ? 'search' : TRIGGER_VARIANTS[p.triggerVariant] ? p.triggerVariant : 'primary'
+  const shortcut = typeof p.triggerShortcut === 'string' && p.triggerShortcut.trim() ? p.triggerShortcut.trim() : undefined
+  const triggerBtnStyle: React.CSSProperties = searchLook
+    ? {
+        display: 'inline-flex',
+        alignItems: 'center',
+        gap: 'var(--pw-space-sm, 8px)',
+        width: '100%',
+        minWidth: 0,
+        padding: '8px 10px 8px 12px',
+        backgroundColor: 'var(--pw-color-card)',
+        color: 'var(--pw-color-text-muted)',
+        border: 'var(--pw-border-width, 1px) solid var(--pw-control-border, var(--pw-color-border))',
+        borderRadius: 'var(--pw-border-radius, 6px)',
+        cursor: 'text',
+        fontWeight: 400,
+        fontFamily: 'inherit',
+        fontSize: 'var(--pw-font-size-sm)',
+        textAlign: 'start',
+      }
+    : {
+        padding: '10px 16px',
+        ...TRIGGER_VARIANTS[triggerVariant],
+        borderRadius: 'var(--pw-border-radius, 6px)',
+        cursor: 'pointer',
+        fontWeight: 'var(--pw-font-weight-heading, 600)',
+        fontFamily: 'inherit',
+        fontSize: 'var(--pw-font-size-sm)',
+      }
 
   return (
     <div
+      ref={rootRef}
       id={block.id}
       data-block-id={block.id}
       data-block-type="modal"
@@ -402,8 +452,23 @@ export const ModalBlock: BlockComponent = ({ props, children, block, context }) 
           aria-haspopup="dialog"
           data-block-type="modal-trigger"
           data-pw-modal-touch=""
+          {...(searchLook ? { 'data-pw-trigger-look': 'search' } : {})}
+          {...(searchLook && shortcut ? { 'aria-keyshortcuts': keyShortcutsOf(shortcut) } : {})}
         >
-          {triggerLabel}
+          {searchLook ? (
+            <>
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" focusable="false" style={{ flex: '0 0 auto' }}>
+                <circle cx="11" cy="11" r="7" />
+                <path d="M20 20l-3.5-3.5" />
+              </svg>
+              <span data-pw-trigger-placeholder="" style={{ flex: '1 1 auto', minWidth: 0, overflow: 'hidden', textOverflow: 'ellipsis', whiteSpace: 'nowrap' }}>{triggerLabel}</span>
+              {shortcut ? (
+                <kbd style={{ flex: '0 0 auto', fontFamily: 'inherit', fontSize: 'var(--pw-font-size-xs, 0.75rem)', padding: '1px 6px', borderRadius: 'var(--pw-border-radius-sm, 4px)', border: '1px solid var(--pw-color-border)', color: 'var(--pw-color-text-muted)' }}>{shortcut}</kbd>
+              ) : null}
+            </>
+          ) : (
+            triggerLabel
+          )}
         </button>
       ) : null}
       {isInert && children && (

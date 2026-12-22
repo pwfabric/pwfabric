@@ -29,7 +29,7 @@
       "Persistent side panel — use overlay.drawer",
       "A titled modal opened by a page action without trigger \"none\" — it draws a second button for the same task"
     ],
-    "implementation": "Further use cases:\n- Onboarding step dialog\nON A PHONE: presentation \"auto\" (the default) draws the dialog as a bottom sheet up to 640px — the drawer's bottom placement, full width, rounded top corners, at most 90% of the screen tall — and a centred dialog above. Focus trap, Escape, the scrim and the close button are the same in both. Set \"dialog\" to keep it centred everywhere (a short confirmation).\nOPENED BY A LINK: openOnQuery \"new\" keeps the dialog open while the address has ?new=1, so a menu action or a pasted link opens a short create task over its list page (an in-app link to ?new=1 opens it without a reload). Closing it (Escape, the close button, the scrim) takes the parameter out of the address; other parameters and the hash stay.\nNO TRIGGER: trigger \"none\" draws no button; the dialog opens from the page (open bound to {{state.<key>}} that a button's setState writes, openOnQuery, defaultOpen) and stateKey reports its closing back. CHILDREN: any block may sit inside the dialog (a form of another pack included); the modal-content trait is no longer required."
+    "implementation": "Further use cases:\n- Onboarding step dialog\nON A PHONE: presentation \"auto\" (the default) draws the dialog as a bottom sheet up to 640px — the drawer's bottom placement, full width, rounded top corners, at most 90% of the screen tall — and a centred dialog above. Focus trap, Escape, the scrim and the close button are the same in both. Set \"dialog\" to keep it centred everywhere (a short confirmation).\nOPENED BY A LINK: openOnQuery \"new\" keeps the dialog open while the address has ?new=1, so a menu action or a pasted link opens a short create task over its list page (an in-app link to ?new=1 opens it without a reload). Closing it (Escape, the close button, the scrim) takes the parameter out of the address; other parameters and the hash stay.\nNO TRIGGER: trigger \"none\" draws no button; the dialog opens from the page (open bound to {{state.<key>}} that a button's setState writes, openOnQuery, defaultOpen) and stateKey reports its closing back. CHILDREN: any block may sit inside the dialog (a form of another pack included); the modal-content trait is no longer required.\nOPENED FROM INSIDE: a block in the dialog dispatches the bubbling DOM event pw:overlay-open (the counterpart of pw:overlay-dismiss, which closes it) to open its host modal without a state key: a command palette's Ctrl+K. SEARCH TRIGGER: triggerVariant \"search\" draws the trigger as a search field (magnifier, the label as placeholder, triggerShortcut as a key chip)."
   },
   "definition": {
     "props": [
@@ -134,7 +134,7 @@
       },
       {
         "name": "triggerVariant",
-        "type": "\"primary\" | \"secondary\" | \"accent\" | \"outline\" | \"ghost\" | \"destructive\"",
+        "type": "\"primary\" | \"secondary\" | \"accent\" | \"outline\" | \"ghost\" | \"destructive\" | \"search\"",
         "jsonSchema": {
           "type": "string",
           "enum": [
@@ -143,12 +143,24 @@
             "accent",
             "outline",
             "ghost",
-            "destructive"
+            "destructive",
+            "search"
           ],
           "description": "Look of the built-in trigger button — the same variants as control.button (a secondary action beside a primary one)."
         },
         "bindable": false,
-        "default": "primary"
+        "default": "primary",
+        "description": "\"search\" looks like a search field: a magnifier, the trigger label as its placeholder, and triggerShortcut as a key chip (an app launcher's search)."
+      },
+      {
+        "name": "triggerShortcut",
+        "type": "string",
+        "description": "With triggerVariant \"search\": the shortcut shown in the trigger (\"Ctrl K\"); also its aria-keyshortcuts. The block does not listen for it: a child (a command palette) opens the modal with the pw:overlay-open event.",
+        "copy": true,
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": true
       },
       {
         "name": "open",

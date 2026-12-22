@@ -902,6 +902,13 @@ export function lockBodyScroll(owner?: Element | null): () => void {
  */
 export const OVERLAY_DISMISS_EVENT = 'pw:overlay-dismiss'
 
+/**
+ * The DOM event a block inside an overlay dispatches (bubbling) to OPEN its
+ * host modal: the counterpart of {@link OVERLAY_DISMISS_EVENT}. A command
+ * palette's Ctrl+K opens the dialog around it without a state key.
+ */
+export const OVERLAY_OPEN_EVENT = 'pw:overlay-open'
+
 /** Full-screen lightbox scrim — fully suppresses the page beneath. */
 export const OVERLAY_SCRIM_STRONG = 'rgba(0,0,0,0.85)'
 
