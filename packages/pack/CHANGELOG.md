@@ -3,6 +3,7 @@
 ## 5.3.0
 
 - Added: `BLOCK_PROP_BINDING_SOURCE`, an error: a placed block binds a prop that declares `bindableFrom` to a root the declaration does not name.
+- `placedBlockWords` reads `includes`: a word under a list prop is asked for only while the list holds one of the values; a bound list, or a bound item of it, counts.
 
 ## 5.2.0
 
