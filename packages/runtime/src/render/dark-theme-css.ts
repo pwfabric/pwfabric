@@ -51,9 +51,9 @@ function varsToCss(vars: Record<string, string>): string {
  * `prefers-color-scheme:dark` auto rule. Returns '' when there are no dark vars.
  *
  * @param darkVars - resolved `--pw-*` map for the dark variant
- * @param surfaceId - scopes the rules to ONE surface. Omit only when rendering a
- *   single surface in isolation (unit tests); the renderer always supplies it,
- *   because two surfaces sharing a document must not share a dark palette.
+ * @param surfaceId - scopes the rules to ONE surface. Omitted, the rules match
+ *   only a surface drawn without an id (`data-pw-surface=""`), never one that
+ *   has its own: two surfaces sharing a document must not share a dark palette.
  */
 export function buildDarkThemeCss(
   darkVars: Record<string, string>,
@@ -68,7 +68,12 @@ export function buildDarkThemeCss(
   if (!vars) return ''
   // Native controls (date pickers, checkboxes, select popups, scrollbars) draw in the scheme worn.
   const body = `${vars};color-scheme:dark !important`
-  const scope = surfaceScope(surfaceId)
+  // Without an id, the rules match only a surface that has none (drawn with
+  // `data-pw-surface=""`). The bare `[data-pw-surface]` matched every surface in
+  // the document, so an app embedded in a host page (which carries an id of its
+  // own) and the host repainted each other in dark mode, `!important` and
+  // document order deciding.
+  const scope = surfaceId ? surfaceScope(surfaceId) : '[data-pw-surface=""]'
   if (policy === 'dark') return `${scope}{${body}}`
   // 1. Manual force-dark: `data-pw-theme="dark"` on the surface root, or on
   // an element around it — the document element, where the visitor's

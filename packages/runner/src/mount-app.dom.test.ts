@@ -34,7 +34,7 @@ const source = (files: Record<string, unknown>): AppSource => ({
   },
 })
 
-let renders: { target: unknown; surface: { blocks: Array<{ props?: { text?: string } }> } }[]
+let renders: { target: unknown; surface: { id?: string; blocks: Array<{ props?: { text?: string } }> } }[]
 
 beforeEach(() => {
   renders = []
@@ -86,6 +86,16 @@ describe('mountApp', () => {
     // each drew into its own element
     expect(renders[0]?.target).toBe(document.querySelector('#a #pw-root'))
     expect(renders[1]?.target).toBe(document.querySelector('#b #pw-root'))
+  })
+
+  it('an embedded app draws its page as a surface of its own id, so its theme rules stay on it', async () => {
+    // The dark palette is written under the surface's id; drawn without one,
+    // an embedded app's dark rules matched the host's own surfaces too.
+    const a = await mount('app-a', 'Alpha', '#a')
+    const b = await mount('app-b', 'Beta', '#b')
+    await vi.waitFor(() => expect(renders.length).toBe(2))
+    expect(renders[0]?.surface.id).toBe(`pwapp-${a.id}`)
+    expect(renders[1]?.surface.id).toBe(`pwapp-${b.id}`)
   })
 
   it('a block finds its own instance services, not the other one', async () => {

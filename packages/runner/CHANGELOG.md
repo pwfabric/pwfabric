@@ -1,5 +1,9 @@
 # @pwfabric/runner
 
+## Unreleased
+
+- An app opened inside a host page (`mountApp`, `createAppLibrary().open`) draws its page as a surface of its own id (`pwapp-<instance>`), so its dark palette stays on it. In dark mode the host's own header took the colours of the app it had opened. A page-owning app (`runApp`) is unchanged.
+
 ## 5.2.0
 
 - A page's data is asked for once on first load, with its address. The built first frame was hydrated without the address and asked at once, so `/unit/?id=x` fetched every source that reads `state.id` for an empty id and then for `x`, and a `notFoundWhenEmpty` source got a 404 first. The data now waits for the update right after hydration, which brings the address and the session; under both routers. So a page opened without the id its record needs shows the not-found page, where it stayed loading, and an `initialState` value read from a signed-in person's rows (`"{{budget.currency}}"`) is no longer worked out before they are asked for.

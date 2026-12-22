@@ -31,13 +31,13 @@ describe('dark-theme-css', () => {
     const css = buildDarkThemeCss(darkVars)
 
     // 1. Manual force-dark rule.
-    expect(css).toContain('[data-pw-surface][data-pw-theme="dark"]{')
+    expect(css).toContain('[data-pw-surface=""][data-pw-theme="dark"]{')
     // 2. Auto rule via OS preference, excluding force-light.
     expect(css).toContain(
-      '@media (prefers-color-scheme:dark){[data-pw-surface]:not([data-pw-theme="light"]):not([data-pw-theme="light"] *){'
+      '@media (prefers-color-scheme:dark){[data-pw-surface=""]:not([data-pw-theme="light"]):not([data-pw-theme="light"] *){'
     )
     // ...and the same choice made on the document element (appearance §4.1).
-    expect(css).toContain('[data-pw-theme="dark"] [data-pw-surface],[data-pw-surface][data-pw-theme="dark"]{')
+    expect(css).toContain('[data-pw-theme="dark"] [data-pw-surface=""],[data-pw-surface=""][data-pw-theme="dark"]{')
     // Dark color vars appear (in both rules — the body is shared).
     expect(css).toContain('--pw-color-background:#0b0b0f')
     expect(css).toContain('--pw-color-text:#f5f5f5')
@@ -105,9 +105,15 @@ describe('dark-theme-css', () => {
     expect(css).toContain('[data-pw-surface="we\\"ird"]')
   })
 
-  it('falls back to the unscoped selector when no surface id is supplied', () => {
+  it('without a surface id, matches only surfaces that have none', () => {
+    // A surface without an id is drawn with `data-pw-surface=""`. Its dark rules
+    // match that and nothing else: an app embedded in a host page carries an id
+    // of its own, and the host's id-less rules (with `!important`) must not
+    // repaint it, nor its rules the host.
     const css = buildDarkThemeCss({ '--pw-color-background': '#000' })
-    expect(css).toContain('[data-pw-surface][data-pw-theme="dark"]{')
+    expect(css).toContain('[data-pw-theme="dark"] [data-pw-surface=""],[data-pw-surface=""][data-pw-theme="dark"]{')
+    expect(css).toContain('@media (prefers-color-scheme:dark){[data-pw-surface=""]:not([data-pw-theme="light"])')
+    expect(css).not.toMatch(/\[data-pw-surface\][^=]/)
   })
 })
 

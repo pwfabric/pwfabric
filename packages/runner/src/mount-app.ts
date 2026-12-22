@@ -142,6 +142,14 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     }) ?? null)
   )
   container.setAttribute(APP_ATTR, instanceId)
+  // AN EMBEDDED APP'S PAGE IS A SURFACE OF ITS OWN ID. The runtime writes a
+  // surface's dark palette under its id (`[data-pw-surface="<id>"]`, with
+  // `!important`); drawn without one, an app opened inside a host page wrote
+  // its dark rules for every surface in the document, and the host's own
+  // header took the app's dark colours. A page-owning app is the only app in
+  // its document and keeps the id-less surface its build drew.
+  const surfaceId = page ? undefined : `pwapp-${instanceId}`
+  const ownSurface = <T extends object>(surface: T): T => (surfaceId ? { ...surface, id: surfaceId } : surface)
 
   // THE APP'S OWN SESSION, read before the first receipt is fetched.
   //
@@ -1191,7 +1199,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     // The page as this visitor sees it (first-frame.ts): its blocks, the
     // address's seed, the links in its capabilities' config. capabilities
     // MUST travel: DataBound derives its dataSources from them.
-    const surface = pageSurfaceOf(receipt, key, params, pageContext())
+    const surface = ownSurface(pageSurfaceOf(receipt, key, params, pageContext()))
     // The first frame's shared rules, put back while the modules load (only
     // the first page drawn can have a frame to hydrate).
     const sharedFilled = staticTaken
@@ -1402,7 +1410,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     // The first frame is the same for every visitor: no address, no session —
     // the session's seed arrives in the update after it, like the address's.
     const { session: _session, ...firstContext } = pageContext(FIRST_FRAME_USER)
-    const first = pageSurfaceOf(receipt, key, new URLSearchParams(), { ...firstContext, door: firstDoor.door, accountUnknown: FIRST_FRAME_SESSION_UNKNOWN })
+    const first = ownSurface(pageSurfaceOf(receipt, key, new URLSearchParams(), { ...firstContext, door: firstDoor.door, accountUnknown: FIRST_FRAME_SESSION_UNKNOWN }))
     const identity = authHost()
     // Strip `address` and `dataCache` from the hydrating render: the former would
     // trigger a premature not-found report (see block comment above); the latter
