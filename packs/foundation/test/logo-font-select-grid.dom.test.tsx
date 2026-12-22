@@ -219,3 +219,21 @@ describe('segmented-control seeds its state key with the value it shows', () => 
 })
 
 
+
+describe('columns as a breakpoint map', () => {
+  // `columns: { xs: 2, md: 3 }` was resolved per breakpoint and then
+  // overridden by the phone rule (one column): the xs count was ignored.
+  const css = (container: HTMLElement) => container.querySelector('style')?.textContent ?? ''
+  it('xs names the phone count, the widest value the full tracks, md the tablet step', () => {
+    const { container } = render(el(GridBlock, 'g', 'grid', { columns: { xs: 2, md: 3, lg: 4 } }))
+    const grid = container.querySelector<HTMLElement>('[data-block-type="grid"]')!
+    expect(grid.style.gridTemplateColumns).toBe('repeat(4, minmax(0, 1fr))')
+    expect(css(container)).toMatch(/@media \(max-width: 640px\)\{[^}]*grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/)
+    expect(css(container)).toMatch(/@media \(min-width: 641px\) and \(max-width: 1024px\)\{[^}]*repeat\(3,minmax\(0,1fr\)\)/)
+  })
+  it('the manifest lets columns be a map, so the renderer hands it over as written', () => {
+    const m = readJson('blocks/layout/grid/manifest.json') as { definition: { props: { name: string; jsonSchema: { type: unknown } }[] } }
+    const t = m.definition.props.find((p) => p.name === 'columns')!.jsonSchema.type
+    expect(Array.isArray(t) && t.includes('object')).toBe(true)
+  })
+})
