@@ -396,6 +396,30 @@ describe('table security: row actions, addresses, selection, filters', () => {
     warn.mockRestore()
   })
 
+  it('an empty value in the path part of an address refuses the action; in the query part it is a value', () => {
+    const go = [{ id: 'open', label: 'Open', action: { type: 'navigate', url: '/items/{slug}?q={q}' } }]
+    const rows = [{ id: 1, name: 'A', slug: '', q: 'x' }, { id: 2, name: 'B', slug: '  ', q: 'x' }, { id: 3, name: 'C', slug: 'c', q: '' }]
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const t = setup({ columns: cols, data: rows, rowActions: go })
+    for (const b of screen.getAllByRole('button', { name: /^Open/ })) fireEvent.click(b)
+    const urls = t.events.filter((e) => e.type === 'table:row-action').map((e) => (e.payload as { action?: { url?: unknown } }).action?.url)
+    expect(urls).toEqual(['/items/c?q='])
+    warn.mockRestore()
+  })
+
+  it('a row never chooses the source, the state key or the action a row action names', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const acts = [
+      { id: 'a', label: 'A', action: { type: 'write', sourceId: '{target}', op: 'delete', id: '{id}' } },
+      { id: 'b', label: 'B', action: { type: 'setState', key: '{k}', value: 1 } },
+      { id: 'c', label: 'C', action: { type: 'write', sourceId: 'items', op: 'delete', id: '{id}' } },
+    ]
+    const t = setup({ columns: cols, data: [{ id: 1, name: 'X', target: 'users', k: 'isAdmin' }], rowActions: acts })
+    for (const b of screen.getAllByRole('button', { name: /^(A|B|C)/ })) fireEvent.click(b)
+    expect(t.events.filter((e) => e.type === 'table:row-action').map((e) => (e.payload as { actionId: string }).actionId)).toEqual(['c'])
+    warn.mockRestore()
+  })
+
   it('a whole-value address is normalised before it is checked', () => {
     const jump = [{ id: 'jump', label: 'Jump', action: { type: 'navigate', url: '{link}' } }]
     const bad = ['/\t/evil.com', '/\x09/evil.com', '/%2e%2e/admin', '/%2E%2E%2Fadmin', '\\\\evil.com', '/\\evil.com', '/ok\n/x', '/%2fevil.com', '/%5cevil.com']

@@ -179,6 +179,9 @@ export const ROW_TEMPLATE_REFUSED: unique symbol = Symbol('pw.table.rowTemplateR
 
 export function fillRowTemplate(value: unknown, row: Readonly<Record<string, unknown>>, member?: string): unknown {
   const address = member !== undefined && ADDRESS_MEMBERS.has(member)
+  // What the action is and where it writes are the author's: a row's data
+  // never chooses the source, the state key, the connection or the action.
+  if (typeof value === 'string' && member !== undefined && NAME_MEMBERS.has(member) && /\{([\w.]+|\*)\}/.test(value)) return ROW_TEMPLATE_REFUSED
   if (typeof value === 'string') {
     if (value === '{*}') return address ? ROW_TEMPLATE_REFUSED : row
     const whole = /^\{([\w.]+)\}$/.exec(value)
@@ -191,11 +194,16 @@ export function fillRowTemplate(value: unknown, row: Readonly<Record<string, unk
     if (!address) return value.replace(/\{([\w.]+)\}/g, (_m, field: string) => displayValue(getNestedValue(row as Record<string, unknown>, field)))
     // In an address each value is ONE path segment or query value: encoded,
     // and never `.` or `..` (which would climb out of the path the author wrote).
+    // In the PATH part (before the first `?` or `#`) a value must be there:
+    // `/items/{id}` with no id would be `/items/`, the collection itself. In the
+    // query part an empty value is a value (`?q=`).
+    const queryAt = value.search(/[?#]/)
     let refused = false
-    const filled = value.replace(/\{([\w.]+)\}/g, (_m, field: string) => {
+    const filled = value.replace(/\{([\w.]+)\}/g, (_m, field: string, offset: number) => {
       const v = getNestedValue(row as Record<string, unknown>, field)
       const text = v === null || v === undefined ? '' : String(v)
-      if (text === '.' || text === '..') refused = true
+      const inPath = queryAt < 0 || offset < queryAt
+      if (text === '.' || text === '..' || (inPath && text.trim() === '')) refused = true
       return encodeURIComponent(text)
     })
     return refused ? ROW_TEMPLATE_REFUSED : filled
@@ -212,6 +220,9 @@ export function fillRowTemplate(value: unknown, row: Readonly<Record<string, unk
   }
   return value
 }
+
+/** The members that name what an action is or touches: never filled from a row. */
+const NAME_MEMBERS: ReadonlySet<string> = new Set(['type', 'sourceId', 'key', 'op', 'connection', 'capability', 'action', 'method', 'blockId', 'loadingKey', 'errorKey', 'resultKey'])
 
 /** The members of an action that are addresses: a row's data reaches them only encoded. */
 const ADDRESS_MEMBERS: ReadonlySet<string> = new Set(['url', 'path', 'href', 'endpoint', 'successRedirect'])
