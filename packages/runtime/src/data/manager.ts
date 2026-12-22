@@ -205,6 +205,11 @@ export function uploadWithProgress(url: string, init: RequestInit, onProgress: (
  */
 export function writePathProblem(path: unknown): string | undefined {
   if (typeof path !== 'string' && typeof path !== 'number') return 'it resolved to nothing'
+  // Normalise nothing away: a control character or a backslash anywhere is
+  // read differently by browsers and servers, so the path is refused first.
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\u007f]/.test(String(path))) return 'it holds a control character'
+  if (String(path).includes('\\')) return 'it holds a backslash'
   const tail = String(path).trim().replace(/^\/+/, '')
   const [segments = ''] = tail.split(/[?#]/, 1)
   if (segments === '') return 'it names no segment under the source'
@@ -224,7 +229,18 @@ export function underAddress(base: string, path: string): string {
   const head = (at >= 0 ? base.slice(0, at) : base).replace(/\/+$/, '')
   const rest = at >= 0 ? base.slice(at) : ''
   const suffix = tail.slice(segments.length)
-  return `${head}/${segments}${suffix}${suffix === '' ? rest : suffix.startsWith('?') && rest.startsWith('?') ? `&${rest.slice(1)}` : ''}`
+  const out = `${head}/${segments}${suffix}${suffix === '' ? rest : suffix.startsWith('?') && rest.startsWith('?') ? `&${rest.slice(1)}` : ''}`
+  // Defence in depth: resolved as a browser resolves it, the address is still
+  // on the base's origin and under its path.
+  const probe = 'https://pw.invalid'
+  try {
+    const b = new URL(head + '/', probe)
+    const o = new URL(out, probe)
+    if (o.origin !== b.origin || !o.pathname.startsWith(b.pathname)) throw new Error('outside')
+  } catch {
+    throw new Error(`The write's path "${path}" must stay under the source's address`)
+  }
+  return out
 }
 
 function pluck(body: unknown, path: string | undefined): unknown {

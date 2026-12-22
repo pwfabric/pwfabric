@@ -275,6 +275,20 @@ describe('a recordId source', () => {
     })
   }
 
+  it('a declared path that resolves to the number 0 is used, not dropped (the gate and the request read the same path)', async () => {
+    serve((url, method) => (method === 'GET' ? byId(url) : { status: 200, body: { data: { id: 'n' } } }))
+    const write = { type: 'write', sourceId: 'booking', op: 'create', values: { seats: 1 }, path: '{{state.zero}}' }
+    const surface = {
+      blocks: [{ id: 't', type: 'text', layout: L, props: { content: '{{booking.name}}' } }, { id: 'w', type: 'act', layout: L, props: { testId: 'mk', action: write } }],
+      capabilities: [{ capability: 'platform/persistence', config: { initialState: { id: 'b-1', zero: 0 }, dataSources: [booking()] } }],
+    } as never
+    render(<DataBoundSurfaceRenderer surface={surface} components={components} interactionMode="live" />)
+    await waitFor(() => expect(screen.getByTestId('text').textContent).toBe('Ada'))
+    fireEvent.click(screen.getByTestId('mk'))
+    await waitFor(() => expect(calls.some((c) => c.method === 'POST')).toBe(true))
+    expect(calls.find((c) => c.method === 'POST')?.url).toBe(`${COLLECTION}/0`)
+  })
+
   it('a write whose declared path resolves to nothing is refused, never sent to the default target', async () => {
     serve((url, method) => (method === 'GET' ? byId(url) : { status: 200, body: { data: {} } }))
     const write = { type: 'write', sourceId: 'booking', op: 'create', values: { seats: 1 }, path: '{{state.nowhere}}', statusKeys: { error: 'failed' } }

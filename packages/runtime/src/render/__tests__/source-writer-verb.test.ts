@@ -90,7 +90,7 @@ describe('writePathProblem: the one check of a write\'s own path', () => {
   // The write action checked the raw path while the request normalised it,
   // so "/", "?x" and "//" passed as non-empty and wrote to the source itself.
   it('refuses a path with no segment, an empty segment, a climb or another address', () => {
-    for (const bad of [undefined, null, '', '   ', '/', '//', '?x', '#y', '/?a=1', 'a//b', 'items/', '/items/ /x', '..', 'a/./b', '%2e%2e/x', 'a/%2E', 'https://evil.example/x', 'javascript:alert(1)']) {
+    for (const bad of [undefined, null, '', '   ', '/', '//', '?x', '#y', '/?a=1', 'a//b', 'items/', '/items/ /x', '..', 'a/./b', '%2e%2e/x', 'a/%2E', 'https://evil.example/x', 'javascript:alert(1)', 'a\tb', '/\t/evil.com', 'a\nb', 'x\u007f', '\\evil.com', 'a\\..\\b', '/\\evil']) {
       expect(writePathProblem(bad), String(bad)).toBeDefined()
     }
   })
@@ -101,5 +101,7 @@ describe('writePathProblem: the one check of a write\'s own path', () => {
     expect(() => underAddress('https://h/x', '/')).toThrow(/must stay under/)
     expect(() => underAddress('https://h/x', 'items/')).toThrow(/must stay under/)
     expect(underAddress('https://h/x', '/items/7?force=1')).toBe('https://h/x/items/7?force=1')
+    expect(underAddress('/_host/records/T', 'items/7')).toBe('/_host/records/T/items/7')
+    expect(() => underAddress('https://h/x', 'a\tb')).toThrow(/must stay under/)
   })
 })

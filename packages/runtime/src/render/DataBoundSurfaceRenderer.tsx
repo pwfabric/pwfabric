@@ -1998,7 +1998,8 @@ function DataBoundInner({
         ...(id !== undefined ? { id } : {}),
         ...(action.values ? { values: action.values } : {}),
         ...(action.method ? { method: action.method } : {}),
-        ...(action.path ? { path: String(action.path) } : {}),
+        // Forwarded on the same condition the gate above checks: a path the action declares.
+        ...(declaresPath ? { path: String(action.path) } : {}),
         ...(sk?.progress ? { onProgress: (fraction: number) => setStateValue(sk.progress as string, Math.round(fraction * 100)) } : {}),
       })
       if (sk?.loading) setStateValue(sk.loading, false)
