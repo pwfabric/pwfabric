@@ -177,74 +177,133 @@ export interface TableFilter {
 /** What fillRowTemplate gives for an action a row's data cannot fill safely: the whole action is dropped. */
 export const ROW_TEMPLATE_REFUSED: unique symbol = Symbol('pw.table.rowTemplateRefused')
 
-export function fillRowTemplate(value: unknown, row: Readonly<Record<string, unknown>>, member?: string): unknown {
-  const address = member !== undefined && ADDRESS_MEMBERS.has(member)
-  // What the action is and where it writes are the author's: a row's data
-  // never chooses the source, the state key, the connection or the action.
-  if (typeof value === 'string' && member !== undefined && NAME_MEMBERS.has(member) && /\{([\w.]+|\*)\}/.test(value)) return ROW_TEMPLATE_REFUSED
-  if (typeof value === 'string') {
-    if (value === '{*}') return address ? ROW_TEMPLATE_REFUSED : row
-    const whole = /^\{([\w.]+)\}$/.exec(value)
-    if (whole) {
-      const v = getNestedValue(row as Record<string, unknown>, whole[1]!)
-      // A whole address from the row: only an in-app path, checked like a link.
-      if (address) return inAppPath(v) ?? ROW_TEMPLATE_REFUSED
-      return v
-    }
-    if (!address) return value.replace(/\{([\w.]+)\}/g, (_m, field: string) => displayValue(getNestedValue(row as Record<string, unknown>, field)))
-    // In an address each value is ONE path segment or query value: encoded,
-    // and never `.` or `..` (which would climb out of the path the author wrote).
-    // In the PATH part (before the first `?` or `#`) a value must be there:
-    // `/items/{id}` with no id would be `/items/`, the collection itself. In the
-    // query part an empty value is a value (`?q=`).
-    const queryAt = value.search(/[?#]/)
-    let refused = false
-    const filled = value.replace(/\{([\w.]+)\}/g, (_m, field: string, offset: number) => {
-      const v = getNestedValue(row as Record<string, unknown>, field)
-      const text = v === null || v === undefined ? '' : String(v)
-      const inPath = queryAt < 0 || offset < queryAt
-      if (text === '.' || text === '..' || (inPath && text.trim() === '')) refused = true
-      return encodeURIComponent(text)
-    })
-    return refused ? ROW_TEMPLATE_REFUSED : filled
-  }
-  // A refusal anywhere refuses the whole action: it fails closed, never runs
-  // with an address missing (a write would go to its default target).
+/**
+ * A row action with the row filled in — by ALLOWLIST. A row's data fills only
+ * the data an action carries: `id`, `values`, `value`, `input` (a string that
+ * is exactly `{field}` becomes the field's own value, `"{*}"` the whole row,
+ * `{field}` inside a longer string its text), and the address members (`url`,
+ * `path`, `href`, `endpoint`, `successRedirect`: one encoded segment per
+ * `{field}`, see fillAddress). `onSuccess` / `onError` are actions and are
+ * filled the same way. Anywhere else — what the action is, where it writes,
+ * its `statusKeys`, a template standing where an action should — a `{field}`
+ * refuses the whole action (ROW_TEMPLATE_REFUSED): it is dropped, never run
+ * half-filled.
+ */
+export function fillRowTemplate(value: unknown, row: Readonly<Record<string, unknown>>): unknown {
+  return fillActions(value, row)
+}
+
+/** An action, or a list of them. */
+function fillActions(value: unknown, row: Readonly<Record<string, unknown>>): unknown {
   if (Array.isArray(value)) {
-    const out = value.map((v) => fillRowTemplate(v, row))
+    const out = value.map((v) => fillAction(v, row))
     return out.includes(ROW_TEMPLATE_REFUSED) ? ROW_TEMPLATE_REFUSED : out
   }
+  return fillAction(value, row)
+}
+
+function fillAction(action: unknown, row: Readonly<Record<string, unknown>>): unknown {
+  if (action === null || typeof action !== 'object' || Array.isArray(action)) return hasTemplate(action) ? ROW_TEMPLATE_REFUSED : action
+  const out: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(action as Record<string, unknown>)) {
+    const filled = DATA_MEMBERS.has(k)
+      ? fillData(v, row)
+      : ADDRESS_MEMBERS.has(k)
+        ? fillAddress(v, row)
+        : k === 'onSuccess' || k === 'onError'
+          ? fillActions(v, row)
+          : hasTemplate(v)
+            ? ROW_TEMPLATE_REFUSED
+            : v
+    if (filled === ROW_TEMPLATE_REFUSED) return ROW_TEMPLATE_REFUSED
+    out[k] = filled
+  }
+  return out
+}
+
+/** The data members a row may fill. */
+const DATA_MEMBERS: ReadonlySet<string> = new Set(['id', 'values', 'value', 'input'])
+
+/** Does a value hold a `{field}` (or `{*}`) anywhere? */
+function hasTemplate(v: unknown): boolean {
+  if (typeof v === 'string') return /\{([\w.]+|\*)\}/.test(v)
+  if (Array.isArray(v)) return v.some(hasTemplate)
+  if (v !== null && typeof v === 'object') return Object.values(v as Record<string, unknown>).some(hasTemplate)
+  return false
+}
+
+/** Data: every `{field}` filled, member by member. */
+function fillData(value: unknown, row: Readonly<Record<string, unknown>>): unknown {
+  if (typeof value === 'string') {
+    if (value === '{*}') return row
+    const whole = /^\{([\w.]+)\}$/.exec(value)
+    if (whole) return getNestedValue(row as Record<string, unknown>, whole[1]!)
+    return value.replace(/\{([\w.]+)\}/g, (_m, field: string) => displayValue(getNestedValue(row as Record<string, unknown>, field)))
+  }
+  if (Array.isArray(value)) return value.map((v) => fillData(v, row))
   if (value !== null && typeof value === 'object') {
-    const out = Object.entries(value as Record<string, unknown>).map(([k, v]) => [k, fillRowTemplate(v, row, k)] as const)
-    return out.some(([, v]) => v === ROW_TEMPLATE_REFUSED) ? ROW_TEMPLATE_REFUSED : Object.fromEntries(out)
+    return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([k, v]) => [k, fillData(v, row)]))
   }
   return value
 }
 
-/** The members that name what an action is or touches: never filled from a row. */
-const NAME_MEMBERS: ReadonlySet<string> = new Set(['type', 'sourceId', 'key', 'op', 'connection', 'capability', 'action', 'method', 'blockId', 'loadingKey', 'errorKey', 'resultKey'])
+/**
+ * An address: a whole-value `{field}` must be an in-app path (inAppPath); in a
+ * longer template each `{field}` is one encoded segment or query value, never
+ * `.` or `..`, and never empty in the path part (before the first `?` or `#`:
+ * `/items/{id}` with no id would be the collection itself).
+ */
+function fillAddress(value: unknown, row: Readonly<Record<string, unknown>>): unknown {
+  if (typeof value !== 'string') return hasTemplate(value) ? ROW_TEMPLATE_REFUSED : value
+  if (value.includes('{*}')) return ROW_TEMPLATE_REFUSED
+  const whole = /^\{([\w.]+)\}$/.exec(value)
+  if (whole) return inAppPath(getNestedValue(row as Record<string, unknown>, whole[1]!)) ?? ROW_TEMPLATE_REFUSED
+  const queryAt = value.search(/[?#]/)
+  let refused = false
+  const filled = value.replace(/\{([\w.]+)\}/g, (_m, field: string, offset: number) => {
+    const v = getNestedValue(row as Record<string, unknown>, field)
+    const text = v === null || v === undefined ? '' : String(v)
+    const inPath = queryAt < 0 || offset < queryAt
+    if (text === '.' || text === '..' || (inPath && text.trim() === '')) refused = true
+    return encodeURIComponent(text)
+  })
+  return refused ? ROW_TEMPLATE_REFUSED : filled
+}
 
 /** The members of an action that are addresses: a row's data reaches them only encoded. */
 const ADDRESS_MEMBERS: ReadonlySet<string> = new Set(['url', 'path', 'href', 'endpoint', 'successRedirect'])
 
 /**
  * A row value used as a whole address: an in-app path (`/orders/7`), else
- * nothing. Normalised first, then checked, so the check reads what a browser
- * would: a control character refuses it, `\\` is `/`, `%2e` and `%2f` are
- * decoded before looking for `.` and `..`, and what safeHref gives back must
- * still start with exactly one `/`.
+ * nothing. A control character or a backslash refuses it; `.` and `..`
+ * segments are refused also percent-encoded; then it is parsed as a browser
+ * parses it (same origin required) and what is returned is the parsed path,
+ * query and fragment, which must start with exactly one `/` after safeHref.
  */
 function inAppPath(v: unknown): string | undefined {
   const raw = typeof v === 'string' ? v : typeof v === 'number' ? String(v) : ''
+  // Refused before anything else: a control character or a backslash is read
+  // one way here and another by a browser or a server.
   // eslint-disable-next-line no-control-regex
-  if (raw === '' || /[\u0000-\u001f\u007f]/.test(raw)) return undefined
-  const text = raw.trim().replace(/\\/g, '/')
-  if (!/^\/(?!\/)/.test(text)) return undefined
+  if (raw === '' || /[\u0000-\u001f\u007f\\]/.test(raw)) return undefined
+  const text = raw.trim()
+  if (!text.startsWith('/') || text.startsWith('//')) return undefined
+  // Dot segments, also percent-encoded, never pass (the URL parser would fold them away).
   const decoded = text.replace(/%2e/gi, '.').replace(/%2f/gi, '/').replace(/%5c/gi, '/')
-  if (decoded.startsWith('//')) return undefined
-  if (decoded.split(/[/?#]/).some((seg) => seg === '.' || seg === '..')) return undefined
-  const safe = safeHref(text)
-  return typeof safe === 'string' && /^\/(?![/\\])/.test(safe) ? safe : undefined
+  if (decoded.startsWith('//') || decoded.split(/[/?#]/).some((seg) => seg === '.' || seg === '..')) return undefined
+  // Parsed as a browser parses it: the same origin, and what is written is
+  // the parsed path, query and fragment, checked again.
+  let parsed: URL
+  try {
+    parsed = new URL(text, 'http://app.invalid')
+  } catch {
+    return undefined
+  }
+  if (parsed.origin !== 'http://app.invalid') return undefined
+  const out = parsed.pathname + parsed.search + parsed.hash
+  if (!out.startsWith('/') || out.startsWith('//')) return undefined
+  const safe = safeHref(out)
+  return typeof safe === 'string' && safe.startsWith('/') && !safe.startsWith('//') && !safe.includes('\\') ? safe : undefined
 }
 
 /** A row's content as one string, to tell whether it changed. */

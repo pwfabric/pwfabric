@@ -420,6 +420,23 @@ describe('table security: row actions, addresses, selection, filters', () => {
     warn.mockRestore()
   })
 
+  it('row data fills only data and addresses (an allowlist): statusKeys, action positions and unknown members refuse it', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const acts = [
+      { id: 'sk', label: 'SK', action: { type: 'write', sourceId: 'items', op: 'delete', id: '{id}', statusKeys: { error: '{k}' } } },
+      { id: 'pos', label: 'POS', action: ['{whole}'] },
+      { id: 'unk', label: 'UNK', action: { type: 'navigate', url: '/x', target: '{t}' } },
+      { id: 'ok', label: 'OK', action: { type: 'write', sourceId: 'items', op: 'update', id: '{id}', values: { name: '{name}' }, onSuccess: [{ type: 'setState', key: 'last', value: '{id}' }] } },
+      { id: 'badnext', label: 'BN', action: { type: 'write', sourceId: 'items', op: 'update', id: '{id}', onError: [{ type: 'setState', key: '{k}', value: 1 }] } },
+    ]
+    const t = setup({ columns: cols, data: [{ id: 7, name: 'X', k: 'isAdmin', t: '_blank', whole: 'w' }], rowActions: acts })
+    for (const b of screen.getAllByRole('button', { name: /^(SK|POS|UNK|OK|BN)/ })) fireEvent.click(b)
+    const ran = t.events.filter((e) => e.type === 'table:row-action').map((e) => e.payload as { actionId: string; action: unknown })
+    expect(ran.map((r) => r.actionId)).toEqual(['ok'])
+    expect(ran[0]!.action).toEqual({ type: 'write', sourceId: 'items', op: 'update', id: 7, values: { name: 'X' }, onSuccess: [{ type: 'setState', key: 'last', value: 7 }] })
+    warn.mockRestore()
+  })
+
   it('a whole-value address is normalised before it is checked', () => {
     const jump = [{ id: 'jump', label: 'Jump', action: { type: 'navigate', url: '{link}' } }]
     const bad = ['/\t/evil.com', '/\x09/evil.com', '/%2e%2e/admin', '/%2E%2E%2Fadmin', '\\\\evil.com', '/\\evil.com', '/ok\n/x', '/%2fevil.com', '/%5cevil.com']
