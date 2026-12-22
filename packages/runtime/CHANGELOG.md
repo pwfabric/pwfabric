@@ -30,6 +30,7 @@
 - **Security: `map(list, expression)` evaluates only an expression written in the page.** Any string was evaluated, one computed at run time too (`map(rows, state.f)`, a `concat(…)` of state, a record's own text), so visitor state or data became code. A second argument that is not a string literal is not used (a console word names the way out). Outer values reach a written expression as named, read-only variables, a third argument: `map(rows, 'item.x * rate', { rate: state.rate })`; their values are never parsed. A computed field name goes through `pluck`. Added `computedMapArguments`.
 - A page with no capability resolves its expressions: it was drawn by the passthrough renderer, which resolves none, and showed `Today {{today()}}`. Any `{{…}}` in its blocks now takes it to the data-bound renderer.
 - **Security:** a capability action's `capability` and `action` are kept as written, never resolved, so a row or page state cannot choose which capability action runs.
+- An event that only seeds state (`payload.seed`, a control writing the value it shows on mount) runs its own `setState`, not the behaviours answering it: a "back to page one" behaviour on a segmented control wiped the page the address kept on every load. And a behaviour sees the state AFTER the event's own state writes: one on `table:sort` read the order from before the press.
 
 ## 5.2.0
 

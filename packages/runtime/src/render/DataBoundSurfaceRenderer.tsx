@@ -2233,10 +2233,14 @@ function DataBoundInner({
   // block's props do: `item` and `index` (rowScopeOf). Outside a repeat
   // neither is in scope.
   const resolveBehaviorAction = React.useCallback(
-    (action: SurfaceAction, row: RowScope | undefined): SurfaceAction =>
+    (action: SurfaceAction, row: RowScope | undefined, state?: Record<string, unknown>): SurfaceAction =>
       resolveValueIn(
         action,
-        row ? { ...expressionDataRef.current, item: row.item, index: row.index } : expressionDataRef.current,
+        {
+          ...expressionDataRef.current,
+          ...(state ? { state } : {}),
+          ...(row ? { item: row.item, index: row.index } : {}),
+        },
         {
           ...(linkHref ? { linkHref } : {}),
           ...(locale ? { locale } : {}),
@@ -2263,6 +2267,19 @@ function DataBoundInner({
         // that fails (runActionsInOrder). A value that is no action, or a
         // list holding one that is not, is said once in the console instead
         // of vanishing. (A string is a form's submit address, not an action.)
+        // THE STATE A BEHAVIOUR SEES is the page's AFTER the event's own state
+        // writes (its `payload.action` setState / addToState / removeFromState):
+        // a behaviour on `table:sort` read the order from before the press.
+        let stateAfterEvent: Record<string, unknown> | undefined
+        if (typeof action === 'object' && action !== null) {
+          for (const a of blockActionsOf(action)) {
+            const t = (a as { type?: unknown }).type
+            const key = (a as { key?: unknown }).key
+            if ((t !== 'setState' && t !== 'addToState' && t !== 'removeFromState') || typeof key !== 'string') continue
+            stateAfterEvent ??= { ...((expressionDataRef.current['state'] as Record<string, unknown> | undefined) ?? {}) }
+            stateAfterEvent[key] = t === 'setState' ? (a as { value?: unknown }).value : stateValueAfter(a as never, stateAfterEvent[key])
+          }
+        }
         if (typeof action === 'object' && action !== null) {
           const named = blockActionsOf(action)
           const count = Array.isArray(action) ? action.length : 1
@@ -2288,7 +2305,11 @@ function DataBoundInner({
         }
 
         // Execute stored behaviors whose trigger matches this canonical event.
-        if (behaviors && behaviors.length > 0) {
+        // Not for a SEED (`payload.seed`): a control writing the value it shows
+        // into state on mount is not the visitor changing it, and a behaviour
+        // that answers a change (back to page one) wiped what the address kept.
+        const seeded = (event.payload as { seed?: unknown } | undefined)?.seed === true
+        if (behaviors && behaviors.length > 0 && !seeded) {
           for (const b of behaviors) {
             if (canonicalizeEventType(b.event) !== fired) continue
             if (b.targetBlockId && !behaviorTargets(b.targetBlockId, event.blockId)) continue
@@ -2297,7 +2318,7 @@ function DataBoundInner({
             const row = rowScopeOf(source)
             const values = eventValues(event)
             void runActionsInOrder(
-              b.actions.map((action) => resolveBehaviorAction(action, row)),
+              b.actions.map((action) => resolveBehaviorAction(action, row, stateAfterEvent)),
               (action) => dispatchAction(action, values)
             )
           }
