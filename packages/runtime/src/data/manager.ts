@@ -244,8 +244,10 @@ export function writePathProblem(path: unknown): string | undefined {
       return 'one of its segments is not a whole percent-encoding'
     }
     // eslint-disable-next-line no-control-regex
-    if (/[/\\%\u0000-\u001f\u007f]/.test(d)) return 'one of its segments decodes to a separator, a control character or another encoding'
-    if (d.trim() === '' || d === '.' || d === '..') return "it climbs out of the source's address"
+    if (/[/\\%;\u0000-\u001f\u007f]/.test(d)) return 'one of its segments decodes to a separator, a path parameter, a control character or another encoding'
+    // Padding some servers strip (`..%20`) is refused, so the name compared is the name used.
+    if (d !== d.trim()) return 'one of its segments is padded with spaces'
+    if (d === '' || d === '.' || d === '..') return "it climbs out of the source's address"
   }
   return undefined
 }
