@@ -13,6 +13,7 @@
  *   SKIP_LINK_MISSING       a page with a navigation bar before its content and no working skip link
  *   MAIN_LANDMARK_MISSING   a page with a navigation bar and no block that is its main landmark
  *   HEADING_STRUCTURE       two level-1 headings on a page, or a skipped level
+ *   FRAME_ORIGIN_UNKNOWN    an embed whose address gives no host for the policy's frame-src: the frame stays empty
  *   PATTERN_INVALID         (an ERROR, the one here) a field's `pattern` the browser cannot
  *                           compile with the v flag: it drops it and the field never errs
  *
@@ -45,6 +46,7 @@ import {
   type PageReceipt,
 } from '@pwfabric/pack'
 import { servedPageKeys } from '../../dev/envelope.js'
+import { addressShape, originOf } from '../../dev/csp.js'
 import { APP_ICON_UNUSED, appIconFindings } from '../../dev/app-icons.js'
 import { isRecord, jsonOf, type LoadedSources } from '../../dev/sources.js'
 import {
@@ -68,6 +70,7 @@ export const SKIP_LINK_MISSING = 'SKIP_LINK_MISSING'
 export const MAIN_LANDMARK_MISSING = 'MAIN_LANDMARK_MISSING'
 export const HEADING_STRUCTURE = 'HEADING_STRUCTURE'
 export const PATTERN_INVALID = 'PATTERN_INVALID'
+export const FRAME_ORIGIN_UNKNOWN = 'FRAME_ORIGIN_UNKNOWN'
 
 const APPEARANCE = 'app/definitions/appearance.json'
 const LAYOUT_RECEIPT = 'app/layout.receipt.json'
@@ -464,6 +467,39 @@ export function checkImageAlts(receipt: unknown, path: string, pageKey: string, 
   return issues
 }
 
+/** The blocks that draw their `src` in a frame, by their manifest's name. */
+const FRAMING_BLOCKS = new Set(['embed', 'iframe'])
+
+/**
+ * FRAME_ORIGIN_UNKNOWN: a block that frames its `src` (an `embed`) with an
+ * address whose host is not written: the whole address is an expression
+ * (`{{state.url}}`), or its host is (`https://{{state.tenant}}.example.net`).
+ * The build's policy allows a frame only from a host it can read (`frame-src`),
+ * so the browser refuses the frame and the visitor sees an empty box. An
+ * address with its host written and an expression after it is read, with or
+ * without spaces inside the braces.
+ */
+export function checkFrameOrigins(receipt: unknown, path: string, ctx: LookContext): PackIssue[] {
+  const issues: PackIssue[] = []
+  walkReceiptBlocks(receipt, (node, at) => {
+    const type = typeOf(node)
+    const manifest = type ? ctx.manifestOf(type) : undefined
+    const name = manifestName(manifest)
+    if (!name || !FRAMING_BLOCKS.has(name) || !declares(manifest, 'src')) return
+    const src = propsOf(node)['src']
+    if (typeof src !== 'string' || !src.includes('{{')) return
+    const shape = addressShape(src)
+    if (/^https?:\/\//i.test(shape) && originOf(shape)) return
+    issues.push({
+      severity: 'warning',
+      code: FRAME_ORIGIN_UNKNOWN,
+      path,
+      message: `${where(node, at)} (${type}) frames "${src.length > 60 ? `${src.slice(0, 57)}…` : src}", whose host is known only when the page runs: the app's policy has no frame-src for it, and the browser leaves the frame empty. Write the host in the address and bind only the rest (https://www.example.com/embed/{{state.id}})`,
+    })
+  })
+  return issues
+}
+
 /** A block drawn only on a condition: a `visibleWhen` / `if`, a `repeat`, or a breakpoint list. */
 function isConditional(node: Record<string, unknown>): boolean {
   if (node['visibleWhen'] !== undefined || node['if'] !== undefined || node['repeat'] !== undefined) return true
@@ -761,6 +797,7 @@ export function checkLook(loaded: LoadedSources): PackIssue[] {
     issues.push(...checkPatterns(served.layout, served.layoutPath, ctx))
     // A picture of the layout is drawn on every page; a slot names a page, so only its src is read.
     issues.push(...checkImageAlts(served.layout, served.layoutPath, '', ctx))
+    issues.push(...checkFrameOrigins(served.layout, served.layoutPath, ctx))
   }
   // A page's look finding whose words are the same on every page comes from the layout.
   const perPage: PackIssue[] = []
@@ -768,6 +805,7 @@ export function checkLook(loaded: LoadedSources): PackIssue[] {
     issues.push(...checkIcons(page.receipt, page.path, ctx))
     issues.push(...checkPatterns(page.receipt, page.path, ctx))
     issues.push(...checkImageAlts(page.receipt, page.path, page.key, ctx))
+    issues.push(...checkFrameOrigins(page.receipt, page.path, ctx))
     perPage.push(...checkHeadings(page.drawn, page.path, ctx), ...checkLandmarks(page.drawn, page.path, ctx))
   }
   if (served.layout && served.pages.length > 1) {

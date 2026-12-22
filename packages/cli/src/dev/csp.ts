@@ -186,12 +186,22 @@ function mediaUrlsOf(blocks: unknown, out: string[]): void {
   }
 }
 
+/**
+ * An address as written, with the spaces inside each `{{ … }}` taken out:
+ * `{{ state.id }}` and `{{state.id}}` are one expression to the renderer, and
+ * the spaces must not make an address read as a sentence. Only for judging
+ * the address; what is listed is the value as written.
+ */
+export function addressShape(value: string): string {
+  return value.trim().replace(/\{\{([^{}]*)\}\}/g, (_m, inner: string) => `{{${inner.replace(/\s+/g, '')}}}`)
+}
+
 function collectUrls(value: Record<string, unknown> | unknown[], out: string[]): void {
   const entries: [string, unknown][] = Array.isArray(value) ? value.map((v, i) => [String(i), v]) : Object.entries(value)
   for (const [key, v] of entries) {
     if (typeof v === 'string') {
       // The whole value is one address: a sentence that starts with one is words.
-      if (!LINK_PROP.test(key) && !TEXT_PROP.test(key) && /^https?:\/\/\S+$/i.test(v.trim())) out.push(v.trim())
+      if (!LINK_PROP.test(key) && !TEXT_PROP.test(key) && /^https?:\/\/\S+$/i.test(addressShape(v))) out.push(v.trim())
     } else if (Array.isArray(v) || isRecord(v)) {
       collectUrls(v, out)
     }

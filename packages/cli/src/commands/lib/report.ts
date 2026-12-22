@@ -57,6 +57,7 @@ import type { AssembleDiagnostic } from '../../dev/diagnostics.js'
 import { planScriptsOf } from '../../dev/plan-site.js'
 import { AppFileError, authDeclarationOf, readAuth, readEntities, readReceipt, readSeed, surfaceKeys, type AccessRuleDeclaration, type AuthDeclaration } from '../../host/definitions.js'
 import { withSessionSources } from '../../host/session-sources.js'
+import { rolesThatCannotAssign } from '../../host/records.js'
 
 /** What a pinned pack's copy in the cache says of itself: the errors that stop a build, and its content hash when it can be read. */
 interface PinnedCopy {
@@ -531,6 +532,45 @@ export function checkAccess(root: string): PackIssue[] {
         `Add one to access.rules, e.g. { "subject": "public", "model": "${e.typeId}", "rule": "read" } for public data, ` +
         `{ "subject": "member", "model": "${e.typeId}", "rule": "create, read own" } for each visitor's own records, or { "subject": "public", "model": "${e.typeId}", "rule": "none" } for a model no visitor may touch`,
     })
+  }
+  return issues
+}
+
+/**
+ * A role that may create records of a model whose rules have a `match`, but
+ * holds no `update` on it without `own` or `match`
+ * (`ACCESS_CREATE_CANNOT_ASSIGN`, a warning).
+ *
+ * By design a matched field decides who reads the record, and only a role that
+ * manages every record of the model (`update`, neither `own` nor `match`) may
+ * set it to another person's value (definitions, "Who may set a matched
+ * field"). Staff given `create` alone are refused every record they make for
+ * someone else, and nothing said so before a visitor met the 403.
+ */
+export function checkAssignRights(root: string): PackIssue[] {
+  let entities: ReturnType<typeof readEntities>
+  let auth: AuthDeclaration | undefined
+  try {
+    entities = readEntities(root)
+    auth = readAuth(root)
+  } catch {
+    return [] // not valid JSON: reported by the pack validation
+  }
+  const path = 'app/definitions/auth.json'
+  const issues: PackIssue[] = []
+  for (const e of entities) {
+    for (const { role, fields } of rolesThatCannotAssign(e, auth)) {
+      const named = fields.map((f) => `"${f}"`).join(', ')
+      issues.push({
+        severity: 'warning',
+        code: 'ACCESS_CREATE_CANNOT_ASSIGN',
+        path,
+        message:
+          `role "${role}" may create ${e.typeId} records but not assign them: a create that sets ${named} to someone else's value is refused (403 FORBIDDEN), ` +
+          `as only a role with "update" on ${e.typeId} without "own" or "match" may assign a record. ` +
+          `Give it one ({ "subject": "${role}", "model": "${e.typeId}", "rule": "update" }), or let it set ${named} only to its own value`,
+      })
+    }
   }
   return issues
 }
@@ -1172,7 +1212,7 @@ async function validateLoaded(root: string, pack: PackFolder, memo?: CheckMemo):
   ).map(asIssue)
   // The entry that is no route stops the build (ENTRY_NOT_A_PAGE): the pack format's own warning of it would say it twice.
   const own = appIssues.some((i) => i.code === 'ENTRY_NOT_A_PAGE') ? result.issues.filter((i) => i.code !== 'APP_ENTRY_NOT_IN_ORDER') : result.issues
-  const issues = [...own, ...appIssues, ...shapeIssues, ...pinIssues, ...checkRequiresAgainstPins(result.identity), ...checkCompanionImports(pack, result.atoms), ...subpathIssues, ...engineIssues, ...checkSeeds(root), ...checkEntities(root, receiptOf), ...checkAccess(root), ...checkSignIn(root), ...checkSignedOutSources(root, receiptOf), ...checkMessages(root, placedBlockWords(sources, injectedProps(root))), ...checkTitleTemplate(root), ...checkPlanScripts(root), ...checkFavicon(root, pack), ...checkFontMetrics(root, pack), ...checkReservedSources(root, receiptOf), ...checkSourceLimits(root, receiptOf), ...checkStatusKeys(root, receiptOf), ...(loaded ? checkPages(loaded) : []), ...propIssues(sources), ...(loaded ? checkThemeBlocks(pack, sources, { judgeNames: themeNamesJudged }) : []), ...(loaded ? checkDarkPalette(pack, sources) : []), ...checkThemeReach(pack), ...(loaded ? checkConnectionPaths(pack, sources) : []), ...(loaded ? checkThemeNames(loaded) : []), ...(loaded ? wornThemeFontIssues(loaded).map(asIssue) : []), ...fieldIssues, ...patternIssues, ...hostIssues, ...(loaded ? checkLook(loaded) : [])]
+  const issues = [...own, ...appIssues, ...shapeIssues, ...pinIssues, ...checkRequiresAgainstPins(result.identity), ...checkCompanionImports(pack, result.atoms), ...subpathIssues, ...engineIssues, ...checkSeeds(root), ...checkEntities(root, receiptOf), ...checkAccess(root), ...checkAssignRights(root), ...checkSignIn(root), ...checkSignedOutSources(root, receiptOf), ...checkMessages(root, placedBlockWords(sources, injectedProps(root))), ...checkTitleTemplate(root), ...checkPlanScripts(root), ...checkFavicon(root, pack), ...checkFontMetrics(root, pack), ...checkReservedSources(root, receiptOf), ...checkSourceLimits(root, receiptOf), ...checkStatusKeys(root, receiptOf), ...(loaded ? checkPages(loaded) : []), ...propIssues(sources), ...(loaded ? checkThemeBlocks(pack, sources, { judgeNames: themeNamesJudged }) : []), ...(loaded ? checkDarkPalette(pack, sources) : []), ...checkThemeReach(pack), ...(loaded ? checkConnectionPaths(pack, sources) : []), ...(loaded ? checkThemeNames(loaded) : []), ...(loaded ? wornThemeFontIssues(loaded).map(asIssue) : []), ...fieldIssues, ...patternIssues, ...hostIssues, ...(loaded ? checkLook(loaded) : [])]
   return { result: { ...result, issues, ok: !issues.some((i) => i.severity === 'error') }, loaded }
 }
 

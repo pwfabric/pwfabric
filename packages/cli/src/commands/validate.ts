@@ -139,7 +139,10 @@ names a way in other than "password"; a third-party sign-in is declared under
 required or an access rule grants records to a signed-in visitor (member, a
 role, own, a match on the caller) but "methods" names no way to sign in;
 REGISTRATION_UNSTATED, a password door that leaves "registration" to its
-default (open when sign-in is optional).
+default (open when sign-in is optional); ACCESS_CREATE_CANNOT_ASSIGN, a role
+that may create records of a model with a "match" rule but holds no "update"
+on it without own or match: every create it makes for someone else (the
+matched field set to another person's value) is refused 403.
 HOST_MODULE_INVALID (error): app/host.mjs does not compile. It is compiled as
 \`pwf build\` compiles it, never run.
 ERROR_BOUND_AS_TEXT (warning): a receipt shows {{__errors.*}} or a
@@ -168,7 +171,10 @@ text 4.5:1; the focus ring, a control edge and a selected fill 3:1 (7 / 4.5
 at high contrast); text and textMuted are measured as written.
 IMAGE_ALT_MISSING: a placed picture (a block declaring src and alt) with no
 alt that app/media declares not decorative (\`pwf media add --decorative\`);
-a {{…}} alt or src is not judged. ICON_UNKNOWN: an icon name neither the
+a {{…}} alt or src is not judged. FRAME_ORIGIN_UNKNOWN: an embed (a block
+named embed or iframe) whose src gives no host the policy can allow in
+frame-src ({{state.url}}, or an expression in the host): the browser leaves
+the frame empty; write the host and bind the rest. ICON_UNKNOWN: an icon name neither the
 app's own icons (app/icons/<name>.svg) nor the packs' icon set carry (drawn
 as an empty circle), written or read as {{item.<field>}} from rows the app
 ships (a static source, app/content records); ICON_UNCHECKED (info): an icon

@@ -7,6 +7,10 @@
 - Ships foundation 4.4.0 (see its README): tabs, accordion, table-of-contents, modal, toast region, table and form.
 - The development host keeps an entity field's `minLength`, `maxLength` and `pattern` (they were dropped when entities.json was read), so a write breaking them is refused. `pwf validate` warns on a field rule the server cannot keep (`ENTITY_FIELD_RULE`): a length or a pattern on a field that is not text or e-mail, a length that is not a whole number, a pattern that is not a regular expression, a minimum over its maximum, `min`/`max`/`integer` on a field that is not a number.
 - `ON_SUCCESS_NOT_RUN` also covers an `onError` (of a write action or a form binding): a `write` or `auth:*` action there is not run either.
+- The built `<html>` carries `dir="rtl"` for an app whose one locale is right-to-left.
+- Every built app prints dark ink on white: theme.css has a layered `@media print` block that sets the ground and ink tokens over any dark palette and hides `[data-pw-print="hide"]` (app chrome). A dark app printed pale grey on white with its menus and buttons.
+- An embed address with spaces inside its braces (`https://host/embed/{{ state.id }}`) gives its host to `frame-src`, as the spaceless form did; the frame was empty. `pwf validate` warns `FRAME_ORIGIN_UNKNOWN` (6109) when an `embed` or `iframe` block's `src` gives no host for `frame-src`.
+- `pwf validate` warns `ACCESS_CREATE_CANNOT_ASSIGN` (4106) for a declared role that may create records of a model with a `match` rule but holds no `update` on it without `own` or `match`: every record it creates for someone else is refused (403), as the spec says.
 
 ## 5.2.0
 

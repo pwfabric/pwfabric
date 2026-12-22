@@ -168,6 +168,7 @@ export const FINDING_LIST: Readonly<Record<FindingRange, readonly FindingEntry[]
     [4103, 'APP_ACCESS_MATCH'],
     [4104, 'APP_ACCESS_AGGREGATE'],
     [4105, 'APP_CONTENT_UNREADABLE'],
+    [4106, 'ACCESS_CREATE_CANNOT_ASSIGN'],
   ],
   'theme and look': [
     // The theme
@@ -213,6 +214,7 @@ export const FINDING_LIST: Readonly<Record<FindingRange, readonly FindingEntry[]
     [6106, 'BLOCK_PROP_WITH_CHILDREN'],
     [6107, 'BLOCK_PROP_DECLARATION'],
     [6108, 'BLOCK_PROP_BINDING_SOURCE'],
+    [6109, 'FRAME_ORIGIN_UNKNOWN'],
     // A block's own files
     [6201, 'BLOCK_ENTRY_MISSING'],
     [6202, 'BLOCK_EVENT_INVALID'],

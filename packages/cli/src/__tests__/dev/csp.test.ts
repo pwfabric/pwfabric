@@ -137,6 +137,16 @@ describe('content security policy', () => {
     // Not allowed until the host extends it: the policy has no frame-src at all.
     expect(csp.directives['frame-src']).toBeUndefined()
   })
+  it('an expression written with spaces inside its braces is read as the same address', () => {
+    const page = (src: string): Map<string, unknown> => new Map([['p', { blocks: [{ type: 'embed', props: { src } }] }]])
+    for (const src of ['https://www.example.com/embed/{{ state.id }}', 'https://www.example.com/embed/{{  item.video.id  }}?autoplay=0']) {
+      expect(deriveCsp({ ...base, receipts: page(src) }).directives['frame-src']).toEqual(['https://www.example.com'])
+    }
+    // The same in the origin: not guessed, listed as the spaceless one is.
+    expect(deriveCsp({ ...base, receipts: page('https://{{ state.tenant }}.example.net/x') }).unresolved).toEqual([
+      { source: 'page:p', value: 'https://{{ state.tenant }}.example.net/x', reason: expect.any(String), directives: ['img-src', 'media-src', 'frame-src'] },
+    ])
+  })
   it("allows framing the app's own media document, and only that", () => {
     // An embed showing the app's own PDF was refused: there was no frame-src at all.
     const page = (props: Record<string, unknown>): Map<string, unknown> =>

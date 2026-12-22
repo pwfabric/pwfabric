@@ -7,6 +7,7 @@
 - **The record write keeps a text field's length and form, and a date the calendar has.** `minLength`, `maxLength` (characters, not bytes) and `pattern` (the whole value) on a `text` or `email` field are checked by `prepareRecordWrite` (`code: must be at most 5 characters`); `maxLength` was ignored, and 21 characters were stored where 5 were allowed. A `date` must name a real day and time: `2026-02-30` was accepted (it rolled on to 2 March). Added: `isCalendarDate`, `recordPatternOf`, and the finding `ENTITY_FIELD_RULE` (3108).
 - Added: a block word (`definition.messages`) may say `includes` beside `when`: it is read only while that prop, a list, holds one of the values (a toolbar asks for its link words only when `tools` holds `link`). `is` never matched a list.
 - The `write` action's schema has `onError`, the page actions run once the write has failed.
+- Added the findings `ACCESS_CREATE_CANNOT_ASSIGN` (4106) and `FRAME_ORIGIN_UNKNOWN` (6109).
 
 ## 5.2.0
 

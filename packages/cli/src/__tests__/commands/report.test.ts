@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { checkPageData } from '../../commands/lib/page-data.js'
-import { checkAccess, checkSignIn, checkSignedOutSources, checkEntities, checkMessages, checkReservedSources, checkSourceLimits, checkSeeds, checkFontMetrics, checkPlanScripts, checkStatusKeys, checkTitleTemplate, injectedProps, reachableMessageIds } from '../../commands/lib/report.js'
+import { checkAccess, checkAssignRights, checkSignIn, checkSignedOutSources, checkEntities, checkMessages, checkReservedSources, checkSourceLimits, checkSeeds, checkFontMetrics, checkPlanScripts, checkStatusKeys, checkTitleTemplate, injectedProps, reachableMessageIds } from '../../commands/lib/report.js'
 import { tempDir } from './helpers.js'
 
 async function project(files: Record<string, unknown>): Promise<string> {
@@ -229,6 +229,33 @@ describe('checkAccess', () => {
     expect(checkAccess(noAccess)[0]!.message).toContain('has no access rules')
     const noAuth = await project({ 'app/definitions/entities.json': entities })
     expect(checkAccess(noAuth).map((i) => i.message.match(/model "(\w+)"/)?.[1])).toEqual(['Product', 'Order'])
+  })
+})
+
+describe('checkAssignRights (ACCESS_CREATE_CANNOT_ASSIGN)', () => {
+  const entities = { entities: [{ typeId: 'Invoice', fields: [{ name: 'customerEmail', type: 'text' }, { name: 'total', type: 'number' }] }] }
+  const auth = (rules: unknown[], roles = ['clerk']) => ({ required: false, topology: 'app', methods: ['password'], access: { roles, rules } })
+  const read = { subject: 'member', model: 'Invoice', rule: 'read', match: { field: 'customerEmail', equals: '$caller.email' } }
+
+  it('warns of a role that may create records of a model with a match but may not assign them', async () => {
+    const root = await project({ 'app/definitions/entities.json': entities, 'app/definitions/auth.json': auth([read, { subject: 'clerk', model: 'Invoice', rule: 'create' }]) })
+    const issues = checkAssignRights(root)
+    expect(codes(issues)).toEqual(['ACCESS_CREATE_CANNOT_ASSIGN'])
+    expect(issues[0]).toMatchObject({ severity: 'warning', path: 'app/definitions/auth.json' })
+    expect(issues[0]!.message).toMatch(/"clerk".*Invoice.*customerEmail.*403.*"update"/)
+  })
+
+  it('is quiet when the role may assign, when no rule has a match, and for public and member', async () => {
+    const quiet = [
+      auth([read, { subject: 'clerk', model: 'Invoice', rule: 'create' }, { subject: 'clerk', model: 'Invoice', rule: 'read, update' }]),
+      auth([read, { subject: 'clerk', model: 'Invoice', rule: 'create, update' }]),
+      auth([{ subject: 'member', model: 'Invoice', rule: 'read own' }, { subject: 'clerk', model: 'Invoice', rule: 'create' }]),
+      auth([read, { subject: 'member', model: 'Invoice', rule: 'create' }, { subject: 'public', model: 'Invoice', rule: 'create' }]),
+    ]
+    for (const a of quiet) expect(checkAssignRights(await project({ 'app/definitions/entities.json': entities, 'app/definitions/auth.json': a }))).toEqual([])
+    // An update limited by own or match does not assign either.
+    const limited = auth([read, { subject: 'clerk', model: 'Invoice', rule: 'create, update own' }])
+    expect(codes(checkAssignRights(await project({ 'app/definitions/entities.json': entities, 'app/definitions/auth.json': limited })))).toEqual(['ACCESS_CREATE_CANNOT_ASSIGN'])
   })
 })
 
