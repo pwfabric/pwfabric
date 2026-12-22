@@ -44,6 +44,26 @@ describe('staticBlocks', () => {
     expect(warn).not.toHaveBeenCalled()
     warn.mockRestore()
   })
+  it('a module that loaded before the renderer defined the runtime is registered by prepare', async () => {
+    const Component = () => null
+    const g = globalThis as { __pwfabric_runtime?: unknown }
+    const runtime = g.__pwfabric_runtime
+    delete g.__pwfabric_runtime
+    try {
+      const reg = staticBlocks([desc('a')], { a: async () => ({ Component }) })
+      reg.warm([{ type: 'a' }])
+      await new Promise((r) => setTimeout(r, 0))
+      expect(loader.register).not.toHaveBeenCalled()
+      g.__pwfabric_runtime = runtime
+      await reg.prepare([{ type: 'a' }], {} as never)
+      expect(loader.register).toHaveBeenCalledTimes(1)
+      expect(loader.register).toHaveBeenCalledWith('a', { Component, definition: null })
+      await reg.prepare([{ type: 'a' }], {} as never)
+      expect(loader.register).toHaveBeenCalledTimes(1)
+    } finally {
+      g.__pwfabric_runtime = runtime
+    }
+  })
   it('describes its blocks without a fetchable module', async () => {
     const reg = staticBlocks([desc('a')], { a: async () => ({ Component: () => null }) })
     const out = await reg.descriptors()
