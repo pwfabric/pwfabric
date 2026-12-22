@@ -9,6 +9,7 @@
 - Added: `BLOCK_STYLE_USE_LAYOUT` (6112), a warning: `order`, or `display: "none"`, in a block's `style` acts on the block inside its wrapper, so the container does not reorder it and a hidden block keeps its gap; `layout.order` and `layout.hideOn` act on the wrapper.
 - `UNKNOWN_TOP_LEVEL` (1012) keeps quiet on the authoring entries a folder holds beside its content: root `*.md`, `*.mjs` and `*.cjs` files, `package.json`, `tsconfig.json`, and the folders `scripts/`, `server/`, `test/`, `tests/` and `node_modules/`. An allowlist: any other entry outside the pack content is still noted. None of them is pack content, so none ends up in the `.pwpack` or the build.
 - Added: `MAP_EXPRESSION_COMPUTED` (6113), an error: a placed block calls `map` with a second argument that is not written in the page; the runtime does not use it. `computedMapCalls` reads the condition.
+- `BLOCK_KEY_UNKNOWN` takes its members from the contracts block node schema, not a hand list: it reported `repeatEmpty` and `repeatLoading`, which the runtime reads, as unread. `loadingWhen` and `errorWhen` on a block node, carried but not read (receipt §2), are a note (`BLOCK_KEY_NOT_READ`, PWF6114) that points to the block's props.
 
 ## 5.2.0
 

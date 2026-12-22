@@ -210,6 +210,23 @@ async function onePropChange(adapter) {
   }
 }
 
+/**
+ * Every member the spec's receipt schema gives a block node is one the
+ * reference validator accepts: none is reported as BLOCK_KEY_UNKNOWN.
+ * (Reference implementation only: the check is this CLI's, not the format's.)
+ */
+async function blockNodeMembersCase() {
+  const schema = readJson(join(SPEC, 'schemas', 'receipt.schema.json'))
+  const members = Object.keys(schema.$defs?.block?.properties ?? {})
+  const pack = await import(pathToFileURL(join(REPO, 'packages', 'pack', 'dist', 'index.js')).href)
+  const node = { type: 'x', props: {} }
+  for (const m of members) if (!(m in node)) node[m] = m === 'repeatEmpty' ? [] : m === 'repeatLoading' ? { when: '{{w}}', blocks: [] } : m === 'children' ? [] : undefined
+  const issues = pack.checkReceiptBlockProps({ blocks: [node] }, new Map([['x', { atomId: 'x.x', props: [] }]]), 'receipt')
+  const unknown = issues.filter((i) => i.code === 'BLOCK_KEY_UNKNOWN').map((i) => i.message)
+  record('schema', 'block node members', `${members.length} accepted`, unknown.length ? `${unknown.length} unknown` : `${members.length} accepted`, unknown, members.length ? '' : 'no $defs/block in the schema')
+  if (members.length === 0) rows[rows.length - 1].ok = false
+}
+
 async function main() {
   const args = process.argv.slice(2)
   const i = args.indexOf('--implementation')
@@ -240,6 +257,7 @@ async function main() {
     })
   }
   await onePropChange(adapter)
+  await blockNodeMembersCase()
 
   // ---- report ----
   const w = { group: 9, name: 30, expected: 44, actual: 44 }

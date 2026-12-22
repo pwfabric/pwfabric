@@ -15,6 +15,7 @@
 - Added the finding `BLOCK_STYLE_USE_LAYOUT` (6112).
 - Added the finding `MAP_EXPRESSION_COMPUTED` (6113).
 - Added: the finding `STATIC_DATA_EXPRESSION` (3010), a warning: a `{{…}}` in a `static` source's `staticData`, which is bound as written.
+- `blockNodeMembers()` (`@pwfabric/contracts/schemas`): the block node members the engine reads, from `blockSnapshotSchema`. Finding `BLOCK_KEY_NOT_READ` (PWF6114).
 
 ## 5.2.0
 

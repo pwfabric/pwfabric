@@ -1,3 +1,4 @@
+import { blockNodeMembers } from '@pwfabric/contracts/schemas'
 import { describe, expect, it } from 'vitest'
 import type { AtomRef } from '@pwfabric/contracts'
 import {
@@ -425,6 +426,17 @@ describe('BLOCK_KEY_UNKNOWN: a member a block node does not have', () => {
   it('warns of `events` on a button, and of a near miss with the member it meant', () => {
     expect(run({ id: 'b', type: 'button', props: { label: 'Go' }, events: [{ on: 'click' }] })).toEqual([['BLOCK_KEY_UNKNOWN', 'warning', '']])
     expect(run({ id: 'b', type: 'button', props: { label: 'Go' }, visiblewhen: '{{x}}' })).toEqual([['BLOCK_KEY_UNKNOWN', 'warning', 'hint']])
+  })
+  it('repeatEmpty and repeatLoading are members: an empty or loading state is not flagged', () => {
+    expect(run({ id: 'l', type: 'button', props: { label: 'Go' }, repeat: '{{rows}}', repeatEmpty: [{ id: 'e', type: 'button', props: { label: 'None' } }], repeatLoading: { when: '{{__loading.rows}}', blocks: [{ id: 's', type: 'button', props: { label: '…' } }] } })).toEqual([])
+  })
+  it('every member of the contracts block node is accepted (the list is the schema, not a copy)', () => {
+    const node: Record<string, unknown> = { type: 'button', props: { label: 'Go' } }
+    for (const m of blockNodeMembers()) if (!(m in node)) node[m] = undefined
+    expect(checkReceiptBlockProps({ blocks: [node] }, catalog, 'p').filter((i) => i.code === 'BLOCK_KEY_UNKNOWN')).toEqual([])
+  })
+  it('loadingWhen and errorWhen are carried, not read (receipt §2): a note pointing to props, not "unknown"', () => {
+    expect(run({ id: 'b', type: 'button', props: { label: 'Go' }, loadingWhen: '{{x}}', errorWhen: '{{y}}' })).toEqual([['BLOCK_KEY_NOT_READ', 'info', ''], ['BLOCK_KEY_NOT_READ', 'info', '']])
   })
   it('the members of a block node pass (positive control)', () => {
     expect(run({ id: 'b', type: 'button', props: { label: 'Go' }, style: { color: 'red' }, layout: { hideOn: ['xs'] }, visibleWhen: '{{x}}', chrome: true, states: { hover: { color: 'blue' } } })).toEqual([])

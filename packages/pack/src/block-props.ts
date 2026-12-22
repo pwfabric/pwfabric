@@ -34,6 +34,7 @@
  * `withChildren: false` names such a prop; set beside children it is a
  * warning of its own (BLOCK_PROP_WITH_CHILDREN), once per block.
  */
+import { blockNodeMembers } from '@pwfabric/contracts/schemas'
 import { checkPropValue, coercePropValue, rootsOutside, type AtomRef, type PropShape } from '@pwfabric/contracts'
 import type { PackFolder, PackIssue } from './types.js'
 
@@ -95,11 +96,13 @@ export const BLOCK_STYLE_USE_LAYOUT = 'BLOCK_STYLE_USE_LAYOUT'
 /** A member a block node does not have (receipt §2): carried, read by nothing. A warning. */
 export const BLOCK_KEY_UNKNOWN = 'BLOCK_KEY_UNKNOWN'
 
-/** The members of a block node (receipt §2, "Block node"). */
-const BLOCK_NODE_MEMBERS: ReadonlySet<string> = new Set([
-  'type', 'id', 'props', 'children', 'style', 'visibleWhen', 'if', 'repeat', 'loadingWhen', 'errorWhen',
-  'states', 'conditionalStates', 'groupRoot', 'groupStates', 'chrome', 'layout',
-])
+/** `loadingWhen` / `errorWhen` on a block node: carried, not read (receipt §2); a block's loading and error states are its props. A note. */
+export const BLOCK_KEY_NOT_READ = 'BLOCK_KEY_NOT_READ'
+
+/** The members of a block node the engine reads: the contracts block node schema, not a copy (receipt §2). */
+const BLOCK_NODE_MEMBERS: ReadonlySet<string> = new Set(blockNodeMembers())
+/** Members receipt §2 lists as carried, not read on a block node. */
+const BLOCK_NODE_CARRIED: ReadonlySet<string> = new Set(['loadingWhen', 'errorWhen'])
 
 /** A `{{…}}` in a block's `style`: style values are written as they stand, never resolved. An error. */
 export const BLOCK_STYLE_EXPRESSION = 'BLOCK_STYLE_EXPRESSION'
@@ -653,8 +656,17 @@ export function checkReceiptBlockProps(receipt: unknown, catalog: BlockPropsCata
     if (typeof node['type'] === 'string') {
       for (const key of Object.keys(node)) {
         if (BLOCK_NODE_MEMBERS.has(key)) continue
-        const near = nearestName(key, [...BLOCK_NODE_MEMBERS])
         const id = typeof node['id'] === 'string' && node['id'] ? ` "${node['id']}"` : ''
+        if (BLOCK_NODE_CARRIED.has(key)) {
+          issues.push({
+            severity: 'info',
+            code: BLOCK_KEY_NOT_READ,
+            path,
+            message: `${at} (${node['type'] as string}${id}) has "${key}", which a block node carries but nothing reads (receipt §2). A block that shows a loading or an error state takes it as a prop its manifest declares; a repeated block uses repeatLoading and repeatEmpty`,
+          })
+          continue
+        }
+        const near = nearestName(key, [...BLOCK_NODE_MEMBERS])
         issues.push({
           severity: 'warning',
           code: BLOCK_KEY_UNKNOWN,

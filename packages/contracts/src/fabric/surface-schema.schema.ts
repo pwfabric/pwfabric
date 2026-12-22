@@ -97,6 +97,14 @@ export const blockSnapshotSchema: z.ZodType<any> = z.lazy(() =>
   })
 )
 
+/**
+ * The members of a block node the engine reads (receipt §2), taken from
+ * `blockSnapshotSchema` itself so a validator's list cannot drift from it.
+ */
+export function blockNodeMembers(): readonly string[] {
+  return Object.keys((blockSnapshotSchema as unknown as { unwrap(): { shape: Record<string, unknown> } }).unwrap().shape)
+}
+
 // ============================================================
 // LEGACY SURFACE THEME SCHEMA (retained for AppearanceConfig validation)
 
