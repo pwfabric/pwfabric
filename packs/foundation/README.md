@@ -81,6 +81,7 @@ New abilities an admin screen, a knowledge base and a booking flow need, and two
 - `date-input`: a value the calendar does not have (`2026-02-30`) is not shown as another day (it read as 2 March).
 - `grid`: `columns` may be a breakpoint map (`{ xs: 2, md: 3, lg: 4 }`): the widest value is the full count, `xs` the phone count, `md` (else `sm`) the count between 641 and 1024px. The phone rule overrode the `xs` value.
 - `app-rail` on a phone keeps every item: with more than the bar holds it scrolls sideways (a sixth item was dropped without a word).
+- `split-view` on a phone brings the detail into view after the chosen record is drawn; scrolled at the tap, the page stopped short of the record that came in below the empty text.
 - Navigation chrome is left off paper: `navbar`, `bottom-bar`, `app-rail`, `sidebar`, `table-of-contents`, `language-switch`, `theme-toggle` and `pagination` carry `data-pw-print="hide"`, which the build's print rules hide.
 - Words an app may be asked for when it moves to 4.4.0 (`pwf validate` names the ones its pages show, `MESSAGES_MISSING`):
 

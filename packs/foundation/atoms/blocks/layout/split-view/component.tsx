@@ -253,13 +253,27 @@ export const SplitViewBlock: BlockComponent = ({ props, children, block, context
     else focusNext()
   }
 
+  // Stacked, the detail is below the list: bring it into view, as the old
+  // narrow form did by switching to it. A live page only — an inert canvas
+  // must not scroll the editor. AFTER the chosen record is drawn: scrolled at
+  // the tap, the detail still held the empty text, and the page stopped short
+  // of the record that came in below it.
+  const scrollPending = React.useRef(false)
+  const [chosenTick, setChosenTick] = React.useState(0)
   const choose = (id: string): void => {
     select(id)
-    // Stacked, the detail is below the list: bring it into view, as the old
-    // narrow form did by switching to it. A live page only — an inert canvas
-    // must not scroll the editor.
-    if (narrow && !inert) detailRef.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
+    if (narrow && !inert) {
+      scrollPending.current = true
+      setChosenTick((n) => n + 1)
+    }
   }
+  React.useEffect(() => {
+    if (!scrollPending.current) return
+    scrollPending.current = false
+    const go = (): void => detailRef.current?.scrollIntoView?.({ block: 'start', behavior: 'smooth' })
+    if (typeof requestAnimationFrame === 'function') requestAnimationFrame(() => requestAnimationFrame(go))
+    else go()
+  }, [selectedId, children, chosenTick])
 
   const border = '1px solid var(--pw-color-border, #e4e4e7)'
 

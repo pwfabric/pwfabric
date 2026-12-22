@@ -54,3 +54,36 @@ describe('split-view: an unknown selection is none', () => {
     expect(screen.getByRole('heading', { level: 1 }).textContent).toBe('Alice Brown')
   })
 })
+
+describe('split-view on a phone: the detail is brought into view after the chosen record is drawn', () => {
+  it('scrolls once the record has replaced the empty text, not at the tap', async () => {
+    const { fireEvent, act } = await import('@testing-library/react')
+    const seen: string[] = []
+    // jsdom has no layout: a 0-wide box is a phone, measured once at mount.
+    const g = globalThis as { ResizeObserver?: unknown }
+    const hadRO = g.ResizeObserver
+    g.ResizeObserver = class { observe(): void {} disconnect(): void {} }
+    const original = HTMLElement.prototype.scrollIntoView
+    HTMLElement.prototype.scrollIntoView = function (this: HTMLElement) {
+      seen.push(this.textContent ?? '')
+    }
+    try {
+      const Comp = SplitViewBlock as unknown as AnyBlock
+      const props = { items: records, titleLevel: 'h1', emptyLabel: 'Choose one' }
+      render(
+        <BehaviorSurfaceProvider surfaceId="t" onEvent={() => {}}>
+          <Comp props={applied('split-view', props)} block={{ id: 'dir', type: 'split-view', props, layout: {} }} context={{ interactionMode: 'live', viewport: 'xs' }} />
+        </BehaviorSurfaceProvider>
+      )
+      fireEvent.click(screen.getByText('Mark Jones'))
+      expect(seen).toEqual([]) // not at the tap
+      await act(async () => { await new Promise((r) => setTimeout(r, 50)) })
+      expect(seen).toHaveLength(1)
+      expect(seen[0]).toContain('Mark Jones')
+      expect(seen[0]).not.toContain('Choose one')
+    } finally {
+      HTMLElement.prototype.scrollIntoView = original
+      g.ResizeObserver = hadRO
+    }
+  })
+})
