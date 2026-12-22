@@ -86,6 +86,8 @@ not checked, except that a {{…}} in a prop the manifest declares
 bindable: false is a warning (BLOCK_PROP_NOT_BINDABLE): it renders as written.
 A {{…}} in a block's style is an error (BLOCK_STYLE_EXPRESSION): style values
 are written as they stand, never resolved.
+A member a block node does not have (events, onClick …) is a warning
+(BLOCK_KEY_UNKNOWN): nothing reads it.
 A binding that reads a root the prop's bindableFrom does not name (a source's
 rows where only state may go) is an error (BLOCK_PROP_BINDING_SOURCE): the
 runtime leaves the prop out.

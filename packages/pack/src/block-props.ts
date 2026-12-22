@@ -43,6 +43,15 @@ export const BLOCK_PROP_UNKNOWN = 'BLOCK_PROP_UNKNOWN'
 export const BLOCK_PROP_ENUM = 'BLOCK_PROP_ENUM'
 /** A value's JSON type is not one the prop's `jsonSchema` accepts. */
 export const BLOCK_PROP_TYPE = 'BLOCK_PROP_TYPE'
+/** A member a block node does not have (receipt §2): carried, read by nothing. A warning. */
+export const BLOCK_KEY_UNKNOWN = 'BLOCK_KEY_UNKNOWN'
+
+/** The members of a block node (receipt §2, "Block node"). */
+const BLOCK_NODE_MEMBERS: ReadonlySet<string> = new Set([
+  'type', 'id', 'props', 'children', 'style', 'visibleWhen', 'if', 'repeat', 'loadingWhen', 'errorWhen',
+  'states', 'conditionalStates', 'groupRoot', 'groupStates', 'chrome', 'layout',
+])
+
 /** A `{{…}}` in a block's `style`: style values are written as they stand, never resolved. An error. */
 export const BLOCK_STYLE_EXPRESSION = 'BLOCK_STYLE_EXPRESSION'
 /** A binding reads a root the prop's `bindableFrom` does not name (data where only state may go); the runtime leaves the prop out. An error. */
@@ -565,6 +574,22 @@ export function checkReceiptBlockProps(receipt: unknown, catalog: BlockPropsCata
           message:
             `${where} sets ${unread.join(', ')} beside its children; ${entry.atomId} reads ${unread.length === 1 ? 'it' : 'them'} only when it has no children (withChildren: false), so ${unread.length === 1 ? 'it draws' : 'they draw'} nothing: ` +
             `keep the children and remove ${unread.length === 1 ? 'this prop' : 'these props'}, or remove the children (and "repeat") to use ${unread.length === 1 ? 'it' : 'them'}`,
+        })
+      }
+    }
+    // A MEMBER A BLOCK NODE DOES NOT HAVE (`events`, `onClick`, `action` beside
+    // `props`) is carried and read by nothing: the block silently does not do
+    // what it says. A warning, with the member it most likely meant.
+    if (typeof node['type'] === 'string') {
+      for (const key of Object.keys(node)) {
+        if (BLOCK_NODE_MEMBERS.has(key)) continue
+        const near = nearestName(key, [...BLOCK_NODE_MEMBERS])
+        const id = typeof node['id'] === 'string' && node['id'] ? ` "${node['id']}"` : ''
+        issues.push({
+          severity: 'warning',
+          code: BLOCK_KEY_UNKNOWN,
+          path,
+          message: `${at} (${node['type'] as string}${id}) has "${key}", which a block node does not have (receipt §2: ${[...BLOCK_NODE_MEMBERS].join(', ')}); nothing reads it${near ? `; did you mean "${near}"?` : ''}. A behaviour goes in the page's capabilities, an action in props`,
         })
       }
     }

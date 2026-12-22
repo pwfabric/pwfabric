@@ -13,6 +13,7 @@
 - `pwf validate` warns `ACCESS_CREATE_CANNOT_ASSIGN` (4106) for a declared role that may create records of a model with a `match` rule but holds no `update` on it without `own` or `match`: every record it creates for someone else is refused (403), as the spec says.
 - **One record by id:** the development host serves `entity` sources with `recordId`, and the build marks one `requiresSession` by the `view` reach, not `list`. `pwf validate` reports `SOURCE_RECORD_ID_INVALID` (3008, error) for `recordId` with `query`, `aggregate` or `serverQuery`, or on a `static` or `state` source; `ACCESS_VIEW_MISSING` (4107, error) when the rules name the type but grant nobody `view`; and notes `SOURCE_RECORD_ID_SUGGESTED` (3009, info) for a list that asks for one row by `id eq`.
 - `pwf validate` refuses a `{{…}}` in a block's `style` (`BLOCK_STYLE_EXPRESSION`, an error); it was ignored in silence.
+- `pwf validate` warns of a member a block node does not have (`BLOCK_KEY_UNKNOWN`): `events` on a button passed in silence and the button did nothing.
 
 ## 5.2.0
 

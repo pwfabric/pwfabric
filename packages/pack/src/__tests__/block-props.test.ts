@@ -418,3 +418,15 @@ describe('BLOCK_STYLE_EXPRESSION: a {{…}} in a block style is never resolved',
     expect(run({ id: 'a', type: 'box', style: { color: 'var(--pw-color-primary)', padding: { xs: '4px', md: '8px' } } })).toEqual([])
   })
 })
+
+describe('BLOCK_KEY_UNKNOWN: a member a block node does not have', () => {
+  const catalog: BlockPropsCatalog = new Map([['button', { atomId: 'control.button', props: [{ name: 'label' }] }]])
+  const run = (block: Record<string, unknown>) => checkReceiptBlockProps({ blocks: [block] }, catalog, 'p').map((i) => [i.code, i.severity, i.message.includes('did you mean') ? 'hint' : ''])
+  it('warns of `events` on a button, and of a near miss with the member it meant', () => {
+    expect(run({ id: 'b', type: 'button', props: { label: 'Go' }, events: [{ on: 'click' }] })).toEqual([['BLOCK_KEY_UNKNOWN', 'warning', '']])
+    expect(run({ id: 'b', type: 'button', props: { label: 'Go' }, visiblewhen: '{{x}}' })).toEqual([['BLOCK_KEY_UNKNOWN', 'warning', 'hint']])
+  })
+  it('the members of a block node pass (positive control)', () => {
+    expect(run({ id: 'b', type: 'button', props: { label: 'Go' }, style: { color: 'red' }, layout: { hideOn: ['xs'] }, visibleWhen: '{{x}}', chrome: true, states: { hover: { color: 'blue' } } })).toEqual([])
+  })
+})

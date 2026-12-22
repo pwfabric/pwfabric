@@ -11,6 +11,7 @@
 - The same for a block's look tokens: a hex colour a theme sets in `theme.blocks.<block>.<token>` and its dark palette does not restate is moved onto the dark ground; it was carried into dark as written.
 - Added: a data source may state `recordId` (a string or number, usually `{{state.id}}`): it reads one record by id and binds that record (data-protocol §2.2.1). Added the findings `SOURCE_RECORD_ID_INVALID` (3008), `SOURCE_RECORD_ID_SUGGESTED` (3009) and `ACCESS_VIEW_MISSING` (4107).
 - Added the finding `BLOCK_STYLE_EXPRESSION` (6110).
+- Added the finding `BLOCK_KEY_UNKNOWN` (6111).
 
 ## 5.2.0
 
