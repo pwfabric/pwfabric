@@ -54,7 +54,7 @@ function setup() {
   const root = app()
   const entities = readEntities(root)
   const entity = (id: string): EntityDeclaration => entities.find((e) => e.typeId === id)!
-  const store = new RecordStore(root, { id: 'dev-user', email: 'dev@localhost', displayName: 'Developer' })
+  const store = new RecordStore(root, { id: 'dev-user', email: 'dev@example.test', displayName: 'Developer' })
   return { store, entity }
 }
 

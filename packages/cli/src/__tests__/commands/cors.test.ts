@@ -202,7 +202,7 @@ describe('pwf run --cors and the record host', () => {
         const signedIn = await send(server.url, '_host/login', {
           method: 'POST',
           headers: { origin: LISTED, 'content-type': 'application/json' },
-          body: JSON.stringify({ email: 'dev@localhost', password: 'x' }),
+          body: JSON.stringify({ email: 'dev@example.test', password: 'x' }),
         })
         expect(signedIn.status).toBe(200)
         expect(signedIn.headers['access-control-allow-origin']).toBe(LISTED)

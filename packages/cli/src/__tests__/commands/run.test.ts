@@ -435,13 +435,13 @@ describe('pwf run serves the app records read-only', () => {
         const login = await fetch(new URL(door.loginUrl!.slice(1), server.url), {
           method: 'POST',
           headers: { 'content-type': 'application/json' },
-          body: JSON.stringify({ email: 'dev@localhost', password: 'x' }),
+          body: JSON.stringify({ email: 'dev@example.test', password: 'x' }),
         })
         expect(login.status).toBe(200)
         const session = (await login.json()) as { data: { token: string; principal: { email: string } } }
-        expect(session.data.principal.email).toBe('dev@localhost')
+        expect(session.data.principal.email).toBe('dev@example.test')
         const who = await fetch(new URL('_host/session', server.url), { headers: { 'x-app-session': session.data.token } })
-        expect(((await who.json()) as { data: { principal: { email: string } } }).data.principal.email).toBe('dev@localhost')
+        expect(((await who.json()) as { data: { principal: { email: string } } }).data.principal.email).toBe('dev@example.test')
         // The build's "no door" is taken back, or the runner would never ask.
         const project = (await (await fetch(new URL('pwpack/project.json', server.url))).json()) as { identity: Record<string, unknown> }
         expect(project.identity).toEqual({ required: false, topology: 'app', methods: ['password', 'alpha'] })

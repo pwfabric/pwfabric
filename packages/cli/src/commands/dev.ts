@@ -97,7 +97,7 @@ export async function runDev(args: ParsedArgs, io: CommandIO, options: DevComman
   }
   const root = resolve(io.cwd, dirArg ?? '.')
 
-  // --as <role>[,<role>]: the roles dev@localhost signs in with ("member": none).
+  // --as <role>[,<role>]: the roles dev@example.test signs in with ("member": none).
   const asFlag = args.flags['as']
   let roles: string[] | undefined
   if (asFlag !== undefined) {
@@ -154,7 +154,7 @@ export async function runDev(args: ParsedArgs, io: CommandIO, options: DevComman
   io.out(`pwf dev: serving ${root} at ${at}`)
   if (routing.router !== 'hash') io.out(`pwf dev: router ${routing.router}, base ${routing.base ?? '/'}: one document per page and 404.html, as pwf build writes them`)
   if (cors.length > 0) io.out(`pwf dev: cross-origin requests are answered for ${cors.join(', ')} (no credentials)`)
-  if (roles !== undefined) io.out(`pwf dev: dev@localhost signs in as ${roles.length > 0 ? roles.join(', ') : 'a plain member (no role)'}`)
+  if (roles !== undefined) io.out(`pwf dev: dev@example.test signs in as ${roles.length > 0 ? roles.join(', ') : 'a plain member (no role)'}`)
   io.out('press Ctrl+C to stop')
   await (options.until ?? untilInterrupted)()
   await server.close()
@@ -186,7 +186,7 @@ export const devCommand: Command = {
                  pwf build --base (default /; e.g. --base /docs/)
   --local-host   mount the local host for sign-in and data even when the app declares neither
   --no-host      do not mount the local host, even when the app declares sign-in or records
-  --as <roles>   sign dev@localhost in with only these of the declared roles
+  --as <roles>   sign dev@example.test in with only these of the declared roles
                  (comma-separated), or as "member" with none — to try what
                  each role may do. Default: every declared role
   --issuer <mode>
@@ -217,7 +217,7 @@ before").
 The local host (under ${HOST_PREFIX}) is for development only: records live in
 memory and are seeded from app/content/ then app/data/ (again whenever those or
 entities.json change), no password is checked, and nothing
-survives a restart. The access rules of auth.json apply: dev@localhost signs in with every
+survives a restart. The access rules of auth.json apply: dev@example.test signs in with every
 declared role (or the ones --as names), any other e-mail as a plain member.
 
 With --cors, a request whose Origin is one of the named origins gets

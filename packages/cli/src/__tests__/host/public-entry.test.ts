@@ -85,7 +85,7 @@ describe('@pwfabric/cli/host', () => {
     expect(accessOf(entity('Order'), auth, { principal: member, roles: [] })).toMatchObject({ create: 'all', list: 'own', delete: 'none' })
     expect(accessOf(entity('Stock'), auth, { principal: member, roles: ['staff'] })).toMatchObject({ list: 'none', create: 'none' })
 
-    const store = new RecordStore(root, { id: 'dev-user', email: 'dev@localhost', displayName: 'Developer' })
+    const store = new RecordStore(root, { id: 'dev-user', email: 'dev@example.test', displayName: 'Developer' })
     const anon = { entity: entity('Order'), auth, caller: { principal: undefined } }
     expect(() => store.list(anon, new URLSearchParams())).toThrow(HostError)
     const mine = { entity: entity('Order'), auth, caller: { principal: member } }
@@ -111,7 +111,7 @@ describe('@pwfabric/cli/host', () => {
     const entities = entityDeclarationsOf(JSON.parse(readFileSync(`${root}/app/definitions/entities.json`, 'utf8')))
     expect(auth).toEqual(readAuth(root))
     expect(entities).toEqual(readEntities(root))
-    const dev = { id: 'dev-user', email: 'dev@localhost', displayName: 'Developer' }
+    const dev = { id: 'dev-user', email: 'dev@example.test', displayName: 'Developer' }
     const asked: string[] = []
     const store = new RecordStore(undefined, dev, { entities, seed: (typeId) => (typeId === 'Product' ? [{ id: 'p1', name: 'Tea' }] : []) })
     const product = { entity: entities.find((e) => e.typeId === 'Product')!, auth, caller: { principal: undefined } }

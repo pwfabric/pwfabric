@@ -214,7 +214,7 @@ describe('pwf dev', () => {
         },
       })
       expect(code, c.err.join(' / ')).toBe(0)
-      expect(c.out.join('\n')).toContain(`dev@localhost signs in as ${as === 'member' ? 'a plain member (no role)' : as.split(',').join(', ')}`)
+      expect(c.out.join('\n')).toContain(`dev@example.test signs in as ${as === 'member' ? 'a plain member (no role)' : as.split(',').join(', ')}`)
     }
     expect(seen).toEqual([['staff'], [], ['manager', 'staff']])
   })

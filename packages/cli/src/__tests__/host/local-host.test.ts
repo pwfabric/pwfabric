@@ -22,7 +22,7 @@ const json = (body: unknown): RequestInit => ({
   body: JSON.stringify(body),
 })
 
-async function signIn(base: string, email = 'dev@localhost'): Promise<string> {
+async function signIn(base: string, email = 'dev@example.test'): Promise<string> {
   const res = await fetch(`${base}/login`, json({ email, password: 'x' }))
   expect(res.status).toBe(200)
   return ((await res.json()) as { data: { token: string } }).data.token
@@ -252,11 +252,11 @@ describe('the app door', () => {
 
   it('registers with 201; the development e-mail (or none) is the development user', async () => {
     const s = await start('l-shop')
-    for (const email of ['dev@localhost', undefined]) {
+    for (const email of ['dev@example.test', undefined]) {
       const res = await fetch(`${s.base}/register`, json({ email, password: 'longenough' }))
       expect(res.status).toBe(201)
       const body = (await res.json()) as { data: { principal: unknown } }
-      expect(body.data.principal).toEqual({ id: 'dev-user', email: 'dev@localhost', displayName: 'Developer', roles: ['staff'] })
+      expect(body.data.principal).toEqual({ id: 'dev-user', email: 'dev@example.test', displayName: 'Developer', roles: ['staff'] })
     }
   })
 
@@ -857,7 +857,7 @@ describe('the issuer stand-in', () => {
       sub: 'dev-user',
       aud: 'client-1',
       name: 'Developer',
-      email: 'dev@localhost',
+      email: 'dev@example.test',
     })
     expect(signature).toBe('')
 
