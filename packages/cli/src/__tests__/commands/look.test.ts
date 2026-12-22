@@ -207,6 +207,11 @@ describe('IMAGE_ALT_MISSING', () => {
     expect(issues[0]?.message).toContain('--decorative')
   })
 
+  it('an explicit alt "" marks the picture decorative; no alt prop at all is still reported', () => {
+    expect(checkImageAlts(page({ id: 'a', type: 'image', props: { src: 'https://x.test/a.jpg', alt: '' } }), P, 'home', ctx())).toEqual([])
+    expect(codes(checkImageAlts(page({ id: 'a', type: 'image', props: { src: 'https://x.test/a.jpg' } }), P, 'home', ctx()))).toEqual(['IMAGE_ALT_MISSING'])
+  })
+
   it('a picture declared decorative (by its file or by the slot it fills) is no finding', () => {
     const byFile = ctx({ decorative: (src) => src !== undefined && mediaPathOf(src) === 'media/a.webp' })
     expect(checkImageAlts(page({ id: 'a', type: 'image', props: { src: '/pwpack/media/a.webp' } }), P, 'home', byFile)).toEqual([])

@@ -4,7 +4,7 @@
  *
  *   THEME_CONTRAST_TEXT     a text pair of a theme the app wears is under its line
  *   THEME_CONTRAST_CONTROL  a control edge, focus ring or selected fill is under 3:1
- *   IMAGE_ALT_MISSING       a placed picture with no alt that is not declared decorative
+ *   IMAGE_ALT_MISSING       a placed picture with no alt prop at all that is not declared decorative (alt: "" is decorative)
  *   ICON_UNKNOWN            an icon name neither the app's icons nor the icon set carry (drawn as a circle),
  *                           written, or bound to rows the app ships ({{item.icon}} over static or content rows)
  *   ICON_UNCHECKED          (info) an icon name bound to data validate cannot read: the field is named
@@ -437,8 +437,9 @@ const isPicture = (src: unknown): src is string => typeof src === 'string' && sr
  * IMAGE_ALT_MISSING: a block that draws a picture from `src` and names it
  * with `alt` (its manifest declares both, and no `name` it could be named by
  * instead, as an avatar is) shows a picture with no alt, and the picture is
- * not declared decorative (`app/media/<key>.json` `decorative: true`, which
- * `pwf media add --decorative` writes). A `{{…}}` alt is not known here and
+ * not declared decorative (an explicit `alt: ""` on the placed block, or
+ * `app/media/<key>.json` `decorative: true`, which `pwf media add
+ * --decorative` writes). A `{{…}}` alt is not known here and
  * is not judged; neither is a `{{…}}` src, nor an empty one (the block draws
  * its empty slot) unless a media declaration fills it.
  */
@@ -454,14 +455,17 @@ export function checkImageAlts(receipt: unknown, path: string, pageKey: string, 
     if (isBinding(src)) return
     const drawn = isPicture(src) || (slot.blockId !== '' && ctx.slotFilled(slot))
     if (!drawn) return
+    // An `alt` the page wrote says it: words, or exactly `""` (the HTML way to
+    // mark a picture decorative). No `alt`, or only spaces, is reported.
     const alt = props['alt']
+    if (alt === '' && Object.prototype.hasOwnProperty.call(props, 'alt')) return
     if (isBinding(alt) || (typeof alt === 'string' && alt.trim() !== '')) return
     if (ctx.decorative(isPicture(src) ? src : undefined, slot)) return
     issues.push({
       severity: 'warning',
       code: IMAGE_ALT_MISSING,
       path,
-      message: `${where(node, at)} (${type}) shows ${isPicture(src) ? `"${src.length > 60 ? `${src.slice(0, 57)}…` : src}"` : 'a declared picture'} with no alt: write what it shows in alt, or declare it decorative (\`pwf media add <file> --decorative\`)`,
+      message: `${where(node, at)} (${type}) shows ${isPicture(src) ? `"${src.length > 60 ? `${src.slice(0, 57)}…` : src}"` : 'a declared picture'} with no alt: write what it shows in alt, or mark it decorative with alt: \"\" (or \`pwf media add <file> --decorative\`)`,
     })
   })
   return issues

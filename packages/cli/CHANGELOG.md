@@ -14,6 +14,7 @@
 - **One record by id:** the development host serves `entity` sources with `recordId`, and the build marks one `requiresSession` by the `view` reach, not `list`. `pwf validate` reports `SOURCE_RECORD_ID_INVALID` (3008, error) for `recordId` with `query`, `aggregate` or `serverQuery`, or on a `static` or `state` source; `ACCESS_VIEW_MISSING` (4107, error) when the rules name the type but grant nobody `view`; and notes `SOURCE_RECORD_ID_SUGGESTED` (3009, info) for a list that asks for one row by `id eq`.
 - `pwf validate` refuses a `{{…}}` in a block's `style` (`BLOCK_STYLE_EXPRESSION`, an error); it was ignored in silence.
 - `pwf validate` warns of a member a block node does not have (`BLOCK_KEY_UNKNOWN`): `events` on a button passed in silence and the button did nothing.
+- `IMAGE_ALT_MISSING` no longer fires on a picture placed with `alt: ""`, the way to mark it decorative; a picture with no `alt` at all is still reported.
 
 ## 5.2.0
 

@@ -174,7 +174,8 @@ page's own (light and dark, as its mode policy draws them) under its line —
 text 4.5:1; the focus ring, a control edge and a selected fill 3:1 (7 / 4.5
 at high contrast); text and textMuted are measured as written.
 IMAGE_ALT_MISSING: a placed picture (a block declaring src and alt) with no
-alt that app/media declares not decorative (\`pwf media add --decorative\`);
+alt prop (alt: "" marks it decorative) that app/media does not declare
+decorative (\`pwf media add --decorative\`);
 a {{…}} alt or src is not judged. FRAME_ORIGIN_UNKNOWN: an embed (a block
 named embed or iframe) whose src gives no host the policy can allow in
 frame-src ({{state.url}}, or an expression in the host): the browser leaves
