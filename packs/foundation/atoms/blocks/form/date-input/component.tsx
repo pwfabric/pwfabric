@@ -101,10 +101,11 @@ export function weekdaySet(raw: unknown): Set<number> {
   return out
 }
 
+/** The day `iso` names, or null when it is not one: `2026-02-30` is no day (a Date rolls it on to 2 March). */
 const isoDate = (iso: string): Date | null => {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(iso)) return null
   const d = new Date(`${iso}T00:00:00`)
-  return Number.isNaN(d.getTime()) ? null : d
+  return Number.isNaN(d.getTime()) || toISO(d) !== iso ? null : d
 }
 
 const addDays = (d: Date, n: number): Date => new Date(d.getFullYear(), d.getMonth(), d.getDate() + n)
@@ -335,9 +336,9 @@ export const DateInputBlock: BlockComponent = ({ props, block, context }) => {
     setView(new Date(view.getFullYear(), view.getMonth() + months, 1))
     if (focusISO) setFocusISO(toISO(addMonths(isoDate(focusISO) ?? view, months)))
   }
-  const displayDate = value ? new Date(`${value}T00:00:00`) : null
+  const displayDate = value ? isoDate(value) : null
   const display =
-    displayDate && !Number.isNaN(displayDate.getTime())
+    displayDate
       ? new Intl.DateTimeFormat(locale, { day: 'numeric', month: 'long', year: 'numeric' }).format(displayDate)
       : value
   const monthTitle = new Intl.DateTimeFormat(locale, { month: 'long', year: 'numeric' }).format(view)

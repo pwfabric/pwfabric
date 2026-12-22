@@ -66,6 +66,31 @@ describe('checkEntities', () => {
     expect(issues[1].message).toContain('entities[0].fields[0] has no "name" (it has: key)')
   })
 
+  it('warns on a field rule the server cannot keep (ENTITY_FIELD_RULE); a good one passes', async () => {
+    const root = await project({
+      'app/definitions/entities.json': {
+        entities: [{
+          typeId: 'Ticket',
+          fields: [
+            { name: 'code', type: 'text', maxLength: 5, minLength: 1, pattern: '[A-Z]+' },
+            { name: 'qty', type: 'number', maxLength: 3 },
+            { name: 'note', type: 'text', maxLength: -1, pattern: '([' },
+            { name: 'tag', type: 'text', minLength: 9, maxLength: 3 },
+            { name: 'label', type: 'text', min: 1 },
+          ],
+        }],
+      },
+    })
+    const issues = checkEntities(root)
+    expect(codes(issues)).toEqual(Array(5).fill('ENTITY_FIELD_RULE'))
+    expect(issues.map((i) => i.severity)).toEqual(Array(5).fill('warning'))
+    expect(issues[0].message).toContain('("qty") declares maxLength on a number field')
+    expect(issues[1].message).toContain('maxLength must be a whole number')
+    expect(issues[2].message).toContain('is not a regular expression')
+    expect(issues[3].message).toContain('minLength 9 is over maxLength 3')
+    expect(issues[4].message).toContain('declares min on a text field')
+  })
+
   it('flags a file that is not JSON or not the entities shape', async () => {
     expect(codes(checkEntities(await project({ 'app/definitions/entities.json': '{ nope' })))).toEqual(['ENTITY_INVALID'])
     const shape = checkEntities(await project({ 'app/definitions/entities.json': [{ typeId: 'Booking' }] }))

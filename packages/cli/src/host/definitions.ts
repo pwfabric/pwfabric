@@ -130,6 +130,10 @@ export interface EntityField {
   readonly min?: number
   readonly max?: number
   readonly integer?: boolean
+  /** `text` and `email`: length in characters, and a pattern for the whole value (definitions, "Field types"). */
+  readonly minLength?: number
+  readonly maxLength?: number
+  readonly pattern?: string
   /** The one value the field may hold (a consent box: `true`). */
   readonly mustBe?: unknown
   /** `relation`: the entity it points at. */
@@ -263,6 +267,9 @@ export function entityDeclarationsOf(raw: unknown): EntityDeclaration[] {
               ...(typeof f.min === 'number' ? { min: f.min } : {}),
               ...(typeof f.max === 'number' ? { max: f.max } : {}),
               ...(f.integer === true ? { integer: true } : {}),
+              ...(typeof f.minLength === 'number' ? { minLength: f.minLength } : {}),
+              ...(typeof f.maxLength === 'number' ? { maxLength: f.maxLength } : {}),
+              ...(typeof f.pattern === 'string' && f.pattern ? { pattern: f.pattern } : {}),
               ...('mustBe' in f && f.mustBe !== undefined ? { mustBe: f.mustBe } : {}),
               ...(typeof f.targetTypeId === 'string' && f.targetTypeId ? { targetTypeId: f.targetTypeId } : {}),
             },

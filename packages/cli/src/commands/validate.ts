@@ -115,6 +115,9 @@ declaring the container is a warning (CONTAINER_QUERY_ON_SELF: a container query
 is measured on the nearest ancestor container, never on the element itself, so
 the rule never applies), and a prop declaration the runtime cannot
 read, or whose default does not fit it, is a warning (BLOCK_PROP_DECLARATION).
+An entity field rule the record server cannot keep (a length or pattern on a
+field that is not text or e-mail, a bad length, a pattern that is not a
+regular expression, min over max) is a warning (ENTITY_FIELD_RULE).
 A block's relative value import of a file that is neither shared lib code
 (atoms/lib/) nor a _shared-* file is an error (BLOCK_IMPORT_NOT_COMPANION):
 the build refuses it as NOT_A_COMPANION. HOST_SUBPATH_IMPORT (error): a block

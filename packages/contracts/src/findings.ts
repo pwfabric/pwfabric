@@ -142,6 +142,7 @@ export const FINDING_LIST: Readonly<Record<FindingRange, readonly FindingEntry[]
     [3105, 'APP_CONTENT_ID'],
     [3106, 'APP_CONTENT_UNDECLARED'],
     [3107, 'APP_UNIQUE_UNENFORCED'],
+    [3108, 'ENTITY_FIELD_RULE'],
     // Connections
     [3201, 'CONNECTION_INVALID'],
     [3202, 'CONNECTION_DUPLICATE'],

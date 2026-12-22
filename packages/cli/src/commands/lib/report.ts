@@ -31,6 +31,7 @@ import {
 } from '@pwfabric/pack'
 import { checkDarkPalette, checkThemeBlocks, checkThemeReach } from '@pwfabric/pack'
 import { IdentityMethodSchema, IdentityProviderSchema } from '@pwfabric/contracts/schemas'
+import { recordPatternOf } from '@pwfabric/contracts/record-write'
 import { isTitleTemplate, RENDERER_MESSAGE_IDS, RUNNER_MESSAGE_IDS } from '@pwfabric/runner'
 import { IDENTITY_METHODS, localesOf, PAGE_SLOT_TYPE, RUNTIME_CONTRACT } from '@pwfabric/contracts'
 import { checkLook, servedPages } from './look.js'
@@ -254,6 +255,37 @@ function receiptReader(root: string): ReceiptReader {
 const ENTITIES_SHAPE = '{ "entities": [ { "typeId": "…", "fields": [ { "name": "…", "type": "text", "required": true } ] } ] }'
 
 /**
+ * A text field's `minLength`, `maxLength` and `pattern`, and a number's `min`,
+ * `max` and `integer`, as the record contract reads them (definitions, "Field
+ * types"): a rule the server cannot keep is said here (`ENTITY_FIELD_RULE`, a
+ * warning), where it was ignored in silence — a length on a number, a
+ * negative or fractional length, a pattern that is not a regular expression,
+ * a minimum over its maximum.
+ */
+function fieldRuleIssues(field: Record<string, unknown>, at: string, path: string): PackIssue[] {
+  const out: PackIssue[] = []
+  const say = (message: string): void => void out.push({ severity: 'warning', code: 'ENTITY_FIELD_RULE', path, message: `${at}${typeof field.name === 'string' ? ` ("${field.name}")` : ''} ${message}` })
+  const type = typeof field.type === 'string' ? field.type : 'text'
+  const textual = type === 'text' || type === 'email'
+  for (const key of ['minLength', 'maxLength', 'pattern'] as const) {
+    if (field[key] === undefined) continue
+    if (!textual) say(`declares ${key} on a ${type} field; only text and email fields keep it, so the server ignores it`)
+    else if (key === 'pattern') {
+      if (typeof field.pattern !== 'string' || recordPatternOf(field.pattern) === null) say(`pattern ${JSON.stringify(field.pattern)} is not a regular expression; the server ignores it`)
+    } else if (typeof field[key] !== 'number' || !Number.isInteger(field[key]) || (field[key] as number) < 0) {
+      say(`${key} must be a whole number of characters, 0 or more; ${JSON.stringify(field[key])} is ignored`)
+    }
+  }
+  if (textual && typeof field.minLength === 'number' && typeof field.maxLength === 'number' && field.minLength > field.maxLength) {
+    say(`minLength ${field.minLength} is over maxLength ${field.maxLength}: no value can be written`)
+  }
+  for (const key of ['min', 'max', 'integer'] as const) {
+    if (field[key] !== undefined && type !== 'number') say(`declares ${key} on a ${type} field; only number fields keep it, so the server ignores it`)
+  }
+  return out
+}
+
+/**
  * `app/definitions/entities.json` as `pwf dev` reads it: an entry without a
  * `typeId`, or a field without a `name`, is dropped there without a word, and the
  * page that writes to it fails in the browser with "Entity type … is not
@@ -283,6 +315,7 @@ export function checkEntities(root: string, receiptOf: ReceiptReader = (key) => 
         if (typeof field.name !== 'string' || !field.name) {
           issues.push({ severity: 'error', code: 'ENTITY_INVALID', path, message: `entities[${i}].fields[${j}] has no "name" (it has: ${Object.keys(field).join(', ') || 'nothing'})` })
         }
+        issues.push(...fieldRuleIssues(field, `entities[${i}].fields[${j}]`, path))
       }
     }
   }
