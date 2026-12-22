@@ -174,15 +174,18 @@ export interface TableFilter {
  * the whole row, and `{field}` inside a longer string its text. Objects and
  * lists are filled member by member.
  */
+/** What fillRowTemplate gives for an action a row's data cannot fill safely: the whole action is dropped. */
+export const ROW_TEMPLATE_REFUSED: unique symbol = Symbol('pw.table.rowTemplateRefused')
+
 export function fillRowTemplate(value: unknown, row: Readonly<Record<string, unknown>>, member?: string): unknown {
   const address = member !== undefined && ADDRESS_MEMBERS.has(member)
   if (typeof value === 'string') {
-    if (value === '{*}') return address ? undefined : row
+    if (value === '{*}') return address ? ROW_TEMPLATE_REFUSED : row
     const whole = /^\{([\w.]+)\}$/.exec(value)
     if (whole) {
       const v = getNestedValue(row as Record<string, unknown>, whole[1]!)
       // A whole address from the row: only an in-app path, checked like a link.
-      if (address) return inAppPath(v)
+      if (address) return inAppPath(v) ?? ROW_TEMPLATE_REFUSED
       return v
     }
     if (!address) return value.replace(/\{([\w.]+)\}/g, (_m, field: string) => displayValue(getNestedValue(row as Record<string, unknown>, field)))
@@ -195,11 +198,17 @@ export function fillRowTemplate(value: unknown, row: Readonly<Record<string, unk
       if (text === '.' || text === '..') refused = true
       return encodeURIComponent(text)
     })
-    return refused ? undefined : filled
+    return refused ? ROW_TEMPLATE_REFUSED : filled
   }
-  if (Array.isArray(value)) return value.map((v) => fillRowTemplate(v, row))
+  // A refusal anywhere refuses the whole action: it fails closed, never runs
+  // with an address missing (a write would go to its default target).
+  if (Array.isArray(value)) {
+    const out = value.map((v) => fillRowTemplate(v, row))
+    return out.includes(ROW_TEMPLATE_REFUSED) ? ROW_TEMPLATE_REFUSED : out
+  }
   if (value !== null && typeof value === 'object') {
-    return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([k, v]) => [k, fillRowTemplate(v, row, k)]))
+    const out = Object.entries(value as Record<string, unknown>).map(([k, v]) => [k, fillRowTemplate(v, row, k)] as const)
+    return out.some(([, v]) => v === ROW_TEMPLATE_REFUSED) ? ROW_TEMPLATE_REFUSED : Object.fromEntries(out)
   }
   return value
 }
@@ -207,12 +216,24 @@ export function fillRowTemplate(value: unknown, row: Readonly<Record<string, unk
 /** The members of an action that are addresses: a row's data reaches them only encoded. */
 const ADDRESS_MEMBERS: ReadonlySet<string> = new Set(['url', 'path', 'href', 'endpoint', 'successRedirect'])
 
-/** A row value used as a whole address: an in-app path (`/orders/7`) passed through safeHref, else nothing. */
+/**
+ * A row value used as a whole address: an in-app path (`/orders/7`), else
+ * nothing. Normalised first, then checked, so the check reads what a browser
+ * would: a control character refuses it, `\\` is `/`, `%2e` and `%2f` are
+ * decoded before looking for `.` and `..`, and what safeHref gives back must
+ * still start with exactly one `/`.
+ */
 function inAppPath(v: unknown): string | undefined {
-  const text = typeof v === 'string' ? v.trim() : typeof v === 'number' ? String(v) : ''
-  if (!text.startsWith('/') || text.startsWith('//') || text.startsWith('/\\')) return undefined
-  if (text.split(/[/?#]/).some((seg) => seg === '.' || seg === '..')) return undefined
-  return safeHref(text)
+  const raw = typeof v === 'string' ? v : typeof v === 'number' ? String(v) : ''
+  // eslint-disable-next-line no-control-regex
+  if (raw === '' || /[\u0000-\u001f\u007f]/.test(raw)) return undefined
+  const text = raw.trim().replace(/\\/g, '/')
+  if (!/^\/(?!\/)/.test(text)) return undefined
+  const decoded = text.replace(/%2e/gi, '.').replace(/%2f/gi, '/').replace(/%5c/gi, '/')
+  if (decoded.startsWith('//')) return undefined
+  if (decoded.split(/[/?#]/).some((seg) => seg === '.' || seg === '..')) return undefined
+  const safe = safeHref(text)
+  return typeof safe === 'string' && /^\/(?![/\\])/.test(safe) ? safe : undefined
 }
 
 /** A row's content as one string, to tell whether it changed. */
@@ -611,6 +632,12 @@ export const TableBlock: BlockComponent = ({ props, block, context }) => {
     if (id) document.getElementById(id)?.focus()
   }, [confirming])
   const runRowAction = (a: TableRowAction, row: Record<string, unknown>, rowIndex: number): void => {
+    const filled = a.action !== undefined && a.action !== null ? fillRowTemplate(a.action, row) : undefined
+    if (filled === ROW_TEMPLATE_REFUSED) {
+      // Fails closed: the whole action (its list too) is dropped.
+      console.warn(`[table] row action "${a.id}" was not run: the row's data cannot fill its address safely`)
+      return
+    }
     emit({
       type: 'table:row-action',
       surfaceId,
@@ -619,7 +646,7 @@ export const TableBlock: BlockComponent = ({ props, block, context }) => {
         actionId: a.id,
         row,
         rowIndex,
-        ...(a.action !== undefined && a.action !== null ? { action: fillRowTemplate(a.action, row) } : {}),
+        ...(filled !== undefined ? { action: filled } : {}),
       },
     } as never)
   }

@@ -5,7 +5,7 @@
  * The table holds no words of its own: labels come from props, the rest
  * from the app's words. With none of the new props the table draws as before.
  */
-import { describe, it, expect, afterEach } from 'vitest'
+import { describe, it, expect, afterEach, vi } from 'vitest'
 import * as React from 'react'
 import { render, screen, cleanup, fireEvent, act, within } from '@testing-library/react'
 import { AppMessagesContext, BehaviorSurfaceProvider, DataBoundSurfaceRenderer } from '@pwfabric/runtime'
@@ -382,7 +382,28 @@ describe('table security: row actions, addresses, selection, filters', () => {
     const t = setup({ columns: cols, data: rows, rowActions: go })
     for (const b of screen.getAllByRole('button', { name: /^(Open|Jump)/ })) fireEvent.click(b)
     const urls = t.events.filter((e) => e.type === 'table:row-action').map((e) => (e.payload as { action?: { url?: unknown } }).action?.url)
-    expect(urls).toEqual(['/items/a%2F..%2F..%2Fadmin?q=x%26y%3D1', '/ok/1', undefined, undefined, '/items/c?q=', undefined])
+    // A refused address drops the whole action: nothing runs for it.
+    expect(urls).toEqual(['/items/a%2F..%2F..%2Fadmin?q=x%26y%3D1', '/ok/1', '/items/c?q='])
+  })
+
+  it('a refused address member drops the whole action list: no write runs at a default target', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)
+    const save = [{ id: 'save', label: 'Save', action: [{ type: 'setState', key: 'k', value: '{id}' }, { type: 'write', sourceId: 'files', op: 'update', id: '{id}', path: '/files/{folder}' }] }]
+    const t = setup({ columns: cols, data: [{ id: 1, name: 'A', folder: '..' }], rowActions: save })
+    fireEvent.click(screen.getByRole('button', { name: /Save/ }))
+    expect(t.events.filter((e) => e.type === 'table:row-action')).toEqual([])
+    expect(warn).toHaveBeenCalled()
+    warn.mockRestore()
+  })
+
+  it('a whole-value address is normalised before it is checked', () => {
+    const jump = [{ id: 'jump', label: 'Jump', action: { type: 'navigate', url: '{link}' } }]
+    const bad = ['/\t/evil.com', '/\x09/evil.com', '/%2e%2e/admin', '/%2E%2E%2Fadmin', '\\\\evil.com', '/\\evil.com', '/ok\n/x', '/%2fevil.com', '/%5cevil.com']
+    const rows = [...bad.map((link, i) => ({ id: i + 1, name: `R${i}`, link: link.replace('\\t', '\t').replace('\\x09', '\x09').replace('\\n', '\n') })), { id: 99, name: 'Good', link: '/orders/7' }]
+    const t = setup({ columns: cols, data: rows, rowActions: jump })
+    for (const b of screen.getAllByRole('button', { name: /^Jump/ })) fireEvent.click(b)
+    const urls = t.events.filter((e) => e.type === 'table:row-action').map((e) => (e.payload as { action?: { url?: unknown } }).action?.url)
+    expect(urls).toEqual(['/orders/7'])
   })
 
   it('the selection starts as the bound value cut to the rows shown, and the cut list is written back', () => {
