@@ -572,6 +572,89 @@ function parseCached(expr: string, opts: ExpressionSyntaxOptions): Node {
   return hit
 }
 
+// ---- what an expression reads -------------------------------------------
+
+/**
+ * One name an expression reads at its ROOT, as the evaluator looks it up
+ * (`NameResolver.lookup`). `key` is the first step read on it: a member
+ * (`__errors.orders` → `orders`) or a quoted index (`__errors['orders']`);
+ * `null` for an index computed from data (`__errors[state.which]`, any key);
+ * absent when the name is read whole or only called on.
+ */
+export interface RootRead {
+  readonly name: string
+  readonly key?: string | null
+}
+
+/**
+ * The root names an expression (the text between `{{` and `}}`) reads, from
+ * its parsed tree — never a word scan. A member after `.` (`order.returns`),
+ * an object key (`{ lose: 1 }`), the text of a string (`'lose'`, the
+ * expression `map` reads in quotes) and a helper's name (`length(`) are not
+ * roots. `null` when the expression does not parse: a caller that must err
+ * on one side decides which. Block props parse with hyphenated names
+ * (`hero-stats`), as the surface evaluator reads them.
+ */
+export function expressionRootReads(expression: string, opts: ExpressionSyntaxOptions = { hyphenNames: true }): readonly RootRead[] | null {
+  const trimmed = expression.trim()
+  if (trimmed === '') return []
+  let tree: Node
+  try {
+    tree = parseCached(trimmed, opts)
+  } catch {
+    return null
+  }
+  const out: RootRead[] = []
+  const walk = (node: Node): void => {
+    switch (node.k) {
+      case 'lit':
+        return
+      case 'name':
+        out.push({ name: node.name })
+        return
+      case 'member':
+        if (node.obj.k === 'name') out.push({ name: node.obj.name, key: node.prop })
+        else walk(node.obj)
+        return
+      case 'index':
+        if (node.obj.k === 'name') {
+          const i = node.index
+          out.push({ name: node.obj.name, key: i.k === 'lit' && (typeof i.v === 'string' || typeof i.v === 'number') ? String(i.v) : null })
+        } else walk(node.obj)
+        walk(node.index)
+        return
+      case 'call':
+        node.args.forEach(walk)
+        return
+      case 'method':
+        // `ns.helper()` looks the name up first (evalNode), so it is a read.
+        walk(node.obj)
+        node.args.forEach(walk)
+        return
+      case 'unary':
+        walk(node.arg)
+        return
+      case 'binary':
+        walk(node.l)
+        walk(node.r)
+        return
+      case 'cond':
+        walk(node.test)
+        walk(node.then)
+        walk(node.else)
+        return
+      case 'array':
+        node.items.forEach(walk)
+        return
+      case 'object':
+        node.entries.forEach(([, value]) => walk(value))
+        return
+    }
+  }
+  walk(tree)
+  return out
+}
+
 // ---- evaluation ---------------------------------------------------------
 
 /**

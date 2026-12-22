@@ -13,6 +13,7 @@
  *
  * @module @pwfabric/runtime/render/source-deps
  */
+import { expressionRootReads } from '../binding/expression.js'
 import type { SurfaceDataSourceDefinition } from './data-binding-types.js'
 
 type Source = SurfaceDataSourceDefinition
@@ -21,9 +22,17 @@ type Source = SurfaceDataSourceDefinition
 const PAGE_NAMES = new Set(['state', 'me'])
 const SOURCE_NAME = /^[A-Za-z_$][\w$-]*$/
 
-/** Whether an expression's text (the part between the braces) reads the name `id`. */
+/**
+ * Whether an expression's text (the part between the braces) reads the name
+ * `id` at its root: the parsed expression, as the evaluator walks it
+ * (`expressionRootReads`, the condition the write-only check uses too). A
+ * member (`order.orders`), an object key and quoted text are no reads. Text
+ * the grammar cannot read is searched for the word outside quotes.
+ */
 export function readsName(expression: string, id: string): boolean {
   if (!SOURCE_NAME.test(id) || PAGE_NAMES.has(id)) return false
+  const reads = expressionRootReads(expression)
+  if (reads !== null) return reads.some((r) => r.name === id)
   const bare = expression.replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g, "''")
   return new RegExp(`(?<![\\w$.-])${id.replace(/\$/g, '\\$')}(?![\\w$-])(?!\\s*\\()`).test(bare)
 }

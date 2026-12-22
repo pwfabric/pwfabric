@@ -19,13 +19,16 @@
  * (`{{orders}}`, `{{__errors.orders}}`, `{{length(orders)}}`) or by naming it
  * whole as a value (`{ "type": "refresh", "sourceId": "orders" }`). So a
  * string reads `<id>` when it IS the id, or when one of its `{{ … }}`
- * expressions names the id as a whole word. Plain text does not: the check
+ * expressions reads the id at its ROOT (`expressionRootReads`, the parsed
+ * expression the evaluator walks). Plain text does not: the check
  * used to search every string for the word, and the shop's own nav link
  * `/orders` (label "Orders" aside) made the checkout's write-only `orders`
  * source read — a 401 on every visit to a page that only creates orders.
- * Inside an expression the search still errs on the side of fetching, except
- * for a MEMBER of something else: `{{app.open}}` reads `app`, not a source
- * called `open` (the page's own `__errors.open` and its like do read it).
+ * Inside an expression a MEMBER of something else (`{{order.returns}}`), an
+ * object key (`{ lose: 1 }`) and quoted text (`state.ask == 'lose'`) are no
+ * reads: each made a page GET a source it only writes. The page's own maps
+ * (`__errors.open`, `__errors[x]` and their like) do read it. An expression
+ * that does not parse errs on the side of fetching (its words outside quotes).
  * A `write` action names its source to write it, not to read it, and a
  * source only a `write` action names is written to and never listed.
  * A write-only source stays declared and registered — it is still the write
@@ -34,6 +37,7 @@
  * @module @pwfabric/runtime/render/write-only-sources
  */
 
+import { expressionRootReads } from '../binding/expression.js'
 import { isCapability } from '../capability/type-mapping.js'
 
 interface FormBindingLike {
@@ -153,18 +157,36 @@ export function writeOnlySourceIds(input: WriteOnlySourceInput): ReadonlySet<str
 }
 
 const EXPRESSION = /\{\{([\s\S]*?)\}\}/g
+const QUOTED = /'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g
 
-/** Does `text` read the source `id` — is it the id, or does an expression in it name the id? */
+/** Does `text` read the source `id` — is it the id, or does an expression in it read the id at its root? */
 function readsSource(text: string, id: string): boolean {
   if (text.trim() === id) return true
   if (!text.includes('{{')) return false
-  const word = new RegExp(`(^|[^A-Za-z0-9_$])${escapeRegExp(id)}(?![A-Za-z0-9_$])`, 'g')
   for (const m of text.matchAll(EXPRESSION)) {
     const expression = m[1] ?? ''
-    for (const hit of expression.matchAll(word)) {
-      const start = (hit.index ?? 0) + (hit[1]?.length ?? 0)
-      if (!isMemberOfOther(expression, start)) return true
+    const reads = expressionRootReads(expression)
+    if (reads === null) {
+      if (wordReads(expression, id)) return true
+      continue
     }
+    // The id itself, or a page map keyed by source (`__errors.<id>`, any key when computed).
+    if (reads.some((r) => r.name === id || (r.name.startsWith('__') && (r.key === id || r.key === null)))) return true
+  }
+  return false
+}
+
+/**
+ * An expression the grammar cannot read (it renders nothing either): the id
+ * as a whole word outside quotes, not a member of something else, counts, so
+ * the check errs on the side of fetching.
+ */
+function wordReads(expression: string, id: string): boolean {
+  const bare = expression.replace(QUOTED, "''")
+  const word = new RegExp(`(^|[^A-Za-z0-9_$])${escapeRegExp(id)}(?![A-Za-z0-9_$])`, 'g')
+  for (const hit of bare.matchAll(word)) {
+    const start = (hit.index ?? 0) + (hit[1]?.length ?? 0)
+    if (!isMemberOfOther(bare, start)) return true
   }
   return false
 }
