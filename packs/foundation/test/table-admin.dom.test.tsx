@@ -462,3 +462,25 @@ describe('table security: row actions, addresses, selection, filters', () => {
     expect(m.definition.props.find((p) => p.name === 'filters')?.bindableFrom).toEqual([])
   })
 })
+
+describe('table: the order the page holds is drawn', () => {
+  it('a bound sort draws its arrow (after a reload), and follows the page', () => {
+    const cols = [{ key: 'name', header: 'Name' }, { key: 'date', header: 'Date' }]
+    const Comp = TableBlock as unknown as React.FC<Record<string, unknown>>
+    const el = (sort: unknown) => {
+      const props = { columns: cols, data: [{ id: 1, name: 'A', date: '2026' }], sortable: true, sortStateKey: 'order', sort }
+      return (
+        <AppMessagesContext.Provider value={WORDS}>
+          <BehaviorSurfaceProvider surfaceId="t" onEvent={() => undefined}>
+            <Comp props={applied('table', props)} block={{ id: 'tbl', type: 'table', props, layout: {} }} context={{ interactionMode: 'live' }} />
+          </BehaviorSurfaceProvider>
+        </AppMessagesContext.Provider>
+      )
+    }
+    const r = render(el({ key: 'date', dir: 'desc' }))
+    const sorted = () => screen.getAllByRole('columnheader').map((th) => th.getAttribute('aria-sort'))
+    expect(sorted()).toEqual(['none', 'descending'])
+    r.rerender(el({ key: 'name', dir: 'asc' }))
+    expect(sorted()).toEqual(['ascending', 'none'])
+  })
+})

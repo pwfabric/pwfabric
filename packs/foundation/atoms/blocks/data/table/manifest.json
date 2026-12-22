@@ -1,7 +1,7 @@
 {
   "id": "data.table",
   "kind": "block",
-  "version": "1.3.0",
+  "version": "1.3.1",
   "category": "data",
   "name": "table",
   "state": "stable",
@@ -334,6 +334,30 @@
           "description": "The page state key the sort request is written to. Without it no sort button is shown."
         },
         "bindable": false
+      },
+      {
+        "name": "sort",
+        "type": "{ key, dir } | null",
+        "description": "The order the page holds: bind to {{state.<sortStateKey>}} so the header's arrow shows an order kept in the address or the session (after a reload) and follows when the page changes it.",
+        "jsonSchema": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "dir": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        },
+        "bindable": true
       },
       {
         "name": "filterable",

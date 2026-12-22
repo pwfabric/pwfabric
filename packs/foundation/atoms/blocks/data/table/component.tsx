@@ -71,6 +71,8 @@ export interface TableProps {
   readonly rowAccentKey?: string
   /** Render a leading checkbox column with select-all + per-row selection. */
   readonly selectable: boolean
+  /** The order the page holds (`{{state.<sortStateKey>}}`): `{ key, dir }`, drawn as the header's arrow. */
+  readonly sort?: unknown
   /** State key the chosen rows are written to on every change (their `selectionField` values, in row order). */
   readonly selectionStateKey?: string
   /** The field that names a row in the selection and is written to `selectionStateKey` (default `id`; a row without it is known by its whole value). */
@@ -643,7 +645,21 @@ export const TableBlock: BlockComponent = ({ props, block, context }) => {
   }, [])
   const filterable = Boolean(p.filterable && filterStateKey)
   // What the controls show; the request itself goes to the page's state.
-  const [sort, setSort] = React.useState<{ key: string; dir: 'asc' | 'desc' } | null>(null)
+  // THE ORDER THE PAGE HOLDS (`sort`, bound to `{{state.<sortStateKey>}}`):
+  // the arrow is drawn for an order kept in the address or the session after
+  // a reload, and follows when the page changes it.
+  const sortOf = (v: unknown): { key: string; dir: 'asc' | 'desc' } | null =>
+    v !== null && typeof v === 'object' && typeof (v as { key?: unknown }).key === 'string' && ((v as { dir?: unknown }).dir === 'asc' || (v as { dir?: unknown }).dir === 'desc')
+      ? { key: (v as { key: string }).key, dir: (v as { dir: 'asc' | 'desc' }).dir }
+      : null
+  const boundSort = sortOf(p.sort)
+  const [sort, setSort] = React.useState<{ key: string; dir: 'asc' | 'desc' } | null>(boundSort)
+  const boundSortKey = boundSort ? `${boundSort.key}:${boundSort.dir}` : p.sort === null ? 'none' : undefined
+  const lastBoundSort = React.useRef(boundSortKey)
+  if (lastBoundSort.current !== boundSortKey) {
+    lastBoundSort.current = boundSortKey
+    if (boundSortKey !== undefined) setSort(boundSort)
+  }
   const [filter, setFilter] = React.useState('')
 
   // The rows as the page gives them: sorting and filtering are the data
