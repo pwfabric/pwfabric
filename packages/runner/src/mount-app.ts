@@ -61,6 +61,7 @@ import { authErrorCode, authMethodsOf, authStateOf, authUserOf } from './auth-st
 import { applyShellDarkMode, shellDarkThemeVars, shellModePolicy, shellThemeVars } from './shell-theme.js'
 import { projectAppearanceRef } from './appearance-ref.js'
 import {
+  buildDeclaredEngines,
   buildEntityFacade,
   extractEntityTypes,
   mirrorDeclaredEngines,
@@ -84,7 +85,7 @@ import type { EditPolicy } from '@pwfabric/contracts/edit-policy'
 import { loadEnvelopeFrom } from './load-envelope.js'
 import { authErrorMessage, runnerMessages } from './messages.js'
 import { renderNotFound } from './not-found.js'
-import { declaredBaseOf, declaredBasesOf, isOwnApiRef, ownApiBaseOf, refBaseOf } from './api-base.js'
+import { declaredBaseOf, declaredBasesOf, isConnectionOnOwnApi, isOwnApiRef, ownApiBaseOf, refBaseOf } from './api-base.js'
 import { ownRecordsReceipt } from './own-records.js'
 import { receiptSurfaceId, startPreviewSession, type PreviewPage, type PreviewSession } from './preview-session.js'
 import type { PreviewSurface } from './preview-bridge.js'
@@ -228,6 +229,12 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     words = next
     sayNow = runnerMessages(words, lang)
     if (doc) applyDocumentLanguage(doc, lang)
+  }
+  // AN APP OF ONE LANGUAGE has no locale to switch to, but its document still
+  // speaks it: `lang`, and `dir="rtl"` for one written right to left (`"locale": "ar"`).
+  // Before, only an app declaring `locales` got its direction.
+  if (doc && !localeDeclaration && typeof project.locale === 'string' && /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(project.locale.trim())) {
+    applyDocumentLanguage(doc, project.locale.trim())
   }
   /** The project as a page in the locale drawn reads it: its locale and its words. */
   const projectNow = (): typeof project => (localeDeclaration ? { ...project, ...(drawnLocale ? { locale: drawnLocale } : {}), ...(words ? { messages: words } : {}) } : project)
@@ -531,13 +538,31 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
   // runtime's, and the runtime arrives with the renderer.
   let enginesReady: Promise<void> | null = null
   const engineConnections = (): Promise<void> => (enginesReady ??= buildEngineConnections())
+  /**
+   * THE VISITOR'S TOKEN FOR ONE CONNECTION. Through an issuer: the token of
+   * the connection's resource (none named: the app's own). Through the app's
+   * own door: its session, and only for a connection declared on the app's own
+   * API — the door's session is good nowhere else, and must not be handed to
+   * another host. Read at each request, so a sign-in or sign-out is followed.
+   */
+  const connectionToken = async (resource?: string, connection?: { readonly engine?: unknown; readonly config?: Record<string, unknown> }): Promise<string | null> => {
+    if (bridge) return (await bridge.getAccessToken(resource)) ?? null
+    const token = appSession?.token
+    if (!token || resource !== undefined || !connection) return null
+    return isConnectionOnOwnApi(connection.engine as { host?: unknown } | undefined, connection.config, ownApiBase) ? token : null
+  }
   async function buildEngineConnections(): Promise<void> {
-    if (!bridge || !engineManifest || engineManifest.length === 0) return
+    if (!engineManifest || engineManifest.length === 0) return
+    // Without an issuer there is no token for a bundled module (it states
+    // nothing about the host it calls): the registry holds the declared
+    // engines alone, which the route mirrors into it. Before, an app with its
+    // own sign-in had no registry at all, and a `download` was "not connected".
+    if (!bridge && !engineManifest.some((e) => e.engine !== undefined)) return
     const { createConnectorEngineRegistry } = await import('@pwfabric/runtime')
     const authBridge = bridge
     const registry = createConnectorEngineRegistry({
       // The token of THIS connection's resource (none named: the app's own).
-      getAccessToken: async (binding) => (await authBridge.getAccessToken(binding.resource)) ?? null,
+      getAccessToken: async (binding) => (authBridge ? ((await authBridge.getAccessToken(binding.resource)) ?? null) : null),
     })
     const connByName = new Map((connections?.connections ?? []).map((c) => [c.name, c]))
     const bindings: ConnectorConnectionBinding[] = engineManifest
@@ -545,7 +570,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
       // a request for a file named "undefined".
       // Declarations are served by the facade, from the connection they were
       // just carried onto; the registry only ever owned the bundled form.
-      .filter((e) => typeof e.moduleUrl === 'string' && e.moduleUrl.length > 0)
+      .filter((e) => Boolean(bridge) && typeof e.moduleUrl === 'string' && e.moduleUrl.length > 0)
       .map((e) => {
       const cfg = connByName.get(e.connection)?.config
       return {
@@ -593,7 +618,11 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     },
     clearCaches: () => {
       dataCache.clear()
+      // What the visitor carried from page to page (`sessionState`) is theirs: the next person in this tab starts empty.
+      visitorSession.clear()
       connectorCache.clear()
+      // The declared engines mirrored for the person who left go with them (as on an issuer's sign-out below).
+      if (connectionsValue?.engines) connectionsValue.engines.configure(engineBindings)
     },
     regate: () => {
       closeOnDemandGate?.()
@@ -1172,25 +1201,30 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
      * `auth.type === 'none'` is the engine's own declaration, not an inference.
      */
     const openData = needsNoIdentity(engineManifest)
+    // A visitor signed in through the app's own door is a live session too.
+    const signedIn = Boolean((bridge && session) || appSession)
+    const declaredConnections = withDeclaredEngines(connections, engineManifest)
     const entityFacade =
-      (bridge && session) || openData
+      signedIn || openData
         ? await buildEntityFacade(
             extractEntityTypes(receipt),
             // The declaration the assembler put in the engine manifest, carried
             // onto the connection the facade actually reads. Both documents are
             // in hand exactly here and nowhere else.
-            withDeclaredEngines(connections, engineManifest),
-            async (resource) => (bridge ? ((await bridge.getAccessToken(resource)) ?? null) : null),
+            declaredConnections,
+            connectionToken,
             connectorCache,
             // The registry, so a BUNDLED engine is served by the thing that
             // loaded it. Without this the facade can only serve declarations.
             connectionsValue?.engines ?? null
           )
         : undefined
-    // What the facade just built for the DECLARED engines, the registry must
+    // The connections no source reads (a `download` acts through one) get their engines too.
+    if (signedIn || openData) buildDeclaredEngines(declaredConnections, connectorCache, connectionToken)
+    // What was just built for the DECLARED engines, the registry must
     // know too — the renderer asks the registry, not the facade, and answers
     // a source's fallback for any connection the registry calls unregistered.
-    if (entityFacade) mirrorDeclaredEngines(connectionsValue?.engines, connectorCache)
+    if (signedIn || openData) mirrorDeclaredEngines(connectionsValue?.engines, connectorCache)
 
     // EVERY BLOCK MODULE THE PAGE NAMES, AT ONCE, while the previous page is
     // still on screen. Drawn before they are in, a page arrived in one wave
@@ -1552,6 +1586,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
       // go, and what is drawn of them, now and not when the next page is ready.
       if (person !== '') {
         dataCache.clear()
+        visitorSession.clear()
         releaseSurface()
         container.replaceChildren()
         // The wall went up in this same change, before the page was cleared, and went with it: put it back.

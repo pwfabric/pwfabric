@@ -155,3 +155,41 @@ export function refBaseOf(ref: string, ownBase: string | null, declared: readonl
   if (isOwnApiRef(ref, ownBase)) return ownBase ?? undefined
   return declared.find((b) => b.base === trimSlashes(ref))?.base
 }
+
+// ============================================================
+// A DECLARED CONNECTION ON THE APP'S OWN API — the one an app door's token may follow
+// ============================================================
+
+/**
+ * Whether a declared engine's host, filled from its connection's config, is
+ * this app's own API base or under it (at a path boundary).
+ *
+ * An app with its own sign-in has one credential, the door's session, and it
+ * is good at the app's own API only. A connection whose engine is declared on
+ * that API (`host: "{baseUrl}"`, `baseUrl` the API base) may carry it; any
+ * other host gets nothing, so the session never reaches a third party. A host
+ * template naming a config value the connection does not have is no address.
+ */
+export function isConnectionOnOwnApi(
+  engine: { readonly host?: unknown } | null | undefined,
+  config: Readonly<Record<string, unknown>> | undefined,
+  base: string | null,
+  pageUrl?: string
+): boolean {
+  if (!base || typeof engine?.host !== 'string') return false
+  let missing = false
+  const filled = engine.host.replace(/\{([^{}]+)\}/g, (_m, key: string) => {
+    const value = config?.[key]
+    if (typeof value === 'string' && value) return value
+    missing = true
+    return ''
+  })
+  if (missing || !filled.trim()) return false
+  // As the engine reads it: a bare host is https; an explicit scheme is kept.
+  const host = /^https?:\/\//i.test(filled) ? filled : `https://${filled.replace(/^\/+/, '')}`
+  const page = pageUrl ?? (typeof location !== 'undefined' ? location.href : undefined)
+  const own = page ? absolute(base, page) : /^https?:\/\//i.test(base) ? trimSlashes(base) : null
+  const at = absolute(host, page ?? 'https://invalid.invalid/')
+  if (!own || !at) return false
+  return at === own || at.startsWith(`${own}/`)
+}

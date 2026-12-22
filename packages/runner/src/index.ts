@@ -120,6 +120,7 @@ export {
 } from './shell-theme.js'
 export type { ShellModePolicy } from './shell-theme.js'
 export { THEME_PRESETS } from './theme-presets.js'
+export { directionOf } from './document-language.js'
 
 // Entity facade
 export { extractEntityTypes, buildEntityFacade } from './entity-facade.js'

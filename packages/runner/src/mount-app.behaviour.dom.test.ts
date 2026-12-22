@@ -583,6 +583,25 @@ describe('an app that owns the page', () => {
     expect(document.querySelector('meta[name="description"]')?.getAttribute('content')).toBe('About the app')
   })
 
+  it('an app of one right-to-left locale runs its document right to left, without declaring locales', async () => {
+    try {
+      for (const [locale, dir] of [['ar', 'rtl'], ['he-IL', 'rtl'], ['en', null]] as const) {
+        document.documentElement.removeAttribute('dir')
+        document.documentElement.removeAttribute('lang')
+        draws = []
+        const files = baseFiles()
+        Object.assign(files['project.json'] as Record<string, unknown>, { locale })
+        const { inst } = await boot(files, { page: { document } })
+        await vi.waitFor(() => expect(draws.length).toBe(1))
+        expect([document.documentElement.lang, document.documentElement.getAttribute('dir')]).toEqual([locale, dir])
+        inst.unmount()
+      }
+    } finally {
+      document.documentElement.removeAttribute('dir')
+      document.documentElement.removeAttribute('lang')
+    }
+  })
+
   it('a hosted app writes nothing to the document of its host', async () => {
     const before = document.head.innerHTML
     await boot(baseFiles())
@@ -796,6 +815,49 @@ describe('who may come in', () => {
     expect(target().querySelector('#pw-root')).toBeNull()
   })
 
+  it('signing out forgets what the visitor carried in this tab (sessionState), so the next person on the computer sees none of it', async () => {
+    writeAppSession(sessionStorage, 'demo', session)
+    sessionStorage.setItem('pwapp_state:demo', JSON.stringify({ basket: [{ sku: 'a' }] }))
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({}) })))
+    await boot(gatedFiles())
+    await vi.waitFor(() => expect(draws.length).toBe(1))
+    const identity = draws[0]?.options['identity'] as { onAction(a: { type: string }, i: { values?: object }): void }
+    identity.onAction({ type: 'auth:signOut' }, {})
+    await vi.waitFor(() => expect(document.querySelector('#pwapp-sign-in-gate')).not.toBeNull())
+    expect(sessionStorage.getItem('pwapp_state:demo')).toBeNull()
+  })
+
+  it('a download through a connection on the app\'s own api is connected, and carries the door\'s token only there', async () => {
+    vi.stubGlobal('__pwfabric_runtime', await import('@pwfabric/runtime'))
+    writeAppSession(sessionStorage, 'demo', session)
+    const files = gatedFiles()
+    files['connections.json'] = {
+      connections: [
+        { name: 'files', config: { baseUrl: 'https://api.example.com/app' } },
+        { name: 'elsewhere', config: { baseUrl: 'https://files.example.org' } },
+      ],
+    }
+    const engine = { host: '{baseUrl}', path: '/{entityType}', auth: { type: 'bearer' }, read: { id: 'id' } }
+    const manifest = ['files', 'elsewhere'].map((connection) => ({ connection, atomId: 'Rest', kind: 'connector', engine }))
+    const asked: Array<{ url: string; auth: string | undefined }> = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: { headers?: Record<string, string> }) => {
+      asked.push({ url: String(url), auth: init?.headers?.['Authorization'] })
+      return new Response('a,b', { status: 200, headers: { 'Content-Type': 'text/csv' } })
+    }))
+    await boot(files, { engines: async () => manifest as never })
+    await vi.waitFor(() => expect(draws.length).toBe(1))
+    const engines = (draws[0]?.options['connections'] as { engines?: { getStatus(c: string): { state: string }; resolve(c: string): Promise<{ download?(p: string): Promise<{ success: boolean }> } | null> } } | undefined)?.engines
+    expect(engines?.getStatus('files').state).not.toBe('unregistered')
+    const own = await engines?.resolve('files')
+    expect((await own?.download?.('/reports/1.csv'))?.success).toBe(true)
+    const other = await engines?.resolve('elsewhere')
+    expect((await other?.download?.('/x.csv'))?.success).toBe(true)
+    expect(asked).toEqual([
+      { url: 'https://api.example.com/app/reports/1.csv', auth: 'Bearer tok-1' },
+      { url: 'https://files.example.org/x.csv', auth: undefined },
+    ])
+  })
+
   it('an app with its own sign-in screen draws it at the address that asked, in front of every page', async () => {
     const files = gatedFiles()
     ;(files['project.json'] as Record<string, unknown>)['signInSurfaceId'] = 'login'
@@ -880,6 +942,21 @@ describe('the host\'s session', () => {
     expect(target().querySelector('#pw-root')).toBeNull()
     await new Promise((r) => setTimeout(r, 20))
     expect(document.querySelector('#pwapp-sign-in-gate')).not.toBeNull()
+  })
+
+  it('a sign-out heard from outside the page forgets what the visitor carried in this tab (sessionState)', async () => {
+    const bridge = fakeBridge()
+    bridge.set({ accessToken: 't', expiresAt: Date.now() + 100000, user: { id: 'u1', roles: [] } })
+    sessionStorage.setItem('pwapp_state:demo', JSON.stringify({ basket: [{ sku: 'a' }] }))
+    await boot(baseFiles(), { session: bridge })
+    await vi.waitFor(() => expect(draws.length).toBe(1))
+    bridge.fire() // a renewal: same person, the session stays
+    expect(sessionStorage.getItem('pwapp_state:demo')).not.toBeNull()
+    bridge.set(undefined)
+    bridge.fire()
+    expect(sessionStorage.getItem('pwapp_state:demo')).toBeNull()
+    await vi.waitFor(() => expect(draws.filter((d) => d.kind === 'render').length).toBe(2))
+    expect((draws.at(-1)?.options['session'] as { read(): object }).read()).toEqual({})
   })
 
   it('a host token reaches the app\'s own records and the door is the host\'s', async () => {

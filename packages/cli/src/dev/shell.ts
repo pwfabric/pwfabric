@@ -25,7 +25,7 @@ import {
   blockGlobalShimFiles,
   shimSource,
 } from '@pwfabric/core/host-imports'
-import { FRAME_CSS_ATTR, STATIC_LAYOUT_ID } from '@pwfabric/runner'
+import { directionOf, FRAME_CSS_ATTR, STATIC_LAYOUT_ID } from '@pwfabric/runner'
 
 const require = createRequire(import.meta.url)
 
@@ -753,7 +753,7 @@ export function buildShellHtml(options: ShellOptions): string {
     <script>${options.localized ? PAGE_HINTS_SCRIPT_LOCALES : PAGE_HINTS_SCRIPT}</script>`
     : ''
   return `<!doctype html>
-<html${lang ? ` lang="${escapeHtml(lang)}"` : ''}>
+<html${lang ? ` lang="${escapeHtml(lang)}"${directionOf(lang) === 'rtl' ? ' dir="rtl"' : ''}` : ''}>
   <head>
     <meta charset="UTF-8" />${base}${csp}
     <meta name="viewport" content="width=device-width, initial-scale=1" />

@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest'
-import { declaredBaseOf, declaredBasesOf, isOwnApiRef, ownApiBaseOf } from './api-base.js'
+import { declaredBaseOf, declaredBasesOf, isConnectionOnOwnApi, isOwnApiRef, ownApiBaseOf } from './api-base.js'
 import type { PwappAuth } from './types.js'
 
 const PAGE = 'https://app.example/shop/'
@@ -86,5 +86,22 @@ describe('declared bases: where the visitor\'s token may follow a request', () =
     expect(declaredBaseOf(bases, 'https://api.example/v10/me')).toBeUndefined()
     expect(declaredBaseOf(bases, 'https://api.example.evil.test/v1/me')).toBeUndefined()
     expect(declaredBaseOf(bases, '/relative')).toBeUndefined()
+  })
+})
+
+describe('a declared connection on the app\'s own api (isConnectionOnOwnApi)', () => {
+  const base = 'https://api.example.com/app'
+  const page = 'https://shop.example.com/'
+  it('is the api base or under it, filled from the connection\'s config, with or without a scheme', () => {
+    expect(isConnectionOnOwnApi({ host: '{baseUrl}' }, { baseUrl: 'https://api.example.com/app' }, base, page)).toBe(true)
+    expect(isConnectionOnOwnApi({ host: '{baseUrl}/files' }, { baseUrl: 'api.example.com/app' }, base, page)).toBe(true)
+    expect(isConnectionOnOwnApi({ host: 'api.example.com/app/' }, {}, base, page)).toBe(true)
+  })
+  it('is not another host, a sibling path, a missing config value, or an app with no api base', () => {
+    expect(isConnectionOnOwnApi({ host: '{baseUrl}' }, { baseUrl: 'https://files.example.org' }, base, page)).toBe(false)
+    expect(isConnectionOnOwnApi({ host: 'api.example.com/application' }, {}, base, page)).toBe(false)
+    expect(isConnectionOnOwnApi({ host: '{baseUrl}' }, {}, base, page)).toBe(false)
+    expect(isConnectionOnOwnApi({ host: '{baseUrl}' }, { baseUrl: base }, null, page)).toBe(false)
+    expect(isConnectionOnOwnApi(undefined, { baseUrl: base }, base, page)).toBe(false)
   })
 })

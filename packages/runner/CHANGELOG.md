@@ -5,6 +5,9 @@
 - An app opened inside a host page (`mountApp`, `createAppLibrary().open`) draws its page as a surface of its own id (`pwapp-<instance>`), so its dark palette stays on it. In dark mode the host's own header took the colours of the app it had opened. A page-owning app (`runApp`) is unchanged.
 - The claims of an id token are read as UTF-8: a name outside ASCII ("Gökçe") reached `session.user.name` as Latin-1 mojibake ("GÃ¶kÃ§e"). The same for the nonce check and the cache key of app files.
 - `staticBlocks`: a block module that loaded before the renderer had defined the runtime (a head start from `warm`, or a host that preloads its modules) is registered by the next `prepare`. Its load had settled, so it was never registered and the page stayed empty.
+- **Signing out clears what the visitor carried in the tab** (`sessionState`, sessionStorage `pwapp_state:<app>`): a sign-out from the page, from the pill, or heard from another tab or the issuer. The next person on a shared computer found it.
+- The `download` action works in an app with its own sign-in; it answered "not connected". The engine registry is built for declared engines without an outside issuer, and a connection that no source names gets its engine too. The session token goes only to a connection declared on the app's own API, never to another host.
+- An app with a single right-to-left `locale` (`"locale": "ar"`) sets `<html lang>` and `dir="rtl"` on the document it owns, as an app with `locales` did. `directionOf` is exported.
 
 ## 5.2.0
 
