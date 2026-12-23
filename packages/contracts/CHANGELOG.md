@@ -20,6 +20,7 @@
 - `assembleIntoLayout` takes `pageKey` and marks each of the page's own top-level nodes with it (`PAGE_OF`, `pageOf`), so a renderer knows the page's blocks from the layout's.
 - Finding `WRITE_VALUES_MISSING` (3011); `BLOCK_STYLE_USE_LAYOUT` (6112) is retired.
 - The action schema has `print`, `copy` and `share`; a behaviour may state `when` (with `event: "when:true"`).
+- Added: `normalizeEventName`, `isWhenTrueEvent`, `whenTrueActionAllowed` and `WHEN_TRUE_ACTIONS`, the one rule of a `when:true` behaviour; finding `WHEN_TRUE_ACTION_REFUSED` (3012).
 
 ## 5.2.0
 

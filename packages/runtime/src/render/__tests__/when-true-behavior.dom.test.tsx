@@ -1,7 +1,7 @@
 // @vitest-environment jsdom
 /** A behaviour on `when:true` runs once per change from false to true of its `when` (5.3). */
 import '../../__tests__/dom-test-setup.js'
-import { describe, it, expect, afterEach } from 'vitest'
+import { describe, it, expect, afterEach, vi } from 'vitest'
 import * as React from 'react'
 import { render, cleanup, screen, waitFor, fireEvent, act } from '@testing-library/react'
 import { DEFAULT_BLOCK_LAYOUT } from '@pwfabric/core'
@@ -67,10 +67,28 @@ describe('when:true is no confused deputy (5.3)', () => {
     await act(async () => { await new Promise((r) => setTimeout(r, 40)) })
     expect(screen.getByTestId('t').textContent).toBe('fired=0')
   })
-  it('a change the visitor causes does fire', async () => {
-    render(<DataBoundSurfaceRenderer surface={surfaceWith(false)} components={components} interactionMode="live" />)
+  it('never runs a write, a capability, an auth action or a navigate off the app, whatever caused the change', async () => {
+    const create = vi.fn(async () => ({ success: true, data: { id: 'x' }, id: 'x' }))
+    const facade = { store: { create }, resolveBinding: vi.fn(async () => ({ items: [], total: 0 })) }
+    const surface = {
+      id: 'p',
+      blocks: [{ id: 'o', type: 'text', layout: L, props: { text: 'fired={{state.fired}}' } }, { id: 'go', type: 'set', layout: L, props: { n: 1 } }],
+      capabilities: [{ capability: 'platform/persistence', config: {
+        initialState: { n: 0, fired: 0 },
+        dataSources: [{ id: 's', kind: 'entity', entityType: 'S' }],
+        behaviors: [{ id: 'w', event: ' When:True ', when: '{{state.n == 1}}', actions: [
+          { type: 'write', sourceId: 's', op: 'create', values: { a: 1 } },
+          { type: 'capability', capability: 'pay', action: 'charge' },
+          { type: 'auth:signOut' },
+          { type: 'setState', key: 'fired', value: 1 },
+        ] }],
+      } }],
+    } as never
+    render(<DataBoundSurfaceRenderer surface={surface} components={components} entityFacade={facade as never} interactionMode="live" />)
     await act(async () => { await new Promise((r) => setTimeout(r, 20)) })
     fireEvent.click(screen.getByTestId('go'))
     await waitFor(() => expect(screen.getByTestId('t').textContent).toBe('fired=1'))
+    await act(async () => { await new Promise((r) => setTimeout(r, 30)) })
+    expect(create).not.toHaveBeenCalled()
   })
 })

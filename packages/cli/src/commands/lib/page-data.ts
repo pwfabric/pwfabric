@@ -15,6 +15,9 @@
  *  - WRITE_VALUES_MISSING (error): a `create` or `update` write with no
  *    `values` outside a form's `onSubmitAction` (where it takes the submitted
  *    fields): it would write an empty record, or change nothing and say saved.
+ *  - WHEN_TRUE_ACTION_REFUSED (error): a `when:true` behaviour names an
+ *    action it may not run (a write, a capability, a download, an `auth:*`
+ *    action, a navigate off the app): the runtime drops it.
  *  - ON_SUCCESS_NOT_RUN (warning): an `onSuccess` names an action that is
  *    never run there: a `write` or an `auth:*` action, and a `capability`
  *    action in a capability's own (data-protocol §1.2, §1.3, §4).
@@ -22,12 +25,14 @@
  * A finding the layout gives every page is reported once.
  */
 import type { PackIssue } from '@pwfabric/pack'
+import { isWhenTrueEvent, whenTrueActionAllowed } from '@pwfabric/contracts'
 
 export const ENDPOINT_NAMES_SOURCE = 'ENDPOINT_NAMES_SOURCE'
 export const FORM_FIELD_DUPLICATE = 'FORM_FIELD_DUPLICATE'
 export const SOURCE_CYCLE = 'SOURCE_CYCLE'
 export const ON_SUCCESS_NOT_RUN = 'ON_SUCCESS_NOT_RUN'
 export const WRITE_VALUES_MISSING = 'WRITE_VALUES_MISSING'
+export const WHEN_TRUE_ACTION_REFUSED = 'WHEN_TRUE_ACTION_REFUSED'
 
 type Rec = Record<string, unknown>
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -133,6 +138,31 @@ export function checkSourceCycles(page: PageForData): PackIssue[] {
           seen.add(next)
           paths.push([...path, next])
         }
+      }
+    }
+  }
+  return issues
+}
+
+/** WHEN_TRUE_ACTION_REFUSED for one drawn page (data-protocol §1, behaviours). */
+export function checkWhenTrue(page: PageForData): PackIssue[] {
+  const receipt = page.drawn
+  if (!isRec(receipt)) return []
+  const issues: PackIssue[] = []
+  for (const config of configsOf(receipt, 'persistence')) {
+    for (const b of Array.isArray(config['behaviors']) ? config['behaviors'] : []) {
+      if (!isRec(b) || !isWhenTrueEvent(b['event'])) continue
+      for (const a of Array.isArray(b['actions']) ? b['actions'] : []) {
+        if (whenTrueActionAllowed(a)) continue
+        const type = isRec(a) && typeof a['type'] === 'string' ? a['type'] : String(a)
+        issues.push({
+          severity: 'error',
+          code: WHEN_TRUE_ACTION_REFUSED,
+          path: page.path,
+          message:
+            `the when:true behaviour "${String(b['id'] ?? '')}" names a "${type}" action, which it may not run: a condition turning true is no visitor's act, so it may only change the page (state, sources, blocks, an in-app navigate, print, copy, share), never write, call a capability, download, sign in or out, or leave the app. ` +
+            'Let the visitor fire it: a button the condition shows (visibleWhen)',
+        })
       }
     }
   }
@@ -292,7 +322,7 @@ export function checkPageData(pages: readonly PageForData[], performs?: (blockTy
   const seen = new Set<string>()
   const out: PackIssue[] = []
   for (const page of pages) {
-    for (const issue of [...checkEndpointExpressions(page), ...checkSourceCycles(page), ...checkFormFields(page), ...checkOnSuccess(page), ...checkWriteValues(page, performs)]) {
+    for (const issue of [...checkEndpointExpressions(page), ...checkSourceCycles(page), ...checkFormFields(page), ...checkOnSuccess(page), ...checkWriteValues(page, performs), ...checkWhenTrue(page)]) {
       const key = `${issue.code}\n${issue.message}`
       if (seen.has(key)) continue
       seen.add(key)

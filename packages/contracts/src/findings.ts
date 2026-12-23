@@ -138,6 +138,7 @@ export const FINDING_LIST: Readonly<Record<FindingRange, readonly FindingEntry[]
     [3009, 'SOURCE_RECORD_ID_SUGGESTED'],
     [3010, 'STATIC_DATA_EXPRESSION'],
     [3011, 'WRITE_VALUES_MISSING'],
+    [3012, 'WHEN_TRUE_ACTION_REFUSED'],
     // The app's records
     [3101, 'ENTITY_INVALID'],
     [3102, 'ENTITY_UNDECLARED'],

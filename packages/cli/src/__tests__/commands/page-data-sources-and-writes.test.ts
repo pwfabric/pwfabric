@@ -80,3 +80,14 @@ describe('WRITE_VALUES_MISSING only where the engine performs the write (5.3)', 
     expect(checkWriteValues({ path: 'p', drawn: { blocks: [{ id: 'own', type: 'story-editor', props: { send } }] } }, performs)).toEqual([])
   })
 })
+
+describe('WHEN_TRUE_ACTION_REFUSED (5.3)', () => {
+  it('a when:true behaviour may not write, call a capability or sign in or out; it may change the page', async () => {
+    const { checkWhenTrue } = await import('../../commands/lib/page-data.js')
+    const behaviour = (actions: unknown[]) => ({ path: 'p', drawn: { blocks: [], capabilities: [{ capability: 'platform/persistence', config: { behaviors: [{ id: 'w', event: 'when:true', when: '{{state.go}}', actions }] } }] } })
+    const codes = (actions: unknown[]) => checkWhenTrue(behaviour(actions)).map((i) => [i.code, i.severity])
+    expect(codes([{ type: 'write', sourceId: 's', op: 'create', values: { a: 1 } }])).toEqual([['WHEN_TRUE_ACTION_REFUSED', 'error']])
+    expect(codes([{ type: 'capability', capability: 'pay', action: 'x' }, { type: 'auth:signIn' }]).length).toBe(2)
+    expect(codes([{ type: 'setState', key: 'k', value: 1 }, { type: 'print' }, { type: 'navigate', url: '/thanks' }])).toEqual([])
+  })
+})

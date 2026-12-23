@@ -22,7 +22,6 @@
 - The page is assembled into its layout with its key (`pageKey`), so its blocks mount fresh on a page change.
 - A page a link asked for that cannot be had (no connection: its receipt or a module did not load) is gone to by a document load: the address had moved under the old page with no word, and the same link did nothing once back online.
 - A record page's canonical address keeps the query keys its `recordId` and its title read (sorted), and drops the others: every `/story/?s=a` named `/story/`. On the first page of a load a canonical link or description the owner's server wrote stays; only an in-app page change sets them (without an `origin` the server's canonical was removed).
-- **Security:** a state key a `when:true` behaviour reads is not seeded from the address.
 
 ## 5.2.0
 

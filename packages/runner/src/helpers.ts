@@ -541,7 +541,6 @@ function authorityPart(endpoint: string): string {
 /**
  * Keys the page reads that the address must NOT seed (plan decision 3):
  *  - formBinding statusKeys — a success/error banner must not be faked by a link;
- *  - keys a `when:true` behaviour reads — a link must not make it fire;
  *  - keys read in a single-expression REST endpoint (`"{{state.url}}"`, placed
  *    unencoded) or in an endpoint's scheme/host part — encoding does not
  *    protect a host.
@@ -554,11 +553,6 @@ export function unseedableStateKeys(receipt: SurfaceReceipt): Set<string> {
   const entities = receipt.capabilities?.find((c) => isCapabilityNamed(c, 'entities'))?.config
   for (const fb of (entities?.formBindings as { statusKeys?: Record<string, unknown> }[] | undefined) ?? []) {
     for (const v of Object.values(fb?.statusKeys ?? {})) if (typeof v === 'string' && v) out.add(v)
-  }
-
-  // A key a `when:true` behaviour reads (5.3): a link must not make it fire.
-  for (const b of (persistenceConfigOf(receipt)?.behaviors as { event?: unknown; when?: unknown }[] | undefined) ?? []) {
-    if (b?.event === 'when:true' && typeof b.when === 'string') for (const m of b.when.matchAll(STATE_READ)) out.add(m[1] as string)
   }
 
   const sources = (persistenceConfigOf(receipt)?.dataSources as { kind?: string; endpoint?: unknown }[] | undefined) ?? []
