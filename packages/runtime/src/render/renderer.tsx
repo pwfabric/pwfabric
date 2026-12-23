@@ -231,17 +231,6 @@ export function pinnedAttr(style: React.CSSProperties | undefined): { 'data-pw-p
   return position === 'sticky' || position === 'fixed' ? { 'data-pw-position': position } : {}
 }
 
-/**
- * A block's React key: its id AND its type. Keyed by id alone, a block of
- * another type with the same id at the same place on the next page (a layout
- * keeps the page slot mounted across a link press) reused the first one's
- * wrapper and every state it held — the component a dynamic block had
- * loaded, its error boundary — and was drawn as the type before.
- */
-function blockKey(block: Block): string {
-  return `${block.id}\u0000${block.type}`
-}
-
 function emitBlockWrapper(
   block: Block,
   wrapperProps: BlockWrapperProps,
@@ -251,7 +240,7 @@ function emitBlockWrapper(
 ): React.ReactNode {
   if (renderBlockWrapper) {
     return (
-      <React.Fragment key={blockKey(block)}>
+      <React.Fragment key={block.id}>
         {renderBlockWrapper({
           block,
           children: inner,
@@ -262,7 +251,7 @@ function emitBlockWrapper(
     )
   }
   return (
-    <div key={blockKey(block)} {...wrapperProps}>
+    <div key={block.id} {...wrapperProps}>
       {inner}
     </div>
   )
@@ -770,7 +759,12 @@ function renderBlock(
     return emitBlockWrapper(
       block,
       { ...baseWrapperProps({ id: block.id, style: rawBlock.style }, layoutStyle, scopeAttr), 'data-dynamic-block': block.type },
-      <BlockErrorBoundary blockId={block.id} blockType={block.type} props={block.props} declared={descriptor.definition?.props}>
+      // Keyed by TYPE inside the wrapper (whose key stays the id: a block's
+      // children are found by it, `child.key === id`): a block of another
+      // type with the same id in the same place (a layout keeps the page slot
+      // across a link press) gets a new boundary and wrapper, never the
+      // component the type before loaded.
+      <BlockErrorBoundary key={block.type} blockId={block.id} blockType={block.type} props={block.props} declared={descriptor.definition?.props}>
         <DynamicBlockWrapper descriptor={descriptor} block={stripHoistedStyle(block)} context={context}>
           {dynamicChildren}
         </DynamicBlockWrapper>

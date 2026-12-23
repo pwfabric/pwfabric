@@ -81,3 +81,17 @@ describe('DynamicBlockWrapper kept in place with another type (a host wrapper ke
     expect(screen.getByTestId('heading').textContent).toBe('Two')
   })
 })
+
+describe('a block finds its children by their React key, which is their id', () => {
+  it('child.key is the block id (a navbar places its named children by it)', () => {
+    const seen: unknown[] = []
+    const Parent = ({ children }: { children?: React.ReactNode }) => {
+      React.Children.forEach(children, (c) => seen.push((c as { key?: unknown }).key))
+      return <nav>{children}</nav>
+    }
+    const Item = ({ block }: { block: { id: string } }) => <span>{block.id}</span>
+    const surface = { id: 'p', blocks: [{ id: 'bar', type: 'parent', layout: L, props: {}, children: [{ id: 'menu-a', type: 'item', layout: L, props: {} }, { id: 'drawer-b', type: 'item', layout: L, props: {} }] }] } as never
+    render(<SurfaceRenderer surface={surface} components={{ parent: Parent as never, item: Item as never }} />)
+    expect(seen).toEqual(['menu-a', 'drawer-b'])
+  })
+})
