@@ -1,8 +1,12 @@
 name: Commitlint
 
+# Checks the PR title against commitlint.config.cjs. A PR is merged by squash, so
+# its title is the one commit message that reaches main; the PR's own commits are
+# not checked. Runs again when the title is edited.
 on:
   pull_request:
     branches: [main]
+    types: [opened, edited, synchronize, reopened]
 
 concurrency:
   group: commitlint-${{ github.workflow }}-${{ github.ref }}
@@ -10,17 +14,21 @@ concurrency:
 
 permissions:
   contents: read
-  # wagoid/commitlint-github-action lists the PR's commits via the API;
-  # without this it fails with "Resource not accessible by integration".
-  pull-requests: read
 
 jobs:
   commitlint:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          fetch-depth: 0
 
-      - name: Validate PR commit messages
-        uses: wagoid/commitlint-github-action@b948419dd99f3fd78a6548d48f94e3df7f6bf3ed # v6.2.1
+      - name: Check the PR title
+        env:
+          TITLE: ${{ github.event.pull_request.title }}
+        run: |
+          dir="$RUNNER_TEMP/commitlint"
+          mkdir -p "$dir"
+          cp commitlint.config.cjs "$dir/"
+          cd "$dir"
+          npm init -y > /dev/null
+          npm install --no-audit --no-fund --silent @commitlint/cli@19 @commitlint/config-conventional@19
+          printf '%s' "$TITLE" | npx --no-install commitlint
