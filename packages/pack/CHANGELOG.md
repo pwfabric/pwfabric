@@ -13,6 +13,7 @@
 - `THEME_BLOCK_TOKEN_NO_DARK` warns only of a light-only block colour the build cannot derive (an `rgb()`, a colour name …): a `#hex` one is now moved onto the dark ground (`#218379` → `#98e5dd`), and the message said dark drew the same value.
 - `BLOCK_STYLE_USE_LAYOUT` (PWF6112) is no longer reported: `style.order` and `style.display: "none"` work on the wrapper now.
 - `BLOCK_PROP_SHAPE` checks a value that holds a binding in its written parts: only what sits at, under or holds a `{{…}}` is not judged. The whole value was skipped, so a wrong member beside one binding (`{ size: "big", title: "{{state.t}}" }`) went unseen.
+- A page in a subfolder (`app/surfaces/work/rope-warehouse.receipt.json`) is checked like any page: the words its blocks need (`ui.compare.handle`), its block props and the theme tokens it reaches were skipped, so `pwf validate` said nothing.
 
 ## 5.2.0
 

@@ -359,6 +359,8 @@ describe('blockPropsCatalog + checkBlockProps', () => {
       ['app/surfaces/about.receipt.json', 'BLOCK_PROP_UNKNOWN'],
       ['app/surfaces/home.receipt.json', 'BLOCK_PROP_TYPE'],
       ['app/surfaces/home.receipt.json', 'BLOCK_PROP_ENUM'],
+      // A page in a subfolder is a page (pwapp-format, nested keys): judged too (5.3).
+      ['app/surfaces/nested/x.receipt.json', 'BLOCK_PROP_ENUM'],
     ])
   })
 })

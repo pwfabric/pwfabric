@@ -219,6 +219,15 @@ describe('the words placed blocks read of their own', () => {
     expect(placedBlockWords(src(placed), (type) => (type === 'app-rail' ? ['account'] : [])).map((w) => w.id)).toEqual([])
   })
 
+  it('a block on a page in a subfolder needs its words too (5.3: work/rope-warehouse was skipped)', () => {
+    const cmp = { definition: { props: [], messages: [{ id: 'ui.compare.handle' }] } }
+    const src: BlockSource[] = [
+      { folder: packFromRecord({ 'app/surfaces/work/rope-warehouse.receipt.json': JSON.stringify({ blocks: [{ id: 'c', type: 'image-compare', props: {} }] }) }), atoms: [] },
+      { folder: packFromRecord({ 'atoms/blocks/media/image-compare/manifest.json': JSON.stringify(cmp) }), atoms: [{ kind: 'block', id: 'media.image-compare', relPath: 'atoms/blocks/media/image-compare/component.tsx' }] },
+    ]
+    expect(placedBlockWords(src).map((w) => w.id)).toEqual(['ui.compare.handle'])
+  })
+
   it('reads nothing when no placed block declares a word', () => {
     expect(placedBlockWords(sources({ 'app/surfaces/home.receipt.json': { blocks: [{ id: 't', type: 'title' }] } }))).toEqual([])
     expect(placedBlockWords([])).toEqual([])

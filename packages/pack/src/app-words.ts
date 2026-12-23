@@ -26,7 +26,7 @@ export const BLOCK_DEFAULT_COPY = 'BLOCK_DEFAULT_COPY'
 /** A failure code (`__errors.*`, `statusKeys.reason` / `detail`) is bound as visible text. */
 export const ERROR_BOUND_AS_TEXT = 'ERROR_BOUND_AS_TEXT'
 
-const RECEIPT = /^app\/surfaces\/[^/]+\.receipt\.json$/
+const RECEIPT = /^app\/surfaces\/(?:[^/]+\/)*[^/]+\.receipt\.json$/
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -244,7 +244,7 @@ export interface PlacedBlockWord {
 }
 
 /** Every receipt a visitor is shown: the pages, their per-locale receipts and the layout. */
-const SHOWN_RECEIPT = /^app\/(?:surfaces\/[^/]+|layout)\.receipt\.json$/
+const SHOWN_RECEIPT = /^app\/(?:surfaces\/(?:[^/]+\/)*[^/]+|layout)\.receipt\.json$/
 
 /**
  * The `ui.*` words the app's placed blocks read of their own, as their
