@@ -20,6 +20,7 @@
 - A base font size in `rem` (`typography.baseFontSize: "1.125rem"`) is applied once: it was set on both `html` and `body`, so the body measured it against the html size (20.25px for 18px).
 - The development account's e-mail is `dev@example.test` (a reserved test domain), which an `email` field accepts: `dev@localhost` was refused, so a rule matching the caller's e-mail could not be tried in `pwf dev`.
 - The build paints each first frame with no clock (`today()` and `now()` empty), so its hydration matches and the visitor's day follows (see runner).
+- `pwf_describe_block` lists the words a block reads of the app (`definition.messages`) and when each is read, in its text and as `messages`: a placed block whose word the app had not set (a picture map's `ui.map.highlighted`) was found only by `pwf validate`.
 
 ## 5.2.0
 

@@ -12,6 +12,7 @@ import { readdir } from 'node:fs/promises'
 import { basename, join } from 'node:path'
 import {
   atomManifestPath,
+  blockMessagesOf,
   blockPropDescriptors,
   blockTypeNames,
   resolveBlockType,
@@ -495,6 +496,17 @@ export const TOOLS: readonly ToolDefinition[] = [
         const canHaveChildren = definition['canHaveChildren'] === true
         const tokens = blockTokenDescriptors(m)
         const blockType = typeof m['name'] === 'string' ? m['name'] : (found.atomId.split('.').pop() as string)
+        // THE WORDS IT READS OF THE APP (`definition.messages`): what the app's
+        // messages must set when this block is placed, and when each is read.
+        const words = blockMessagesOf(m)
+        const wordLine = (w: (typeof words)[number]): string => {
+          const conds = [
+            w.when ? `while ${w.when}${w.is ? ` is ${w.is.join(' or ')}` : ''}${w.includes ? ` holds ${w.includes.join(' or ')}` : ''}` : '',
+            w.unless ? `unless ${w.unless}` : '',
+            w.prop ? `a set ${w.prop} replaces it` : '',
+          ].filter(Boolean)
+          return `  - ${w.id}${conds.length ? ` (${conds.join('; ')})` : ''}`
+        }
         const extra = (['allowedParents', 'allowedChildTraits', 'traits'] as const).filter((k) => Array.isArray(definition[k]) && (definition[k] as unknown[]).length)
         const lines = [
           `${blockType} (${found.atomId}) from ${found.pack}${found.own ? ' (this folder)' : ''}, ${found.manifestPath}`,
@@ -509,6 +521,7 @@ export const TOOLS: readonly ToolDefinition[] = [
             ? [`Look tokens (${tokens.length}), set in the theme as blocks.${blockType}.<name>, read as --pw-${blockType}-<kebab-name>:`, ...tokens.map((t) => `  - ${t.name} (${t.type}, default ${t.default}): ${t.description}`)]
             : ['Look tokens: none']),
           ...extra.map((k) => `${k}: ${(definition[k] as unknown[]).map((v) => String(v)).join(', ')}`),
+          ...(words.length ? [`Words the app must set in its messages (${words.length}):`, ...words.map(wordLine)] : ['Words the app must set: none']),
           'Knowledge:',
           ...knowledgeLines(knowledge),
         ]
@@ -528,6 +541,7 @@ export const TOOLS: readonly ToolDefinition[] = [
             canHaveChildren,
             ...(tokens.length ? { tokens } : {}),
             ...Object.fromEntries(extra.map((k) => [k, definition[k]])),
+            ...(words.length ? { messages: words } : {}),
             knowledge,
           }
         )

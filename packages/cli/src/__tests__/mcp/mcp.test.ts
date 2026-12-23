@@ -212,6 +212,7 @@ describe('pwf mcp', () => {
       defaultProps: { amount: 0 },
       canHaveChildren: false,
       traits: ['price'],
+      messages: [{ id: 'ui.price.sale', when: 'onSale' }, { id: 'ui.price.from' }],
     }
     await writeFile(manifestPath, JSON.stringify(manifest, null, 2))
 
@@ -239,6 +240,9 @@ describe('pwf mcp', () => {
     expect(t).toContain('Children: no, it is a leaf')
     expect(t).toContain('  antiPatterns:\n    - Long text — use text')
     expect(t).toContain('  implementation: Formats with Intl.NumberFormat')
+    // the words the app must set when it places the block (5.3)
+    expect(t).toContain('Words the app must set in its messages (2):\n  - ui.price.sale (while onSale)\n  - ui.price.from')
+    expect(own.structuredContent?.['messages']).toEqual([{ id: 'ui.price.sale', when: 'onSale' }, { id: 'ui.price.from' }])
 
     // A block of a pinned pack, by type or by atom id.
     const pinned = await call(client, 'pwf_describe_block', { projectDir: root, type: 'control.button' })
