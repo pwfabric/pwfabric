@@ -231,6 +231,17 @@ export function pinnedAttr(style: React.CSSProperties | undefined): { 'data-pw-p
   return position === 'sticky' || position === 'fixed' ? { 'data-pw-position': position } : {}
 }
 
+/**
+ * A block's React key: its id AND its type. Keyed by id alone, a block of
+ * another type with the same id at the same place on the next page (a layout
+ * keeps the page slot mounted across a link press) reused the first one's
+ * wrapper and every state it held — the component a dynamic block had
+ * loaded, its error boundary — and was drawn as the type before.
+ */
+function blockKey(block: Block): string {
+  return `${block.id}\u0000${block.type}`
+}
+
 function emitBlockWrapper(
   block: Block,
   wrapperProps: BlockWrapperProps,
@@ -240,7 +251,7 @@ function emitBlockWrapper(
 ): React.ReactNode {
   if (renderBlockWrapper) {
     return (
-      <React.Fragment key={block.id}>
+      <React.Fragment key={blockKey(block)}>
         {renderBlockWrapper({
           block,
           children: inner,
@@ -251,7 +262,7 @@ function emitBlockWrapper(
     )
   }
   return (
-    <div key={block.id} {...wrapperProps}>
+    <div key={blockKey(block)} {...wrapperProps}>
       {inner}
     </div>
   )
