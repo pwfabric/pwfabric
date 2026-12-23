@@ -69,8 +69,12 @@ export function readsResult(value: string): boolean {
  * an instance, not a JSON shape.
  */
 export class AfterWriteTemplate {
-  constructor(readonly template: string) {}
+  /** `row`: the repeat row it was held in (`item`, `index`), read with it after the write. */
+  constructor(readonly template: string, readonly row?: Readonly<Record<string, unknown>>) {}
 }
+
+/** A string with an expression that reads `state` as a name of its own (`{{state.reason}}`). */
+const READS_STATE = /\{\{(?:(?!\}\}).)*?(?<![\w$.-])state(?![\w$-])(?:(?!\}\}).)*?\}\}/s
 
 /** The row a block inside a `repeat` was drawn for: `item` and `index`, the names its props read. */
 export interface RowScope {
@@ -194,11 +198,18 @@ export function resolveString(value: string, context: ExpressionContext): unknow
  */
 function resolveValue(value: unknown, context: ResolveContext): unknown {
   if (value instanceof AfterWriteTemplate) {
-    return context.resultPass === 'after' ? resolveString(value.template, context) : value
+    if (context.resultPass !== 'after') return value
+    return resolveString(value.template, value.row ? { ...context, data: { ...context.data, ...value.row } } : context)
   }
 
   if (typeof value === 'string') {
-    if (context.resultPass === 'before' && readsResult(value)) return new AfterWriteTemplate(value)
+    // AFTER THE WRITE: a string that reads `result`, or the page's `state`
+    // (the write's statusKeys are set by then: `{{state.reason}}` in
+    // `onError` is why THIS write failed), is resolved once the write ended.
+    if (context.resultPass === 'before' && (readsResult(value) || READS_STATE.test(value))) {
+      const row = 'item' in context.data || 'index' in context.data ? { item: context.data['item'], index: context.data['index'] } : undefined
+      return new AfterWriteTemplate(value, row)
+    }
     // Resolved already, in the first pass: never read a second time.
     if (context.resultPass === 'after') return value
     if (context.blank) return resolveUnknownAware(value, context, context.blank)
@@ -230,7 +241,7 @@ function resolveValue(value: unknown, context: ResolveContext): unknown {
       }
       resolved[key] = resolveValue(
         val,
-        writeAction && key === 'onSuccess' && context.resultPass !== 'after' ? { ...context, resultPass: 'before' } : context
+        writeAction && (key === 'onSuccess' || (key === 'onError' && (value as { type?: unknown }).type === 'write')) && context.resultPass !== 'after' ? { ...context, resultPass: 'before' } : context
       )
       // A link whose page is an expression (`href: "{{item.url}}"`) was left
       // as written by the host; now that its value is known, it is written in

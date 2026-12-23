@@ -544,14 +544,29 @@ describe("a write action's onSuccess reads result after the write", () => {
     ],
   }
 
-  it('at the click: the row and state are read, a string that reads result is left as written', () => {
+  it('at the click: the row is read; a string that reads result or state is held, with its row, until the write ended (5.3)', () => {
     const atClick = resolveValueIn(action, { state: { result: 'r' }, item: { id: 'l7', name: 'Tea' }, index: 2 }) as typeof action
     expect(atClick.id).toBe('l7')
+    const row = { item: { id: 'l7', name: 'Tea' }, index: 2 }
     expect(atClick.onSuccess).toEqual([
       { type: 'removeFromState', key: 'cart', index: 2 },
-      { type: 'setState', key: 'gone', value: new AfterWriteTemplate('{{result.id}}') },
-      { type: 'setState', key: 'label', value: 'r / Tea' },
+      { type: 'setState', key: 'gone', value: new AfterWriteTemplate('{{result.id}}', row) },
+      { type: 'setState', key: 'label', value: new AfterWriteTemplate('{{state.result}} / {{item.name}}', row) },
     ])
+    // after the write, against the state as it is then, with the row it was held in
+    expect(resolveAfterWrite(atClick.onSuccess, { state: { result: 'now' }, result: { id: 'x9' } })).toEqual([
+      { type: 'removeFromState', key: 'cart', index: 2 },
+      { type: 'setState', key: 'gone', value: 'x9' },
+      { type: 'setState', key: 'label', value: 'now / Tea' },
+    ])
+  })
+
+  it("a write's onError reads state after the write, when its statusKeys are set (5.3)", () => {
+    const atClick = resolveValueIn(
+      { type: 'write', sourceId: 'o', op: 'create', statusKeys: { reason: 'reason' }, onError: [{ type: 'setState', key: 'plain', value: "{{state.reason == 'conflict' ? 'A' : concat('B-', state.reason)}}" }] },
+      { state: { reason: '' } }
+    ) as { onError: unknown[] }
+    expect(resolveAfterWrite(atClick.onError, { state: { reason: 'conflict' } })).toEqual([{ type: 'setState', key: 'plain', value: 'A' }])
   })
 
   it('after the write: only the strings that read result are resolved', () => {
@@ -562,10 +577,10 @@ describe("a write action's onSuccess reads result after the write", () => {
         op: 'create',
         onSuccess: [
           { type: 'setState', key: 'gone', value: '{{result.id}}' },
-          { type: 'setState', key: 'kept', value: 'typed {{state.x}} by a visitor' },
+          { type: 'setState', key: 'kept', value: 'typed {{item.x}} by a visitor' },
         ],
       },
-      { state: { x: 'NO' } }
+      { state: {}, item: { x: 'NO' }, index: 0 }
     ) as { onSuccess: unknown[] }
     const after = resolveAfterWrite(atClick.onSuccess, { state: { x: 'NO' }, result: { id: 'l7' } })
     expect(after).toEqual([

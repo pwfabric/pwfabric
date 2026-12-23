@@ -197,8 +197,14 @@ export function BehaviorSurfaceProvider({
    * `onError` action is resolved the same way, with no `result`.
    */
   const resolveAction = React.useCallback(
-    <A extends { readonly type: string }>(action: A, result?: Record<string, unknown>): A =>
-      resolveValueIn(action, { ...(surfaceDataRef.current ?? {}), ...(result ? { result } : {}) }, linkHref ? { linkHref } : {}) as A,
+    <A extends { readonly type: string }>(action: A, result?: Record<string, unknown>, written?: Record<string, unknown>): A => {
+      // `written`: the state keys the write has just set (its statusKeys),
+      // which the page's state does not hold yet: read as set (data-protocol,
+      // "once its statusKeys are set").
+      const data = surfaceDataRef.current ?? {}
+      const state = written ? { ...((data['state'] as Record<string, unknown> | undefined) ?? {}), ...written } : undefined
+      return resolveValueIn(action, { ...data, ...(state ? { state } : {}), ...(result ? { result } : {}) }, linkHref ? { linkHref } : {}) as A
+    },
     [linkHref]
   )
 

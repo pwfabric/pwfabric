@@ -155,7 +155,7 @@ export function attachFormEntityBridge(
    * after the write, plus `result`. Without it the action runs as written.
    * An `onError` action is resolved by it too, without a `result`.
    */
-  resolveAction?: <A extends { readonly type: string }>(action: A, result?: Record<string, unknown>) => A
+  resolveAction?: <A extends { readonly type: string }>(action: A, result?: Record<string, unknown>, written?: Record<string, unknown>) => A
 ): () => void {
   // Drive a surface-state boolean via setState on the bus → handleEvent
   // (DataBoundInner) applies it. Lets the UI reflect the REAL create lifecycle.
@@ -176,11 +176,12 @@ export function attachFormEntityBridge(
     surfaceId: string,
     blockId: string | undefined,
     declared: readonly { readonly type: string; readonly [k: string]: unknown }[] | undefined,
-    result?: Record<string, unknown>
+    result?: Record<string, unknown>,
+    written?: Record<string, unknown>
   ): void => {
     for (const each of declared ?? []) {
       if (each.type === 'write' || each.type.startsWith('auth:')) continue
-      const action = resolveAction ? resolveAction(each, result) : each
+      const action = resolveAction ? resolveAction(each, result, written) : each
       bus.emit({
         type: 'capability:form-status',
         surfaceId,
@@ -194,6 +195,13 @@ export function attachFormEntityBridge(
   return bus.on('form:submit', async (descriptor) => {
     // Only handle events for the configured form
     if (descriptor.blockId !== config.formId) return
+    // The state keys this submission sets, as set: `onSuccess` / `onError`
+    // read them so, though the page's state has not taken them yet.
+    const statusSet: Record<string, unknown> = {}
+    const put = (key: string, value: unknown): void => {
+      statusSet[key] = value
+      setState(descriptor.surfaceId, descriptor.blockId, key, value)
+    }
 
     const gathered = (descriptor.payload?.values as Record<string, unknown>) ?? {}
     const rawValues = completeValues ? completeValues(config.formId, gathered) : gathered
@@ -201,29 +209,29 @@ export function attachFormEntityBridge(
 
     // Lifecycle start: loading on, clear any prior success/error so the UI is
     // accurate for THIS attempt.
-    if (sk?.loading) setState(descriptor.surfaceId, descriptor.blockId, sk.loading, true)
-    if (sk?.progress) setState(descriptor.surfaceId, descriptor.blockId, sk.progress, 0)
-    if (sk?.success) setState(descriptor.surfaceId, descriptor.blockId, sk.success, false)
-    if (sk?.error) setState(descriptor.surfaceId, descriptor.blockId, sk.error, false)
-    if (sk?.reason) setState(descriptor.surfaceId, descriptor.blockId, sk.reason, '')
-    if (sk?.fields) setState(descriptor.surfaceId, descriptor.blockId, sk.fields, [])
-    if (sk?.detail) setState(descriptor.surfaceId, descriptor.blockId, sk.detail, '')
+    if (sk?.loading) put(sk.loading, true)
+    if (sk?.progress) put(sk.progress, 0)
+    if (sk?.success) put(sk.success, false)
+    if (sk?.error) put(sk.error, false)
+    if (sk?.reason) put(sk.reason, '')
+    if (sk?.fields) put(sk.fields, [])
+    if (sk?.detail) put(sk.detail, '')
 
     const progressKey = sk?.progress
     const method = config.method ?? 'POST'
     const result = progressKey
       ? await writer.write(config.sourceId, mapped, method, (fraction) =>
-          setState(descriptor.surfaceId, descriptor.blockId, progressKey, Math.round(fraction * 100))
+          put(progressKey, Math.round(fraction * 100))
         )
       : await writer.write(config.sourceId, mapped, method)
-    if (progressKey && !result.success) setState(descriptor.surfaceId, descriptor.blockId, progressKey, 0)
+    if (progressKey && !result.success) put(progressKey, 0)
 
     // Loading off regardless of outcome.
-    if (sk?.loading) setState(descriptor.surfaceId, descriptor.blockId, sk.loading, false)
+    if (sk?.loading) put(sk.loading, false)
 
     if (result.success) {
       // Success is bound to the API result (not optimistic).
-      if (sk?.success) setState(descriptor.surfaceId, descriptor.blockId, sk.success, true)
+      if (sk?.success) put(sk.success, true)
       // Reactive read half: re-fetch data sources so an entity-backed list
       // (dataSource kind:'entity') reflects the just-created record.
       bus.emit({
@@ -239,7 +247,7 @@ export function attachFormEntityBridge(
       // The record the write returned, with its id: `result` to onSuccess
       // and to successRedirect.
       const written = { ...((result.data ?? {}) as Record<string, unknown>), id: result.id }
-      runPageActions(descriptor.surfaceId, descriptor.blockId, config.onSuccess, written)
+      runPageActions(descriptor.surfaceId, descriptor.blockId, config.onSuccess, written, statusSet)
       if (config.successRedirect) {
         const target = resolveRedirect ? resolveRedirect(config.successRedirect, written) : config.successRedirect
         // Client-side navigation — safe to call in browser context. A target
@@ -251,12 +259,12 @@ export function attachFormEntityBridge(
     } else {
       if (typeof config.onError === 'function') config.onError(result.error)
       // Failure is bound to the API result: why, which fields, and the detail.
-      if (sk?.error) setState(descriptor.surfaceId, descriptor.blockId, sk.error, true)
-      if (sk?.reason) setState(descriptor.surfaceId, descriptor.blockId, sk.reason, writeFailureReason(result.error))
-      if (sk?.fields) setState(descriptor.surfaceId, descriptor.blockId, sk.fields, writeFailureFields(result.error))
-      if (sk?.detail) setState(descriptor.surfaceId, descriptor.blockId, sk.detail, writeFailureDetail(result.error))
+      if (sk?.error) put(sk.error, true)
+      if (sk?.reason) put(sk.reason, writeFailureReason(result.error))
+      if (sk?.fields) put(sk.fields, writeFailureFields(result.error))
+      if (sk?.detail) put(sk.detail, writeFailureDetail(result.error))
       // Then `onError`, the mirror of `onSuccess`.
-      if (Array.isArray(config.onError)) runPageActions(descriptor.surfaceId, descriptor.blockId, config.onError)
+      if (Array.isArray(config.onError)) runPageActions(descriptor.surfaceId, descriptor.blockId, config.onError, undefined, statusSet)
     }
   })
 }

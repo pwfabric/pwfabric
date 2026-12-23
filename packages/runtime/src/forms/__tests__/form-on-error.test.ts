@@ -65,6 +65,30 @@ describe('a form binding onError', () => {
     await vi.waitFor(() => expect(seen).toContainEqual({ type: 'setState', key: 'step', value: 'resolved' }))
   })
 
+  it('reads its statusKeys as just set (a 409: reason "conflict"), not the values before (5.3)', async () => {
+    const conflict = { write: async () => ({ success: false as const, error: { type: 'conflict', message: 'taken', code: 'conflict' } }) }
+    const pageState: Record<string, unknown> = { reason: '' }
+    const resolveAction = <A extends { readonly type: string }>(action: A, _r?: unknown, written?: Record<string, unknown>): A => {
+      const state = { ...pageState, ...(written ?? {}) }
+      return { ...action, value: state['reason'] === 'conflict' ? 'A' : `B-${String(state['reason'])}` } as A
+    }
+    attachFormEntityBridge(bus, conflict as never, { formId: 'f', sourceId: 'records', statusKeys: { reason: 'reason' }, onError: [{ type: 'setState', key: 'plain', value: '…' }] }, undefined, undefined, resolveAction)
+    submit()
+    await vi.waitFor(() => expect(seen).toContainEqual({ type: 'setState', key: 'plain', value: 'A' }))
+  })
+
+  it('onSuccess reads the success key as set (guard of the same rule)', async () => {
+    const got: unknown[] = []
+    const resolveAction = <A extends { readonly type: string }>(action: A, _r?: unknown, written?: Record<string, unknown>): A => {
+      got.push(written)
+      return action
+    }
+    attachFormEntityBridge(bus, landing as never, { formId: 'f', sourceId: 'records', statusKeys: { success: 'saved', loading: 'busy' }, onSuccess: [{ type: 'setState', key: 'x', value: 1 }] }, undefined, undefined, resolveAction)
+    submit()
+    await vi.waitFor(() => expect(got).toHaveLength(1))
+    expect(got[0]).toMatchObject({ saved: true, busy: false })
+  })
+
   it('does not run after a write that lands', async () => {
     attachFormEntityBridge(bus, landing as never, {
       formId: 'f',

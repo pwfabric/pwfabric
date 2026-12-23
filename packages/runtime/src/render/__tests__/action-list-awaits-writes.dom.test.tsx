@@ -211,6 +211,49 @@ describe("a write's onError", () => {
     await waitFor(() => expect(out()).toBe('a=0 b=not saved'))
   })
 
+  it('reads its statusKeys as just set, not as they were at the click (5.3)', async () => {
+    const { facade } = facadeWith(async () => refused)
+    vi.spyOn(console, 'warn').mockImplementation(() => {})
+    render(
+      <DataBoundSurfaceRenderer
+        surface={page({
+          emitter: {
+            payloadAction: write('first', {
+              statusKeys: { reason: 'a' },
+              onError: [{ type: 'setState', key: 'b', value: "{{state.a == 'error' ? 'A' : concat('B-', state.a)}}" }],
+            }),
+          },
+        })}
+        components={components}
+        entityFacade={facade}
+        interactionMode="live"
+      />
+    )
+    fireEvent.click(await screen.findByTestId('e'))
+    await waitFor(() => expect(out()).toBe('a=error b=A'))
+  })
+
+  it('onSuccess reads its success key as set (5.3)', async () => {
+    const { facade } = facadeWith(async (type) => ok(type))
+    render(
+      <DataBoundSurfaceRenderer
+        surface={page({
+          emitter: {
+            payloadAction: write('first', {
+              statusKeys: { success: 'a' },
+              onSuccess: [{ type: 'setState', key: 'b', value: "{{state.a ? 'yes' : 'no'}}" }],
+            }),
+          },
+        })}
+        components={components}
+        entityFacade={facade}
+        interactionMode="live"
+      />
+    )
+    fireEvent.click(await screen.findByTestId('e'))
+    await waitFor(() => expect(out()).toBe('a=true b=yes'))
+  })
+
   it('does not run after a write that succeeds', async () => {
     const { facade } = facadeWith(async (type) => ok(type))
     render(

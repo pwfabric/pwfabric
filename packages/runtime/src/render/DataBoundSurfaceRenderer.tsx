@@ -1984,13 +1984,25 @@ function DataBoundInner({
   const runWrite = React.useCallback(
     async (action: WriteAction): Promise<BlockActionOutcome> => {
       const sk = action.statusKeys
-      if (sk?.loading) setStateValue(sk.loading, true)
-      if (sk?.progress) setStateValue(sk.progress, 0)
-      if (sk?.success) setStateValue(sk.success, false)
-      if (sk?.error) setStateValue(sk.error, false)
-      if (sk?.reason) setStateValue(sk.reason, '')
-      if (sk?.fields) setStateValue(sk.fields, [])
-      if (sk?.detail) setStateValue(sk.detail, '')
+      // The state keys this write sets, as set: onSuccess / onError read them
+      // so (data-protocol: run "once its statusKeys are set"), though the
+      // page's state has not taken them yet.
+      const statusSet: Record<string, unknown> = {}
+      const put = (key: string, value: unknown): void => {
+        statusSet[key] = value
+        setStateValue(key, value)
+      }
+      const afterWrite = (extra: Record<string, unknown>): Record<string, unknown> => {
+        const data = expressionDataRef.current
+        return { ...data, state: { ...((data['state'] as Record<string, unknown> | undefined) ?? {}), ...statusSet }, ...extra }
+      }
+      if (sk?.loading) put(sk.loading, true)
+      if (sk?.progress) put(sk.progress, 0)
+      if (sk?.success) put(sk.success, false)
+      if (sk?.error) put(sk.error, false)
+      if (sk?.reason) put(sk.reason, '')
+      if (sk?.fields) put(sk.fields, [])
+      if (sk?.detail) put(sk.detail, '')
       // A declared id is used only as the request will use it (recordIdText):
       // one that is blank, `.`, `..` or unresolved is no id, and is refused below.
       const named = recordIdText(action.id) ?? undefined
@@ -2023,29 +2035,29 @@ function DataBoundInner({
         ...(action.method ? { method: action.method } : {}),
         // Forwarded on the same condition the gate above checks: a path the action declares.
         ...(declaresPath ? { path: String(action.path) } : {}),
-        ...(sk?.progress ? { onProgress: (fraction: number) => setStateValue(sk.progress as string, Math.round(fraction * 100)) } : {}),
+        ...(sk?.progress ? { onProgress: (fraction: number) => put(sk.progress as string, Math.round(fraction * 100)) } : {}),
       })
-      if (sk?.loading) setStateValue(sk.loading, false)
-      if (sk?.progress && !result.success) setStateValue(sk.progress, 0)
+      if (sk?.loading) put(sk.loading, false)
+      if (sk?.progress && !result.success) put(sk.progress, 0)
       if (result.success) {
-        if (sk?.success) setStateValue(sk.success, true)
+        if (sk?.success) put(sk.success, true)
         await fetchAllSources()
         // `result` is the record the write returned, with its id. What the
         // click already read stays as it was read (resolveAfterWrite).
         const written = { ...(result.data ?? {}), id: result.id }
         const onSuccess = resolveAfterWrite(
           (action.onSuccess ?? []).filter((next) => next.type !== 'write' && !isAuthAction(next)),
-          { ...expressionDataRef.current, result: written },
+          afterWrite({ result: written }),
           resolveOptionsRef.current
         )
         for (const next of onSuccess) dispatchRef.current?.(next)
         return { ok: true, record: written }
       }
-      if (sk?.error) setStateValue(sk.error, true)
-      if (sk?.reason) setStateValue(sk.reason, writeFailureReason(result.error))
-      if (sk?.fields) setStateValue(sk.fields, writeFailureFields(result.error))
+      if (sk?.error) put(sk.error, true)
+      if (sk?.reason) put(sk.reason, writeFailureReason(result.error))
+      if (sk?.fields) put(sk.fields, writeFailureFields(result.error))
       const detail = writeFailureDetail(result.error)
-      if (sk?.detail) setStateValue(sk.detail, detail)
+      if (sk?.detail) put(sk.detail, detail)
       console.warn(`[surface] write to "${action.sourceId}" failed: ${detail}`)
       // A write that fails must never be silent: tell the host page, which shows one notice with "retry" (the page's own status keys still drive any form).
       if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
@@ -2054,9 +2066,15 @@ function DataBoundInner({
         )
       }
       // `onError`, the mirror of `onSuccess`: page actions run in order once
-      // the write has failed, after its status keys are written. No `write`
-      // or `auth:*` among them; read with the rest of the action, at the click.
-      for (const next of (action.onError ?? []).filter((n) => n.type !== 'write' && !isAuthAction(n))) dispatchRef.current?.(next)
+      // the write has failed, after its status keys are written, and a string
+      // that reads `state` is read then (`{{state.reason}}` is this failure's).
+      // No `write` or `auth:*` among them.
+      const onError = resolveAfterWrite(
+        (action.onError ?? []).filter((n) => n.type !== 'write' && !isAuthAction(n)),
+        afterWrite({}),
+        resolveOptionsRef.current
+      )
+      for (const next of onError) dispatchRef.current?.(next)
       return { ok: false, reason: writeFailureReason(result.error), fields: writeFailureFields(result.error), detail }
     },
     [writeRecord, setStateValue, fetchAllSources, heldRecordId, readsOneRecordSource]
@@ -2118,7 +2136,12 @@ function DataBoundInner({
         if (action.resultKey) setStateValue(action.resultKey, result)
         const onSuccess = resolveAfterWrite(
           (action.onSuccess ?? []).filter((next) => next.type !== 'write' && next.type !== 'capability' && !isAuthAction(next)),
-          { ...expressionDataRef.current, result },
+          {
+            ...expressionDataRef.current,
+            // Its resultKey is set: read as set, though the state has not taken it yet.
+            ...(action.resultKey ? { state: { ...((expressionDataRef.current['state'] as Record<string, unknown> | undefined) ?? {}), [action.resultKey]: result } } : {}),
+            result,
+          },
           resolveOptionsRef.current
         )
         for (const next of onSuccess) dispatchRef.current?.(next)
