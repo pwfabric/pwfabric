@@ -24,7 +24,7 @@ import { SurfaceRenderer } from './renderer.js'
 import { executeSurfaceAction, runActionsInOrder } from './action-executor.js'
 import { capabilityAction, hasCapability } from '../capability-modules.js'
 import { isNamespacedEvent, warnLegacyEvent } from './event-names.js'
-import { boundFromOf, literalPropsOf, resolveBlockExpressions, rowScopeOf, stateSeedsOf, type RowScope } from './resolve-expressions.js'
+import { booleanPropsOf, boundFromOf, literalPropsOf, resolveBlockExpressions, rowScopeOf, stateSeedsOf, type RowScope } from './resolve-expressions.js'
 import { useDynamicBlocks } from './dynamic-artifact-context.js'
 import { readableUrl, urlSchemeOf, type LinkHref } from './links.js'
 import { endpointMissingPathValue, resolveEndpoint, withAggregateFilter } from './endpoint.js'
@@ -2198,6 +2198,7 @@ function DataBoundInner({
   const { blocks: descriptors } = useDynamicBlocks()
   const literalProps = React.useMemo(() => literalPropsOf(descriptors.values()), [descriptors])
   const boundFrom = React.useMemo(() => boundFromOf(descriptors.values()), [descriptors])
+  const booleanProps = React.useMemo(() => booleanPropsOf(descriptors.values()), [descriptors])
   const stateSeeds = React.useMemo(() => stateSeedsOf(descriptors.values()), [descriptors])
 
   // Resolve expressions in blocks
@@ -2206,11 +2207,12 @@ function DataBoundInner({
       resolveBlockExpressions(blocks as Block[], expressionData, wordHelpers, {
         literalProps,
         boundFrom,
+        booleanProps,
         stateSeeds,
         ...(linkHref ? { linkHref } : {}),
         ...(locale ? { locale } : {}),
       }),
-    [blocks, expressionData, linkHref, literalProps, boundFrom, stateSeeds, locale, wordHelpers]
+    [blocks, expressionData, linkHref, literalProps, boundFrom, booleanProps, stateSeeds, locale, wordHelpers]
   )
 
   // Shared action dispatcher. `values` are the fields of the form whose

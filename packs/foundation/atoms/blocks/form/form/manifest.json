@@ -136,7 +136,7 @@
             "boolean",
             "string"
           ],
-          "description": "Whether the form renders its own submit button. Bind it for a multi-step flow: wrap EVERY step in this one form and show the submit only on the last step, e.g. {{state.step == 3}}. Unset = shown."
+          "description": "Whether the form renders its own submit button. Bind it for a multi-step flow: wrap EVERY step in this one form and show the submit only on the last step, e.g. {{state.step == 3}}. Unset = shown. While a source it reads has not answered, it is false: no button is drawn until the answer (as a visibleWhen reading it draws nothing)."
         },
         "bindable": true
       },

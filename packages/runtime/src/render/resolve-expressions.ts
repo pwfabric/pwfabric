@@ -30,6 +30,8 @@ type ResolveContext = ExpressionContext & {
   readonly linkHref?: LinkHref
   readonly literalProps?: LiteralProps
   readonly boundFrom?: BoundFrom
+  /** Boolean props: one that reads an unanswered source is `false`, as a `visibleWhen` is. */
+  readonly booleanProps?: BooleanProps
   readonly stateSeeds?: ReadonlySet<string>
   /** Inside a `repeat`: the innermost row and its index (see rowScopeOf). */
   readonly row?: RowScope
@@ -109,6 +111,24 @@ export function boundFromOf(descriptors: Iterable<DynamicBlockDescriptor>): Map<
   for (const d of descriptors) {
     const props = (d.definition.props ?? []).filter((p) => Array.isArray(p.bindableFrom))
     if (props.length > 0) out.set(d.blockType, new Map(props.map((p) => [p.name, p.bindableFrom as readonly string[]])))
+  }
+  return out
+}
+
+/** Block type → its props whose value is a boolean (manifest `type` or `jsonSchema.type`). */
+export type BooleanProps = ReadonlyMap<string, ReadonlySet<string>>
+
+/** The boolean props of each block type, read from the descriptors (see BooleanProps). */
+export function booleanPropsOf(descriptors: Iterable<DynamicBlockDescriptor>): Map<string, ReadonlySet<string>> {
+  const out = new Map<string, ReadonlySet<string>>()
+  for (const d of descriptors) {
+    const names = new Set<string>()
+    for (const p of d.definition.props ?? []) {
+      const t = (p as { jsonSchema?: { type?: unknown } }).jsonSchema?.type
+      const types = Array.isArray(t) ? t : [t]
+      if (p.type === 'boolean' || types.includes('boolean')) names.add(p.name)
+    }
+    if (names.size > 0) out.set(d.blockType, names)
   }
   return out
 }
@@ -378,13 +398,14 @@ export function resolveBlockExpressions(
   blocks: readonly Block[],
   data: Record<string, unknown>,
   helpers?: Record<string, (...args: unknown[]) => unknown>,
-  options: { readonly linkHref?: LinkHref; readonly literalProps?: LiteralProps; readonly boundFrom?: BoundFrom; readonly stateSeeds?: ReadonlySet<string>; readonly locale?: string } = {}
+  options: { readonly linkHref?: LinkHref; readonly literalProps?: LiteralProps; readonly boundFrom?: BoundFrom; readonly booleanProps?: BooleanProps; readonly stateSeeds?: ReadonlySet<string>; readonly locale?: string } = {}
 ): Block[] {
   const context: ResolveContext = {
     ...createExpressionContext(data, helpers, options.locale),
     ...(options.linkHref ? { linkHref: options.linkHref } : {}),
     ...(options.literalProps && options.literalProps.size > 0 ? { literalProps: options.literalProps } : {}),
     ...(options.boundFrom && options.boundFrom.size > 0 ? { boundFrom: options.boundFrom } : {}),
+    ...(options.booleanProps && options.booleanProps.size > 0 ? { booleanProps: options.booleanProps } : {}),
     ...(options.stateSeeds && options.stateSeeds.size > 0 ? { stateSeeds: options.stateSeeds } : {}),
   }
   const pending = pendingSourcesOf(data)
@@ -762,7 +783,7 @@ export function rowScopeOf(block: Block | undefined): RowScope | undefined {
  * `{{state.x}}` must show those braces, not the value.
  */
 function resolveProps(block: Block, given: Record<string, unknown>, context: ResolveContext): Record<string, unknown> {
-  const resolved = resolveAuthorProps(block, given, context)
+  const resolved = withUnansweredFalse(block, given, resolveAuthorProps(block, given, context), context)
   // A control with only `stateKey` shows what state already holds (a select's
   // choice seeded from the address): its `defaultValue` is the key's value,
   // an own key of state only, when the author wrote neither value nor default.
@@ -771,6 +792,35 @@ function resolveProps(block: Block, given: Record<string, unknown>, context: Res
   const seeded = stateSeedOf(block, given, context)
   return seeded !== undefined ? { ...resolved, defaultValue: seeded } : resolved
 }
+
+/**
+ * A BOOLEAN PROP THAT READS A SOURCE WITH NO ANSWER YET is `false`, as a
+ * `visibleWhen` reading it is. It resolved to nothing, so the block's default
+ * applied: a form's `showSubmit: "{{rows.length > 0}}"` drew the button during
+ * the first load while the same expression in `visibleWhen` hid its block.
+ * A prop that LOCKS (`disabledWhen`, `readOnly`, `submittingWhen`) is `true`
+ * instead: while the answer is out, the control stays locked, never open.
+ */
+function withUnansweredFalse(block: Block, given: Record<string, unknown>, resolved: Record<string, unknown>, context: ResolveContext): Record<string, unknown> {
+  const booleans = context.booleanProps?.get(block.type)
+  const blank = context.blank
+  if (!booleans || !blank || blank.size === 0) return resolved
+  let out = resolved
+  for (const key of booleans) {
+    const written = given[key]
+    if (typeof written !== 'string' || !written.includes('{{')) continue
+    const seen = new Set<string>()
+    const { blank: _blank, ...plain } = context
+    resolveString(written, { ...plain, onRead: (name) => seen.add(name) })
+    if (![...seen].some((name) => blank.has(name))) continue
+    if (out === resolved) out = { ...resolved }
+    out[key] = LOCKING_PROP.test(key)
+  }
+  return out
+}
+
+/** A boolean prop that locks (`disabled…`, `readOnly…`, `locked…`, `submittingWhen`): unanswered, it locks. */
+const LOCKING_PROP = /^(?:disabled|readOnly|readonly|locked|submitting)/
 
 /** The value a stateKey seeds (see resolveProps), or undefined: a copy, so nothing of it is resolved or shared. */
 function stateSeedOf(block: Block, given: Record<string, unknown>, context: ResolveContext): unknown {
