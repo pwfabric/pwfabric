@@ -67,8 +67,10 @@ export function documentLinks(html: string): string[] {
 const EXTERNAL = /^(?:[a-z][a-z0-9+.-]*:|\/\/)/i
 
 /** The links of every page document that name nothing the build serves. */
-export function brokenLinks(out: BuiltOutput, origin?: string): { checked: number; broken: BrokenLink[] } {
+export function brokenLinks(out: BuiltOutput, origin?: string): { checked: number; broken: BrokenLink[]; fromServer: BrokenLink[] } {
   const broken: BrokenLink[] = []
+  /** Files with an extension the build does not hold: the app's server must answer them (5.3). Not a failure. */
+  const fromServer: BrokenLink[] = []
   let checked = 0
   const routes = new Set(out.addresses.map((a) => a.replace(/\/+$/, '')))
   // The entry's key opens the entry in every locale (`#/menu`, `#/de/menu`).
@@ -109,12 +111,16 @@ export function brokenLinks(out: BuiltOutput, origin?: string): { checked: numbe
       if (served.file) continue
       if (served.redirectedTo && /^https?:\/\//i.test(served.redirectedTo)) continue
       // A FILE THE APP'S SERVER ANSWERS (`/feed.xml`, 5.3): a path with a file
-      // extension that names no page is no page link; the build has no say in it.
-      if (/\.[A-Za-z0-9]{1,8}$/.test(rel.split('/').pop() ?? '') && !served.redirectedTo) continue
+      // extension that names no page and that the build does not hold is
+      // listed apart — it must come from the server — and is no failure.
+      if (/\.[A-Za-z0-9]{1,8}$/.test(rel.split('/').pop() ?? '') && !served.redirectedTo) {
+        fromServer.push({ document: doc, link: raw, why: 'not in the build: the app\'s server must answer it' })
+        continue
+      }
       broken.push({ document: doc, link: raw, why: served.redirectedTo ? `redirects to ${served.redirectedTo}, which the build does not serve` : 'the build serves nothing there' })
     }
   }
-  return { checked, broken }
+  return { checked, broken, fromServer }
 }
 
 export interface DocumentWeight {
@@ -394,6 +400,10 @@ export async function runCheck(args: ParsedArgs, io: CommandIO, deps: CheckDeps 
     const r = report['links'] as ReturnType<typeof brokenLinks>
     io.out(`links: ${r.checked} checked, ${r.broken.length} broken`)
     for (const b of r.broken) io.err(`  BROKEN ${b.document}: ${b.link} — ${b.why}`)
+    if (r.fromServer.length > 0) {
+      io.out(`links not in the build, must come from the server: ${r.fromServer.length}`)
+      for (const b of r.fromServer) io.out(`  SERVER ${b.document}: ${b.link}`)
+    }
   }
   if (weight) {
     io.out(`weight (budget ${budget} KB gzipped per page):`)
