@@ -402,6 +402,15 @@ export interface DataBoundSurface {
 export interface DataBoundSurfaceRendererProps extends Omit<SurfaceRendererProps, 'surface'> {
   /** Surface definition with optional dataSources and state */
   readonly surface: DataBoundSurface
+  /**
+   * The instant (ms) `today()` and `now()` read, instead of the visitor's
+   * clock: a frame drawn at build time is hydrated with the build's clock,
+   * so every value derived from it matches the HTML, and the update after
+   * hydration (without it) brings the visitor's day. React never rewrites
+   * an attribute that differed at hydration: a `max: "{{today()}}"` stayed
+   * the build day.
+   */
+  readonly clock?: number
   /** Stored behaviors to execute when their trigger event fires on the bus */
   readonly behaviors?: readonly RuntimeBehavior[]
   /**

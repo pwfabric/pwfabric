@@ -59,6 +59,14 @@ export const STATIC_LAYOUT_ID = 'pw-static-layout'
 export const STATIC_PAGE_ATTR = 'data-pw-static'
 
 /**
+ * The clock a first frame is drawn and hydrated with: none (`0`), so
+ * `today()` and `now()` are empty in it. A frame drawn with the build's day
+ * kept it: React never rewrites an attribute that differed at hydration, so
+ * a date field's `max: "{{today()}}"` stayed the build day.
+ */
+export const FIRST_FRAME_CLOCK = 0
+
+/**
  * The attribute on `<html>` naming the page the document shows (pwapp-format
  * §2): the theme stylesheet grounds a page that wears its own theme under
  * `:root[data-pw-page="<key>"]`. The shell's page-hints script sets it before

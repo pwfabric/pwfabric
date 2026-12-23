@@ -43,6 +43,7 @@ import {
   PAGE_ATTR,
   STATIC_LAYOUT_ID,
   STATIC_PAGE_ATTR,
+  FIRST_FRAME_CLOCK,
   STATIC_VIEWPORT,
   fetchSharedStyles,
   fillSharedStyles,
@@ -1485,6 +1486,10 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     // is the session cache, which carries yesterday's rows — the hydrating render
     // must match the HTML the build wrote.
     const { dataCache: _cache, address: _addr, ...rest } = options
+    // THE FRAME'S CLOCK (none: FIRST_FRAME_CLOCK) while it is hydrated, so
+    // what reads `today()` matches its HTML; the update after hydration,
+    // without it, brings the visitor's day.
+    ;(rest as Record<string, unknown>)['clock'] = FIRST_FRAME_CLOCK
     // The build wrote each locale's address alone; the query and the fragment come with the update.
     if (rest['alternates'] !== undefined) rest['alternates'] = alternatesOf(key, key === project.notFoundSurfaceId, '')
     const handle: Promise<unknown> = Promise.resolve(

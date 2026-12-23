@@ -58,6 +58,7 @@ import { entityKeyFor } from '../entity/entity-key.js'
 import { isFileDownloader, safeFileName, saveBlob } from '../connectors/file-download.js'
 import { aggregateThrough } from '../entity/aggregate.js'
 import { SurfaceDataContext, SurfaceLinkHrefContext } from './surface-data-context.js'
+import { clockHelpers } from '../binding/expression.js'
 import { createSourceWriter } from './source-writer.js'
 import { resolveAfterWrite, resolveValueIn } from './resolve-expressions.js'
 import { writeFailureDetail, writeFailureFields, writeFailureReason } from '../forms/form-write-target.js'
@@ -1907,7 +1908,12 @@ function DataBoundInner({
 
   // The app's words, read by `{{t('…')}}` (expressions §6), in the locale drawn.
   const appWords = useAppMessages()
-  const wordHelpers = React.useMemo(() => messageHelpers(appWords, locale), [appWords, locale])
+  const clock = (rendererProps as { clock?: unknown }).clock
+  const fixedClock = typeof clock === 'number' && Number.isFinite(clock) ? clock : undefined
+  const wordHelpers = React.useMemo(
+    () => ({ ...messageHelpers(appWords, locale), ...(fixedClock !== undefined ? clockHelpers(fixedClock) : {}) }),
+    [appWords, locale, fixedClock]
+  )
   // How an action is resolved on this page, read when a write has finished.
   const resolveOptionsRef = React.useRef<Parameters<typeof resolveAfterWrite>[2]>({})
   resolveOptionsRef.current = { ...(linkHref ? { linkHref } : {}), ...(locale ? { locale } : {}), helpers: wordHelpers }

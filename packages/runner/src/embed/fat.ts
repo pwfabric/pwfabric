@@ -103,6 +103,8 @@ export interface RenderFatOptions {
   /** The visitor's colour scheme (appearance §4.1): `context.colorScheme` / `setColorScheme` of every block. */
   readonly colorScheme?: ColorSchemeStore
   /** The page this surface is: a change between renders of one mount resets the page's state, the blocks that stay stay mounted. */
+  /** The instant (ms) `today()` and `now()` read instead of the visitor's clock: the build's, while its frame is hydrated. */
+  readonly clock?: number
   readonly pageKey?: string
   /** The app's words (`plan.json` `messages`) the blocks' own words read first. */
   readonly messages?: AppMessages
@@ -245,6 +247,7 @@ export function fatCoreOptions(opts: RenderFatOptions): RenderCoreOptions {
     ...(opts.consent !== undefined ? { consent: opts.consent } : {}),
     ...(opts.colorScheme !== undefined ? { colorScheme: opts.colorScheme } : {}),
     ...(opts.pageKey !== undefined ? { pageKey: opts.pageKey } : {}),
+    ...(opts.clock !== undefined ? { clock: opts.clock } : {}),
     ...(opts.messages !== undefined ? { messages: opts.messages } : {}),
     ...(opts.address !== undefined ? { address: opts.address } : {}),
     ...(opts.session !== undefined ? { session: opts.session } : {}),

@@ -19,6 +19,7 @@
 - `pwf validate` warns of a `{{…}}` in a `static` source's `staticData` (`STATIC_DATA_EXPRESSION`): the data is bound as written, never resolved (data-protocol §2), so a `{{t('…')}}` there showed as written.
 - A base font size in `rem` (`typography.baseFontSize: "1.125rem"`) is applied once: it was set on both `html` and `body`, so the body measured it against the html size (20.25px for 18px).
 - The development account's e-mail is `dev@example.test` (a reserved test domain), which an `email` field accepts: `dev@localhost` was refused, so a rule matching the caller's e-mail could not be tried in `pwf dev`.
+- The build paints each first frame with no clock (`today()` and `now()` empty), so its hydration matches and the visitor's day follows (see runner).
 
 ## 5.2.0
 

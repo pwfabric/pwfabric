@@ -1228,6 +1228,35 @@ function searchList(list: unknown, text: unknown, ...fields: unknown[]): unknown
 /**
  * Default helper functions for expressions
  */
+/** `today()` at the instant `at` (ms), in the local time zone. */
+function todayAt(at: number, offsetDays?: unknown): string {
+  const d = new Date(at)
+  const shift = Number(offsetDays ?? 0)
+  if (Number.isFinite(shift) && shift !== 0) d.setDate(d.getDate() + Math.trunc(shift))
+  const mm = String(d.getMonth() + 1).padStart(2, '0')
+  const dd = String(d.getDate()).padStart(2, '0')
+  return `${d.getFullYear()}-${mm}-${dd}`
+}
+
+/** `now()` at the instant `at` (ms), in the local time zone. */
+function nowAt(at: number, offsetMinutes?: unknown): string {
+  const d = new Date(at)
+  const shift = Number(offsetMinutes ?? 0)
+  if (Number.isFinite(shift) && shift !== 0) d.setMinutes(d.getMinutes() + Math.trunc(shift))
+  const two = (n: number): string => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`
+}
+
+/**
+ * `today()` and `now()` read at a fixed instant: the clock a page is drawn
+ * with when it must match a frame drawn then (hydrating the build's HTML).
+ */
+export function clockHelpers(at: number): Record<string, (...args: unknown[]) => unknown> {
+  // `0`: no clock (a build's first frame): both are empty.
+  if (at === 0) return { today: () => '', now: () => '' }
+  return { today: (o?: unknown) => todayAt(at, o), now: (o?: unknown) => nowAt(at, o) }
+}
+
 export const DEFAULT_BINDING_HELPERS: Record<string, (...args: unknown[]) => unknown> = {
   // String helpers
   upper: (s: unknown) => String(s).toUpperCase(),
@@ -1430,14 +1459,7 @@ export const DEFAULT_BINDING_HELPERS: Record<string, (...args: unknown[]) => unk
    * The optional argument shifts by whole days. Before this an "upcoming"
    * filter had nothing to compare against and a page hard-coded a date.
    */
-  today: (offsetDays?: unknown) => {
-    const d = new Date()
-    const shift = Number(offsetDays ?? 0)
-    if (Number.isFinite(shift) && shift !== 0) d.setDate(d.getDate() + Math.trunc(shift))
-    const mm = String(d.getMonth() + 1).padStart(2, '0')
-    const dd = String(d.getDate()).padStart(2, '0')
-    return `${d.getFullYear()}-${mm}-${dd}`
-  },
+  today: (offsetDays?: unknown) => todayAt(Date.now(), offsetDays),
   /**
    * The visitor's local date and time to the minute, as `YYYY-MM-DDTHH:mm`:
    * the form a `datetime-local` field stores, so it compares as text with a
@@ -1445,13 +1467,7 @@ export const DEFAULT_BINDING_HELPERS: Record<string, (...args: unknown[]) => unk
    * now())` keeps the times of today still ahead). The optional argument
    * shifts by whole minutes. `today()` gives the date only.
    */
-  now: (offsetMinutes?: unknown) => {
-    const d = new Date()
-    const shift = Number(offsetMinutes ?? 0)
-    if (Number.isFinite(shift) && shift !== 0) d.setMinutes(d.getMinutes() + Math.trunc(shift))
-    const two = (n: number): string => String(n).padStart(2, '0')
-    return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`
-  },
+  now: (offsetMinutes?: unknown) => nowAt(Date.now(), offsetMinutes),
   ...CALENDAR_HELPERS,
   ...localeHelpers(undefined),
   percent: (v: unknown, decimals?: unknown) => {
