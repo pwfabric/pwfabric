@@ -1297,3 +1297,30 @@ describe('a page that cannot be had after a link (no connection, 5.3)', () => {
     history.replaceState(null, '', '/')
   })
 })
+
+describe('the canonical address and description of a record page (5.3)', () => {
+  it('keeps the record key in the canonical; a query it does not read is dropped', async () => {
+    const { canonicalQueryKeys } = await import('./helpers.js')
+    const receipt = { title: '{{story.title}} · {{state.lang}}', capabilities: [{ capability: 'platform/persistence', config: { dataSources: [{ id: 'story', kind: 'entity', entityType: 'Story', recordId: '{{state.s}}' }] } }] }
+    expect(canonicalQueryKeys(receipt as never)).toEqual(['lang', 's'])
+  })
+  it("the first page keeps what the owner's server wrote; an in-app page change sets them", async () => {
+    const { createRouter } = await import('./router.js')
+    history.replaceState(null, '', '/')
+    document.head.innerHTML = '<link rel="canonical" href="https://news.example/story/?s=a"><meta name="description" content="From the server">'
+    const files = baseFiles()
+    ;(files['project.json'] as Record<string, unknown>)['description'] = 'The app'
+    await boot(files, { page: { document }, address: (ctx: { pages: readonly string[]; entry: string }) => createRouter('path', ctx.pages, ctx.entry, { basePath: '/' }) } as never)
+    await vi.waitFor(() => expect(draws.length).toBe(1))
+    expect(document.head.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe('https://news.example/story/?s=a')
+    expect(document.head.querySelector('meta[name="description"]')?.getAttribute('content')).toBe('From the server')
+    const a = document.createElement('a')
+    a.href = '/news/'
+    target().appendChild(a)
+    a.click()
+    await vi.waitFor(() => expect(draws.length).toBe(2))
+    expect(document.head.querySelector('meta[name="description"]')?.getAttribute('content')).toBe('The app')
+    history.replaceState(null, '', '/')
+    document.head.innerHTML = ''
+  })
+})

@@ -36,7 +36,7 @@ import type { AddressAdapter } from './address-adapters.js'
 import { appSessionOwner, browserSessionState, sessionStateKey, tokenDigest } from './session-state.js'
 import { loadRenderer } from './renderer.js'
 import { applyCanonical, applyDescription, applyNoindex, canonicalOf } from './description.js'
-import { type ToHref, composeTitle, doorHeaders, queryStateSeed, receiptFilesOf, rewriteHrefs, seedStateFromQuery } from './helpers.js'
+import { type ToHref, canonicalQueryKeys, composeTitle, doorHeaders, queryStateSeed, receiptFilesOf, rewriteHrefs, seedStateFromQuery } from './helpers.js'
 import {
   FIRST_FRAME_SESSION_UNKNOWN,
   FIRST_FRAME_USER,
@@ -114,6 +114,15 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
   /** Present only when this app owns the page (`runApp`): the document it may write. */
   const page = opts.page
   const doc = page?.document
+  // WHAT THE OWNER'S SERVER WROTE INTO THE DOCUMENT (a canonical per story, a
+  // description) stays on the first page of a load; only an in-app page
+  // change sets them (5.3). Without an origin the first page removed the
+  // server's canonical and replaced its description.
+  const serverHead = {
+    canonical: doc?.head.querySelector('link[rel="canonical"]') != null,
+    description: doc?.head.querySelector('meta[name="description"]') != null,
+  }
+  let firstDraw = true
   const rendererUrl = opts.renderer
   const instanceId = nextInstanceId()
   const cleanups = new ResourceScope()
@@ -1213,6 +1222,8 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     const address = pageAddress(seq, key, receipt, notFoundPage)
     const session = bridge?.session
 
+    // This draw is the load's first page (serverHead); every later one is an in-app change.
+    const firstOfLoad = firstDraw
     // A PER-RECORD TITLE (`{{dish.0.name}}`) is known only once its record
     // has loaded: until then the tab shows the app's title, and the renderer
     // reports the resolved page title through `onTitle` (receipt §1).
@@ -1225,11 +1236,23 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     // The description the same way: a template is never shown, the app's
     // stands in until the renderer reports it resolved (`onDescription`).
     const descriptionTemplate = typeof receipt.description === 'string' ? receipt.description : undefined
-    if (doc) applyDescription(doc, descriptionTemplate, project.description)
+    if (doc && !(firstOfLoad && serverHead.description)) applyDescription(doc, descriptionTemplate, project.description)
     // The page's own address on the app's public origin, under path routing:
     // the not-found page has none. Under hash routing every page is the one
     // document the build wrote, and keeps its canonical address.
-    if (doc && router.mode === 'path') applyCanonical(doc, notFoundPage ? undefined : canonicalOf(project.origin, router.toHref(key)))
+    // The record's own query keys ride along (5.3; canonicalQueryKeys), and on
+    // the FIRST page of a load a canonical the owner's server wrote stays: only
+    // an in-app page change sets it.
+    if (doc && router.mode === 'path' && !(firstOfLoad && serverHead.canonical)) {
+      const params = new URLSearchParams(router.query())
+      const kept = new URLSearchParams()
+      for (const k of canonicalQueryKeys(receipt)) {
+        const v = params.get(k)
+        if (v !== null && v !== '') kept.set(k, v)
+      }
+      const query = kept.toString()
+      applyCanonical(doc, notFoundPage ? undefined : canonicalOf(project.origin, router.toHref(key) + (query ? `?${query}` : '')))
+    }
     // Out of the index as its built document is: a receipt's `noindex: true`, and the not-found page.
     if (doc) applyNoindex(doc, notFoundPage || receipt.noindex === true)
 
@@ -1356,7 +1379,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
       },
       onDescription: (resolved: string | undefined) => {
         if (!onScreen(seq)) return
-        if (doc) applyDescription(doc, resolved ?? descriptionTemplate, project.description)
+        if (doc && !(firstOfLoad && serverHead.description)) applyDescription(doc, resolved ?? descriptionTemplate, project.description)
       },
       // The page's address: its `urlState` and a split shell's selection live
       // in the route's query, and a record source that finds nothing reports
@@ -1456,6 +1479,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     // in-page link even once the router resolved it.
     router.applyScroll()
     // Arrived by navigation: focus to the new page, its title said.
+    firstDraw = false
     arrived(seq)
   }
 

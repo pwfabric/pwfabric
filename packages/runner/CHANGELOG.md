@@ -21,6 +21,7 @@
 - The account control asks for the word `account.profile` only when the app declares a profile page (`account.profileHref`), as `pwf validate` asks for it: an app without one logged `the app sets no message "account.profile"`. Exported: `writeOnlySourceIds` (the runtime's rule), for the CLI.
 - The page is assembled into its layout with its key (`pageKey`), so its blocks mount fresh on a page change.
 - A page a link asked for that cannot be had (no connection: its receipt or a module did not load) is gone to by a document load: the address had moved under the old page with no word, and the same link did nothing once back online.
+- A record page's canonical address keeps the query keys its `recordId` and its title read (sorted), and drops the others: every `/story/?s=a` named `/story/`. On the first page of a load a canonical link or description the owner's server wrote stays; only an in-app page change sets them (without an `origin` the server's canonical was removed).
 
 ## 5.2.0
 

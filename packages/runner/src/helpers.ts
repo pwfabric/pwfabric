@@ -676,3 +676,22 @@ export function jwtPartJson(part: string): unknown {
   const binary = atob(part.replace(/-/g, '+').replace(/_/g, '/'))
   return JSON.parse(new TextDecoder('utf-8').decode(Uint8Array.from(binary, (c) => c.charCodeAt(0))))
 }
+
+/**
+ * The query keys a record page's canonical address keeps (5.3): the state
+ * keys its sources read one record by (`recordId: "{{state.s}}"`) and those
+ * its title reads (`{{state.s}}` in `title`), sorted. Every `/story/?s=a`
+ * named `/story/` before; another key (`utm_source`) still does not count.
+ */
+export function canonicalQueryKeys(receipt: SurfaceReceipt): string[] {
+  const keys = new Set<string>()
+  const read = (text: unknown): void => {
+    if (typeof text !== 'string') return
+    for (const m of text.matchAll(/\{\{[^}]*?\bstate\.([A-Za-z_$][\w$]*)/g)) keys.add(m[1] as string)
+  }
+  for (const source of (persistenceConfigOf(receipt)?.dataSources as unknown[] | undefined) ?? []) {
+    if (source !== null && typeof source === 'object') read((source as { recordId?: unknown }).recordId)
+  }
+  read((receipt as { title?: unknown }).title)
+  return [...keys].sort()
+}
