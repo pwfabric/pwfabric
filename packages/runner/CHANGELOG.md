@@ -15,6 +15,7 @@
 - **Security:** the keys `seedStateFromQuery` and `seedStateFromSession` put into `initialState` are named in the persistence config's `visitorState`, so the renderer reads their text as a value, never as an expression.
 - `staticBlocks` never evaluates a host block module before the runtime exists: `warm` waits for `prepare` until then. Evaluated early, a module that needs what the renderer seeds failed, the browser kept that failure for every later import, and the renderer fell back to fetching `static:<type>` (a page drew nothing).
 - A link to the same page with another query that changes what the page reads (`/book?what=checkup`) draws the page anew as before (another step, another record: its blocks start from the seeds), and now arrives like a page: focus goes to its heading and its title is said. It fell to `<body>` with the link pressed.
+- Back to a page puts it where it was left: the entry being left keeps its scroll (`history.state.pwScrollY`), and after `popstate` it is put back once the page is long enough (tried again as the page fills in, until reached, the reader scrolls, or 3 s). Back from a record put the reader at the top of the list. The runner sets `history.scrollRestoration` to `manual`.
 
 ## 5.2.0
 

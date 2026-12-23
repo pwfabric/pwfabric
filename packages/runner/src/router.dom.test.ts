@@ -933,3 +933,33 @@ it('checking interaction availability does not consume a hash change and stop de
   window.dispatchEvent(new HashChangeEvent('hashchange'))
   expect(changed).toHaveBeenCalledTimes(1)
 })
+
+describe('Back puts the page where it was left (5.3)', () => {
+  it('path mode: the scroll of the entry left is kept, and put back on popstate', async () => {
+    history.replaceState(null, '', '/people/')
+    let y = 0
+    Object.defineProperty(window, 'scrollY', { configurable: true, get: () => y })
+    scrollTo.mockImplementation((_x: number, to: number) => {
+      y = to
+    })
+    const router = createRouter('path', PAGES, 'home', { basePath: '/' })
+    const changes: (RouteChange | undefined)[] = []
+    router.start((c) => changes.push(c))
+    y = 1200
+    const a = document.createElement('a')
+    a.href = '/product/'
+    document.body.appendChild(a)
+    a.click()
+    expect(location.pathname).toBe('/product/')
+    y = 0
+    history.back()
+    await vi.waitFor(() => expect(location.pathname).toBe('/people/'))
+    await vi.waitFor(() => expect(changes.length).toBeGreaterThanOrEqual(2))
+    router.applyScroll()
+    expect(y).toBe(1200)
+    // a page followed by a link still starts at the top (guard)
+    a.click()
+    router.applyScroll()
+    expect(y).toBe(0)
+  })
+})
