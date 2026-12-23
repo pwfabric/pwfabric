@@ -137,6 +137,7 @@ export const FINDING_LIST: Readonly<Record<FindingRange, readonly FindingEntry[]
     [3008, 'SOURCE_RECORD_ID_INVALID'],
     [3009, 'SOURCE_RECORD_ID_SUGGESTED'],
     [3010, 'STATIC_DATA_EXPRESSION'],
+    [3011, 'WRITE_VALUES_MISSING'],
     // The app's records
     [3101, 'ENTITY_INVALID'],
     [3102, 'ENTITY_UNDECLARED'],
@@ -221,7 +222,7 @@ export const FINDING_LIST: Readonly<Record<FindingRange, readonly FindingEntry[]
     [6109, 'FRAME_ORIGIN_UNKNOWN'],
     [6110, 'BLOCK_STYLE_EXPRESSION'],
     [6111, 'BLOCK_KEY_UNKNOWN'],
-    [6112, 'BLOCK_STYLE_USE_LAYOUT'],
+    [6112, 'BLOCK_STYLE_USE_LAYOUT', '5.3.0'],
     [6113, 'MAP_EXPRESSION_COMPUTED'],
     [6114, 'BLOCK_KEY_NOT_READ'],
     // A block's own files

@@ -12,6 +12,9 @@
  *    too), and a hidden `required` one stops the form out of sight.
  *  - SOURCE_CYCLE (error): sources whose queries read each other in a circle.
  *    Each waits for the other's rows, so none can be asked.
+ *  - WRITE_VALUES_MISSING (error): a `create` or `update` write with no
+ *    `values` outside a form's `onSubmitAction` (where it takes the submitted
+ *    fields): it would write an empty record, or change nothing and say saved.
  *  - ON_SUCCESS_NOT_RUN (warning): an `onSuccess` names an action that is
  *    never run there: a `write` or an `auth:*` action, and a `capability`
  *    action in a capability's own (data-protocol §1.2, §1.3, §4).
@@ -24,6 +27,7 @@ export const ENDPOINT_NAMES_SOURCE = 'ENDPOINT_NAMES_SOURCE'
 export const FORM_FIELD_DUPLICATE = 'FORM_FIELD_DUPLICATE'
 export const SOURCE_CYCLE = 'SOURCE_CYCLE'
 export const ON_SUCCESS_NOT_RUN = 'ON_SUCCESS_NOT_RUN'
+export const WRITE_VALUES_MISSING = 'WRITE_VALUES_MISSING'
 
 type Rec = Record<string, unknown>
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -132,6 +136,33 @@ export function checkSourceCycles(page: PageForData): PackIssue[] {
       }
     }
   }
+  return issues
+}
+
+/** WRITE_VALUES_MISSING for one drawn page (data-protocol §1.3). */
+export function checkWriteValues(page: PageForData): PackIssue[] {
+  const receipt = page.drawn
+  if (!isRec(receipt)) return []
+  const issues: PackIssue[] = []
+  const visit = (value: unknown, inForm: boolean): void => {
+    if (Array.isArray(value)) return value.forEach((v) => visit(v, inForm))
+    if (!isRec(value)) return
+    if (value['type'] === 'write' && (value['op'] === 'create' || value['op'] === 'update') && value['values'] === undefined && !inForm) {
+      issues.push({
+        severity: 'error',
+        code: WRITE_VALUES_MISSING,
+        path: page.path,
+        message: `the ${String(value['op'])} write to "${String(value['sourceId'] ?? '')}" has no values and is not a form's onSubmitAction, so it would ${value['op'] === 'create' ? 'post an empty record' : 'change nothing and report success'}. Write its values, or make it the onSubmitAction of the form that holds them`,
+      })
+    }
+    for (const [k, v] of Object.entries(value)) {
+      // A write named in an onSuccess / onError is not run (ON_SUCCESS_NOT_RUN says so).
+      if (value['type'] === 'write' && (k === 'onSuccess' || k === 'onError')) continue
+      visit(v, inForm || (k === 'onSubmitAction' && value['type'] !== 'write'))
+    }
+  }
+  visit(receipt['blocks'], false)
+  for (const config of configsOf(receipt, 'persistence')) visit(config['behaviors'], false)
   return issues
 }
 
@@ -254,7 +285,7 @@ export function checkPageData(pages: readonly PageForData[]): PackIssue[] {
   const seen = new Set<string>()
   const out: PackIssue[] = []
   for (const page of pages) {
-    for (const issue of [...checkEndpointExpressions(page), ...checkSourceCycles(page), ...checkFormFields(page), ...checkOnSuccess(page)]) {
+    for (const issue of [...checkEndpointExpressions(page), ...checkSourceCycles(page), ...checkFormFields(page), ...checkOnSuccess(page), ...checkWriteValues(page)]) {
       const key = `${issue.code}\n${issue.message}`
       if (seen.has(key)) continue
       seen.add(key)

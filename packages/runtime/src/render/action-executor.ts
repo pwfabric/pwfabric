@@ -30,7 +30,10 @@ export function executeSurfaceAction(e: ActionEffects, action: SurfaceAction, va
     case 'showBlock': e.setStateValue('__show:' + action.blockId,true); break
     case 'hideBlock': e.setStateValue('__show:' + action.blockId,false); break
     case 'navigate': e.navigate(action.url, action.target); break
-    case 'write': return e.runWrite(action)
+    // A FORM'S WRITE WITH NO `values` takes the fields submitted (5.3): a
+    // create posted `{}` (a 400) and an update sent `PATCH {}` (a 200 that
+    // changed nothing and showed "saved"). Written `values` win.
+    case 'write': return e.runWrite(action.values === undefined && values !== undefined && action.op !== 'delete' ? { ...action, values } : action)
     case 'download': return e.runDownload(action)
     case 'capability': return e.runCapability(action)
     case 'auth:signIn':
