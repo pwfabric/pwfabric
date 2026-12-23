@@ -458,9 +458,9 @@ export function surfaceThemeToCSS(
   if (border?.radiusFull) vars['--pw-border-radius-full'] = border.radiusFull
 
   // Typography tokens
-  if (typography?.fontFamily) vars['--pw-font-family'] = typography.fontFamily
-  if (typography?.headingFontFamily) vars['--pw-font-family-heading'] = typography.headingFontFamily
-  if (typography?.monoFontFamily) vars['--pw-font-family-mono'] = typography.monoFontFamily
+  if (typography?.fontFamily) vars['--pw-font-family'] = cssFontFamilyList(typography.fontFamily)
+  if (typography?.headingFontFamily) vars['--pw-font-family-heading'] = cssFontFamilyList(typography.headingFontFamily)
+  if (typography?.monoFontFamily) vars['--pw-font-family-mono'] = cssFontFamilyList(typography.monoFontFamily)
   if (typography?.baseFontSize) vars['--pw-font-size-base'] = typography.baseFontSize
   if (typography?.headingWeight) vars['--pw-font-weight-heading'] = typography.headingWeight
   if (typography?.headingLineHeight) vars['--pw-line-height-heading'] = typography.headingLineHeight
@@ -1269,4 +1269,47 @@ export function brandInk(
     }
   }
   return { ink: first, brand, darkened: 0, meets: false }
+}
+
+/** The generic families and keywords a font stack names bare. */
+const GENERIC_FAMILIES = new Set([
+  'serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'system-ui', 'ui-serif', 'ui-sans-serif', 'ui-monospace', 'ui-rounded',
+  'math', 'emoji', 'fangsong', '-apple-system', 'blinkmacsystemfont', 'inherit', 'initial', 'unset', 'revert',
+])
+
+/**
+ * A font stack as CSS reads it: each family name that is not a row of CSS
+ * identifiers is quoted. Unquoted, `Baloo 2, sans-serif` is no font-family
+ * (`2` is not an identifier), the browser drops the whole declaration, and
+ * the text falls back to another font — so `Source Sans 3` and `Exo 2` too.
+ * A quoted name, a generic family and a `var(…)` are kept as written.
+ */
+export function cssFontFamilyList(value: string): string {
+  if (/[(){};]/.test(value)) return value
+  const names: string[] = []
+  let current = ''
+  let quote: string | null = null
+  for (const ch of value) {
+    if (quote) {
+      current += ch
+      if (ch === quote) quote = null
+    } else if (ch === '"' || ch === "'") {
+      quote = ch
+      current += ch
+    } else if (ch === ',') {
+      names.push(current)
+      current = ''
+    } else current += ch
+  }
+  names.push(current)
+  const IDENT = /^-?(?:[A-Za-z_]|[^\x00-\x7f])[\w\-]*$/u
+  return names
+    .map((raw) => raw.trim())
+    .filter((name) => name !== '')
+    .map((name) => {
+      if (/^(["']).*\1$/s.test(name) || GENERIC_FAMILIES.has(name.toLowerCase())) return name
+      const words = name.split(/\s+/)
+      return words.every((w) => IDENT.test(w)) ? words.join(' ') : `"${name.replace(/["\\]/g, '\\$&')}"`
+    })
+    .join(', ')
 }

@@ -23,6 +23,7 @@
 - `pwf_describe_block` lists the words a block reads of the app (`definition.messages`) and when each is read, in its text and as `messages`: a placed block whose word the app had not set (a picture map's `ui.map.highlighted`) was found only by `pwf validate`.
 - `pwf validate` reports a redirect from an address the app serves (`PLAN_REDIRECT_INVALID`, PWF1306: the entry `/`, a page's address, the engine's folders), as `pwf build` does: validate said 0 errors and the build refused.
 - A build cut short no longer blocks the next one: `publish.json` is written first, and an output folder without it but with the engine's own files (`pwpack/project.json`, `shims/runtime.mjs`) is recognised as an interrupted build and replaced. A folder that is not a build is still left alone.
+- `pwf font add` advises the stack with the family quoted when its name is not a row of identifiers (`'Baloo 2', sans-serif`).
 
 ## 5.2.0
 
