@@ -19,6 +19,7 @@
 - A value derived from `today()` or `now()` in an attribute is the visitor's day, not the build's: a date field's `max: "{{today()}}"` stayed the build day (React keeps an attribute that differed at hydration), so from the next day the form refused today, and a `min` let past days be chosen. A first frame is drawn and hydrated with no clock (`FIRST_FRAME_CLOCK`, both empty), and the update after hydration brings the visitor's day. The build stays the same bytes on every run.
 - `rewriteHrefs` cuts a link's query at a `?` or `#` outside `{{…}}` (`linkPathEnd`), and leaves a link whose page holds an expression for the renderer, as one that starts with an expression.
 - The account control asks for the word `account.profile` only when the app declares a profile page (`account.profileHref`), as `pwf validate` asks for it: an app without one logged `the app sets no message "account.profile"`. Exported: `writeOnlySourceIds` (the runtime's rule), for the CLI.
+- The page is assembled into its layout with its key (`pageKey`), so its blocks mount fresh on a page change.
 
 ## 5.2.0
 

@@ -44,6 +44,7 @@
 - A link whose page holds an expression (`/{{state.d ? concat('?day=', state.d) : ''}}`) is resolved before it is written, and written for the router: the `?` inside the expression was taken for the start of its query, and the built page held `/{{state.d /? …}}`.
 - A child of a block the engine does not lay out (a pack's or an app's own container) gets no default `grid-column` span: inside that block's own CSS grid every child spanned the surface's columns and the grid broke. A `layout.span` the receipt writes is kept; a top-level block keeps the surface span.
 - A source asked again that answers the same data (a `refreshInterval` poll) keeps the bound object, and when nothing at all changed the page is not drawn again. A mount block compares its props by value before `update()` or mounting again: a board was redrawn about twice a second, and a block without `update()` was mounted again on every tick (losing what was typed, focus and scroll).
+- On a page change in a layout the page's own blocks mount fresh (they are keyed by the page they are of); only the layout's blocks live on. A mount block with the same id and place on two pages was given `update()` while the page state started fresh: a clock that writes `now` on `mount()` left the next page waiting. A query change keeps the page and its blocks.
 
 ## 5.2.0
 

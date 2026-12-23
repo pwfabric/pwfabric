@@ -17,6 +17,7 @@
 - Added: the finding `STATIC_DATA_EXPRESSION` (3010), a warning: a `{{…}}` in a `static` source's `staticData`, which is bound as written.
 - `blockNodeMembers()` (`@pwfabric/contracts/schemas`): the block node members the engine reads, from `blockSnapshotSchema`. Finding `BLOCK_KEY_NOT_READ` (PWF6114).
 - A theme's font stack is written with every family name that is not a row of CSS identifiers quoted (`cssFontFamilyList`): `Baloo 2, sans-serif` was no font-family (`2` is not an identifier), the browser dropped it and the text fell back to another font. `Source Sans 3` and `Exo 2` too.
+- `assembleIntoLayout` takes `pageKey` and marks each of the page's own top-level nodes with it (`PAGE_OF`, `pageOf`), so a renderer knows the page's blocks from the layout's.
 
 ## 5.2.0
 

@@ -199,3 +199,18 @@ describe('assembleIntoLayout — form bindings of the layout (4.5)', () => {
     expect((receipt.capabilities as { config: { formBindings: unknown[] } }[])[0]?.config.formBindings).toHaveLength(1)
   })
 })
+
+describe('the page nodes of an assembled tree say which page they are of (5.3)', () => {
+  it('each top-level page node is marked with pageKey; the layout nodes are not', async () => {
+    const { assembleIntoLayout, PAGE_OF } = await import('../app-layout.js')
+    const layout = { blocks: [{ id: 'bar', type: 'navbar' }, { type: 'pw:page' }] }
+    const page = { blocks: [{ id: 'clock', type: 'clock', children: [{ id: 'x', type: 'text' }] }] }
+    const { receipt } = assembleIntoLayout(layout as never, page as never, { currentHref: '/one', pageKey: 'one' })
+    const blocks = receipt.blocks as Record<string, unknown>[]
+    expect(blocks.find((b) => b['id'] === 'bar')?.[PAGE_OF]).toBeUndefined()
+    const clock = blocks.find((b) => b['id'] === 'clock') as Record<string, unknown>
+    expect(clock[PAGE_OF]).toBe('one')
+    expect((clock['children'] as Record<string, unknown>[])[0]?.[PAGE_OF]).toBeUndefined()
+    expect((page.blocks[0] as Record<string, unknown>)[PAGE_OF]).toBeUndefined() // the page itself is not changed
+  })
+})

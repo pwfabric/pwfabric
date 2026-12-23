@@ -231,6 +231,19 @@ export function pinnedAttr(style: React.CSSProperties | undefined): { 'data-pw-p
   return position === 'sticky' || position === 'fixed' ? { 'data-pw-position': position } : {}
 }
 
+/**
+ * A block's React key: its id — a block finds its children by it (a navbar's
+ * named children) — and, for a page's own top-level node in a layout, the
+ * page it is of (`pageOf`, set when the page is assembled into its layout):
+ * on a page change the page's blocks mount fresh, as the page's state starts
+ * fresh; the layout's blocks live on. A query change keeps the page, so
+ * nothing remounts.
+ */
+function reactKeyOf(block: Block): string {
+  const page = (block as { pageOf?: unknown }).pageOf
+  return typeof page === 'string' ? `${page}\u0000${block.id}` : block.id
+}
+
 function emitBlockWrapper(
   block: Block,
   wrapperProps: BlockWrapperProps,
@@ -240,7 +253,7 @@ function emitBlockWrapper(
 ): React.ReactNode {
   if (renderBlockWrapper) {
     return (
-      <React.Fragment key={block.id}>
+      <React.Fragment key={reactKeyOf(block)}>
         {renderBlockWrapper({
           block,
           children: inner,
@@ -251,7 +264,7 @@ function emitBlockWrapper(
     )
   }
   return (
-    <div key={block.id} {...wrapperProps}>
+    <div key={reactKeyOf(block)} {...wrapperProps}>
       {inner}
     </div>
   )
