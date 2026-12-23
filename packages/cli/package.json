@@ -69,6 +69,7 @@
     "@pwfabric/core": "workspace:^5.3.0",
     "@pwfabric/pack": "workspace:^5.3.0",
     "@pwfabric/runner": "workspace:^5.3.0",
+    "@pwfabric/runtime": "workspace:^5.3.0",
     "esbuild": "0.28.2",
     "lit-html": "3.3.3",
     "zod": "^4.6.7"

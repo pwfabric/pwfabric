@@ -1302,7 +1302,7 @@ export function cssFontFamilyList(value: string): string {
     } else current += ch
   }
   names.push(current)
-  const IDENT = /^-?(?:[A-Za-z_]|[^\x00-\x7f])[\w\-]*$/u
+  const IDENT = /^-?(?:[A-Za-z_]|\P{ASCII})(?:[\w-]|\P{ASCII})*$/u
   return names
     .map((raw) => raw.trim())
     .filter((name) => name !== '')

@@ -205,6 +205,8 @@ describe('embed.js, the visitor bundle', () => {
     // 5.3.0 final: 181,219 bytes — map's written-expression rule, own-data
     // reads, visitor state kept as text, seeds and behaviours after the
     // event's own writes, expression pages on the data-bound path.
-    expect(gzipSync(code, { level: 9 }).length).toBeLessThan(182_500)
+    // 5.3.0, last batch: 183,475 bytes — the first frame's clock, Back's
+    // scroll, page-keyed blocks, template links, value-equal refreshes.
+    expect(gzipSync(code, { level: 9 }).length).toBeLessThan(185_000)
   })
 })

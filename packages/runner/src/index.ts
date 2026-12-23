@@ -192,6 +192,3 @@ export {
 export type { RunnerMessageId, RunnerMessages, AuthErrorCode } from './messages.js'
 export { createAppLibrary, httpLibrarySource } from './app-library.js'
 export type { AppBundle, AppLibrary, AppLibraryOptions, LibraryEntry, LibrarySource, OpenOptions } from './app-library.js'
-
-// Which sources a page only writes to (never fetched): the runtime's rule, for the CLI's checks.
-export { writeOnlySourceIds } from '@pwfabric/runtime/render/write-only-sources'

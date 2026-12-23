@@ -65,6 +65,9 @@ importers:
       '@pwfabric/runner':
         specifier: workspace:^5.3.0
         version: link:../runner
+      '@pwfabric/runtime':
+        specifier: workspace:^5.3.0
+        version: link:../runtime
       esbuild:
         specifier: 0.28.2
         version: 0.28.2
