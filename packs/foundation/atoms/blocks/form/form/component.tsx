@@ -206,6 +206,20 @@ function isHiddenInForm(el: Element, form: HTMLFormElement): boolean {
   return false
 }
 
+/**
+ * A field under a block its page does not show (`visibleWhen` false: the
+ * runtime keeps it mounted in a form, its wrapper `display: none`) is not on
+ * the page: its rules do not hold. A required field there refused the submit
+ * with a message about a field the visitor never saw. (A field hidden another
+ * way — a closed tab — is still checked, and named in the alert.)
+ */
+function isOffThePage(el: Element, form: HTMLFormElement): boolean {
+  for (let node: Element | null = el.parentElement; node && node !== form; node = node.parentElement) {
+    if (node.hasAttribute('data-block-wrapper') && (node as HTMLElement).style.display === 'none') return true
+  }
+  return false
+}
+
 /** The words a visitor knows the field by: its label, else its name. */
 function fieldLabel(el: Field): string {
   const clean = (t: string | null | undefined): string => (t ?? '').replace(/\s*\*\s*$/, '').trim()
@@ -228,6 +242,7 @@ function invalidFields(form: HTMLFormElement): { visible: Field[]; hidden: Field
   for (const el of Array.from(form.elements)) {
     const field = el as Field
     if (!('willValidate' in field) || !field.willValidate || field.validity.valid) continue
+    if (isOffThePage(field, form)) continue
     ;(isHiddenInForm(field, form) ? hidden : visible).push(field)
   }
   return { visible, hidden }
