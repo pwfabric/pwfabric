@@ -103,6 +103,16 @@ export interface BlockPropDescriptor {
   readonly jsonSchema?: PropShape
   /** `false`: the prop takes a literal only — a `{{…}}` in it renders as written. Absent means bindable. */
   readonly bindable?: boolean
+  /**
+   * The roots a binding in this prop may read (`["state"]`): every name an
+   * expression in it reads that is not a helper call must be one of these.
+   * `[]`: helpers and literals only (the app's words, `t('…')`), never data.
+   * Absent: any root. For a prop whose value the block may act on (a toast's
+   * posts, a table's row actions): data read from a source must not reach it.
+   * A binding that reads another root is refused by a validator
+   * (BLOCK_PROP_BINDING_SOURCE) and resolves to nothing at runtime.
+   */
+  readonly bindableFrom?: readonly string[]
   /** `true`: the prop is words a visitor reads — the app's to write, in its language. */
   readonly copy?: boolean
   /** `false`: the block reads the prop only when it has no children; set beside children it draws nothing. */
@@ -459,4 +469,46 @@ export function propShapeProblems(shape: unknown, path: string): string[] {
     for (const issue of checkPropValue(shape['default'], shape as PropShape, `${path} default`)) out.push(issue.message)
   }
   return out
+}
+
+const EXPRESSION = /\{\{([\s\S]*?)\}\}/g
+const NOT_ROOTS: ReadonlySet<string> = new Set(['true', 'false', 'null', 'undefined', 'NaN', 'Infinity', 'and', 'or', 'not', 'in', 'typeof', 'instanceof', 'new', 'void'])
+
+/**
+ * The roots the `{{…}}` expressions of a string read: each name that is not a
+ * member (`.x`), an object key, a string's text or a helper call (`t(`).
+ * `"{{state.toasts}}"` reads `state`; `"{{t('a.b')}}"` reads nothing;
+ * `"{{first(rows).x}}"` reads `rows`.
+ */
+export function expressionRoots(text: string): string[] {
+  const roots = new Set<string>()
+  for (const m of text.matchAll(EXPRESSION)) {
+    // Strings and template text out first: their words are not names.
+    const code = (m[1] ?? '').replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"|`(?:[^`\\]|\\.)*`/g, '""')
+    const name = /[A-Za-z_$][\w$]*/g
+    for (let n = name.exec(code); n; n = name.exec(code)) {
+      const word = n[0]
+      const before = code.slice(0, n.index).trimEnd()
+      const after = code.slice(n.index + word.length).trimStart()
+      if (before.endsWith('.') && !before.endsWith('..')) continue // a member
+      if (after.startsWith('(')) continue // a helper call
+      if (after.startsWith(':') && /[{,]$/.test(before)) continue // an object key
+      if (NOT_ROOTS.has(word) || /^\d/.test(word)) continue
+      roots.add(word)
+    }
+  }
+  return [...roots]
+}
+
+/** The roots of `value`'s expressions (at any depth) that `allowed` does not name; `[]` when it reads only those. */
+export function rootsOutside(value: unknown, allowed: readonly string[]): string[] {
+  const out = new Set<string>()
+  const walk = (v: unknown): void => {
+    if (typeof v === 'string') {
+      for (const r of expressionRoots(v)) if (!allowed.includes(r)) out.add(r)
+    } else if (Array.isArray(v)) v.forEach(walk)
+    else if (v !== null && typeof v === 'object') Object.values(v).forEach(walk)
+  }
+  walk(value)
+  return [...out]
 }

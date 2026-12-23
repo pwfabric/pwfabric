@@ -607,7 +607,9 @@ async function runFont(args: ParsedArgs, io: CommandIO): Promise<number> {
   for (const f of result.kept) io.out(`  kept ${f} (unchanged)`)
   io.out(result.declared ? `Declared ${result.family} in ${result.declaredIn} theme.fonts` : `${result.family} was already declared; nothing changed there`)
   io.out('')
-  io.out(`Next: name it first in a font stack (theme.typography.fontFamily "${result.family}, ${result.fallback ?? 'sans-serif'}"), then`)
+  // A family name with a word that starts with a digit (`Baloo 2`) is quoted in CSS.
+  const named = /^[A-Za-z_][\w-]*(?:\s+[A-Za-z_][\w-]*)*$/.test(result.family) ? result.family : `'${result.family}'`
+  io.out(`Next: name it first in a font stack (theme.typography.fontFamily "${named}, ${result.fallback ?? 'sans-serif'}"), then`)
   io.out('  pwf validate')
   return 0
 }

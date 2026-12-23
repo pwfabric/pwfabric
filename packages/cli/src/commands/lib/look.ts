@@ -4,7 +4,7 @@
  *
  *   THEME_CONTRAST_TEXT     a text pair of a theme the app wears is under its line
  *   THEME_CONTRAST_CONTROL  a control edge, focus ring or selected fill is under 3:1
- *   IMAGE_ALT_MISSING       a placed picture with no alt that is not declared decorative
+ *   IMAGE_ALT_MISSING       a placed picture with no alt prop at all that is not declared decorative (alt: "" is decorative)
  *   ICON_UNKNOWN            an icon name neither the app's icons nor the icon set carry (drawn as a circle),
  *                           written, or bound to rows the app ships ({{item.icon}} over static or content rows)
  *   ICON_UNCHECKED          (info) an icon name bound to data validate cannot read: the field is named
@@ -13,6 +13,7 @@
  *   SKIP_LINK_MISSING       a page with a navigation bar before its content and no working skip link
  *   MAIN_LANDMARK_MISSING   a page with a navigation bar and no block that is its main landmark
  *   HEADING_STRUCTURE       two level-1 headings on a page, or a skipped level
+ *   FRAME_ORIGIN_UNKNOWN    an embed whose address gives no host for the policy's frame-src: the frame stays empty
  *   PATTERN_INVALID         (an ERROR, the one here) a field's `pattern` the browser cannot
  *                           compile with the v flag: it drops it and the field never errs
  *
@@ -45,6 +46,7 @@ import {
   type PageReceipt,
 } from '@pwfabric/pack'
 import { servedPageKeys } from '../../dev/envelope.js'
+import { addressShape, originOf } from '../../dev/csp.js'
 import { APP_ICON_UNUSED, appIconFindings } from '../../dev/app-icons.js'
 import { isRecord, jsonOf, type LoadedSources } from '../../dev/sources.js'
 import {
@@ -68,6 +70,7 @@ export const SKIP_LINK_MISSING = 'SKIP_LINK_MISSING'
 export const MAIN_LANDMARK_MISSING = 'MAIN_LANDMARK_MISSING'
 export const HEADING_STRUCTURE = 'HEADING_STRUCTURE'
 export const PATTERN_INVALID = 'PATTERN_INVALID'
+export const FRAME_ORIGIN_UNKNOWN = 'FRAME_ORIGIN_UNKNOWN'
 
 const APPEARANCE = 'app/definitions/appearance.json'
 const LAYOUT_RECEIPT = 'app/layout.receipt.json'
@@ -434,8 +437,9 @@ const isPicture = (src: unknown): src is string => typeof src === 'string' && sr
  * IMAGE_ALT_MISSING: a block that draws a picture from `src` and names it
  * with `alt` (its manifest declares both, and no `name` it could be named by
  * instead, as an avatar is) shows a picture with no alt, and the picture is
- * not declared decorative (`app/media/<key>.json` `decorative: true`, which
- * `pwf media add --decorative` writes). A `{{…}}` alt is not known here and
+ * not declared decorative (an explicit `alt: ""` on the placed block, or
+ * `app/media/<key>.json` `decorative: true`, which `pwf media add
+ * --decorative` writes). A `{{…}}` alt is not known here and
  * is not judged; neither is a `{{…}}` src, nor an empty one (the block draws
  * its empty slot) unless a media declaration fills it.
  */
@@ -451,14 +455,50 @@ export function checkImageAlts(receipt: unknown, path: string, pageKey: string, 
     if (isBinding(src)) return
     const drawn = isPicture(src) || (slot.blockId !== '' && ctx.slotFilled(slot))
     if (!drawn) return
+    // An `alt` the page wrote says it: words, or exactly `""` (the HTML way to
+    // mark a picture decorative). No `alt`, or only spaces, is reported.
     const alt = props['alt']
+    if (alt === '' && Object.prototype.hasOwnProperty.call(props, 'alt')) return
     if (isBinding(alt) || (typeof alt === 'string' && alt.trim() !== '')) return
     if (ctx.decorative(isPicture(src) ? src : undefined, slot)) return
     issues.push({
       severity: 'warning',
       code: IMAGE_ALT_MISSING,
       path,
-      message: `${where(node, at)} (${type}) shows ${isPicture(src) ? `"${src.length > 60 ? `${src.slice(0, 57)}…` : src}"` : 'a declared picture'} with no alt: write what it shows in alt, or declare it decorative (\`pwf media add <file> --decorative\`)`,
+      message: `${where(node, at)} (${type}) shows ${isPicture(src) ? `"${src.length > 60 ? `${src.slice(0, 57)}…` : src}"` : 'a declared picture'} with no alt: write what it shows in alt, or mark it decorative with alt: "" (or \`pwf media add <file> --decorative\`)`,
+    })
+  })
+  return issues
+}
+
+/** The blocks that draw their `src` in a frame, by their manifest's name. */
+const FRAMING_BLOCKS = new Set(['embed', 'iframe'])
+
+/**
+ * FRAME_ORIGIN_UNKNOWN: a block that frames its `src` (an `embed`) with an
+ * address whose host is not written: the whole address is an expression
+ * (`{{state.url}}`), or its host is (`https://{{state.tenant}}.example.net`).
+ * The build's policy allows a frame only from a host it can read (`frame-src`),
+ * so the browser refuses the frame and the visitor sees an empty box. An
+ * address with its host written and an expression after it is read, with or
+ * without spaces inside the braces.
+ */
+export function checkFrameOrigins(receipt: unknown, path: string, ctx: LookContext): PackIssue[] {
+  const issues: PackIssue[] = []
+  walkReceiptBlocks(receipt, (node, at) => {
+    const type = typeOf(node)
+    const manifest = type ? ctx.manifestOf(type) : undefined
+    const name = manifestName(manifest)
+    if (!name || !FRAMING_BLOCKS.has(name) || !declares(manifest, 'src')) return
+    const src = propsOf(node)['src']
+    if (typeof src !== 'string' || !src.includes('{{')) return
+    const shape = addressShape(src)
+    if (/^https?:\/\//i.test(shape) && originOf(shape)) return
+    issues.push({
+      severity: 'warning',
+      code: FRAME_ORIGIN_UNKNOWN,
+      path,
+      message: `${where(node, at)} (${type}) frames "${src.length > 60 ? `${src.slice(0, 57)}…` : src}", whose host is known only when the page runs: the app's policy has no frame-src for it, and the browser leaves the frame empty. Write the host in the address and bind only the rest (https://www.example.com/embed/{{state.id}})`,
     })
   })
   return issues
@@ -761,6 +801,7 @@ export function checkLook(loaded: LoadedSources): PackIssue[] {
     issues.push(...checkPatterns(served.layout, served.layoutPath, ctx))
     // A picture of the layout is drawn on every page; a slot names a page, so only its src is read.
     issues.push(...checkImageAlts(served.layout, served.layoutPath, '', ctx))
+    issues.push(...checkFrameOrigins(served.layout, served.layoutPath, ctx))
   }
   // A page's look finding whose words are the same on every page comes from the layout.
   const perPage: PackIssue[] = []
@@ -768,6 +809,7 @@ export function checkLook(loaded: LoadedSources): PackIssue[] {
     issues.push(...checkIcons(page.receipt, page.path, ctx))
     issues.push(...checkPatterns(page.receipt, page.path, ctx))
     issues.push(...checkImageAlts(page.receipt, page.path, page.key, ctx))
+    issues.push(...checkFrameOrigins(page.receipt, page.path, ctx))
     perPage.push(...checkHeadings(page.drawn, page.path, ctx), ...checkLandmarks(page.drawn, page.path, ctx))
   }
   if (served.layout && served.pages.length > 1) {

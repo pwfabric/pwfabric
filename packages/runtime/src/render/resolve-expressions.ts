@@ -16,11 +16,11 @@
  */
 
 import type { Block } from '@pwfabric/core'
-import type { DynamicBlockDescriptor } from '@pwfabric/contracts'
+import { rootsOutside, type DynamicBlockDescriptor } from '@pwfabric/contracts'
 import { BREAKPOINT_ORDER } from '@pwfabric/core'
 import { evaluate, interpolate, createExpressionContext } from '../surface/expression.js'
 import type { ExpressionContext } from '../surface/expression.js'
-import { isExpressionLink, isLinkMember, safeDataLink, type LinkHref } from './links.js'
+import { isExpressionLink, isLinkMember, linkPageIsExpression, safeDataLink, safeTemplateLink, type LinkHref } from './links.js'
 
 /**
  * The expression scope plus how this page writes an in-app link. Carried in
@@ -29,6 +29,10 @@ import { isExpressionLink, isLinkMember, safeDataLink, type LinkHref } from './l
 type ResolveContext = ExpressionContext & {
   readonly linkHref?: LinkHref
   readonly literalProps?: LiteralProps
+  readonly boundFrom?: BoundFrom
+  /** Boolean props: one that reads an unanswered source is `false`, as a `visibleWhen` is. */
+  readonly booleanProps?: BooleanProps
+  readonly stateSeeds?: ReadonlySet<string>
   /** Inside a `repeat`: the innermost row and its index (see rowScopeOf). */
   readonly row?: RowScope
   /**
@@ -67,8 +71,12 @@ export function readsResult(value: string): boolean {
  * an instance, not a JSON shape.
  */
 export class AfterWriteTemplate {
-  constructor(readonly template: string) {}
+  /** `row`: the repeat row it was held in (`item`, `index`), read with it after the write. */
+  constructor(readonly template: string, readonly row?: Readonly<Record<string, unknown>>) {}
 }
+
+/** A string with an expression that reads `state` as a name of its own (`{{state.reason}}`). */
+const READS_STATE = /\{\{(?:(?!\}\}).)*?(?<![\w$.-])state(?![\w$-])(?:(?!\}\}).)*?\}\}/s
 
 /** The row a block inside a `repeat` was drawn for: `item` and `index`, the names its props read. */
 export interface RowScope {
@@ -90,6 +98,52 @@ export function literalPropsOf(descriptors: Iterable<DynamicBlockDescriptor>): M
   for (const d of descriptors) {
     const names = (d.definition.props ?? []).filter((p) => p.bindable === false).map((p) => p.name)
     if (names.length > 0) out.set(d.blockType, new Set(names))
+  }
+  return out
+}
+
+/** Block type → its props that may bind only some roots (`bindableFrom`) → those roots. */
+export type BoundFrom = ReadonlyMap<string, ReadonlyMap<string, readonly string[]>>
+
+/** The props of each block type that declare `bindableFrom`, read from the descriptors. */
+export function boundFromOf(descriptors: Iterable<DynamicBlockDescriptor>): Map<string, ReadonlyMap<string, readonly string[]>> {
+  const out = new Map<string, ReadonlyMap<string, readonly string[]>>()
+  for (const d of descriptors) {
+    const props = (d.definition.props ?? []).filter((p) => Array.isArray(p.bindableFrom))
+    if (props.length > 0) out.set(d.blockType, new Map(props.map((p) => [p.name, p.bindableFrom as readonly string[]])))
+  }
+  return out
+}
+
+/** Block type → its props whose value is a boolean (manifest `type` or `jsonSchema.type`). */
+export type BooleanProps = ReadonlyMap<string, ReadonlySet<string>>
+
+/** The boolean props of each block type, read from the descriptors (see BooleanProps). */
+export function booleanPropsOf(descriptors: Iterable<DynamicBlockDescriptor>): Map<string, ReadonlySet<string>> {
+  const out = new Map<string, ReadonlySet<string>>()
+  for (const d of descriptors) {
+    const names = new Set<string>()
+    for (const p of d.definition.props ?? []) {
+      const t = (p as { jsonSchema?: { type?: unknown } }).jsonSchema?.type
+      const types = Array.isArray(t) ? t : [t]
+      if (p.type === 'boolean' || types.includes('boolean')) names.add(p.name)
+    }
+    if (names.size > 0) out.set(d.blockType, names)
+  }
+  return out
+}
+
+/**
+ * The block types a `stateKey` seeds: those whose manifest takes
+ * `defaultValue` and `stateKey` (a select, a textarea, an input). A block
+ * written with `value` or `defaultValue` is not seeded (stateSeedOf): it
+ * follows what it was given.
+ */
+export function stateSeedsOf(descriptors: Iterable<DynamicBlockDescriptor>): Set<string> {
+  const out = new Set<string>()
+  for (const d of descriptors) {
+    const names = new Set((d.definition.props ?? []).map((p) => p.name))
+    if (names.has('stateKey') && names.has('defaultValue')) out.add(d.blockType)
   }
   return out
 }
@@ -165,11 +219,18 @@ export function resolveString(value: string, context: ExpressionContext): unknow
  */
 function resolveValue(value: unknown, context: ResolveContext): unknown {
   if (value instanceof AfterWriteTemplate) {
-    return context.resultPass === 'after' ? resolveString(value.template, context) : value
+    if (context.resultPass !== 'after') return value
+    return resolveString(value.template, value.row ? { ...context, data: { ...context.data, ...value.row } } : context)
   }
 
   if (typeof value === 'string') {
-    if (context.resultPass === 'before' && readsResult(value)) return new AfterWriteTemplate(value)
+    // AFTER THE WRITE: a string that reads `result`, or the page's `state`
+    // (the write's statusKeys are set by then: `{{state.reason}}` in
+    // `onError` is why THIS write failed), is resolved once the write ended.
+    if (context.resultPass === 'before' && (readsResult(value) || READS_STATE.test(value))) {
+      const row = 'item' in context.data || 'index' in context.data ? { item: context.data['item'], index: context.data['index'] } : undefined
+      return new AfterWriteTemplate(value, row)
+    }
     // Resolved already, in the first pass: never read a second time.
     if (context.resultPass === 'after') return value
     if (context.blank) return resolveUnknownAware(value, context, context.blank)
@@ -190,10 +251,18 @@ function resolveValue(value: unknown, context: ResolveContext): unknown {
     // inside its row — like the action's own values.
     // The same for a `capability` action (5.0): `result` is its JSON result.
     const writeAction = (value as { type?: unknown }).type === 'write' || (value as { type?: unknown }).type === 'capability'
+    // WHICH CAPABILITY AN ACTION CALLS IS THE AUTHOR'S: a capability action's
+    // `capability` and `action` are kept as written, never resolved, so data
+    // can never choose them. (A `{{…}}` there names nothing the runtime calls.)
+    const capabilityAction = (value as { type?: unknown }).type === 'capability'
     for (const [key, val] of Object.entries(value)) {
+      if (capabilityAction && (key === 'capability' || key === 'action')) {
+        resolved[key] = val
+        continue
+      }
       resolved[key] = resolveValue(
         val,
-        writeAction && key === 'onSuccess' && context.resultPass !== 'after' ? { ...context, resultPass: 'before' } : context
+        writeAction && (key === 'onSuccess' || (key === 'onError' && (value as { type?: unknown }).type === 'write')) && context.resultPass !== 'after' ? { ...context, resultPass: 'before' } : context
       )
       // A link whose page is an expression (`href: "{{item.url}}"`) was left
       // as written by the host; now that its value is known, it is written in
@@ -215,6 +284,21 @@ function resolveValue(value: unknown, context: ResolveContext): unknown {
       ) {
         const safe = typeof href === 'string' ? safeDataLink(href) : undefined
         resolved[key] = safe === undefined ? undefined : context.linkHref ? context.linkHref(safe) : safe
+      }
+      // A link with an expression INSIDE it (`/{{state.x}}`) keeps the form
+      // the author wrote: data never makes it another site (`//evil.com`) or
+      // gives it a scheme (safeTemplateLink). The host wrote it for its router.
+      else if (
+        typeof written === 'string' &&
+        typeof href === 'string' &&
+        href !== written &&
+        written.includes('{{') &&
+        isLinkMember(key, value as Record<string, unknown>)
+      ) {
+        const safe = safeTemplateLink(written, href)
+        // A page that holds an expression (`/{{…}}`) was left as written by
+        // the host: written for the router now that it is known.
+        resolved[key] = safe !== undefined && context.linkHref && linkPageIsExpression(written) && safe.startsWith('/') ? context.linkHref(safe) : safe
       }
     }
     return resolved
@@ -318,12 +402,15 @@ export function resolveBlockExpressions(
   blocks: readonly Block[],
   data: Record<string, unknown>,
   helpers?: Record<string, (...args: unknown[]) => unknown>,
-  options: { readonly linkHref?: LinkHref; readonly literalProps?: LiteralProps; readonly locale?: string } = {}
+  options: { readonly linkHref?: LinkHref; readonly literalProps?: LiteralProps; readonly boundFrom?: BoundFrom; readonly booleanProps?: BooleanProps; readonly stateSeeds?: ReadonlySet<string>; readonly locale?: string } = {}
 ): Block[] {
   const context: ResolveContext = {
     ...createExpressionContext(data, helpers, options.locale),
     ...(options.linkHref ? { linkHref: options.linkHref } : {}),
     ...(options.literalProps && options.literalProps.size > 0 ? { literalProps: options.literalProps } : {}),
+    ...(options.boundFrom && options.boundFrom.size > 0 ? { boundFrom: options.boundFrom } : {}),
+    ...(options.booleanProps && options.booleanProps.size > 0 ? { booleanProps: options.booleanProps } : {}),
+    ...(options.stateSeeds && options.stateSeeds.size > 0 ? { stateSeeds: options.stateSeeds } : {}),
   }
   const pending = pendingSourcesOf(data)
   return blocks
@@ -699,7 +786,77 @@ export function rowScopeOf(block: Block | undefined): RowScope | undefined {
  * `bindable: false`, which are copied as written: a code sample that shows
  * `{{state.x}}` must show those braces, not the value.
  */
-function resolveProps(block: Block, props: Record<string, unknown>, context: ResolveContext): Record<string, unknown> {
+function resolveProps(block: Block, given: Record<string, unknown>, context: ResolveContext): Record<string, unknown> {
+  const resolved = withUnansweredFalse(block, given, resolveAuthorProps(block, given, context), context)
+  // A control with only `stateKey` shows what state already holds (a select's
+  // choice seeded from the address): its `defaultValue` is the key's value,
+  // an own key of state only, when the author wrote neither value nor default.
+  // Put on the RESULT, never resolved: state is the visitor's data, and a
+  // `{{…}}` in it (an address `?q={{me.email}}`) is text, not an expression.
+  const seeded = stateSeedOf(block, given, context)
+  return seeded !== undefined ? { ...resolved, defaultValue: seeded } : resolved
+}
+
+/**
+ * A BOOLEAN PROP THAT READS A SOURCE WITH NO ANSWER YET is `false`, as a
+ * `visibleWhen` reading it is. It resolved to nothing, so the block's default
+ * applied: a form's `showSubmit: "{{rows.length > 0}}"` drew the button during
+ * the first load while the same expression in `visibleWhen` hid its block.
+ * A prop that LOCKS (`disabledWhen`, `readOnly`, `submittingWhen`) is `true`
+ * instead: while the answer is out, the control stays locked, never open.
+ */
+function withUnansweredFalse(block: Block, given: Record<string, unknown>, resolved: Record<string, unknown>, context: ResolveContext): Record<string, unknown> {
+  const booleans = context.booleanProps?.get(block.type)
+  const blank = context.blank
+  if (!booleans || !blank || blank.size === 0) return resolved
+  let out = resolved
+  for (const key of booleans) {
+    const written = given[key]
+    if (typeof written !== 'string' || !written.includes('{{')) continue
+    const seen = new Set<string>()
+    const { blank: _blank, ...plain } = context
+    resolveString(written, { ...plain, onRead: (name) => seen.add(name) })
+    if (![...seen].some((name) => blank.has(name))) continue
+    if (out === resolved) out = { ...resolved }
+    out[key] = LOCKING_PROP.test(key)
+  }
+  return out
+}
+
+/** A boolean prop that locks (`disabled…`, `readOnly…`, `locked…`, `submittingWhen`): unanswered, it locks. */
+const LOCKING_PROP = /^(?:disabled|readOnly|readonly|locked|submitting)/
+
+/** The value a stateKey seeds (see resolveProps), or undefined: a copy, so nothing of it is resolved or shared. */
+function stateSeedOf(block: Block, given: Record<string, unknown>, context: ResolveContext): unknown {
+  if (!context.stateSeeds?.has(block.type)) return undefined
+  if (typeof given['stateKey'] !== 'string' || given['stateKey'] === '' || given['value'] !== undefined || given['defaultValue'] !== undefined) return undefined
+  const state = (context as { data?: Record<string, unknown> }).data?.['state']
+  const key = given['stateKey'] as string
+  if (state === null || typeof state !== 'object' || !Object.prototype.hasOwnProperty.call(state, key)) return undefined
+  const v = (state as Record<string, unknown>)[key]
+  if (typeof v === 'string' || typeof v === 'number') return v
+  if (Array.isArray(v)) return v.filter((x): x is string | number => typeof x === 'string' || typeof x === 'number')
+  return undefined
+}
+
+/** The author's props, resolved: bounds, literal props, expressions. */
+function resolveAuthorProps(block: Block, given: Record<string, unknown>, context: ResolveContext): Record<string, unknown> {
+  // A prop that may bind only some roots (`bindableFrom`): a binding that reads
+  // another is not resolved, and the prop is left out. Data read from a
+  // source must not reach a prop the block acts on (a toast's posts, a
+  // table's row actions). `pwf validate` refuses it (BLOCK_PROP_BINDING_SOURCE).
+  const bounds = context.boundFrom?.get(block.type)
+  let props = given
+  if (bounds) {
+    for (const [key, allowed] of bounds) {
+      if (!(key in props)) continue
+      const outside = rootsOutside(props[key], allowed)
+      if (outside.length === 0) continue
+      if (props === given) props = { ...given }
+      delete props[key]
+      console.warn(`[pwfabric] ${block.type} "${block.id}": ${key} may bind only ${allowed.length ? allowed.join(', ') : 'helpers'}, and reads ${outside.join(', ')}; it is left out`)
+    }
+  }
   const literal = context.literalProps?.get(block.type)
   if (!literal) return resolveValue(props, context) as Record<string, unknown>
   const bound: Record<string, unknown> = {}

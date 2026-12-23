@@ -38,6 +38,14 @@ export interface FormProps {
   readonly secondaryHref?: string
   /** What the secondary control does when pressed (one surface action, the button's shapes). It never submits. */
   readonly secondaryAction?: { readonly type: string; readonly [key: string]: unknown }
+  /**
+   * The fields the server refused, marked as the form's own checks mark them:
+   * a list of field names (a write's `statusKeys.fields`; each gets the app's
+   * `ui.form.refused`, {label}) or a map of name → message.
+   */
+  readonly fieldErrors?: readonly string[] | Readonly<Record<string, string>>
+  /** Every field disabled and no submit drawn while true: a record shown read-only. */
+  readonly disabledWhen?: boolean | string
 }
 
 // ============================================================
@@ -198,6 +206,20 @@ function isHiddenInForm(el: Element, form: HTMLFormElement): boolean {
   return false
 }
 
+/**
+ * A field under a block its page does not show (`visibleWhen` false: the
+ * runtime keeps it mounted in a form, its wrapper `display: none`) is not on
+ * the page: its rules do not hold. A required field there refused the submit
+ * with a message about a field the visitor never saw. (A field hidden another
+ * way — a closed tab — is still checked, and named in the alert.)
+ */
+function isOffThePage(el: Element, form: HTMLFormElement): boolean {
+  for (let node: Element | null = el.parentElement; node && node !== form; node = node.parentElement) {
+    if (node.hasAttribute('data-block-wrapper') && (node as HTMLElement).style.display === 'none') return true
+  }
+  return false
+}
+
 /** The words a visitor knows the field by: its label, else its name. */
 function fieldLabel(el: Field): string {
   const clean = (t: string | null | undefined): string => (t ?? '').replace(/\s*\*\s*$/, '').trim()
@@ -220,6 +242,7 @@ function invalidFields(form: HTMLFormElement): { visible: Field[]; hidden: Field
   for (const el of Array.from(form.elements)) {
     const field = el as Field
     if (!('willValidate' in field) || !field.willValidate || field.validity.valid) continue
+    if (isOffThePage(field, form)) continue
     ;(isHiddenInForm(field, form) ? hidden : visible).push(field)
   }
   return { visible, hidden }
@@ -306,16 +329,20 @@ function hiddenMessage(field: Field, messages: Messages): string {
 }
 
 function showFieldError(field: Field, form: HTMLFormElement, messages: Messages): void {
-  const host = fieldHost(field, form)
-  const id = `${field.id || field.name || 'field'}-error`
-  field.setAttribute('aria-invalid', 'true')
   // THE FIELD NEVER POINTS AT AN EMPTY MESSAGE. The words are the app's
   // (fieldMessage; a field that is required declares its ui.form.* word, so
   // validation names a missing one). An app that still left one unset gets
   // the browser's sentence, in the visitor's browser language, rather than an
   // empty line that aria-describedby read as nothing. With no words at all
   // there is no message and no link: the field is only marked invalid.
-  const text = fieldMessage(field, messages).trim() || field.validationMessage.trim()
+  markField(field, form, fieldMessage(field, messages).trim() || field.validationMessage.trim())
+}
+
+/** Marks `field` invalid with `text` drawn under it (no text: only marked). */
+function markField(field: Field, form: HTMLFormElement, text: string): void {
+  const host = fieldHost(field, form)
+  const id = `${field.id || field.name || 'field'}-error`
+  field.setAttribute('aria-invalid', 'true')
   if (!text) {
     host.querySelector(`[${FIELD_ERROR}]`)?.remove()
     field.removeAttribute('aria-describedby')
@@ -332,6 +359,51 @@ function showFieldError(field: Field, form: HTMLFormElement, messages: Messages)
   note.id = id
   note.textContent = text
   field.setAttribute('aria-describedby', id)
+}
+
+/**
+ * Whether React has adopted this node: a node of the build's markup that is
+ * not hydrated yet carries no fiber (React's own `__reactFiber$…` key).
+ */
+function ownedByReact(node: Element): boolean {
+  for (const key in node) if (key.startsWith('__reactFiber$')) return true
+  return false
+}
+
+/**
+ * PURE. `fieldErrors` as [name, message] pairs: a list of names gives no
+ * message (the app's `ui.form.refused` is used); a map gives its own. Anything
+ * else is no error.
+ */
+export function fieldErrorsOf(value: unknown): [string, string | undefined][] {
+  if (Array.isArray(value)) return value.filter((n): n is string => typeof n === 'string' && n !== '').map((n) => [n, undefined])
+  if (value !== null && typeof value === 'object') {
+    return Object.entries(value as Record<string, unknown>)
+      .filter(([n, m]) => n !== '' && m !== undefined && m !== null && m !== false)
+      .map(([n, m]) => [n, typeof m === 'string' && m.trim() !== '' ? m : undefined])
+  }
+  return []
+}
+
+/**
+ * The controls a refused field name stands for: the named controls the
+ * visitor can use. A control that posts through a hidden twin (a checkbox, a
+ * segmented control) is marked on the control its block draws.
+ */
+function refusedControls(form: HTMLFormElement, name: string): Field[] {
+  const out: Field[] = []
+  for (const node of Array.from(form.elements)) {
+    const el = node as Field
+    if (!(el instanceof HTMLInputElement || el instanceof HTMLSelectElement || el instanceof HTMLTextAreaElement)) continue
+    if (el.name !== name || el.disabled) continue
+    let target: Field | null = el
+    if (el instanceof HTMLInputElement && el.type === 'hidden') {
+      const host = el.closest('[data-block-id]')
+      target = host && host !== form && form.contains(host) ? host.querySelector<Field>('input:not([type="hidden"]), select, textarea') : null
+    }
+    if (target && !out.includes(target)) out.push(target)
+  }
+  return out
 }
 
 function clearFieldError(field: Field, form: HTMLFormElement): void {
@@ -364,6 +436,15 @@ const SUBMIT_SMALL_CSS = '@media (max-width: 640px), (pointer: coarse) { [data-p
 // COMPONENT
 // ============================================================
 
+/** A random, URL-safe reference of 22 characters (128 bits): the same alphabet as `newId()`. */
+function newSubmissionRef(): string {
+  const bytes = new Uint8Array(16)
+  globalThis.crypto.getRandomValues(bytes)
+  let bin = ''
+  for (const b of bytes) bin += String.fromCharCode(b)
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
 export const FormBlock: BlockComponent = ({ props, children, block, context }) => {
   const { emit } = useSurfaceEvents()
   const surfaceId = useSurfaceId()
@@ -389,16 +470,64 @@ export const FormBlock: BlockComponent = ({ props, children, block, context }) =
   const formRef = React.useRef<HTMLFormElement | null>(null)
   const resetSignal = props.resetWhen === true || props.resetWhen === 'true'
   const lastResetRef = React.useRef(resetSignal)
+  // The reference of this fill (submissionRef): kept until the form is reset.
+  const submissionRefRef = React.useRef<string | undefined>(undefined)
   React.useEffect(() => {
     if (resetSignal && !lastResetRef.current) {
       // Native reset: every field returns to its default, and controls that
       // keep their own state (segmented-control) listen for the 'reset' event.
       formRef.current?.reset()
+      submissionRefRef.current = undefined
       if (formRef.current) clearAllFieldErrors(formRef.current)
       setMissing([])
     }
     lastResetRef.current = resetSignal
   }, [resetSignal])
+  // THE SERVER'S REFUSAL, ON THE FIELDS (fieldErrors): marked when the value
+  // changes; a field's mark goes when the visitor changes it (onInput below).
+  const fieldErrorsKey = props.fieldErrors === undefined ? undefined : JSON.stringify(props.fieldErrors)
+  // FILLED WHEN THE PAGE LOADS, a field may still be the build's markup, not
+  // yet hydrated (its block loads later): a note written into it then made
+  // React find markup it did not draw (a hydration mismatch, #418). Such a
+  // field is marked once React owns it; after 3 seconds it is marked anyway.
+  React.useEffect(() => {
+    const form = formRef.current
+    if (!form || fieldErrorsKey === undefined) return
+    clearAllFieldErrors(form)
+    const errors = fieldErrorsOf(props.fieldErrors)
+    const done = new Set<Field>()
+    const started = Date.now()
+    let focused = false
+    let timer: ReturnType<typeof setTimeout> | undefined
+    const mark = (): void => {
+      let waiting = false
+      for (const [name, message] of errors) {
+        for (const field of refusedControls(form, name)) {
+          if (done.has(field)) continue
+          if (!ownedByReact(field) && Date.now() - started < 3000) {
+            waiting = true
+            continue
+          }
+          markField(field, form, message ?? messageOf(messages, 'ui.form.refused', '', { label: fieldLabel(field) }).trim())
+          done.add(field)
+          if (!focused) {
+            field.focus()
+            focused = true
+          }
+        }
+      }
+      if (waiting) timer = setTimeout(mark, 50)
+    }
+    mark()
+    return () => clearTimeout(timer)
+    // Keyed on the value's content: a re-render with the same refusal does not mark again.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [fieldErrorsKey])
+  // A RECORD SHOWN READ-ONLY (disabledWhen): the fields sit in a disabled
+  // fieldset that draws no box, so turning it off keeps what they hold.
+  // Without the prop no fieldset is drawn at all.
+  const disabledSet = props.disabledWhen !== undefined && props.disabledWhen !== null
+  const disabled = props.disabledWhen === true || props.disabledWhen === 'true'
   const inFlightRef = React.useRef(false)
   const sawLoadingRef = React.useRef(false)
   React.useEffect(() => {
@@ -569,6 +698,14 @@ export const FormBlock: BlockComponent = ({ props, children, block, context }) =
     // The payload is built from the form's elements, not from FormData — see
     // collectFormValues for what FormData lost.
     const values = collectFormValues(e.currentTarget)
+    // ONE REFERENCE PER FILLED-IN FORM (`submissionRef`, 5.3): sent under that
+    // field name, the same on a resend after an error, a new one once the form
+    // is reset (after a save): the server can tell a form sent twice.
+    const refField = typeof props.submissionRef === 'string' && props.submissionRef.trim() ? props.submissionRef.trim() : undefined
+    if (refField) {
+      submissionRefRef.current ??= newSubmissionRef()
+      values[refField] = submissionRefRef.current
+    }
     // Emit a structured form event via SurfaceEventBus.
     // payload matches SURFACE_EVENT_PAYLOAD_SCHEMAS['form:submit'] ({values, formId, timestamp}).
     emit({
@@ -594,6 +731,9 @@ export const FormBlock: BlockComponent = ({ props, children, block, context }) =
       method={(props as unknown as FormProps).method}
       style={{ ...style, ...block.style }}
       onSubmit={handleSubmit}
+      onReset={() => {
+        submissionRefRef.current = undefined
+      }}
       // A field's message goes as soon as the field is valid again.
       onInput={(e) => {
         const t = e.target as unknown as Field
@@ -610,7 +750,13 @@ export const FormBlock: BlockComponent = ({ props, children, block, context }) =
       data-pw-auth={authIntent}
     >
       <style>{PRESS_CSS + (props.submitSize === 'small' ? SUBMIT_SMALL_CSS : '')}</style>
-      {children}
+      {disabledSet ? (
+        <fieldset disabled={disabled} data-pw-form-fields="" style={{ display: 'contents', border: 0, margin: 0, padding: 0, minWidth: 0 }}>
+          {children}
+        </fieldset>
+      ) : (
+        children
+      )}
       {missing.length > 0 ? (
         <div
           role="alert"
@@ -633,7 +779,7 @@ export const FormBlock: BlockComponent = ({ props, children, block, context }) =
           )}
         </div>
       ) : null}
-      {submitHidden ? (secondaryEl ? <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', marginTop: '8px' }}>{secondaryEl}</div> : null) : (
+      {submitHidden || disabled ? (secondaryEl ? <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', marginTop: '8px' }}>{secondaryEl}</div> : null) : (
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: '12px', marginTop: '8px' }}>
         {secondaryEl}
         {submitLabel === '' ? (

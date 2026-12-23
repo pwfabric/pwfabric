@@ -839,6 +839,8 @@ export interface BlockMessage {
   readonly when?: string
   /** With `when`: only while that prop has one of these values. A bound value may be any of them, so it counts. */
   readonly is?: readonly (string | number | boolean)[]
+  /** With `when`: only while that prop, a list, holds one of these values (5.3). A bound list or item may hold any of them, so it counts. */
+  readonly includes?: readonly (string | number | boolean)[]
   /** The word is not read while this prop (or its default) is on. */
   readonly unless?: string
 }

@@ -977,8 +977,8 @@ export const NAV_LINK_CSS =
  * sets `skipTo` on the first bar of its frame only.
  */
 export const SKIP_LINK_CSS =
-  '[data-pw-skip-link] { position: absolute; left: -9999px; top: 8px; z-index: 1; padding: 8px 12px; border-radius: var(--pw-border-radius-sm, 6px); background: var(--pw-color-background); color: var(--pw-color-text); border: 1px solid var(--pw-color-border); font-size: var(--pw-font-size-sm); }' +
-  '[data-pw-skip-link]:focus { left: 8px; outline: var(--pw-focus-ring-width, 2px) solid var(--pw-focus-ring-color, var(--pw-color-primary, #18181b)); outline-offset: 2px; }'
+  '[data-pw-skip-link] { position: absolute; inset-inline-start: 8px; top: 8px; z-index: 1; width: 1px; height: 1px; padding: 0; margin: -1px; overflow: hidden; clip: rect(0 0 0 0); clip-path: inset(50%); white-space: nowrap; border: 0; border-radius: var(--pw-border-radius-sm, 6px); background: var(--pw-color-background); color: var(--pw-color-text); font-size: var(--pw-font-size-sm); }' +
+  '[data-pw-skip-link]:focus { width: auto; height: auto; padding: 8px 12px; margin: 0; overflow: visible; clip: auto; clip-path: none; border: 1px solid var(--pw-color-border); outline: var(--pw-focus-ring-width, 2px) solid var(--pw-focus-ring-color, var(--pw-color-primary, #18181b)); outline-offset: 2px; }'
 
 /**
  * FOCUS NOT OBSCURED (WCAG 2.4.11). A bar fixed to the bottom of the screen

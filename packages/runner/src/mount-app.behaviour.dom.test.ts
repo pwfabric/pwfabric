@@ -144,6 +144,20 @@ describe('pages and navigation', () => {
     expect(draws[1]?.options['pageKey']).not.toBe(draws[0]?.options['pageKey'])
   })
 
+  it('a new query that draws the page anew (another step, another record) is an arrival: focus does not fall to <body> (5.3)', async () => {
+    const { address } = await boot(baseFiles(), { page: { document } }, '/item?id=a')
+    await vi.waitFor(() => expect(draws.length).toBe(1))
+    const pressed = document.createElement('button')
+    target().appendChild(pressed)
+    pressed.focus()
+    address.write('/item?id=b', 'push')
+    await vi.waitFor(() => expect(draws.length).toBe(2))
+    // the pressed control is gone with the page drawn anew
+    pressed.remove()
+    await vi.waitFor(() => expect(document.activeElement).not.toBe(document.body), { timeout: 3000 })
+    expect(target().contains(document.activeElement)).toBe(true)
+  })
+
   it('a page writing its own query moves the address without drawing again', async () => {
     const { address } = await boot(baseFiles(), {}, '/item?id=a')
     await vi.waitFor(() => expect(draws.length).toBe(1))
@@ -583,6 +597,25 @@ describe('an app that owns the page', () => {
     expect(document.querySelector('meta[name="description"]')?.getAttribute('content')).toBe('About the app')
   })
 
+  it('an app of one right-to-left locale runs its document right to left, without declaring locales', async () => {
+    try {
+      for (const [locale, dir] of [['ar', 'rtl'], ['he-IL', 'rtl'], ['en', null]] as const) {
+        document.documentElement.removeAttribute('dir')
+        document.documentElement.removeAttribute('lang')
+        draws = []
+        const files = baseFiles()
+        Object.assign(files['project.json'] as Record<string, unknown>, { locale })
+        const { inst } = await boot(files, { page: { document } })
+        await vi.waitFor(() => expect(draws.length).toBe(1))
+        expect([document.documentElement.lang, document.documentElement.getAttribute('dir')]).toEqual([locale, dir])
+        inst.unmount()
+      }
+    } finally {
+      document.documentElement.removeAttribute('dir')
+      document.documentElement.removeAttribute('lang')
+    }
+  })
+
   it('a hosted app writes nothing to the document of its host', async () => {
     const before = document.head.innerHTML
     await boot(baseFiles())
@@ -796,6 +829,49 @@ describe('who may come in', () => {
     expect(target().querySelector('#pw-root')).toBeNull()
   })
 
+  it('signing out forgets what the visitor carried in this tab (sessionState), so the next person on the computer sees none of it', async () => {
+    writeAppSession(sessionStorage, 'demo', session)
+    sessionStorage.setItem('pwapp_state:demo', JSON.stringify({ basket: [{ sku: 'a' }] }))
+    vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, json: async () => ({}) })))
+    await boot(gatedFiles())
+    await vi.waitFor(() => expect(draws.length).toBe(1))
+    const identity = draws[0]?.options['identity'] as { onAction(a: { type: string }, i: { values?: object }): void }
+    identity.onAction({ type: 'auth:signOut' }, {})
+    await vi.waitFor(() => expect(document.querySelector('#pwapp-sign-in-gate')).not.toBeNull())
+    expect(sessionStorage.getItem('pwapp_state:demo')).toBeNull()
+  })
+
+  it('a download through a connection on the app\'s own api is connected, and carries the door\'s token only there', async () => {
+    vi.stubGlobal('__pwfabric_runtime', await import('@pwfabric/runtime'))
+    writeAppSession(sessionStorage, 'demo', session)
+    const files = gatedFiles()
+    files['connections.json'] = {
+      connections: [
+        { name: 'files', config: { baseUrl: 'https://api.example.com/app' } },
+        { name: 'elsewhere', config: { baseUrl: 'https://files.example.org' } },
+      ],
+    }
+    const engine = { host: '{baseUrl}', path: '/{entityType}', auth: { type: 'bearer' }, read: { id: 'id' } }
+    const manifest = ['files', 'elsewhere'].map((connection) => ({ connection, atomId: 'Rest', kind: 'connector', engine }))
+    const asked: Array<{ url: string; auth: string | undefined }> = []
+    vi.stubGlobal('fetch', vi.fn(async (url: string, init?: { headers?: Record<string, string> }) => {
+      asked.push({ url: String(url), auth: init?.headers?.['Authorization'] })
+      return new Response('a,b', { status: 200, headers: { 'Content-Type': 'text/csv' } })
+    }))
+    await boot(files, { engines: async () => manifest as never })
+    await vi.waitFor(() => expect(draws.length).toBe(1))
+    const engines = (draws[0]?.options['connections'] as { engines?: { getStatus(c: string): { state: string }; resolve(c: string): Promise<{ download?(p: string): Promise<{ success: boolean }> } | null> } } | undefined)?.engines
+    expect(engines?.getStatus('files').state).not.toBe('unregistered')
+    const own = await engines?.resolve('files')
+    expect((await own?.download?.('/reports/1.csv'))?.success).toBe(true)
+    const other = await engines?.resolve('elsewhere')
+    expect((await other?.download?.('/x.csv'))?.success).toBe(true)
+    expect(asked).toEqual([
+      { url: 'https://api.example.com/app/reports/1.csv', auth: 'Bearer tok-1' },
+      { url: 'https://files.example.org/x.csv', auth: undefined },
+    ])
+  })
+
   it('an app with its own sign-in screen draws it at the address that asked, in front of every page', async () => {
     const files = gatedFiles()
     ;(files['project.json'] as Record<string, unknown>)['signInSurfaceId'] = 'login'
@@ -880,6 +956,21 @@ describe('the host\'s session', () => {
     expect(target().querySelector('#pw-root')).toBeNull()
     await new Promise((r) => setTimeout(r, 20))
     expect(document.querySelector('#pwapp-sign-in-gate')).not.toBeNull()
+  })
+
+  it('a sign-out heard from outside the page forgets what the visitor carried in this tab (sessionState)', async () => {
+    const bridge = fakeBridge()
+    bridge.set({ accessToken: 't', expiresAt: Date.now() + 100000, user: { id: 'u1', roles: [] } })
+    sessionStorage.setItem('pwapp_state:demo', JSON.stringify({ basket: [{ sku: 'a' }] }))
+    await boot(baseFiles(), { session: bridge })
+    await vi.waitFor(() => expect(draws.length).toBe(1))
+    bridge.fire() // a renewal: same person, the session stays
+    expect(sessionStorage.getItem('pwapp_state:demo')).not.toBeNull()
+    bridge.set(undefined)
+    bridge.fire()
+    expect(sessionStorage.getItem('pwapp_state:demo')).toBeNull()
+    await vi.waitFor(() => expect(draws.filter((d) => d.kind === 'render').length).toBe(2))
+    expect((draws.at(-1)?.options['session'] as { read(): object }).read()).toEqual({})
   })
 
   it('a host token reaches the app\'s own records and the door is the host\'s', async () => {
@@ -1184,5 +1275,52 @@ describe('the built-in navigate_page interaction', () => {
     const result = await api.invoke({ id: 'navigate_page', input: { page: 'news', query: 'id=bpm&tab=price%20list' }, revision: api.observe().revision })
     expect(result).toEqual({ ok: true, value: { page: 'news', query: 'id=bpm&tab=price%20list' } })
     await vi.waitFor(() => expect(navs.at(-1)).toBe('/news?id=bpm&tab=price%20list'))
+  })
+})
+
+describe('a page that cannot be had after a link (no connection, 5.3)', () => {
+  it('goes to the address by a document load: never the moved address under the old page', async () => {
+    const { createRouter } = await import('./router.js')
+    const { documentNavigation } = await import('./document-navigation.js')
+    const go = vi.spyOn(documentNavigation, 'go').mockImplementation(() => undefined)
+    history.replaceState(null, '', '/')
+    const files = baseFiles()
+    delete (files as Record<string, unknown>)['surfaces/news.json'] // its receipt does not load
+    await boot(files, { address: (ctx: { pages: readonly string[]; entry: string }) => createRouter('path', ctx.pages, ctx.entry, { basePath: '/' }) } as never)
+    await vi.waitFor(() => expect(draws.length).toBe(1))
+    const a = document.createElement('a')
+    a.href = '/news/'
+    target().appendChild(a)
+    a.click()
+    await vi.waitFor(() => expect(go).toHaveBeenCalledWith(location.href))
+    expect(location.pathname).toBe('/news/')
+    history.replaceState(null, '', '/')
+  })
+})
+
+describe('the canonical address and description of a record page (5.3)', () => {
+  it('keeps the record key in the canonical; a query it does not read is dropped', async () => {
+    const { canonicalQueryKeys } = await import('./helpers.js')
+    const receipt = { title: '{{story.title}} · {{state.lang}}', capabilities: [{ capability: 'platform/persistence', config: { dataSources: [{ id: 'story', kind: 'entity', entityType: 'Story', recordId: '{{state.s}}' }] } }] }
+    expect(canonicalQueryKeys(receipt as never)).toEqual(['lang', 's'])
+  })
+  it("the first page keeps what the owner's server wrote; an in-app page change sets them", async () => {
+    const { createRouter } = await import('./router.js')
+    history.replaceState(null, '', '/')
+    document.head.innerHTML = '<link rel="canonical" href="https://news.example/story/?s=a"><meta name="description" content="From the server">'
+    const files = baseFiles()
+    ;(files['project.json'] as Record<string, unknown>)['description'] = 'The app'
+    await boot(files, { page: { document }, address: (ctx: { pages: readonly string[]; entry: string }) => createRouter('path', ctx.pages, ctx.entry, { basePath: '/' }) } as never)
+    await vi.waitFor(() => expect(draws.length).toBe(1))
+    expect(document.head.querySelector('link[rel="canonical"]')?.getAttribute('href')).toBe('https://news.example/story/?s=a')
+    expect(document.head.querySelector('meta[name="description"]')?.getAttribute('content')).toBe('From the server')
+    const a = document.createElement('a')
+    a.href = '/news/'
+    target().appendChild(a)
+    a.click()
+    await vi.waitFor(() => expect(draws.length).toBe(2))
+    expect(document.head.querySelector('meta[name="description"]')?.getAttribute('content')).toBe('The app')
+    history.replaceState(null, '', '/')
+    document.head.innerHTML = ''
   })
 })

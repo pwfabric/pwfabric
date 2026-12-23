@@ -86,6 +86,15 @@ describe('brokenLinks', () => {
     expect(r.broken.map((b) => b.link)).toEqual(['nowhere/'])
   })
 
+  it('a file the app server answers is no broken page link (5.3)', async () => {
+    const { out } = await built('path', '/shop/')
+    await withBody(out, '<a href="/shop/feed.xml">feed</a><a href="/shop/nowhere/">real</a><a href="/shop/robots.txt">in the build</a>')
+    const r = brokenLinks(await readBuiltOutput(out))
+    expect(r.broken.map((b) => b.link)).toEqual(['/shop/nowhere/'])
+    // not in the build: listed apart, no failure; a file the build holds passes
+    expect(r.fromServer.map((b) => b.link)).toEqual(['/shop/feed.xml'])
+  })
+
   it('accepts a redirect off-site', async () => {
     const { root, out } = await built()
     const plan = JSON.parse(await readFile(join(root, 'app', 'plan.json'), 'utf8'))

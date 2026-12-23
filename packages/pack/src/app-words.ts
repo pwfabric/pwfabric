@@ -26,7 +26,7 @@ export const BLOCK_DEFAULT_COPY = 'BLOCK_DEFAULT_COPY'
 /** A failure code (`__errors.*`, `statusKeys.reason` / `detail`) is bound as visible text. */
 export const ERROR_BOUND_AS_TEXT = 'ERROR_BOUND_AS_TEXT'
 
-const RECEIPT = /^app\/surfaces\/[^/]+\.receipt\.json$/
+const RECEIPT = /^app\/surfaces\/(?:[^/]+\/)*[^/]+\.receipt\.json$/
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -201,6 +201,8 @@ export interface BlockMessage {
   readonly when?: string
   /** With `when`: read only while that prop has one of these values. */
   readonly is?: readonly (string | number | boolean)[]
+  /** With `when`: read only while that prop, a list, holds one of these values (a toolbar's `tools` holding `link`). */
+  readonly includes?: readonly (string | number | boolean)[]
   /** The prop that turns the word off: not read while it (or its default) is set. */
   readonly unless?: string
 }
@@ -216,12 +218,15 @@ export function blockMessagesOf(manifest: unknown): BlockMessage[] {
     if (!isRecord(entry) || typeof entry['id'] !== 'string' || !UI_WORD.test(entry['id'])) continue
     const prop = entry['prop']
     const when = entry['when']
-    const is = Array.isArray(entry['is']) ? entry['is'].filter((v): v is string | number | boolean => ['string', 'number', 'boolean'].includes(typeof v)) : []
+    const scalars = (v: unknown): (string | number | boolean)[] =>
+      Array.isArray(v) ? v.filter((x): x is string | number | boolean => ['string', 'number', 'boolean'].includes(typeof x)) : []
+    const is = scalars(entry['is'])
+    const includes = scalars(entry['includes'])
     const unless = entry['unless']
     out.push({
       id: entry['id'],
       ...(typeof prop === 'string' && prop !== '' ? { prop } : {}),
-      ...(typeof when === 'string' && when !== '' ? { when, ...(is.length > 0 ? { is } : {}) } : {}),
+      ...(typeof when === 'string' && when !== '' ? { when, ...(is.length > 0 ? { is } : {}), ...(includes.length > 0 ? { includes } : {}) } : {}),
       ...(typeof unless === 'string' && unless !== '' ? { unless } : {}),
     })
   }
@@ -239,7 +244,7 @@ export interface PlacedBlockWord {
 }
 
 /** Every receipt a visitor is shown: the pages, their per-locale receipts and the layout. */
-const SHOWN_RECEIPT = /^app\/(?:surfaces\/[^/]+|layout)\.receipt\.json$/
+const SHOWN_RECEIPT = /^app\/(?:surfaces\/(?:[^/]+\/)*[^/]+|layout)\.receipt\.json$/
 
 /**
  * The `ui.*` words the app's placed blocks read of their own, as their
@@ -284,6 +289,10 @@ export function placedBlockWords(sources: readonly BlockSource[], injected: Inje
   /** One of `values`, at any breakpoint; a binding may resolve to any of them. */
   const isOneOf = (value: unknown, values: readonly unknown[]): boolean =>
     (isRecord(value) ? Object.values(value) : [value]).some((v) => values.includes(v) || (typeof v === 'string' && v.includes('{{')))
+  // A list holds one of the values; a binding (the list, or one of its items) may hold any of them.
+  const holdsOneOf = (value: unknown, values: readonly unknown[]): boolean =>
+    (typeof value === 'string' && value.includes('{{')) ||
+    (Array.isArray(value) && value.some((v) => values.includes(v) || (typeof v === 'string' && v.includes('{{'))))
   const out: PlacedBlockWord[] = []
   const paths = [...app.folder.files.keys()].filter((p) => SHOWN_RECEIPT.test(p)).sort()
   for (const path of paths) {
@@ -296,7 +305,13 @@ export function placedBlockWords(sources: readonly BlockSource[], injected: Inje
         const own = word.prop !== undefined ? props[word.prop] : undefined
         if (typeof own === 'string' && own.trim() !== '') continue
         const valueOf = (name: string): unknown => (props[name] !== undefined ? props[name] : found.defaults.get(name))
-        const read = word.when === undefined || (word.is ? isOneOf(valueOf(word.when), word.is) : injected(type as string).includes(word.when) || isOn(valueOf(word.when)))
+        const read =
+          word.when === undefined ||
+          (word.includes
+            ? holdsOneOf(valueOf(word.when), word.includes)
+            : word.is
+              ? isOneOf(valueOf(word.when), word.is)
+              : injected(type as string).includes(word.when) || isOn(valueOf(word.when)))
         if (!read || (word.unless !== undefined && isOn(valueOf(word.unless)))) continue
         out.push({ id: word.id, path, block: where(node, at), atomId: found.atomId })
       }

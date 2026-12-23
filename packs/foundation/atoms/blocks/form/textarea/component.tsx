@@ -23,6 +23,8 @@ export interface TextareaProps {
   readonly resize: 'none' | 'vertical' | 'horizontal' | 'both'
   /** State key the value is written to on change. */
   readonly stateKey?: string
+  /** The value page state holds for this box (`{{state.<stateKey>}}`); a change from outside is shown, the echo of typing is not. */
+  readonly value?: string | number
   /** Initial value — expression-bindable; applied by remount once the data resolves (as form.input). */
   readonly defaultValue?: string
 }
@@ -56,7 +58,28 @@ export const TextareaBlock: BlockComponent = ({ props, block }) => {
   const surfaceId = useSurfaceId()
   const p = props as unknown as TextareaProps
   const stateKey = typeof props.stateKey === 'string' && props.stateKey ? props.stateKey : undefined
+  // `value` (bound to `{{state.<stateKey>}}`), as form.input: the box follows
+  // its state key without being controlled by it. The echo of the visitor's
+  // own typing is skipped; a value set from outside (a reset, a template
+  // chosen) is written into the element.
+  const fieldRef = React.useRef<HTMLTextAreaElement | null>(null)
+  const pendingEchoes = React.useRef<string[]>([])
+  const rawValue = props.value as string | number | undefined
+  const stateValue =
+    rawValue === undefined || rawValue === null || (typeof rawValue === 'string' && rawValue.includes('{{')) ? undefined : String(rawValue)
+  React.useEffect(() => {
+    if (stateValue === undefined) return
+    const echo = pendingEchoes.current.indexOf(stateValue)
+    if (echo >= 0) {
+      pendingEchoes.current.splice(0, echo + 1)
+      return
+    }
+    pendingEchoes.current = []
+    const el = fieldRef.current
+    if (el && el.value !== stateValue) el.value = stateValue
+  }, [stateValue])
   const handleChange = (e: React.ChangeEvent<HTMLTextAreaElement>): void => {
+    if (stateKey) pendingEchoes.current.push(e.target.value)
     emit({
       type: SURFACE_EVENTS.INPUT_CHANGE,
       surfaceId,
@@ -98,7 +121,7 @@ export const TextareaBlock: BlockComponent = ({ props, block }) => {
   // The label is BOUND to the field: a click focuses it, a screen
   // reader announces it, and the form's missing-field message reads it.
   const fieldId = `${block.id}-textarea`
-  const defaultValue = typeof props.defaultValue === 'string' ? props.defaultValue : undefined
+  const defaultValue = typeof props.defaultValue === 'string' ? props.defaultValue : stateValue
   return (
     <div id={block.id} data-block-id={block.id} style={wrapStyle} data-block-type="textarea">
       {!!props.label && (
@@ -108,7 +131,8 @@ export const TextareaBlock: BlockComponent = ({ props, block }) => {
         </label>
       )}
       <textarea
-        key={defaultValue ?? ''}
+        key={typeof props.defaultValue === 'string' ? props.defaultValue : ''}
+        ref={fieldRef}
         id={fieldId}
         defaultValue={defaultValue}
         rows={p.rows}

@@ -59,6 +59,59 @@ changes; consumers pin to it.
 
 Newest first.
 
+### 4.4.0
+
+New abilities an admin screen, a knowledge base and a booking flow need, and two fixes. Every new prop is optional; a page that sets none draws as before. Ships with engine 5.3.0.
+
+- `tabs`: the selected tab reads at a glance: a 3px line in the primary and a 600 label weight (tokens `indicatorWidth`, `activeWeight`). The underlined strip no longer shows a vertical scrollbar: its rule and the line are drawn inside the strip, where the selected tab was pulled 2px over a border. foundation-lit's `tabs` too.
+- `accordion`: `contentFormat: "html"` draws each item's body as HTML through prose's sanitizer (FAQ answers kept as HTML). Children fill the items' bodies in order, as tabs' children fill its panels. `status` and `statusTone` draw a short chip beside an item's title ("Read").
+- `table-of-contents`: `content`, bound to the same field the page's prose block draws, lists that body's headings (`levels`, default 2 and 3), linked to the anchors prose writes (`anchors` as prose's).
+- `prose`: every heading of an HTML body has an anchor: one without an id gets one from its text, as Markdown headings do. An id it has is kept.
+- `prose`, `accordion`, `table-of-contents`: a numeric character reference that names no character (`&#99999999;`, a surrogate, zero) reads as U+FFFD, as a browser reads it. It threw, and one stored value broke the page.
+- `modal`: `trigger: "none"` draws no button of its own; the page opens the dialog (`open` bound to a state key an action writes, `openOnQuery`, `defaultOpen`). Any block may sit inside the dialog: the `modal-content` trait is no longer required.
+- `toast`: `mode: "region"` is a fixed stack (`position`, `duration`, `max`) with a polite live region, named by the new word `ui.notifications`. A block of any pack posts with the surface event `toast:show`; a page appends posts to a state list bound to `toasts`. A post is `{ message, title?, tone?, actionLabel?, action?, duration?, id? }`. The action button sends `toast:action`; a toast closes with its button or Escape (`toast:dismiss`) and pauses while hovered or focused; an error stays until closed.
+  - A post read through `toasts` is data and carries no action: its button sends only the `toastId`, and a behavior the author writes on `toast:action` decides what runs. `toasts` may bind page state only (`bindableFrom`); `pwf validate` refuses anything else (`BLOCK_PROP_BINDING_SOURCE`). Only a post a block sends with `toast:show` carries its action.
+- `table`: `rowActions` puts buttons at the end of each row; `"{field}"` and `"{*}"` in an action are filled from the row, and an action with `confirm` asks in the row first. They are the author's: the prop binds the app's words only (`bindableFrom: []`). `pageStateKey` and `pageSize` draw a pager that writes the row offset a source reads (server-side paging, as `sortStateKey` is server-side sorting); `totalRows` shows the range. `filters` draws a select per filter (a status) that writes its state key. A new sort, search or filter goes back to the first page.
+- `form`: `fieldErrors` marks the fields a write refused (a write's `statusKeys.fields`, or a map of messages). `disabledWhen` shows a record read-only: the fields are disabled and no submit is drawn.
+- `table`: `selectionStateKey` writes the chosen rows' `selectionField` (default `id`) to page state on every change, so the bulk actions its text promised are possible; bind `selected` to the same key and a page that empties it clears the ticks. The selection follows the rows' identity, never their position: a sort, a filter, a new page or a refetch keeps the same records chosen, and a chosen row that leaves the list leaves the selection.
+- `table` safety: a row action's confirm is about one record (its identity and content when asked): it follows the record when the rows move and ends when the record leaves or changes. Row data in an action's address (`url`, `path`, `href`, `endpoint`, `successRedirect`) is one encoded segment per `{field}` (`.` and `..` refuse it), and a whole-value `{field}` there must be an in-app path. The selection starts as the bound `selected` cut to the rows shown, and the cut list is written back to the key. `filters` binds the app's words only (`bindableFrom: []`).
+- `modal`: a block inside the dialog opens it with the bubbling DOM event `pw:overlay-open` (the counterpart of `pw:overlay-dismiss`), so a command palette's shortcut needs no state key. `triggerVariant: "search"` draws the trigger as a search field (a magnifier, the label as its placeholder, `triggerShortcut` as a key chip).
+- `button`: its `action` declares `download` and `capability`, and a write's `onError`; `pwf validate` reported a download button as a wrong shape.
+- `section` aligns its text to `start` (it forced `left`), and a `table` column without `align` starts at `start`: a right-to-left page reads from the right edge. `left` and `right` still mean those sides.
+- `date-input`: a value the calendar does not have (`2026-02-30`) is not shown as another day (it read as 2 March).
+- `grid`: `columns` may be a breakpoint map (`{ xs: 2, md: 3, lg: 4 }`): the widest value is the full count, `xs` the phone count, `md` (else `sm`) the count between 641 and 1024px. The phone rule overrode the `xs` value.
+- `app-rail` on a phone keeps every item: with more than the bar holds it scrolls sideways (a sixth item was dropped without a word).
+- `split-view` on a phone brings the detail into view after the chosen record is drawn; scrolled at the tap, the page stopped short of the record that came in below the empty text.
+- `table`: `sort`, bound to `{{state.<sortStateKey>}}`, draws the header's arrow for an order kept in the address or the session after a reload, and follows the page.
+- `form` with `fieldErrors` filled when the page loads: a field whose block hydrates later is marked once React owns it, so hydration no longer fails (React #418).
+- `form`: a required field under a block the page hides (`visibleWhen` false) no longer refuses the submit; its rules hold only while it is shown. A field hidden another way (a closed panel) is still named in the alert. (Upgrade note: a wizard whose earlier step holds an empty required field now submits; check each step with its own next button.)
+- `textarea` takes `value` from state (`{{state.<stateKey>}}`), as `input` does: a value set from outside is shown; the echo of typing is not written back.
+- `app-rail` on a phone: six targets share the bottom bar evenly (a sixth was cut off at the screen edge); more than six scroll.
+- `split-view` on a narrow box stacks list, detail and children by design; its knowledge says so.
+- `select` keeps keyboard focus when bound to its own state (its choice echoed back as `defaultValue` remounted it), and takes `value` from state as `input` does.
+- A sticky `navbar` publishes its bar's height as `--pw-sticky-top-offset`, not the open phone menu's: an in-page link pressed in the menu landed far below the bar once it closed.
+- `modal` with `openOnQuery` beside a bound `open` / `stateKey`: its address watcher acts only when the parameter appears or goes. It ran again when the page drew anew (or the block was drawn again open), found no parameter, and closed a dialog a button had just opened.
+- `form` takes `submissionRef`: a field it sends a reference under, one per filled-in form (the same on a resend after an error, new after a reset), so a server can tell a form sent twice. `button` and `chip` take the `print`, `copy` and `share` actions (the Lit button too).
+- A line only a screen reader reads: `text` and `heading` have `srOnly` (visually hidden, still read).
+- `theme-toggle` without System, on a page that follows the device: the first press moves away from what the device shows (it moved to Light, which on a light device changed nothing).
+- Navigation chrome is left off paper: `navbar`, `bottom-bar`, `app-rail`, `sidebar`, `table-of-contents`, `language-switch`, `theme-toggle` and `pagination` carry `data-pw-print="hide"`, which the build's print rules hide.
+- `navbar` and `app-rail` hide their skip link with the clip pattern (a 1px clipped box at the inline start, shown on focus), not at `left: -9999px`: a right-to-left page counted the far-off link as scroll width, so the navbar folded into its burger menu on a wide screen. foundation-lit's skip link style too.
+- `button` and `chip`: a `capability` action follows the contract: `capability` is a namespace (`^[a-z][a-z0-9_]{0,31}$`), `action` a member name (`^[a-z][A-Za-z0-9_]{0,63}$`), and its `onSuccess`, like a write's `onSuccess` and `onError`, lists page steps only (state, sources, blocks, `navigate`, `download`). `pwf validate` names a step the runtime would drop (a write, a capability or an identity action) or a name it would not run.
+- `prose`, and `accordion` with `contentFormat: "html"`, show the visitor's body after hydration: React never patches markup set as HTML while it hydrates, so a `{{today()}}` in the body kept the day the site was built. The body is compared once mounted and written when it differs.
+- Words an app may be asked for when it moves to 4.4.0 (`pwf validate` names the ones its pages show, `MESSAGES_MISSING`):
+
+  | Id | Read by | English | Turkish |
+  |---|---|---|---|
+  | `ui.notifications` | toast with mode region | Notifications | Bildirimler |
+  | `ui.table.actions` | table with rowActions, without actionsHeader | Actions | İşlemler |
+  | `ui.table.cancel` | table with rowActions, without cancelLabel | Cancel | Vazgeç |
+  | `ui.table.range` | table with totalRows | {from}–{to} of {total} | {total} kayıttan {from}–{to} |
+  | `ui.form.refused` | form with fieldErrors as a list | {label} was not accepted. | {label} kabul edilmedi. |
+  | `ui.pagination.label` | table with pageStateKey | Pages | Sayfalar |
+  | `ui.pagination.previous` | table with pageStateKey | Previous | Önceki |
+  | `ui.pagination.next` | table with pageStateKey | Next | Sonraki |
+  | `ui.sidebar.menu` | sidebar without title (the phone fold's button); now asked for by `pwf validate` on every page that places one, nested pages too | Menu | Menü |
+
 ### 4.3.0
 
 Look faults found by placing the blocks in forty themes. No prop or name changed.

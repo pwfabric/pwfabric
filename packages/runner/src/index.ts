@@ -26,7 +26,7 @@ export { ownApiBaseOf, isOwnApiRef } from './api-base.js'
 export { ownRecordsSource, ownRecordsCapabilities, ownRecordsReceipt } from './own-records.js'
 
 // Pure envelope helpers
-export { pageKeyOf, rewriteHrefs, assembleNav, assembleFooter, FOOTER_BAND_ID, receiptFilesOf, composeTitle, applyTitleTemplate, isTitleTemplate, fetchJson, doorHeaders, withVersion, addressStateKeys } from './helpers.js'
+export { pageKeyOf, rewriteHrefs, withFileLinks, fileLinkOf, assembleNav, assembleFooter, FOOTER_BAND_ID, receiptFilesOf, composeTitle, applyTitleTemplate, isTitleTemplate, fetchJson, doorHeaders, withVersion, addressStateKeys } from './helpers.js'
 
 // The first frame of a page, as the runner hydrates it and the build paints it
 export {
@@ -34,6 +34,7 @@ export {
   STATIC_VIEWPORT_MAX_WIDTH,
   STATIC_LAYOUT_ID,
   STATIC_PAGE_ATTR,
+  FIRST_FRAME_CLOCK,
   SHARED_STYLE_ATTR,
   scopeSharedStyle,
   FRAME_CSS_ATTR,
@@ -120,6 +121,7 @@ export {
 } from './shell-theme.js'
 export type { ShellModePolicy } from './shell-theme.js'
 export { THEME_PRESETS } from './theme-presets.js'
+export { directionOf } from './document-language.js'
 
 // Entity facade
 export { extractEntityTypes, buildEntityFacade } from './entity-facade.js'

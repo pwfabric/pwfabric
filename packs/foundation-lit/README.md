@@ -76,6 +76,11 @@ equivalent yet, so the Lit blocks do the closest honest thing:
 
 Newest first.
 
+### 0.1.3
+
+- `tabs`: the selected tab is a 3px line and a 600 label weight (tokens `indicatorWidth`, `activeWeight`), and the underlined strip no longer shows a vertical scrollbar, as foundation's 4.4.0 `tabs`.
+- Not yet followed from foundation 4.4.0: `accordion`'s `contentFormat`, children and `status`; `modal`'s `trigger: "none"` and its open child list; `form`'s `fieldErrors` and `disabledWhen`. A receipt that sets them draws them with foundation's blocks only.
+
 ### 0.1.2
 
 - `form`: the submit button takes the theme's button shadow (`--pw-shadow-button`), as `button` does.

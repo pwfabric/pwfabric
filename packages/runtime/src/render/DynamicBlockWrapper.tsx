@@ -147,6 +147,16 @@ export function DynamicBlockWrapper({
     BlockModuleLoader.getSync(descriptor.blockType)
   )
   const [errorMessage, setErrorMessage] = useState('')
+  // A NEW TYPE IN THE SAME PLACE (the renderer keys by id and type, so this
+  // is a host's own wrapper keyed by id): what was loaded for the type before
+  // is dropped, during render, so it is never drawn for this one.
+  const [shownType, setShownType] = useState(descriptor.blockType)
+  if (shownType !== descriptor.blockType) {
+    setShownType(descriptor.blockType)
+    setComponent(() => BlockModuleLoader.getSync(descriptor.blockType))
+    setState(BlockModuleLoader.isLoaded(descriptor.blockType) ? 'loaded' : 'idle')
+    setErrorMessage('')
+  }
 
   const loadModule = useCallback(() => {
     setComponent(null)

@@ -173,7 +173,7 @@ const LINK_PROP = /^(?:href|to|link|url|.*Href|.*Link)$/
  * `frame-src` for that origin. A prop that holds an address (`src`, `poster`,
  * `image`, `embedUrl`, …) is not on this list.
  */
-const TEXT_PROP = /^(?:placeholder|alt|label|title|text|caption|description|helpText|hint|tooltip|message|name|defaultValue|value|ariaLabel|aria-label|emptyText|errorText|legend|summary|body|content|heading|subtitle|eyebrow)$/i
+const TEXT_PROP = /^(?:pattern|.*Pattern|regex|.*Regex|placeholder|alt|label|title|text|caption|description|helpText|hint|tooltip|message|name|defaultValue|value|ariaLabel|aria-label|emptyText|errorText|legend|summary|body|content|heading|subtitle|eyebrow)$/i
 
 /** Every absolute URL a receipt's block props carry, except links and words. */
 function mediaUrlsOf(blocks: unknown, out: string[]): void {
@@ -186,12 +186,46 @@ function mediaUrlsOf(blocks: unknown, out: string[]): void {
   }
 }
 
+/**
+ * An address as written, with the spaces inside each `{{ … }}` taken out:
+ * `{{ state.id }}` and `{{state.id}}` are one expression to the renderer, and
+ * the spaces must not make an address read as a sentence. Only for judging
+ * the address; what is listed is the value as written.
+ */
+export function addressShape(value: string): string {
+  return value.trim().replace(/\{\{([^{}]*)\}\}/g, (_m, inner: string) => `{{${inner.replace(/\s+/g, '')}}}`)
+}
+
+/**
+ * Whether a value is an ADDRESS a browser loads, not text that starts like one:
+ * its authority is a host name (or IP) with an optional port, as written, and
+ * it parses as a URL with that host. A field's `pattern` `https://.+` opened
+ * `img-src https://.+` (three invalid sources in Chromium); `https://example\.com/.+`
+ * would have opened the real origin `https://example` (a backslash is a slash
+ * to the URL parser).
+ */
+export function isMediaAddress(value: string): boolean {
+  const m = /^(https?):\/\/([^/?#]*)/i.exec(value)
+  if (!m) return false
+  const authority = m[2] ?? ''
+  // An origin from an expression is judged once it is known (listed as unresolved).
+  if (authority.includes('{{')) return true
+  if (!/^(?:\[[0-9a-f:.]+\]|[a-z0-9](?:[a-z0-9-]*[a-z0-9])?(?:\.[a-z0-9](?:[a-z0-9-]*[a-z0-9])?)*)(?::\d{1,5})?$/i.test(authority)) return false
+  if (/[\\\s]/.test(value)) return false
+  try {
+    const url = new URL(value)
+    return url.host.toLowerCase() === authority.toLowerCase().replace(/:(?:80|443)$/, '')
+  } catch {
+    return false
+  }
+}
+
 function collectUrls(value: Record<string, unknown> | unknown[], out: string[]): void {
   const entries: [string, unknown][] = Array.isArray(value) ? value.map((v, i) => [String(i), v]) : Object.entries(value)
   for (const [key, v] of entries) {
     if (typeof v === 'string') {
       // The whole value is one address: a sentence that starts with one is words.
-      if (!LINK_PROP.test(key) && !TEXT_PROP.test(key) && /^https?:\/\/\S+$/i.test(v.trim())) out.push(v.trim())
+      if (!LINK_PROP.test(key) && !TEXT_PROP.test(key) && /^https?:\/\/\S+$/i.test(addressShape(v)) && isMediaAddress(addressShape(v))) out.push(v.trim())
     } else if (Array.isArray(v) || isRecord(v)) {
       collectUrls(v, out)
     }

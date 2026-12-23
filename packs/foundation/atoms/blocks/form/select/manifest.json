@@ -1,7 +1,7 @@
 {
   "id": "form.select",
   "kind": "block",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "category": "form",
   "name": "select",
   "state": "stable",
@@ -158,6 +158,22 @@
           "description": "Data-bound options: the field holding each item's VISIBLE LABEL (e.g. \"name\"). Same as labelKey."
         },
         "bindable": false
+      },
+      {
+        "name": "value",
+        "type": "string | number | string[]",
+        "jsonSchema": {
+          "type": [
+            "string",
+            "number",
+            "array"
+          ],
+          "items": {
+            "type": "string"
+          },
+          "description": "The value page state holds for this select — bind it to the key it writes (\"{{state.g}}\" beside stateKey \"g\"). A value set from outside is shown; the echo of a choice changes nothing, so the select keeps focus."
+        },
+        "bindable": true
       },
       {
         "name": "defaultValue",

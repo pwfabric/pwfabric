@@ -89,7 +89,17 @@ export interface LayoutAssemblyOptions {
   readonly currentHref: string
   /** Whether blocks of `type` mark the current page (their manifest declares `activeHref`). */
   readonly marksCurrent?: (type: string) => boolean
+  /**
+   * Which page this is (its key). Each of the page's own top-level nodes is
+   * marked with it (`PAGE_OF`), so a renderer keys them by page: on a page
+   * change the page's blocks mount fresh, as its state starts fresh, and only
+   * the layout's blocks live on.
+   */
+  readonly pageKey?: string
 }
+
+/** The member a page's own node carries in an assembled tree: the page it is of (`LayoutAssemblyOptions.pageKey`). */
+export const PAGE_OF = 'pageOf'
 
 /** Every block id in `nodes`, at any depth. */
 function blockIds(nodes: readonly unknown[] | undefined, out = new Set<string>()): Set<string> {
@@ -174,7 +184,8 @@ export function assembleIntoLayout<R extends LayoutReceiptLike>(
     for (const node of nodes) {
       if (!isRecord(node)) continue
       if (node.type === PAGE_SLOT_TYPE) {
-        out.push(...page.blocks)
+        const key = options.pageKey
+        out.push(...(key === undefined ? page.blocks : page.blocks.map((b) => (isRecord(b) ? ({ ...b, [PAGE_OF]: key } as LayoutBlockNode) : b))))
         continue
       }
       let copy: LayoutBlockNode = { ...node }

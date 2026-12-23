@@ -46,6 +46,7 @@ export function assemblePage(
   const result = assembleIntoLayout(layout as unknown as Receipt | undefined, receipt as unknown as Receipt, {
     currentHref: currentPageHref(input.key, input.entry, input.notFoundPage === true),
     marksCurrent: marksCurrentPage(input.blocks),
+    pageKey: input.key,
   })
   return { receipt: result.receipt as unknown as SurfaceReceipt, problems: result.problems }
 }

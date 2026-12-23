@@ -12,6 +12,12 @@
  *    too), and a hidden `required` one stops the form out of sight.
  *  - SOURCE_CYCLE (error): sources whose queries read each other in a circle.
  *    Each waits for the other's rows, so none can be asked.
+ *  - WRITE_VALUES_MISSING (error): a `create` or `update` write with no
+ *    `values` outside a form's `onSubmitAction` (where it takes the submitted
+ *    fields): it would write an empty record, or change nothing and say saved.
+ *  - WHEN_TRUE_ACTION_REFUSED (error): a `when:true` behaviour names an
+ *    action it may not run (a write, a capability, a download, an `auth:*`
+ *    action, a navigate off the app): the runtime drops it.
  *  - ON_SUCCESS_NOT_RUN (warning): an `onSuccess` names an action that is
  *    never run there: a `write` or an `auth:*` action, and a `capability`
  *    action in a capability's own (data-protocol §1.2, §1.3, §4).
@@ -19,11 +25,14 @@
  * A finding the layout gives every page is reported once.
  */
 import type { PackIssue } from '@pwfabric/pack'
+import { isWhenTrueEvent, whenTrueActionAllowed } from '@pwfabric/contracts'
 
 export const ENDPOINT_NAMES_SOURCE = 'ENDPOINT_NAMES_SOURCE'
 export const FORM_FIELD_DUPLICATE = 'FORM_FIELD_DUPLICATE'
 export const SOURCE_CYCLE = 'SOURCE_CYCLE'
 export const ON_SUCCESS_NOT_RUN = 'ON_SUCCESS_NOT_RUN'
+export const WRITE_VALUES_MISSING = 'WRITE_VALUES_MISSING'
+export const WHEN_TRUE_ACTION_REFUSED = 'WHEN_TRUE_ACTION_REFUSED'
 
 type Rec = Record<string, unknown>
 const isRec = (v: unknown): v is Rec => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -135,12 +144,71 @@ export function checkSourceCycles(page: PageForData): PackIssue[] {
   return issues
 }
 
+/** WHEN_TRUE_ACTION_REFUSED for one drawn page (data-protocol §1, behaviours). */
+export function checkWhenTrue(page: PageForData): PackIssue[] {
+  const receipt = page.drawn
+  if (!isRec(receipt)) return []
+  const issues: PackIssue[] = []
+  for (const config of configsOf(receipt, 'persistence')) {
+    for (const b of Array.isArray(config['behaviors']) ? config['behaviors'] : []) {
+      if (!isRec(b) || !isWhenTrueEvent(b['event'])) continue
+      for (const a of Array.isArray(b['actions']) ? b['actions'] : []) {
+        if (whenTrueActionAllowed(a)) continue
+        const type = isRec(a) && typeof a['type'] === 'string' ? a['type'] : String(a)
+        issues.push({
+          severity: 'error',
+          code: WHEN_TRUE_ACTION_REFUSED,
+          path: page.path,
+          message:
+            `the when:true behaviour "${String(b['id'] ?? '')}" names a "${type}" action, which it may not run: a condition turning true is no visitor's act, so it may only change the page (state, sources, blocks, an in-app navigate, print, copy, share), never write, call a capability, download, sign in or out, or leave the app. ` +
+            'Let the visitor fire it: a button the condition shows (visibleWhen)',
+        })
+      }
+    }
+  }
+  return issues
+}
+
+/** WRITE_VALUES_MISSING for one drawn page (data-protocol §1.3). */
+export function checkWriteValues(page: PageForData, performs?: (blockType: string) => boolean): PackIssue[] {
+  const receipt = page.drawn
+  if (!isRec(receipt)) return []
+  const issues: PackIssue[] = []
+  const visit = (value: unknown, inForm: boolean): void => {
+    if (Array.isArray(value)) return value.forEach((v) => visit(v, inForm))
+    if (!isRec(value)) return
+    // ONLY WHERE THE ENGINE PERFORMS THE WRITE: an action handed as a prop to
+    // a block of the app's own (or a pack outside the kit) is that block's to
+    // send, and it may add the values itself (`ctx.perform({ ...send, values })`).
+    if (performs && typeof value['type'] === 'string' && typeof value['id'] === 'string' && isRec(value['props']) && !performs(value['type'])) {
+      visit(value['children'], inForm)
+      return
+    }
+    if (value['type'] === 'write' && (value['op'] === 'create' || value['op'] === 'update') && value['values'] === undefined && !inForm) {
+      issues.push({
+        severity: 'error',
+        code: WRITE_VALUES_MISSING,
+        path: page.path,
+        message: `the ${String(value['op'])} write to "${String(value['sourceId'] ?? '')}" has no values and is not a form's onSubmitAction, so it would ${value['op'] === 'create' ? 'post an empty record' : 'change nothing and report success'}. Write its values, or make it the onSubmitAction of the form that holds them`,
+      })
+    }
+    for (const [k, v] of Object.entries(value)) {
+      // A write named in an onSuccess / onError is not run (ON_SUCCESS_NOT_RUN says so).
+      if (value['type'] === 'write' && (k === 'onSuccess' || k === 'onError')) continue
+      visit(v, inForm || (k === 'onSubmitAction' && value['type'] !== 'write'))
+    }
+  }
+  visit(receipt['blocks'], false)
+  for (const config of configsOf(receipt, 'persistence')) visit(config['behaviors'], false)
+  return issues
+}
+
 /** ON_SUCCESS_NOT_RUN for one drawn page: in every `write` and `capability` action, and every form binding. */
 export function checkOnSuccess(page: PageForData): PackIssue[] {
   const receipt = page.drawn
   if (!isRec(receipt)) return []
   const issues: PackIssue[] = []
-  const judge = (actions: unknown, owner: string, capability: boolean): void => {
+  const judge = (actions: unknown, owner: string, capability: boolean, hook: 'onSuccess' | 'onError' = 'onSuccess'): void => {
     for (const action of Array.isArray(actions) ? actions : []) {
       const type = isRec(action) && typeof action['type'] === 'string' ? action['type'] : ''
       if (type !== 'write' && !type.startsWith('auth:') && !(capability && type === 'capability')) continue
@@ -149,19 +217,24 @@ export function checkOnSuccess(page: PageForData): PackIssue[] {
         code: ON_SUCCESS_NOT_RUN,
         path: page.path,
         message:
-          `the onSuccess of ${owner} names a "${type}" action, which is not run there, so nothing happens. ` +
+          `the ${hook} of ${owner} names a "${type}" action, which is not run there, so nothing happens. ` +
           (type === 'write' ? 'Write one record: put what belongs together in it, or let the visitor fire the second write' : 'Let the visitor fire it, from a block of its own'),
       })
     }
   }
   for (const config of configsOf(receipt, 'entities')) {
-    for (const b of Array.isArray(config['formBindings']) ? config['formBindings'] : []) if (isRec(b)) judge(b['onSuccess'], `the form binding of "${String(b['formId'] ?? '')}"`, false)
+    for (const b of Array.isArray(config['formBindings']) ? config['formBindings'] : []) {
+      if (!isRec(b)) continue
+      judge(b['onSuccess'], `the form binding of "${String(b['formId'] ?? '')}"`, false)
+      judge(b['onError'], `the form binding of "${String(b['formId'] ?? '')}"`, false, 'onError')
+    }
   }
   const visit = (value: unknown, at: string): void => {
     if (Array.isArray(value)) return value.forEach((v) => visit(v, at))
     if (!isRec(value)) return
     const here = typeof value['id'] === 'string' && typeof value['type'] === 'string' && isRec(value['props']) ? `block "${value['id']}"` : at
     if (value['type'] === 'write') judge(value['onSuccess'], `the write to "${String(value['sourceId'] ?? '')}" (${here})`, false)
+    if (value['type'] === 'write') judge(value['onError'], `the write to "${String(value['sourceId'] ?? '')}" (${here})`, false, 'onError')
     if (value['type'] === 'capability' && typeof value['action'] === 'string') judge(value['onSuccess'], `the action "${String(value['capability'] ?? '')}.${value['action']}" (${here})`, true)
     for (const v of Object.values(value)) visit(v, here)
   }
@@ -245,11 +318,11 @@ export function checkFormFields(page: PageForData): PackIssue[] {
 }
 
 /** These checks over every page, a finding the layout gives every page reported once. */
-export function checkPageData(pages: readonly PageForData[]): PackIssue[] {
+export function checkPageData(pages: readonly PageForData[], performs?: (blockType: string) => boolean): PackIssue[] {
   const seen = new Set<string>()
   const out: PackIssue[] = []
   for (const page of pages) {
-    for (const issue of [...checkEndpointExpressions(page), ...checkSourceCycles(page), ...checkFormFields(page), ...checkOnSuccess(page)]) {
+    for (const issue of [...checkEndpointExpressions(page), ...checkSourceCycles(page), ...checkFormFields(page), ...checkOnSuccess(page), ...checkWriteValues(page, performs), ...checkWhenTrue(page)]) {
       const key = `${issue.code}\n${issue.message}`
       if (seen.has(key)) continue
       seen.add(key)

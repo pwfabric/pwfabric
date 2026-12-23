@@ -12,6 +12,7 @@
  * @module @pwfabric/runtime/binding/expression
  */
 
+import { hasOwnData, ownName, ownProperty } from './own-property.js'
 import { applyEntityQuery, matchesEntityFilter, matchesSearch, searchWordsOf } from '../entity/apply-query.js'
 import type { EntityFilter } from '../entity/types.js'
 import { CALENDAR_HELPERS, namedDateHelpers } from './date-helpers.js'
@@ -96,22 +97,22 @@ export interface ExpressionDependency {
  * (`{{rows.name}}` → empty while `{{rows[0].name}}` → "banana").
  *
  * So: when the value is an array of EXACTLY ONE element and the array itself
- * does not carry the key (not `length`, not an index, not an array method),
- * the read continues into that one element. A list of two or more is a list —
- * its `.title` stays undefined, as it always was. Both evaluators (this one
- * and surface/expression) read properties through here, so a path means the
- * same thing in a binding and in a block prop.
+ * does not carry the key as its own (not `length`, not an index), the read
+ * continues into that one element. A list of two or more is a list — its
+ * `.title` stays undefined, as it always was. Both evaluators (this one and
+ * surface/expression) read properties through here, so a path means the same
+ * thing in a binding and in a block prop.
+ *
+ * OWN DATA ONLY ({@link ownProperty}). A field named like a method of a list
+ * (`entries`, `keys`, `map`) used to find that method on the list of one
+ * (`length(x.entries)` was 0), and `x.constructor` reached a function.
  */
 export function readProperty(target: unknown, key: string): unknown {
   if (target === null || target === undefined || typeof target !== 'object') return undefined
-  if (Array.isArray(target) && target.length === 1 && !(key in target)) {
-    const only: unknown = target[0]
-    return only !== null && typeof only === 'object'
-      ? (only as Record<string, unknown>)[key]
-      : undefined
-  }
-  return (target as Record<string, unknown>)[key]
+  if (Array.isArray(target) && target.length === 1 && !hasOwnData(target, key)) return ownProperty(target[0], key)
+  return ownProperty(target, key)
 }
+
 
 /**
  * Resolve a dotted path in an object, handling nested properties and array indices
@@ -572,6 +573,147 @@ function parseCached(expr: string, opts: ExpressionSyntaxOptions): Node {
   return hit
 }
 
+// ---- what an expression reads -------------------------------------------
+
+/**
+ * One name an expression reads at its ROOT, as the evaluator looks it up
+ * (`NameResolver.lookup`). `key` is the first step read on it: a member
+ * (`__errors.orders` → `orders`) or a quoted index (`__errors['orders']`);
+ * `null` for an index computed from data (`__errors[state.which]`, any key);
+ * absent when the name is read whole or only called on.
+ */
+export interface RootRead {
+  readonly name: string
+  readonly key?: string | null
+}
+
+/**
+ * How many `map(…)` calls in an expression take a second argument that is
+ * not written in the page (a string literal): the condition `map` refuses at
+ * run time, and pwf validate reports (MAP_EXPRESSION_COMPUTED). `null` when
+ * the expression does not parse.
+ */
+export function computedMapArguments(expression: string): number | null {
+  let tree: Node
+  try {
+    tree = parseCached(expression, { hyphenNames: true })
+  } catch {
+    return null
+  }
+  let n = 0
+  const walk = (node: Node | undefined): void => {
+    if (!node) return
+    switch (node.k) {
+      case 'call':
+        if (node.name === 'map' && node.args.length >= 2 && node.args[1]!.k !== 'lit') n++
+        node.args.forEach(walk)
+        return
+      case 'method':
+        walk(node.obj)
+        node.args.forEach(walk)
+        return
+      case 'member':
+        walk(node.obj)
+        return
+      case 'index':
+        walk(node.obj)
+        walk(node.index)
+        return
+      case 'unary':
+        walk(node.arg)
+        return
+      case 'binary':
+        walk(node.l)
+        walk(node.r)
+        return
+      case 'cond':
+        walk(node.test)
+        walk(node.then)
+        walk(node.else)
+        return
+      case 'array':
+        node.items.forEach(walk)
+        return
+      case 'object':
+        node.entries.forEach(([, v]) => walk(v))
+        return
+      default:
+        return
+    }
+  }
+  walk(tree)
+  return n
+}
+
+/**
+ * The root names an expression (the text between `{{` and `}}`) reads, from
+ * its parsed tree — never a word scan. A member after `.` (`order.returns`),
+ * an object key (`{ lose: 1 }`), the text of a string (`'lose'`, the
+ * expression `map` reads in quotes) and a helper's name (`length(`) are not
+ * roots. `null` when the expression does not parse: a caller that must err
+ * on one side decides which. Block props parse with hyphenated names
+ * (`hero-stats`), as the surface evaluator reads them.
+ */
+export function expressionRootReads(expression: string, opts: ExpressionSyntaxOptions = { hyphenNames: true }): readonly RootRead[] | null {
+  const trimmed = expression.trim()
+  if (trimmed === '') return []
+  let tree: Node
+  try {
+    tree = parseCached(trimmed, opts)
+  } catch {
+    return null
+  }
+  const out: RootRead[] = []
+  const walk = (node: Node): void => {
+    switch (node.k) {
+      case 'lit':
+        return
+      case 'name':
+        out.push({ name: node.name })
+        return
+      case 'member':
+        if (node.obj.k === 'name') out.push({ name: node.obj.name, key: node.prop })
+        else walk(node.obj)
+        return
+      case 'index':
+        if (node.obj.k === 'name') {
+          const i = node.index
+          out.push({ name: node.obj.name, key: i.k === 'lit' && (typeof i.v === 'string' || typeof i.v === 'number') ? String(i.v) : null })
+        } else walk(node.obj)
+        walk(node.index)
+        return
+      case 'call':
+        node.args.forEach(walk)
+        return
+      case 'method':
+        // `ns.helper()` looks the name up first (evalNode), so it is a read.
+        walk(node.obj)
+        node.args.forEach(walk)
+        return
+      case 'unary':
+        walk(node.arg)
+        return
+      case 'binary':
+        walk(node.l)
+        walk(node.r)
+        return
+      case 'cond':
+        walk(node.test)
+        walk(node.then)
+        walk(node.else)
+        return
+      case 'array':
+        node.items.forEach(walk)
+        return
+      case 'object':
+        node.entries.forEach(([, value]) => walk(value))
+        return
+    }
+  }
+  walk(tree)
+  return out
+}
+
 // ---- evaluation ---------------------------------------------------------
 
 /**
@@ -642,17 +784,22 @@ function evalNode(node: Node, scope: NameResolver): unknown {
     case 'index': {
       const target = evalNode(node.obj, scope)
       const index = evalNode(node.index, scope)
-      if (target === null || target === undefined) return undefined
-      if (Array.isArray(target)) return target[index as number]
-      if (typeof target === 'object') return (target as Record<string, unknown>)[String(index)]
-      return undefined
+      // A key is a text or a whole number, read as a dot reads it (a list of
+      // one is read through: `order[item.at]` on a `rest` source that answered
+      // one object). Anything else (`true`, an object, `1.5`) is no key.
+      const key = typeof index === 'string' ? index : Number.isSafeInteger(index) ? String(index) : undefined
+      return key === undefined ? undefined : readProperty(target, key)
     }
     case 'call': {
       const fn = scope.helper(node.name)
       if (typeof fn !== 'function') throw new Error(`Unknown helper: ${node.name}`)
       const args = node.args.map((a) => evalNode(a, scope))
       // Its expression is read where it stands: with the page's helpers, in the app's locale.
-      return fn === DEFAULT_BINDING_HELPERS['map'] ? mapList(args[0], args[1], scope) : fn(...args)
+      // Only an expression the AUTHOR wrote (a string literal in the call) is
+      // code; a computed one (state, built text, a record's field) is a field
+      // path or nothing (mapList), never evaluated.
+      if (fn === DEFAULT_BINDING_HELPERS['map']) return mapList(args[0], args[1], scope, node.args[1]?.k === 'lit', args[2])
+      return fn(...args)
     }
     case 'method': {
       // `<namespace>.<helper>(…)`: a capability's helper (5.0), when the
@@ -759,9 +906,9 @@ export function evaluateExpression(
         if (name === 'state') return context.state
         if (name === 'params') return context.params
         // Shorthand access. Priority: params > state > data (most specific first)
-        if (name in context.params) return context.params[name]
-        if (name in context.state) return context.state[name]
-        if (name in context.data) return context.data[name]
+        for (const scope of [context.params, context.state, context.data]) {
+          if (Object.prototype.hasOwnProperty.call(scope, name)) return ownName(scope, name)
+        }
         // A helper named bare (without a call) has always resolved to the
         // function itself here; kept, but after the page's own names: a
         // source or state key called `filter` or `map` is the value.
@@ -972,7 +1119,7 @@ const FIELD_PATH = /^[A-Za-z_$][\w$-]*(\.[\w$-]+)*$/
 function readPath(value: unknown, path: string): unknown {
   return path
     .split('.')
-    .reduce<unknown>((o, k) => (o !== null && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined), value)
+    .reduce<unknown>((o, k) => ownProperty(o, k), value)
 }
 
 /**
@@ -984,15 +1131,33 @@ function readPath(value: unknown, path: string): unknown {
  * call stands in: a date is written in the app's locale and `t('…')` reads
  * the app's words.
  */
-function mapList(list: unknown, f: unknown, page?: Pick<NameResolver, 'helper' | 'locale'>): unknown[] {
+function mapList(
+  list: unknown,
+  f: unknown,
+  page?: Pick<NameResolver, 'helper' | 'locale'>,
+  written = true,
+  vars?: unknown
+): unknown[] {
   if (!Array.isArray(list)) return []
   const text = typeof f === 'string' ? f.trim() : ''
   if (text === '') return [...list]
-  const head = text.split('.')[0]
-  if (FIELD_PATH.test(text) && head !== 'item' && head !== 'index') return list.map((el) => readPath(el, text))
+  // The SAME condition pwf validate uses (MAP_EXPRESSION_COMPUTED): the
+  // second argument is written in the page, or the call does nothing. A
+  // computed field name goes through pluck(list, field).
+  if (!written) {
+    console.warn('[pwfabric] map: its second argument must be written in the page; a computed one is not used (pluck(list, field) reads a computed field; pass values to an expression as a third argument, { name: value })')
+    return []
+  }
+  const named = vars !== null && typeof vars === 'object' && !Array.isArray(vars) ? (vars as Record<string, unknown>) : undefined
+  const head = text.split('.')[0] ?? ''
+  const isVar = named !== undefined && ownProperty(named, head) !== undefined
+  if (FIELD_PATH.test(text) && head !== 'item' && head !== 'index' && !isVar) return list.map((el) => readPath(el, text))
+  // Named, read-only values for the expression (`map(rows, 'item.x * rate',
+  // { rate: state.rate })`): looked up by name, never parsed; `item` and
+  // `index` cannot be shadowed.
   return list.map((item, index) =>
     evaluateWithScope(text, {
-      lookup: (name) => (name === 'item' ? item : name === 'index' ? index : undefined),
+      lookup: (name) => (name === 'item' ? item : name === 'index' ? index : named ? ownProperty(named, name) : undefined),
       helper:
         page?.helper ??
         ((name) => (Object.prototype.hasOwnProperty.call(DEFAULT_BINDING_HELPERS, name) ? DEFAULT_BINDING_HELPERS[name] : undefined)),
@@ -1005,16 +1170,28 @@ const FILTER_OPERATORS = new Set(['eq', 'neq', 'gt', 'gte', 'lt', 'lte', 'in', '
 
 /**
  * `filter(list, field, op, value)` — a source query's filter node, applied to
- * a list already bound. No value (`undefined`, `null`, `''`) is no
- * constraint: the list comes back whole, as an emptied search box widens a
- * list. An operator the query language does not have keeps nothing.
+ * a list already bound. `undefined` or `''` is no constraint: the list comes
+ * back whole, as an emptied search box widens a list. An explicit `null`
+ * with `eq` asks for the rows that have NO value — the field `null`, absent
+ * or `''` — and with `neq` for the others; with any other operator it is no
+ * constraint, as before. (It used to be no constraint with every operator,
+ * so `filter(rows, 'owner', 'eq', null)` returned every row.) An operator
+ * the query language does not have keeps nothing.
  */
 function filterList(list: unknown, field: unknown, op: unknown, value: unknown): unknown[] {
   if (!Array.isArray(list)) return []
-  if (value === undefined || value === null || value === '') return [...list]
+  const asksForEmpty = value === null && (op === 'eq' || op === 'neq')
+  if (!asksForEmpty && (value === undefined || value === null || value === '')) return [...list]
   if (typeof field !== 'string' || field === '' || typeof op !== 'string' || !FILTER_OPERATORS.has(op)) return []
+  const isRow = (el: unknown): el is Record<string, unknown> => el !== null && typeof el === 'object' && !Array.isArray(el)
+  if (asksForEmpty) {
+    // Empty is the query's own `eq null` (null or absent) or `eq ''`; `neq` keeps the rest.
+    const empty = (row: Record<string, unknown>): boolean =>
+      matchesEntityFilter(row, { field, operator: 'eq', value: null }) || matchesEntityFilter(row, { field, operator: 'eq', value: '' })
+    return list.filter((el) => isRow(el) && empty(el) === (op === 'eq'))
+  }
   const node = { field, operator: op as EntityFilter['operator'], value }
-  return list.filter((el) => el !== null && typeof el === 'object' && !Array.isArray(el) && matchesEntityFilter(el as Record<string, unknown>, node))
+  return list.filter((el) => isRow(el) && matchesEntityFilter(el, node))
 }
 
 /**
@@ -1044,13 +1221,42 @@ function searchList(list: unknown, text: unknown, ...fields: unknown[]): unknown
   return list.filter((el) => {
     if (el === null || typeof el !== 'object' || Array.isArray(el)) return false
     const row = el as Record<string, unknown>
-    return matchesSearch(only.length ? Object.fromEntries(only.map((f) => [f, row[f]])) : row, words)
+    return matchesSearch(only.length ? Object.fromEntries(only.map((f) => [f, ownProperty(row, f)])) : row, words)
   })
 }
 
 /**
  * Default helper functions for expressions
  */
+/** `today()` at the instant `at` (ms), in the local time zone. */
+function todayAt(at: number, offsetDays?: unknown): string {
+  const d = new Date(at)
+  const shift = Number(offsetDays ?? 0)
+  if (Number.isFinite(shift) && shift !== 0) d.setDate(d.getDate() + Math.trunc(shift))
+  const mm = String(d.getMonth() + 1).padStart(2, '0')
+  const dd = String(d.getDate()).padStart(2, '0')
+  return `${d.getFullYear()}-${mm}-${dd}`
+}
+
+/** `now()` at the instant `at` (ms), in the local time zone. */
+function nowAt(at: number, offsetMinutes?: unknown): string {
+  const d = new Date(at)
+  const shift = Number(offsetMinutes ?? 0)
+  if (Number.isFinite(shift) && shift !== 0) d.setMinutes(d.getMinutes() + Math.trunc(shift))
+  const two = (n: number): string => String(n).padStart(2, '0')
+  return `${d.getFullYear()}-${two(d.getMonth() + 1)}-${two(d.getDate())}T${two(d.getHours())}:${two(d.getMinutes())}`
+}
+
+/**
+ * `today()` and `now()` read at a fixed instant: the clock a page is drawn
+ * with when it must match a frame drawn then (hydrating the build's HTML).
+ */
+export function clockHelpers(at: number): Record<string, (...args: unknown[]) => unknown> {
+  // `0`: no clock (a build's first frame): both are empty.
+  if (at === 0) return { today: () => '', now: () => '' }
+  return { today: (o?: unknown) => todayAt(at, o), now: (o?: unknown) => nowAt(at, o) }
+}
+
 export const DEFAULT_BINDING_HELPERS: Record<string, (...args: unknown[]) => unknown> = {
   // String helpers
   upper: (s: unknown) => String(s).toUpperCase(),
@@ -1111,20 +1317,21 @@ export const DEFAULT_BINDING_HELPERS: Record<string, (...args: unknown[]) => unk
     if (whereField !== undefined) {
       if (whereValue === undefined || whereValue === null || whereValue === '') return 0
       const w = String(whereField)
-      list = items.filter((it) => it !== null && typeof it === 'object' && sameKey((it as Record<string, unknown>)[w], whereValue))
+      list = items.filter((it) => sameKey(ownProperty(it, w), whereValue))
     }
     return list.reduce<number>((acc, it) => {
-      const v = f === undefined ? it : (it as Record<string, unknown> | null)?.[f]
+      const v = f === undefined ? it : ownProperty(it, f)
       const n = Number(v)
       return Number.isFinite(n) ? acc + n : acc
     }, 0)
   },
   groupCount: (items: unknown, field: unknown) => {
-    const out: Record<string, number> = {}
+    // No prototype: a group named `__proto__` or `constructor` is a group like any other.
+    const out: Record<string, number> = Object.create(null) as Record<string, number>
     if (!Array.isArray(items)) return out
     const f = String(field)
     for (const it of items) {
-      const v = (it as Record<string, unknown> | null)?.[f]
+      const v = ownProperty(it, f)
       const key = v === null || v === undefined || v === '' ? 'unknown' : String(v)
       out[key] = (out[key] ?? 0) + 1
     }
@@ -1137,16 +1344,17 @@ export const DEFAULT_BINDING_HELPERS: Record<string, (...args: unknown[]) => unk
    * not numbers are skipped; a missing group is `"unknown"`, as groupCount.
    */
   groupSum: (items: unknown, groupField: unknown, sumField: unknown) => {
-    const out: Record<string, number> = {}
+    // No prototype: a group named `__proto__` or `constructor` is a group like any other.
+    const out: Record<string, number> = Object.create(null) as Record<string, number>
     if (!Array.isArray(items)) return out
     const g = String(groupField)
     const f = String(sumField)
     for (const it of items) {
-      const row = it !== null && typeof it === 'object' ? (it as Record<string, unknown>) : undefined
-      const v = row?.[g]
+      const v = ownProperty(it, g)
       const key = v === null || v === undefined || v === '' ? 'unknown' : String(v)
-      const n = Number(row?.[f])
-      out[key] = (out[key] ?? 0) + (row?.[f] !== null && row?.[f] !== '' && Number.isFinite(n) ? n : 0)
+      const raw = ownProperty(it, f)
+      const n = Number(raw)
+      out[key] = (out[key] ?? 0) + (raw !== null && raw !== '' && Number.isFinite(n) ? n : 0)
     }
     return out
   },
@@ -1163,7 +1371,7 @@ export const DEFAULT_BINDING_HELPERS: Record<string, (...args: unknown[]) => unk
   pluck: (items: unknown, field: unknown) => {
     if (!Array.isArray(items)) return []
     const f = String(field)
-    return items.map((it) => (it !== null && typeof it === 'object' ? (it as Record<string, unknown>)[f] : undefined))
+    return items.map((it) => ownProperty(it, f))
   },
 
   /**
@@ -1197,7 +1405,7 @@ export const DEFAULT_BINDING_HELPERS: Record<string, (...args: unknown[]) => unk
   find: (list: unknown, field: unknown, value: unknown) => {
     if (!Array.isArray(list) || typeof field !== 'string' || field === '') return undefined
     const path = field.split('.')
-    return list.find((item) => sameKey(path.reduce<unknown>((o, k) => (o && typeof o === 'object' ? (o as Record<string, unknown>)[k] : undefined), item), value))
+    return list.find((item) => sameKey(path.reduce<unknown>((o, k) => ownProperty(o, k), item), value))
   },
   first: (arr: unknown) => (Array.isArray(arr) ? arr[0] : undefined),
   last: (arr: unknown) => (Array.isArray(arr) ? arr[arr.length - 1] : undefined),
@@ -1251,14 +1459,26 @@ export const DEFAULT_BINDING_HELPERS: Record<string, (...args: unknown[]) => unk
    * The optional argument shifts by whole days. Before this an "upcoming"
    * filter had nothing to compare against and a page hard-coded a date.
    */
-  today: (offsetDays?: unknown) => {
-    const d = new Date()
-    const shift = Number(offsetDays ?? 0)
-    if (Number.isFinite(shift) && shift !== 0) d.setDate(d.getDate() + Math.trunc(shift))
-    const mm = String(d.getMonth() + 1).padStart(2, '0')
-    const dd = String(d.getDate()).padStart(2, '0')
-    return `${d.getFullYear()}-${mm}-${dd}`
+  today: (offsetDays?: unknown) => todayAt(Date.now(), offsetDays),
+  /**
+   * A new random, URL-safe id (22 characters, 128 bits) on every call: a
+   * client-made key (`{ "type": "setState", "key": "draftId", "value": "{{newId()}}" }`).
+   */
+  newId: () => {
+    const bytes = new Uint8Array(16)
+    globalThis.crypto.getRandomValues(bytes)
+    let bin = ''
+    for (const b of bytes) bin += String.fromCharCode(b)
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
   },
+  /**
+   * The visitor's local date and time to the minute, as `YYYY-MM-DDTHH:mm`:
+   * the form a `datetime-local` field stores, so it compares as text with a
+   * stored local date-time or a slot's start (`filter(slots, 'start', 'gte',
+   * now())` keeps the times of today still ahead). The optional argument
+   * shifts by whole minutes. `today()` gives the date only.
+   */
+  now: (offsetMinutes?: unknown) => nowAt(Date.now(), offsetMinutes),
   ...CALENDAR_HELPERS,
   ...localeHelpers(undefined),
   percent: (v: unknown, decimals?: unknown) => {

@@ -90,6 +90,8 @@ describe('mountSignInGate', () => {
     mountSignInGate(container, GATED, bridge)
     const gate = container.querySelector('#pwapp-sign-in-gate')
     expect(gate).toBeTruthy()
+    // The wall is never printed.
+    expect(gate?.getAttribute('data-pw-print')).toBe('hide')
     const button = gate?.querySelector('button') as HTMLButtonElement
     expect(button.disabled).toBe(false)
     button.click()

@@ -185,7 +185,41 @@ export const SelectBlock: BlockComponent = ({ props, block }) => {
   // re-arrive, so a visitor's own choice stays.
   const wanted = Array.isArray(defaultValue) ? defaultValue : defaultValue ? [defaultValue] : []
   const present = wanted.filter((v) => options.some((o) => o.value === v)).length
-  const remountKey = `${Array.isArray(defaultValue) ? defaultValue.join('\u0000') : (defaultValue ?? '')}\u0001${present}`
+  const wantedKey = `${Array.isArray(defaultValue) ? defaultValue.join('\u0000') : (defaultValue ?? '')}\u0001${present}`
+  // NOT ON ITS OWN ECHO (5.3): bound to its own state (`defaultValue:
+  // "{{state.g}}"` beside `stateKey: "g"`), a choice came back as a new
+  // default and remounted the select, and keyboard focus fell to <body> on
+  // every ArrowDown. A new default the select already shows keeps it mounted.
+  const selectRef = React.useRef<HTMLSelectElement | null>(null)
+  const keyRef = React.useRef(wantedKey)
+  const shown = (): string[] | undefined => {
+    const el = selectRef.current
+    if (!el) return undefined
+    return multiple ? Array.from(el.selectedOptions, (o) => o.value) : [el.value]
+  }
+  if (keyRef.current !== wantedKey) {
+    const now = shown()
+    const sameChoice = now !== undefined && now.length === wanted.length && now.every((v, i) => v === wanted[i])
+    const samePresence = keyRef.current.endsWith(`\u0001${present}`)
+    if (!(sameChoice && samePresence)) keyRef.current = wantedKey
+  }
+  const remountKey = keyRef.current
+  // `value` (bound to `{{state.<stateKey>}}`), as form.input: a value set from
+  // outside is shown without remounting; the echo of a choice changes nothing.
+  const rawValue = props.value as string | number | readonly string[] | undefined
+  const followed =
+    rawValue === undefined || rawValue === null || (typeof rawValue === 'string' && rawValue.includes('{{'))
+      ? undefined
+      : Array.isArray(rawValue) ? rawValue.map(String) : [String(rawValue)]
+  const followedKey = followed?.join('\u0000')
+  React.useEffect(() => {
+    const el = selectRef.current
+    if (!el || followed === undefined) return
+    if (multiple) {
+      for (const o of Array.from(el.options)) o.selected = followed.includes(o.value)
+    } else if (el.value !== followed[0]) el.value = followed[0] ?? ''
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [followedKey, multiple])
 
   // The one label style of every form control (CONTROL_LABEL_STYLE).
   const labelStyle: React.CSSProperties = CONTROL_LABEL_STYLE
@@ -235,8 +269,9 @@ export const SelectBlock: BlockComponent = ({ props, block }) => {
         data-pw-select-touch=""
         aria-label={label ? undefined : fallbackName}
         key={remountKey}
+        ref={selectRef}
         id={block.id + '-select'}
-        defaultValue={defaultValue}
+        defaultValue={followed !== undefined ? (multiple ? followed : followed[0]) : defaultValue}
         name={name}
         style={selectStyle}
         required={required}

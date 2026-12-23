@@ -560,7 +560,7 @@ async function l3Loop(browser, s) {
       await timed(s, 'signInMs', async () => {
         await page.evaluate(`(() => {
           const gate = document.getElementById('pwapp-sign-in-gate')
-          gate.querySelector('input[name="email"]').value = 'dev@localhost'
+          gate.querySelector('input[name="email"]').value = 'dev@example.test'
           gate.querySelector('input[name="password"]').value = 'anything'
           gate.querySelector('form').requestSubmit()
         })()`)
@@ -570,7 +570,7 @@ async function l3Loop(browser, s) {
       const stored = await page.evaluate('Object.keys(sessionStorage).filter((k) => k.startsWith("pwapp_session:"))')
       s.check('signed in: the session is kept for the tab', stored.length === 1, stored)
       const label = await page.evaluate('document.querySelector("[data-session-label]")?.textContent ?? null')
-      s.check('signed in: the account pill names the user', typeof label === 'string' && /Developer|dev@localhost/.test(label), label)
+      s.check('signed in: the account pill names the user', typeof label === 'string' && /Developer|dev@example.test/.test(label), label)
 
       // 3. Create a record through the page's form.
       await timed(s, 'createMs', async () => {

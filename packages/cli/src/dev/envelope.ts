@@ -275,7 +275,7 @@ function withoutProse(shape: unknown): unknown {
 
 /**
  * The props a block manifest declares, as `blocks/manifest.json` carries
- * them: what the renderer reads (`applyBlockProps`) — `name`, `bindable`,
+ * them: what the renderer reads (`applyBlockProps`) — `name`, `bindable`, `bindableFrom`,
  * `required`, `default` and `jsonSchema` — and nothing written for people
  * (`type`, `description`, `copy`). A descriptor without a name is skipped
  * (the validator reports it). `undefined` when the manifest declares no props.
@@ -286,6 +286,7 @@ export function manifestProps(manifest: unknown): DynamicBlockProp[] | undefined
     return {
       name: p.name,
       ...(typeof d['bindable'] === 'boolean' ? { bindable: d['bindable'] } : {}),
+      ...(Array.isArray(d['bindableFrom']) && d['bindableFrom'].every((r) => typeof r === 'string') ? { bindableFrom: d['bindableFrom'] as string[] } : {}),
       ...(d['required'] === true ? { required: true } : {}),
       ...(d['siteEditable'] === true || isRecord(d['siteEditable']) ? { siteEditable: d['siteEditable'] as boolean | PropShape } : {}),
       ...(d['default'] !== undefined ? { default: d['default'] } : {}),

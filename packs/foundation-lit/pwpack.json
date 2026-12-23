@@ -1,6 +1,6 @@
 {
   "id": "@pwpack/foundation-lit",
-  "version": "0.1.2",
+  "version": "0.1.3",
   "formatVersion": "1.3",
   "name": "Foundation (Lit)",
   "description": "A slice of foundation's blocks drawn with Lit's templates instead of React: layout (container, grid, section), containers (card, tabs, accordion), text (heading, text, alert), controls (button, link, badge), image, the form and its input, checkbox and select, list, progress (bar and ring) and modal. Same names, props, words, events and looks as foundation's; blocks only — an app pins foundation beside it for the theme, shells and every other block, and lists foundation-lit first so these names draw with Lit.",

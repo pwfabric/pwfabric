@@ -154,6 +154,8 @@ export const LAYOUT_HOIST_KEYS = [
   'marginBlockEnd',
   'maxWidth',
   'minWidth',
+  // Where the block sits among its siblings: the wrapper is the flex or grid item (5.3).
+  'order',
   ...FLEX_HOIST_KEYS,
   ...GRID_PLACEMENT_KEYS,
   ...POSITION_HOIST_KEYS,

@@ -24,7 +24,7 @@
 import type { AuthBridge } from './auth.js'
 import { signOut, type AppSession } from './app-session.js'
 import type { PwappAuth } from './types.js'
-import { applyThemeVars, ensureShellStyles } from './shell-theme.js'
+import { applyThemeVars, ensureShellStyles, PRINT_ATTR } from './shell-theme.js'
 import { NO_MESSAGES, labelWith, type RunnerMessages } from './messages.js'
 
 const PILL_ID = 'pwapp-session-pill'
@@ -94,6 +94,8 @@ export function mountSessionPill(options: SessionPillOptions): SessionPill {
   if (!pill) {
     pill = document.createElement('aside')
     pill.id = PILL_ID
+    // App chrome: left off paper (the print rules of the build's theme.css and the shell sheet).
+    pill.setAttribute(PRINT_ATTR, 'hide')
     document.body.appendChild(pill)
   }
 
@@ -104,6 +106,7 @@ export function mountSessionPill(options: SessionPillOptions): SessionPill {
   if (!note) {
     note = document.createElement('div')
     note.id = ERROR_ID
+    note.setAttribute(PRINT_ATTR, 'hide')
     note.setAttribute('role', 'alert')
     note.style.display = 'none'
     // Inside the bar's landmark, above what it explains (see render).

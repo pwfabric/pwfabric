@@ -134,6 +134,11 @@ export const FINDING_LIST: Readonly<Record<FindingRange, readonly FindingEntry[]
     [3005, 'FIELD_UNKNOWN'],
     [3006, 'STATUS_KEY_UNKNOWN'],
     [3007, 'SOURCE_CYCLE'],
+    [3008, 'SOURCE_RECORD_ID_INVALID'],
+    [3009, 'SOURCE_RECORD_ID_SUGGESTED'],
+    [3010, 'STATIC_DATA_EXPRESSION'],
+    [3011, 'WRITE_VALUES_MISSING'],
+    [3012, 'WHEN_TRUE_ACTION_REFUSED'],
     // The app's records
     [3101, 'ENTITY_INVALID'],
     [3102, 'ENTITY_UNDECLARED'],
@@ -142,6 +147,7 @@ export const FINDING_LIST: Readonly<Record<FindingRange, readonly FindingEntry[]
     [3105, 'APP_CONTENT_ID'],
     [3106, 'APP_CONTENT_UNDECLARED'],
     [3107, 'APP_UNIQUE_UNENFORCED'],
+    [3108, 'ENTITY_FIELD_RULE'],
     // Connections
     [3201, 'CONNECTION_INVALID'],
     [3202, 'CONNECTION_DUPLICATE'],
@@ -167,6 +173,8 @@ export const FINDING_LIST: Readonly<Record<FindingRange, readonly FindingEntry[]
     [4103, 'APP_ACCESS_MATCH'],
     [4104, 'APP_ACCESS_AGGREGATE'],
     [4105, 'APP_CONTENT_UNREADABLE'],
+    [4106, 'ACCESS_CREATE_CANNOT_ASSIGN'],
+    [4107, 'ACCESS_VIEW_MISSING'],
   ],
   'theme and look': [
     // The theme
@@ -211,6 +219,13 @@ export const FINDING_LIST: Readonly<Record<FindingRange, readonly FindingEntry[]
     [6105, 'BLOCK_PROP_NOT_BINDABLE'],
     [6106, 'BLOCK_PROP_WITH_CHILDREN'],
     [6107, 'BLOCK_PROP_DECLARATION'],
+    [6108, 'BLOCK_PROP_BINDING_SOURCE'],
+    [6109, 'FRAME_ORIGIN_UNKNOWN'],
+    [6110, 'BLOCK_STYLE_EXPRESSION'],
+    [6111, 'BLOCK_KEY_UNKNOWN'],
+    [6112, 'BLOCK_STYLE_USE_LAYOUT', '5.3.0'],
+    [6113, 'MAP_EXPRESSION_COMPUTED'],
+    [6114, 'BLOCK_KEY_NOT_READ'],
     // A block's own files
     [6201, 'BLOCK_ENTRY_MISSING'],
     [6202, 'BLOCK_EVENT_INVALID'],

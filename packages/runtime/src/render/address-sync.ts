@@ -162,6 +162,9 @@ export function withRecordFrameHeld(
   return out
 }
 
+/** How long an idle record must stay idle before the page is reported not found. */
+const IDLE_SETTLE_MS = 120
+
 /** Tells the address, once, that the page's record is not there. */
 export function useNotFoundReport(
   sources: readonly SurfaceDataSourceDefinition[],
@@ -173,9 +176,24 @@ export function useNotFoundReport(
   // one page to the next reports the next one's missing record too.
   const reported = React.useRef<SurfaceAddress | null>(null)
   const missing = pageRecordIsMissing(sources, expression)
+  // MISSING BECAUSE IDLE (its id empty) is not known at once: the address's id
+  // may reach the page's state a render after the address itself (a state
+  // write of the same moment, a capability action on `page:open`, put the
+  // seed off), and the page went not-found for a valid address. An idle
+  // record is reported only if it is still idle a moment later; one a fetch
+  // found missing (a 404, nothing) at once.
+  const onlyIdle = missing && !(sources ?? []).some((s) => s.notFoundWhenEmpty === true && recordIsMissing(s.id, expression) === true && (expression['__idle'] as Record<string, unknown> | undefined)?.[s.id] !== true)
+  const missingNow = React.useRef(missing)
+  missingNow.current = missing
   React.useEffect(() => {
     if (!missing || !address || reported.current === address || interactionMode === 'inert') return
-    reported.current = address
-    address.notFound()
-  }, [missing, address, interactionMode])
+    const report = (): void => {
+      if (!missingNow.current || reported.current === address) return
+      reported.current = address
+      address.notFound()
+    }
+    if (!onlyIdle) return report()
+    const timer = setTimeout(report, IDLE_SETTLE_MS)
+    return () => clearTimeout(timer)
+  }, [missing, onlyIdle, address, interactionMode])
 }

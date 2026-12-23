@@ -193,11 +193,18 @@ export function BehaviorSurfaceProvider({
    * A binding's `onSuccess` action, resolved the same way at the same moment:
    * `{{state.draftTitle}}` is the title the page held, `{{result.id}}` the
    * new record's id. A link member of the action whose page is an expression
-   * is a checked data link in the router's form, like a block's.
+   * is a checked data link in the router's form, like a block's. An
+   * `onError` action is resolved the same way, with no `result`.
    */
   const resolveAction = React.useCallback(
-    <A extends { readonly type: string }>(action: A, result: Record<string, unknown>): A =>
-      resolveValueIn(action, { ...(surfaceDataRef.current ?? {}), result }, linkHref ? { linkHref } : {}) as A,
+    <A extends { readonly type: string }>(action: A, result?: Record<string, unknown>, written?: Record<string, unknown>): A => {
+      // `written`: the state keys the write has just set (its statusKeys),
+      // which the page's state does not hold yet: read as set (data-protocol,
+      // "once its statusKeys are set").
+      const data = surfaceDataRef.current ?? {}
+      const state = written ? { ...((data['state'] as Record<string, unknown> | undefined) ?? {}), ...written } : undefined
+      return resolveValueIn(action, { ...data, ...(state ? { state } : {}), ...(result ? { result } : {}) }, linkHref ? { linkHref } : {}) as A
+    },
     [linkHref]
   )
 

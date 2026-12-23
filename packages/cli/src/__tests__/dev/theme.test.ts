@@ -55,6 +55,16 @@ describe('resolvePageAppearance (a page names its own theme)', () => {
   const app = { config: { theme: { colors: { primary: '#18181b', text: '#09090b', accent: 'gold' } }, mode: { policy: 'light' } }, theme: zinc }
   const path = 'app/surfaces/p.receipt.json'
 
+  it('a page config without `use` keeps the app’s theme and font, its own groups merged over them (guard, 5.3.0)', () => {
+    const withFont = { config: { theme: { colors: { primary: '#7c3aed' }, typography: { fontFamily: 'Georgia, serif' } } }, theme: undefined }
+    const out = resolvePageAppearance({ config: { theme: { colors: { background: '#fff7ed' } } } }, withFont, [], [], path)
+    expect(out.wears).toBe('own')
+    const theme = (out as { config: { theme: { colors: Record<string, string>; typography: Record<string, string> } } }).config.theme
+    expect(theme.colors.primary).toBe('#7c3aed')
+    expect(theme.colors.background).toBe('#fff7ed')
+    expect(theme.typography.fontFamily).toContain('Georgia')
+  })
+
   it('a page that names another theme wears it, dark variant its own, the app’s other members kept', () => {
     const d: AssembleDiagnostic[] = []
     expect(resolvePageAppearance({ use: 'dusk' }, app, [zinc, dusk], d, path)).toEqual({
@@ -225,6 +235,13 @@ describe('no stated policy and no dark palette is light only (appearance §4)', 
 describe('font fallbacks (fonts.ts)', () => {
   const font = (family: string) => ({ family, files: [{ src: `media/fonts/${family.toLowerCase().replace(/ /g, '-')}.woff2`, weight: 400 }] })
 
+  it('a second shipped family for another script comes before the stand-in (5.3: the Arabic file was never asked for)', () => {
+    const config = withFontFallbacks({
+      theme: { typography: { headingFontFamily: '"Caveat Brush", "Aref Ruqaa", cursive' }, fonts: [font('Caveat Brush'), font('Aref Ruqaa')] },
+    }) as { theme: { typography: Record<string, string> } }
+    expect(config.theme.typography['headingFontFamily']).toBe('"Caveat Brush", "Aref Ruqaa", "Caveat Brush Fallback", cursive')
+  })
+
   it("names a shipped family's stand-in right after it in its stack, and leaves any other stack as it is", () => {
     const config = withFontFallbacks({
       theme: {
@@ -302,14 +319,27 @@ describe('a theme that extends another writes only what differs', () => {
 
 describe('a theme’s own dark does not inherit its light block colours', () => {
   const cfg = { theme: { colors: { background: '#ffffff', text: '#111111', heading: '#111111' } }, darkTheme: { colors: { background: '#0b0b0b', text: '#f5f5f5' } } }
-  it('the dark rule resets a block colour its light sets and its dark does not', () => {
+  it('the dark rule moves a block colour its light sets and its dark does not onto the dark ground', () => {
     const css = buildThemeCss(cfg)
     const dark = css.slice(css.indexOf(':root[data-pw-theme="dark"]'))
-    expect(dark).toMatch(/^[^}]*--pw-color-heading: initial;/)
+    expect(dark).not.toMatch(/^[^}]*--pw-color-heading: (initial|#111111);/)
+    expect(dark).toMatch(/^[^}]*--pw-color-heading: #[e-f][0-9a-f]/)
   })
   it('so does a dark-only app (policy dark), whose one rule is light under dark', () => {
     const css = buildThemeCss({ ...cfg, mode: { policy: 'dark' } })
-    expect(css).toMatch(/:root, \[data-pw-surface\] \{[^}]*--pw-color-heading: initial;/)
+    expect(css).toMatch(/:root, \[data-pw-surface\] \{[^}]*--pw-color-heading: #[e-f][0-9a-f]/)
+  })
+  it('a custom colour set only in the light theme has a dark value, never `initial`', () => {
+    // A surface tone a theme adds (`surfaceLow`) was written `initial` under a
+    // dark palette with its own ground, so every block fell back to its default.
+    for (const darkTheme of [undefined, { colors: { primary: '#8888ff' } }, { colors: { background: '#111111' } }]) {
+      const css = buildThemeCss({ theme: { colors: { surfaceLow: '#eef0f3' } }, ...(darkTheme ? { darkTheme } : {}), mode: { policy: 'system' } })
+      const dark = css.slice(css.indexOf(':root[data-pw-theme="dark"]'))
+      const value = /--pw-color-surface-low: ([^;]+);/.exec(dark)?.[1]
+      expect(value).toMatch(/^#[0-9a-f]{6}$/)
+      // a near-ground surface stays near the (dark) ground
+      expect(parseInt(value!.slice(1, 3), 16)).toBeLessThan(0x40)
+    }
   })
   it('a dark that restates the colour keeps it (positive control)', () => {
     const css = buildThemeCss({ ...cfg, darkTheme: { colors: { ...cfg.darkTheme.colors, heading: '#ffffff' } } })
@@ -342,5 +372,27 @@ describe("the runner's presets are themes too, and only they", () => {
   })
   it('a removed theme, or an object key, is still missing', () => {
     for (const use of ['theme-linen', 'slate', 'midnight', 'toString', 'constructor']) expect(missingThemeMessage(use, []), use).toContain(`"${use}"`)
+  })
+})
+
+describe('the printed page', () => {
+  it('prints dark ink on a white ground whatever the theme, over the dark palette the runtime writes, and leaves out what is marked as chrome', () => {
+    const css = buildThemeCss({ theme: { colors: { background: '#0b0b0b', text: '#f5f5f5' } }, mode: { policy: 'dark' } })
+    const print = css.slice(css.indexOf('@media print'))
+    expect(css).toContain('@layer pw-print')
+    expect(print).toMatch(/--pw-color-background:\s*#ffffff !important/)
+    expect(print).toMatch(/--pw-color-text:\s*#111111 !important/)
+    expect(print).toMatch(/color-scheme:\s*light !important/)
+    expect(print).toMatch(/\[data-pw-print="hide"\]\s*\{\s*display:\s*none !important/)
+  })
+})
+
+describe('the base font size is applied once', () => {
+  it('html takes the base size and body inherits it, so a rem base is not applied twice', () => {
+    const css = buildThemeCss({ theme: { typography: { baseFontSize: '1.125rem' } } })
+    expect(css).toMatch(/html, body \{[^}]*font-size: var\(--pw-font-size-base, 16px\)/)
+    expect(css).toMatch(/\nbody \{[^}]*font-size: 100%;/)
+    // the body rule comes after the shared one, so it wins for body
+    expect(css.indexOf('\nbody {')).toBeGreaterThan(css.indexOf('html, body {'))
   })
 })

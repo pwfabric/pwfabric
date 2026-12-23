@@ -93,7 +93,7 @@ describe('the app door, end to end', () => {
     )
 
     // 2. Sign in through the password door, store the session as the runner does.
-    const result = await signIn(auth.loginUrl!, { email: 'dev@localhost', password: 'unused' })
+    const result = await signIn(auth.loginUrl!, { email: 'dev@example.test', password: 'unused' })
     expect(result.ok).toBe(true)
     const session = (result as { ok: true; session: AppSession }).session
     writeAppSession(storage, 'contract-app', session)
@@ -102,7 +102,7 @@ describe('the app door, end to end', () => {
     // A session without a profile is completed from sessionUrl.
     const bare: AppSession = { token: session.token, expiresAt: session.expiresAt }
     const full = await withProfile(bare, auth.sessionUrl)
-    expect(full.principal).toEqual({ id: 'dev-user', email: 'dev@localhost', displayName: 'Developer', roles: [] })
+    expect(full.principal).toEqual({ id: 'dev-user', email: 'dev@example.test', displayName: 'Developer', roles: [] })
 
     // A reload finds the stored session with no request.
     const reboot = await bootSession({ project, auth, storage, appId: 'contract-app', location: nowhere, history: noHistory })
@@ -172,7 +172,7 @@ describe('the app door, end to end', () => {
     const auth = s.host.envelopeEntries(s.origin)['auth.json'] as PwappAuth
     const ownApiBase = ownApiBaseOf(auth)
     expect(ownApiBase).toBe(s.base)
-    const login = await signIn(auth.loginUrl!, { email: 'dev@localhost', password: 'b' })
+    const login = await signIn(auth.loginUrl!, { email: 'dev@example.test', password: 'b' })
     let appSession: AppSession | null = (login as { ok: true; session: AppSession }).session
 
     const getAccessToken = tokenFor(auth, () => appSession)
@@ -231,7 +231,7 @@ describe('the app door, end to end', () => {
     const project = projectOf(auth as unknown as Record<string, unknown>, false, 'app')
     const storage = memoryStorage()
     const boot = await bootSession({ project, auth, storage, appId: 'social', fetchImpl: withCookie, location: nowhere, history: noHistory })
-    expect(boot.session?.principal).toEqual({ id: 'dev-user', email: 'dev@localhost', displayName: 'Developer', roles: [] })
+    expect(boot.session?.principal).toEqual({ id: 'dev-user', email: 'dev@example.test', displayName: 'Developer', roles: [] })
     expect(readAppSession(storage, 'social')?.token).toBe(boot.session?.token)
 
     // Sign-out deletes the cookie's session (gateway logout, x-pwapp-request).
@@ -339,7 +339,7 @@ describe('the external issuer stand-in, end to end', () => {
     loc.search = callback.search
     await bridge.init()
     expect(bridge.lastError).toBeUndefined()
-    expect(bridge.session?.user).toEqual({ id: 'dev-user', name: 'Developer', email: 'dev@localhost' })
+    expect(bridge.session?.user).toEqual({ id: 'dev-user', name: 'Developer', email: 'dev@example.test' })
     expect(replaced).toEqual([`${s.origin}/#/home`])
 
     // The door token opens a gated receipt; the data token reads records.

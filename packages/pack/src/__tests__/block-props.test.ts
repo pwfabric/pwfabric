@@ -1,3 +1,4 @@
+import { blockNodeMembers } from '@pwfabric/contracts/schemas'
 import { describe, expect, it } from 'vitest'
 import type { AtomRef } from '@pwfabric/contracts'
 import {
@@ -358,6 +359,8 @@ describe('blockPropsCatalog + checkBlockProps', () => {
       ['app/surfaces/about.receipt.json', 'BLOCK_PROP_UNKNOWN'],
       ['app/surfaces/home.receipt.json', 'BLOCK_PROP_TYPE'],
       ['app/surfaces/home.receipt.json', 'BLOCK_PROP_ENUM'],
+      // A page in a subfolder is a page (pwapp-format, nested keys): judged too (5.3).
+      ['app/surfaces/nested/x.receipt.json', 'BLOCK_PROP_ENUM'],
     ])
   })
 })
@@ -380,5 +383,109 @@ describe('resolveBlockType — which block a receipt type names', () => {
     const hit = resolveBlockType('panel', [b('docs.panel', 'docs-panel'), b('layout.panel', 'Panel')])
     expect(hit && 'ambiguous' in hit ? hit.ambiguous.map((x) => x.id) : hit).toEqual(['docs.panel', 'layout.panel'])
     expect(resolveBlockType('nothing', [b('layout.panel')])).toBeUndefined()
+  })
+})
+
+describe('bindableFrom: a prop the block acts on reads only the roots it names (BLOCK_PROP_BINDING_SOURCE)', () => {
+  const catalog: BlockPropsCatalog = new Map([
+    ['toast', { atomId: 'feedback.toast', props: [{ name: 'toasts', bindableFrom: ['state'] }, { name: 'message' }] }],
+    ['table', { atomId: 'data.table', props: [{ name: 'rowActions', bindableFrom: [] }] }],
+  ])
+  const run = (type: string, props: Record<string, unknown>) =>
+    checkReceiptBlockProps({ blocks: [{ id: 'b', type, props }] }, catalog, 'p').map((i) => [i.code, i.severity])
+  it('a binding to page state passes; one to a source, the session or a param is an error', () => {
+    expect(run('toast', { toasts: '{{state.toasts}}' })).toEqual([])
+    expect(run('toast', { toasts: '{{inbox}}' })).toEqual([['BLOCK_PROP_BINDING_SOURCE', 'error']])
+    expect(run('toast', { toasts: '{{concat(state.a, notices)}}' })).toEqual([['BLOCK_PROP_BINDING_SOURCE', 'error']])
+    expect(run('toast', { toasts: [{ message: '{{params.m}}' }] })).toEqual([['BLOCK_PROP_BINDING_SOURCE', 'error']])
+    // another prop of the block binds freely (positive control)
+    expect(run('toast', { message: '{{inbox.title}}' })).toEqual([])
+  })
+  it('[]: words and literals only — the app\'s words pass, data does not', () => {
+    expect(run('table', { rowActions: [{ id: 'e', label: "{{t('table.edit')}}", action: { type: 'navigate', url: '/edit/{id}' } }] })).toEqual([])
+    expect(run('table', { rowActions: '{{state.actions}}' })).toEqual([['BLOCK_PROP_BINDING_SOURCE', 'error']])
+    expect(run('table', { rowActions: '{{actionsFromApi}}' })).toEqual([['BLOCK_PROP_BINDING_SOURCE', 'error']])
+  })
+})
+
+describe('BLOCK_STYLE_EXPRESSION: a {{…}} in a block style is never resolved', () => {
+  const catalog: BlockPropsCatalog = new Map([['box', { atomId: 'layout.box', props: [{ name: 'label' }] }]])
+  const run = (block: Record<string, unknown>) => checkReceiptBlockProps({ blocks: [block] }, catalog, 'p').map((i) => [i.code, i.severity])
+  it('is an error at any depth of the style, also on a block of an unknown type and in children', () => {
+    expect(run({ id: 'a', type: 'box', style: { color: '{{state.c}}' } })).toEqual([['BLOCK_STYLE_EXPRESSION', 'error']])
+    expect(run({ id: 'a', type: 'box', style: { padding: { xs: '4px', md: '{{state.p}}' } } })).toEqual([['BLOCK_STYLE_EXPRESSION', 'error']])
+    expect(run({ id: 'a', type: 'unknown', style: { width: 'calc({{x}}px)' } })).toEqual([['BLOCK_STYLE_EXPRESSION', 'error']])
+    expect(run({ id: 'a', type: 'box', children: [{ id: 'b', type: 'box', style: { opacity: '{{o}}' } }] })).toEqual([['BLOCK_STYLE_EXPRESSION', 'error']])
+  })
+  it('a literal style says nothing (positive control)', () => {
+    expect(run({ id: 'a', type: 'box', style: { color: 'var(--pw-color-primary)', padding: { xs: '4px', md: '8px' } } })).toEqual([])
+  })
+})
+
+describe('BLOCK_KEY_UNKNOWN: a member a block node does not have', () => {
+  const catalog: BlockPropsCatalog = new Map([['button', { atomId: 'control.button', props: [{ name: 'label' }] }]])
+  const run = (block: Record<string, unknown>) => checkReceiptBlockProps({ blocks: [block] }, catalog, 'p').map((i) => [i.code, i.severity, i.message.includes('did you mean') ? 'hint' : ''])
+  it('warns of `events` on a button, and of a near miss with the member it meant', () => {
+    expect(run({ id: 'b', type: 'button', props: { label: 'Go' }, events: [{ on: 'click' }] })).toEqual([['BLOCK_KEY_UNKNOWN', 'warning', '']])
+    expect(run({ id: 'b', type: 'button', props: { label: 'Go' }, visiblewhen: '{{x}}' })).toEqual([['BLOCK_KEY_UNKNOWN', 'warning', 'hint']])
+  })
+  it('repeatEmpty and repeatLoading are members: an empty or loading state is not flagged', () => {
+    expect(run({ id: 'l', type: 'button', props: { label: 'Go' }, repeat: '{{rows}}', repeatEmpty: [{ id: 'e', type: 'button', props: { label: 'None' } }], repeatLoading: { when: '{{__loading.rows}}', blocks: [{ id: 's', type: 'button', props: { label: '…' } }] } })).toEqual([])
+  })
+  it('every member of the contracts block node is accepted (the list is the schema, not a copy)', () => {
+    const node: Record<string, unknown> = { type: 'button', props: { label: 'Go' } }
+    for (const m of blockNodeMembers()) if (!(m in node)) node[m] = undefined
+    expect(checkReceiptBlockProps({ blocks: [node] }, catalog, 'p').filter((i) => i.code === 'BLOCK_KEY_UNKNOWN')).toEqual([])
+  })
+  it('loadingWhen and errorWhen are carried, not read (receipt §2): a note pointing to props, not "unknown"', () => {
+    expect(run({ id: 'b', type: 'button', props: { label: 'Go' }, loadingWhen: '{{x}}', errorWhen: '{{y}}' })).toEqual([['BLOCK_KEY_NOT_READ', 'info', ''], ['BLOCK_KEY_NOT_READ', 'info', '']])
+  })
+  it('the members of a block node pass (positive control)', () => {
+    expect(run({ id: 'b', type: 'button', props: { label: 'Go' }, style: { color: 'red' }, layout: { hideOn: ['xs'] }, visibleWhen: '{{x}}', chrome: true, states: { hover: { color: 'blue' } } })).toEqual([])
+  })
+})
+
+describe('style order and display none act on the wrapper (5.3): no finding', () => {
+  const catalog: BlockPropsCatalog = new Map([['text', { atomId: 'text.text', props: [{ name: 'content' }] }]])
+  const run = (block: Record<string, unknown>) => checkReceiptBlockProps({ blocks: [block] }, catalog, 'p').map((i) => i.code)
+  it('style.order and style.display none (flat or per breakpoint) say nothing', () => {
+    expect(run({ id: 't', type: 'text', style: { order: { xs: -1 } } })).toEqual([])
+    expect(run({ id: 't', type: 'text', style: { display: { xs: 'none', md: 'block' } } })).toEqual([])
+    expect(run({ id: 't', type: 'text', style: { display: 'none' } })).toEqual([])
+  })
+  it('another display and layout.order say nothing (positive control)', () => {
+    expect(run({ id: 't', type: 'text', style: { display: 'flex' }, layout: { order: { xs: -1 } } })).toEqual([])
+  })
+})
+
+describe('MAP_EXPRESSION_COMPUTED: map takes an expression written in the page only', () => {
+  it('computedMapCalls counts what the runtime refuses (the same cases as its parser)', async () => {
+    const { computedMapCalls } = await import('../index.js')
+    expect(computedMapCalls("map(rows, 'item.x')")).toBe(0)
+    expect(computedMapCalls('map(rows, state.f)')).toBe(1)
+    expect(computedMapCalls("sum(map(rows, concat('item.', state.f)))")).toBe(1)
+    expect(computedMapCalls("map(rows, 'item.x * r', { r: state.r })")).toBe(0)
+    expect(computedMapCalls("map(rows, 'item.' + state.f)")).toBe(1)
+    expect(computedMapCalls("map(filter(rows, 'a', 'eq', 1), \"item.x, y\")")).toBe(0)
+    expect(computedMapCalls("pluck(rows, state.f)")).toBe(0)
+    expect(computedMapCalls("rows.map(x)")).toBe(0)
+  })
+  it('is an error on a placed block', () => {
+    const catalog: BlockPropsCatalog = new Map([['text', { atomId: 'text.text', props: [{ name: 'content' }] }]])
+    const run = (block: Record<string, unknown>) => checkReceiptBlockProps({ blocks: [block] }, catalog, 'p').map((i) => [i.code, i.severity])
+    expect(run({ id: 't', type: 'text', props: { content: '{{sum(map(rows, state.f))}}' } })).toEqual([['MAP_EXPRESSION_COMPUTED', 'error']])
+    expect(run({ id: 't', type: 'text', props: { content: "{{sum(map(rows, 'item.x * r', { r: state.r }))}}" } })).toEqual([])
+  })
+})
+
+describe('BLOCK_PROP_SHAPE: a value holding a binding is checked in its written parts (5.3)', () => {
+  const catalog: BlockPropsCatalog = new Map([
+    ['card', { atomId: 'content.card', props: [{ name: 'spec', jsonSchema: { type: 'object', properties: { size: { type: 'number' }, title: { type: 'string' } } } }] }],
+  ])
+  const run = (spec: unknown) => checkReceiptBlockProps({ blocks: [{ id: 'c', type: 'card', props: { spec } }] }, catalog, 'p').map((i) => [i.code, i.message.includes('size') ? 'size' : 'other'])
+  it('a wrong written member beside a binding is reported; the bound one is not judged', () => {
+    expect(run({ size: 'big', title: '{{state.t}}' })).toEqual([['BLOCK_PROP_SHAPE', 'size']])
+    expect(run({ size: '{{state.n}}', title: 'Hi' })).toEqual([])
+    expect(run('{{state.spec}}')).toEqual([])
   })
 })

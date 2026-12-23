@@ -1,18 +1,20 @@
 {
   "id": "data.table",
   "kind": "block",
-  "version": "1.2.1",
+  "version": "1.3.0",
   "category": "data",
   "name": "table",
   "state": "stable",
   "knowledge": {
     "purpose": "Data-grid for tabular data: configurable columns with per-cell renderers (text/number/date/badge/link/avatar/image/button/icon — so cells can host an owner avatar chip, a picture drawn as itself (image), a row action button, or a status icon, not just text), a styleable (teal/dark) header, optional per-row left-edge accent/status stripes, and an optional selection checkbox column. Renders from a data source.",
     "useCases": [
-      "Admin record list with status badges and a selection column (bulk actions)",
+      "Admin record list with status badges and a selection column whose chosen ids go to page state (selectionStateKey) for a bulk action",
       "Enterprise data-grid with branded (teal/dark) header and per-row status stripes",
       "CRUD index page for an entity with linked cells (open/edit)",
       "List with a link to each row detail page: link column with hrefTemplate \"/product?id={id}\"",
-      "A money column is type \"currency\" with currency (\"TRY\") or currencyKey (a row field): the amount is written in the app's language, the currency's own decimals unless decimals is set. Do not format money into the data or use a number column for it."
+      "A money column is type \"currency\" with currency (\"TRY\") or currencyKey (a row field): the amount is written in the app's language, the currency's own decimals unless decimals is set. Do not format money into the data or use a number column for it.",
+      "Admin list with row actions: rowActions [{id:\"edit\", label, action:[{type:\"setState\", key:\"editing\", value:\"{*}\"}, {type:\"showBlock\", blockId:\"edit-modal\"}]}, {id:\"delete\", label, variant:\"destructive\", confirm:\"Delete {name}?\", action:{type:\"write\", sourceId:\"items\", op:\"delete\", id:\"{id}\"}}]",
+      "Server-paged, server-sorted list: the source query reads {{state.offset}}, {{state.sort.key}}, {{state.sort.dir}} and {{state.status}}; the table has pageStateKey \"offset\", pageSize, totalRows \"{{__meta.<sourceId>.total}}\", sortStateKey \"sort\" and a status filter"
     ],
     "composesWith": [
       "layout.section",
@@ -23,9 +25,13 @@
     "antiPatterns": [
       "Simple bulleted list — use data.list",
       "Visual card grid — use layout.grid + container.card",
-      "Long single-column item feed — use data.list"
+      "Long single-column item feed — use data.list",
+      "A row action written with {{item.id}} — the table is not a repeat; write {id} (or \"{*}\" for the whole row), the table fills it per row",
+      "A delete row action without confirm — give it confirm (the question) so one press does not remove a record",
+      "control.pagination under a table that has pageStateKey — the table's own pager already writes the offset and goes back to the first page on a sort or filter change",
+      "rowActions bound to a source's rows or to state — refused: the actions are the author's; a row only fills {field} values into them"
     ],
-    "implementation": "Further use cases:\n- Sortable comparison or reporting table\nLOADING FRAME: loadingWhen \"{{__loading.<sourceId>}}\" + loadingRows (the rows the source usually holds). Each skeleton cell takes the shape its column will draw — an image column its imageSize square, an avatar its circle, a button its height — so a loaded row is no taller than its frame. emptyText never shows while loading.\nTOUCH: the sort buttons, the filter box and link cells are at least 24px tall and 44px on a phone or a touch screen (their own box, not only a hit area) — keep sortable and filterable on a phone; nothing needs removing to pass a target-size check. Link cells underline thicker on hover and show the focus ring. A link column with `linkLabel` shows the same word in every row (\"İndir\") instead of the cell value."
+    "implementation": "Further use cases:\n- Sortable comparison or reporting table\nLOADING FRAME: loadingWhen \"{{__loading.<sourceId>}}\" + loadingRows (the rows the source usually holds). Each skeleton cell takes the shape its column will draw — an image column its imageSize square, an avatar its circle, a button its height — so a loaded row is no taller than its frame. emptyText never shows while loading.\nTOUCH: the sort buttons, the filter box and link cells are at least 24px tall and 44px on a phone or a touch screen (their own box, not only a hit area) — keep sortable and filterable on a phone; nothing needs removing to pass a target-size check. Link cells underline thicker on hover and show the focus ring. A link column with `linkLabel` shows the same word in every row (\"İndir\") instead of the cell value.\nROW ACTIONS: rowActions draws a trailing actions column (header actionsHeader, else ui.table.actions). A press emits table:row-action { actionId, row, rowIndex, action }; the runtime runs payload.action (one action or a list). In the action, \"{field}\" alone becomes the row's raw value, \"{*}\" the whole row, and {field} inside longer text its text. An action with confirm swaps the row's buttons for the question, the yes button (confirmLabel, else its label) and cancel (cancelLabel, else ui.table.cancel); focus goes to cancel, Escape cancels, focus returns to the button.\nPAGING: pageStateKey + pageSize draw a pager under the table when there is another page (Previous/Next named by ui.pagination.previous / ui.pagination.next, the nav by ui.pagination.label, the range by ui.table.range with totalRows). It writes the offset ((page - 1) * pageSize) to pageStateKey. Server paging: the source query reads {{state.<pageStateKey>}}; client paging: data \"{{slice(rows, state.offset, state.offset + 20)}}\". Initialise the key to 0 in initialState. A sort, search or filter change also writes 0 there.\nFILTERS: filters [{stateKey, label, allLabel, options}] draws a select per filter beside the search box; the value (\"\" = all) goes to stateKey, and the page or the source filters (filter(rows, field, \"eq\", state.x) treats \"\" as no filter).\nEMPTY: emptyText is the empty state (shown with no rows, nothing loading or failed); write one that fits a filtered list too.\nSELECTION: selectable draws the checkbox column; with selectionStateKey every change writes the chosen rows' selectionField values (default id) to page state as a list, so a page acts on them (a button whose action deletes {{state.<key>}}). The selection is by row identity (selectionField), never by position: a sort, a filter, a page or a refetch keeps the same records chosen, and a chosen row that leaves data leaves the selection (the key is written again). Bind selected to the same key so a page that empties it clears the ticks."
   },
   "definition": {
     "props": [
@@ -50,12 +56,14 @@
                 ]
               },
               "align": {
-                "default": "left",
+                "default": "start",
                 "type": "string",
                 "enum": [
+                  "start",
                   "left",
                   "center",
-                  "right"
+                  "right",
+                  "end"
                 ]
               },
               "type": {
@@ -281,6 +289,34 @@
         "default": false
       },
       {
+        "name": "selectionStateKey",
+        "type": "string",
+        "description": "With selectable: the state key the chosen rows are written to on every change, as a list of their selectionField values in row order ({{state.<key>}} then feeds a bulk action: a delete of those ids, an export). Without it the selection stays in the table.",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": false
+      },
+      {
+        "name": "selectionField",
+        "type": "string",
+        "description": "The field that names a chosen row (default id; a row without it is known by its whole value). The selection follows it, never the row's position, and selectionStateKey receives these values.",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": false,
+        "default": "id"
+      },
+      {
+        "name": "selected",
+        "type": "unknown[]",
+        "description": "The chosen ids as the page holds them: bind to {{state.<selectionStateKey>}} so the ticks follow the key (a page that empties it after a bulk action clears them).",
+        "jsonSchema": {
+          "type": "array"
+        },
+        "bindable": true
+      },
+      {
         "name": "sortable",
         "type": "boolean",
         "jsonSchema": {
@@ -298,6 +334,30 @@
           "description": "The page state key the sort request is written to. Without it no sort button is shown."
         },
         "bindable": false
+      },
+      {
+        "name": "sort",
+        "type": "{ key, dir } | null",
+        "description": "The order the page holds: bind to {{state.<sortStateKey>}} so the header's arrow shows an order kept in the address or the session (after a reload) and follows when the page changes it.",
+        "jsonSchema": {
+          "type": [
+            "object",
+            "null"
+          ],
+          "properties": {
+            "key": {
+              "type": "string"
+            },
+            "dir": {
+              "type": "string",
+              "enum": [
+                "asc",
+                "desc"
+              ]
+            }
+          }
+        },
+        "bindable": true
       },
       {
         "name": "filterable",
@@ -419,6 +479,175 @@
         },
         "bindable": false,
         "default": false
+      },
+      {
+        "name": "rowActions",
+        "type": "[{id, label, variant, icon, action, confirm, confirmLabel}]",
+        "description": "Buttons at the end of each row (edit, delete). A press emits table:row-action carrying the action with the row filled in; one with confirm asks in the row first. Written in the receipt: a binding may use the app's words ({{t('…')}}) and nothing else (bindableFrom []), so data never supplies an action. In an address member (url, path, href, endpoint, successRedirect) each {field} is one encoded segment (a value \".\" or \"..\" refuses it), and a whole-value {field} must be an in-app path.",
+        "jsonSchema": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "id": {
+                "type": "string",
+                "minLength": 1,
+                "description": "Names the action in the event payload (actionId)."
+              },
+              "label": {
+                "type": "string",
+                "description": "The button text, in the app's language. A screen reader hears it with the row's first column (\"Edit: Ada\")."
+              },
+              "variant": {
+                "type": "string",
+                "enum": [
+                  "primary",
+                  "secondary",
+                  "outline",
+                  "ghost",
+                  "destructive"
+                ],
+                "default": "secondary"
+              },
+              "icon": {
+                "type": "string",
+                "description": "An icon name drawn before the label."
+              },
+              "action": {
+                "type": [
+                  "object",
+                  "array"
+                ],
+                "description": "One surface action or a list run in order (setState, showBlock, navigate, write, …). Strings are filled from the row: exactly \"{field}\" becomes the field's value (a number id stays a number), \"{*}\" the whole row, \"{field}\" inside longer text its text."
+              },
+              "confirm": {
+                "type": "string",
+                "description": "A question asked in the row before the action runs (\"Delete {name}?\"); {field} is filled from the row. Unset: the action runs at once."
+              },
+              "confirmLabel": {
+                "type": "string",
+                "description": "The button that answers yes. Unset: the action's label."
+              }
+            },
+            "required": [
+              "id",
+              "label"
+            ]
+          },
+          "description": "Buttons at the end of each row. Labels are bindable ({{t('…')}}); the {field} templates are the table's, filled per row."
+        },
+        "bindable": true,
+        "default": [],
+        "bindableFrom": []
+      },
+      {
+        "name": "actionsHeader",
+        "type": "string",
+        "description": "The actions column's header, in the app's language. Unset: the app word ui.table.actions.",
+        "jsonSchema": {
+          "type": "string",
+          "description": "The actions column's header. Unset: the app word ui.table.actions."
+        },
+        "bindable": true
+      },
+      {
+        "name": "cancelLabel",
+        "type": "string",
+        "description": "The button that takes back a row action's confirm. Unset: the app word ui.table.cancel.",
+        "jsonSchema": {
+          "type": "string",
+          "description": "The button that takes back a confirm. Unset: the app word ui.table.cancel."
+        },
+        "bindable": true
+      },
+      {
+        "name": "pageStateKey",
+        "type": "string",
+        "description": "The page state key the pager writes the row offset to ((page - 1) * pageSize, as control.pagination). A source whose query reads {{state.<key>}} re-fetches; a sort, search or filter change writes 0 to it in the same press.",
+        "jsonSchema": {
+          "type": "string",
+          "description": "The state key the pager writes the row offset to. With pageSize it turns the pager on."
+        },
+        "bindable": false
+      },
+      {
+        "name": "pageSize",
+        "type": "number",
+        "description": "Rows per page. With pageStateKey it turns the pager on; the source (or the page's slice) returns this many rows.",
+        "jsonSchema": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Rows per page, with pageStateKey."
+        },
+        "bindable": false
+      },
+      {
+        "name": "totalRows",
+        "type": "number",
+        "description": "All the rows the query matches, e.g. {{__meta.<sourceId>.total}}: the pager shows \"{from}–{to} of {total}\" (ui.table.range) and stops at the last page. Unset: next stays on while a page comes back full.",
+        "jsonSchema": {
+          "type": "number",
+          "minimum": 0,
+          "description": "All the rows the query matches."
+        },
+        "bindable": true
+      },
+      {
+        "name": "filters",
+        "type": "[{stateKey, label, allLabel, options}]",
+        "description": "Choice filters above the table (a status, a category). Each is a labelled select whose first option (\"\" = all) is allLabel; picking writes its value to stateKey, and the page or the source filters, e.g. data \"{{filter(rows, 'status', 'eq', state.status)}}\" or a source query param. Written in the receipt: a binding may use the app's words ({{t('…')}}) only (bindableFrom []), so data never chooses which state key a filter writes.",
+        "jsonSchema": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "stateKey": {
+                "type": "string",
+                "minLength": 1
+              },
+              "label": {
+                "type": "string",
+                "description": "The select's accessible name, in the app's language."
+              },
+              "allLabel": {
+                "type": "string",
+                "description": "The first option, value \"\" (\"All statuses\"). Unset: the label."
+              },
+              "options": {
+                "type": "array",
+                "items": {
+                  "oneOf": [
+                    {
+                      "type": "string"
+                    },
+                    {
+                      "type": "object",
+                      "properties": {
+                        "value": {
+                          "type": "string"
+                        },
+                        "label": {
+                          "type": "string"
+                        }
+                      },
+                      "required": [
+                        "value"
+                      ]
+                    }
+                  ]
+                }
+              }
+            },
+            "required": [
+              "stateKey",
+              "label",
+              "options"
+            ]
+          }
+        },
+        "bindable": true,
+        "default": [],
+        "bindableFrom": []
       }
     ],
     "events": [
@@ -429,6 +658,18 @@
       {
         "name": "table:sort",
         "description": "A header sort button was pressed; payload.sort is { key, dir } or null."
+      },
+      {
+        "name": "table:row-action",
+        "description": "A row action was pressed (after its confirm, when it has one); payload { actionId, row, rowIndex, action } — action is the row action's, filled from the row, and the runtime runs it."
+      },
+      {
+        "name": "table:page",
+        "description": "The pager moved; payload { offset, action } — a setState of pageStateKey to the new offset."
+      },
+      {
+        "name": "input:change",
+        "description": "The search box or a filter changed; payload { value, inputId, action } — the setState of its state key (and of pageStateKey back to 0 when the table pages)."
       }
     ],
     "defaultProps": {
@@ -457,6 +698,32 @@
       {
         "id": "ui.table.selectRow",
         "when": "selectable"
+      },
+      {
+        "id": "ui.table.actions",
+        "prop": "actionsHeader",
+        "when": "rowActions"
+      },
+      {
+        "id": "ui.table.cancel",
+        "prop": "cancelLabel",
+        "when": "rowActions"
+      },
+      {
+        "id": "ui.pagination.label",
+        "when": "pageStateKey"
+      },
+      {
+        "id": "ui.pagination.previous",
+        "when": "pageStateKey"
+      },
+      {
+        "id": "ui.pagination.next",
+        "when": "pageStateKey"
+      },
+      {
+        "id": "ui.table.range",
+        "when": "totalRows"
       }
     ],
     "canHaveChildren": false,

@@ -112,9 +112,30 @@ export const gridDefinition: BlockDefinition = {
 // COMPONENT
 // ============================================================
 
+const BREAKPOINTS = ['xs', 'sm', 'md', 'lg', 'xl', '2xl'] as const
+
+/** A breakpoint map of column counts, read: the widest, the phone and the tablet counts (whole numbers, 1–12). */
+function columnsMapOf(value: unknown): { full: number; xs?: number; tablet?: number } | undefined {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return undefined
+  const m = value as Record<string, unknown>
+  const at = (k: string): number | undefined => {
+    const n = Number(m[k])
+    return Number.isInteger(n) && n >= 1 && n <= 12 ? n : undefined
+  }
+  const defined = BREAKPOINTS.map(at).filter((n): n is number => n !== undefined)
+  if (defined.length === 0) return undefined
+  const tablet = at('md') ?? at('sm')
+  return { full: defined[defined.length - 1]!, ...(at('xs') !== undefined ? { xs: at('xs')! } : {}), ...(tablet !== undefined ? { tablet } : {}) }
+}
+
 export const GridBlock: BlockComponent = ({ props, children, block }) => {
   const p = props as unknown as GridProps
-  const columns = p.columns
+  // `columns` may be a breakpoint map (`{ xs: 2, md: 3, lg: 4 }`), handed over
+  // as written (the manifest declares it may be an object): its widest value
+  // is the full track count, `xs` the phone count, `md` (else `sm`) the tablet
+  // step. Resolved per breakpoint by the renderer, the phone rule overrode it.
+  const map = columnsMapOf(p.columns as unknown)
+  const columns = map ? map.full : p.columns
   // minChildWidth may be a number (coerced to px) or a string with an explicit
   // unit. Run it through cssUnit so a bare number like 240 becomes "240px";
   // a unitless value would otherwise produce invalid CSS (min(240, 100%)),
@@ -133,7 +154,7 @@ export const GridBlock: BlockComponent = ({ props, children, block }) => {
   //    minChildWidth still drops tracks as the row narrows. Without the
   //    ceiling a wide row grew a fourth and fifth track past `columns`.
   //    Only an AUTHORED `columns` sets it (the manifest default is not a wish).
-  const authoredColumns = Number((block.props as Record<string, unknown> | undefined)?.columns)
+  const authoredColumns = map ? map.full : Number((block.props as Record<string, unknown> | undefined)?.columns)
   const ceiling = explicitMin && Number.isInteger(authoredColumns) && authoredColumns >= 1 ? authoredColumns : undefined
   const trackGap = cssUnit((props.columnGap ?? props.gap) as CSSUnit) ?? 'var(--pw-layout-grid-gap)'
   const gridTemplateColumns = explicitMin
@@ -154,7 +175,7 @@ export const GridBlock: BlockComponent = ({ props, children, block }) => {
   const collapseOnMobile = !explicitMin && !anyChildDeclaresSpan && columns > 1
   // `columnsXs` is the author naming the phone count, so it applies in either
   // mode (an auto-fill grid would otherwise fall to one column by its minimum).
-  const rawXs = Number(props.columnsXs)
+  const rawXs = Number(map?.xs ?? props.columnsXs)
   const columnsXs = Number.isInteger(rawXs) && rawXs >= 1 ? Math.min(rawXs, 6) : undefined
   const phoneRule = collapseOnMobile || (columnsXs !== undefined && !anyChildDeclaresSpan)
   const phoneTracks = columnsXs && columnsXs > 1 ? `repeat(${columnsXs},minmax(0,1fr))` : '1fr'
@@ -162,8 +183,8 @@ export const GridBlock: BlockComponent = ({ props, children, block }) => {
   // screen squeezed every card into a sliver. Between 641 and 1024px a grid of
   // three or more columns drops to two (or to the phone count when that is
   // larger); at 640px and below, to `columnsXs` or one.
-  const tabletTracks = Math.max(2, columnsXs ?? 1)
-  const tabletStep = collapseOnMobile && columns > tabletTracks
+  const tabletTracks = map?.tablet ?? Math.max(2, columnsXs ?? 1)
+  const tabletStep = map?.tablet !== undefined ? !anyChildDeclaresSpan && !explicitMin && map.tablet !== columns : collapseOnMobile && columns > tabletTracks
   const sel = `[data-block-id="${block.id}"][data-block-type="grid"]`
   // The tracks each range draws (a column span is capped by them). An
   // auto-fill grid (minChildWidth) has no fixed count: its spans are capped at

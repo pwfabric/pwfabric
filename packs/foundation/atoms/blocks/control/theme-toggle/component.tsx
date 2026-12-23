@@ -97,6 +97,16 @@ const TOGGLE_CSS =
  */
 export const TOGGLE_EDGE = CONTROL_BORDER
 
+/**
+ * The scheme opposite to the one a device-following page shows now: read
+ * at the press (the device's preference), so the first press always changes
+ * what is seen. It moved to Light, which on a light device changed nothing.
+ */
+function awayFromDevice(): ColorScheme {
+  const dark = typeof window !== 'undefined' && typeof window.matchMedia === 'function' && window.matchMedia('(prefers-color-scheme: dark)').matches
+  return dark ? 'light' : 'dark'
+}
+
 export const ThemeToggleBlock: BlockComponent = ({ props, block, context }) => {
   const p = props as unknown as ThemeToggleProps
   const showSystem = p.showSystem !== false
@@ -137,14 +147,14 @@ export const ThemeToggleBlock: BlockComponent = ({ props, block, context }) => {
           type="button"
           id={block.id}
           data-block-id={block.id}
-          data-block-type="theme-toggle"
+          data-block-type="theme-toggle" data-pw-print="hide"
           data-pw-scheme-cycle=""
           data-pw-scheme={current}
           data-pw-press=""
           data-pw-hit=""
           aria-label={label || undefined}
           title={label || undefined}
-          onClick={() => choose(next.value)}
+          onClick={() => choose(at < 0 ? awayFromDevice() : next.value)}
           style={{
             display: 'inline-flex',
             alignItems: 'center',
@@ -174,7 +184,7 @@ export const ThemeToggleBlock: BlockComponent = ({ props, block, context }) => {
     <fieldset
       id={block.id}
       data-block-id={block.id}
-      data-block-type="theme-toggle"
+      data-block-type="theme-toggle" data-pw-print="hide"
       style={{
         display: 'inline-flex',
         alignItems: 'stretch',

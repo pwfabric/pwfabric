@@ -63,6 +63,31 @@ export function isExpressionLink(value: string): boolean {
 }
 
 /**
+ * Where a link's path ends: at the first `?` or `#` OUTSIDE a `{{…}}` span.
+ * `/{{state.d ? concat('?day=', state.d) : ''}}` has no query of its own: the
+ * `?` is the expression's, and cut there the path was `/{{state.d ` and the
+ * link was written `/{{state.d /? …}}` into the built page.
+ */
+export function linkPathEnd(value: string): number {
+  for (let i = 0; i < value.length; i++) {
+    if (value.startsWith('{{', i)) {
+      const close = value.indexOf('}}', i + 2)
+      if (close < 0) return value.length
+      i = close + 1
+      continue
+    }
+    const ch = value[i]
+    if (ch === '?' || ch === '#') return i
+  }
+  return value.length
+}
+
+/** A link whose PAGE holds an expression (`/{{x}}`, `/{{a}}/b?c=1`): which page it names is known only once it is resolved. */
+export function linkPageIsExpression(value: string): boolean {
+  return value.slice(0, linkPathEnd(value)).includes('{{')
+}
+
+/**
  * The scheme a browser will read from `url`, lower-cased, or null when it has
  * none. A browser's URL parser DELETES tabs, newlines and other control
  * characters before it reads the scheme, so `java\tscript:` is a `javascript:`
@@ -117,4 +142,55 @@ export function appHrefOf(linkHref: LinkHref | null | undefined): LinkHref {
     if (typeof path !== 'string') return ''
     return linkHref ? linkHref(path) : path
   }
+}
+
+/**
+ * A link the author wrote with an expression INSIDE it (`/{{state.x}}`,
+ * `/dish?id={{item.id}}`), as it resolved: it keeps the form the author wrote.
+ *
+ *  - Written as an in-app path (one leading `/`): a run of leading slashes or
+ *    backslashes the data made is collapsed to one (`/{{x}}` with `x` empty
+ *    gave `//`; with `evil.com` it would have been `//evil.com`, another site),
+ *    and the result must still be an in-app path (safeDataLink).
+ *  - Written with its own scheme, one a link may carry (`mailto:{{x}}`): as
+ *    resolved; for http(s) only when the author wrote the whole host
+ *    (`https://example.com/{{x}}`) and the result keeps it.
+ *  - Otherwise (`#{{x}}`, `?q={{x}}`, `items/{{id}}`): the data may not give it
+ *    a scheme or make it protocol-relative.
+ *
+ * `undefined`: no link (the block draws none).
+ */
+export function safeTemplateLink(written: string, resolved: string): string | undefined {
+  const w = readableUrl(written)
+  if (w.startsWith('/') && !w.startsWith('//') && !w.startsWith('/\\')) {
+    const collapsed = resolved.trimStart().replace(/^[/\\\s]+/, '/')
+    return safeDataLink(collapsed)
+  }
+  const prefix = w.split('{{')[0] ?? ''
+  const scheme = urlSchemeOf(prefix)
+  if (scheme !== null) {
+    // Only a scheme a link may carry, and for http(s) the WHOLE authority in
+    // the author's words, ended by `/`, `?` or `#`: `https://example.com{{x}}`
+    // with `@evil.com`, `.evil.com` or `:8080@evil.com` was another host, and
+    // `https://{{x}}/` let the data name it.
+    if (!LINK_SCHEMES.has(scheme)) return undefined
+    if (scheme === 'http' || scheme === 'https') {
+      const authority = /^https?:\/\/[^/\\?#@{}]+[/?#]/i.exec(prefix)
+      if (!authority) return undefined
+      const r = readableUrl(resolved)
+      if (!r.toLowerCase().startsWith(authority[0].toLowerCase())) return undefined
+      let a: URL, b: URL
+      try {
+        a = new URL(authority[0])
+        b = new URL(r)
+      } catch {
+        return undefined
+      }
+      return a.origin === b.origin && b.username === '' && b.password === '' ? resolved : undefined
+    }
+    return resolved
+  }
+  const r = readableUrl(resolved)
+  if (urlSchemeOf(r) !== null || r.startsWith('//') || r.startsWith('/\\') || r.startsWith('\\')) return undefined
+  return resolved
 }

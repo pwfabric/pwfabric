@@ -2,7 +2,7 @@ import * as React from 'react'
 import type { BlockDefinition } from '@pwfabric/core'
 import type { BlockComponent } from '../../../lib/component-types.js'
 import { CONTROL_BORDER, HIT_AREA_CSS, ICON_PATHS, iconOf, inkOn, listOf, safeHref, textOf, PRESS_CSS } from '../../../lib/_shared-utils.js'
-import { useAppMessage } from '@pwfabric/runtime'
+import { messageOf, useAppMessage, useAppMessages } from '@pwfabric/runtime'
 import { SURFACE_EVENTS } from '@pwfabric/contracts'
 import { useSurfaceEvents, useSurfaceId } from '../../../lib/hooks.js'
 
@@ -13,7 +13,7 @@ const TABLE_STACK_CSS = [
   '[data-pw-table], [data-pw-table] tbody, [data-pw-table] tr { display: block !important; width: 100% !important; }',
   '[data-pw-table] tbody tr { padding: 8px 0 !important; border-bottom: 1px solid var(--pw-color-border) !important; }',
   '[data-pw-table] tbody tr:last-child { border-bottom: 0 !important; }',
-  '[data-pw-table] td { display: grid !important; grid-template-columns: minmax(88px, 38%) minmax(0, 1fr); gap: 12px; align-items: baseline; justify-items: start; width: 100% !important; box-sizing: border-box; padding: 4px 14px !important; border: 0 !important; text-align: left !important; overflow-wrap: anywhere; }',
+  '[data-pw-table] td { display: grid !important; grid-template-columns: minmax(88px, 38%) minmax(0, 1fr); gap: 12px; align-items: baseline; justify-items: start; width: 100% !important; box-sizing: border-box; padding: 4px 14px !important; border: 0 !important; text-align: start !important; overflow-wrap: anywhere; }',
   '[data-pw-table] td:not([data-label]), [data-pw-table] td[data-label=""] { display: block !important; }',
   '[data-pw-table] td[data-label]:not([data-label=""])::before { content: attr(data-label); color: var(--pw-color-text-muted, #71717a); font-weight: 500; }',
   // phoneLayout "rows": one compact row per record, the header kept.
@@ -37,6 +37,15 @@ export const TABLE_TOUCH_CSS =
   // and the keyboard with the theme's focus ring.
   ' @media (hover: hover) { [data-pw-table-link]:hover { text-decoration-thickness: 3px !important; } }' +
   ' [data-pw-table-link]:focus-visible { outline: var(--pw-focus-ring-width, 2px) solid var(--pw-focus-ring-color, var(--pw-color-primary)); outline-offset: 2px; }'
+
+/**
+ * The admin controls (row actions, a confirm's answers, the pager buttons) are
+ * targets as the sort buttons are: 24px everywhere, 44px on a phone or a touch
+ * screen. Drawn only when the table has one of them.
+ */
+export const TABLE_CONTROL_TOUCH_CSS =
+  '@media (max-width: 640px), (pointer: coarse) { [data-pw-table-control] { min-height: 44px !important; } }' +
+  ' [data-pw-table-control]:disabled { cursor: default; }'
 
 // ============================================================
 // PROPS — declared in manifest.json, applied by the runtime
@@ -62,6 +71,14 @@ export interface TableProps {
   readonly rowAccentKey?: string
   /** Render a leading checkbox column with select-all + per-row selection. */
   readonly selectable: boolean
+  /** The order the page holds (`{{state.<sortStateKey>}}`): `{ key, dir }`, drawn as the header's arrow. */
+  readonly sort?: unknown
+  /** State key the chosen rows are written to on every change (their `selectionField` values, in row order). */
+  readonly selectionStateKey?: string
+  /** The field that names a row in the selection and is written to `selectionStateKey` (default `id`; a row without it is known by its whole value). */
+  readonly selectionField?: string
+  /** The chosen ids as the page holds them: bind to `{{state.<selectionStateKey>}}` so the ticks follow the key (emptied after a bulk action). */
+  readonly selected?: readonly unknown[]
   /** Bind to `"{{__loading.<sourceId>}}"`; truthy + zero rows renders skeleton rows. */
   readonly loadingWhen?: boolean
   /**
@@ -105,6 +122,223 @@ export interface TableProps {
   readonly label?: string
   /** `table-layout: fixed`: the columns take their `width`s, so tables with the same columns line up. */
   readonly fixedLayout: boolean
+  /**
+   * Buttons at the end of each row (edit, delete). A press emits
+   * `table:row-action` carrying the action with the row filled in
+   * (`{field}` → the row's value, `"{*}"` → the whole row); one with
+   * `confirm` asks in the row first.
+   */
+  readonly rowActions?: readonly TableRowAction[]
+  /** The actions column's header. Unset: the app's `ui.table.actions`. */
+  readonly actionsHeader?: string
+  /** The button that takes back a confirm. Unset: the app's `ui.table.cancel`. */
+  readonly cancelLabel?: string
+  /**
+   * The state key the pager writes the row offset to (`(page - 1) * pageSize`,
+   * as control.pagination). A source whose query reads it re-fetches; the
+   * sort, the search box and the filters put it back to 0.
+   */
+  readonly pageStateKey?: string
+  /** Rows per page. With `pageStateKey` it turns the pager on. */
+  readonly pageSize?: number
+  /** All the rows the query matches (`{{__meta.<source>.total}}`). Unset: next stays on while a page comes back full. */
+  readonly totalRows?: number
+  /** Choice filters above the table (a status): each writes its value to its state key, "" for all. */
+  readonly filters?: readonly TableFilter[]
+}
+
+/** One row button. See `rowActions`. */
+export interface TableRowAction {
+  readonly id: string
+  readonly label: string
+  readonly variant?: 'primary' | 'secondary' | 'outline' | 'ghost' | 'destructive'
+  readonly icon?: string
+  /** One surface action or a list; `{field}` and `"{*}"` are filled from the row. */
+  readonly action?: unknown
+  /** A question asked in the row before the action runs ("Delete {name}?"). */
+  readonly confirm?: string
+  /** The button that answers yes. Unset: the action's label. */
+  readonly confirmLabel?: string
+}
+
+/** One choice filter. See `filters`. */
+export interface TableFilter {
+  readonly stateKey: string
+  readonly label: string
+  /** The first option, value "" ("All statuses"). Unset: the label. */
+  readonly allLabel?: string
+  readonly options: readonly (string | { readonly value: string; readonly label?: string })[]
+}
+
+/**
+ * PURE. A row action's value with the row filled in: a string that is exactly
+ * `{field}` becomes the field's own value (a number id stays a number), `"{*}"`
+ * the whole row, and `{field}` inside a longer string its text. Objects and
+ * lists are filled member by member.
+ */
+/** What fillRowTemplate gives for an action a row's data cannot fill safely: the whole action is dropped. */
+export const ROW_TEMPLATE_REFUSED: unique symbol = Symbol('pw.table.rowTemplateRefused')
+
+/**
+ * A row action with the row filled in — by ALLOWLIST. A row's data fills only
+ * the data an action carries: `id`, `values`, `value`, `input` (a string that
+ * is exactly `{field}` becomes the field's own value, `"{*}"` the whole row,
+ * `{field}` inside a longer string its text), and the address members (`url`,
+ * `path`, `href`, `endpoint`, `successRedirect`: one encoded segment per
+ * `{field}`, see fillAddress). `onSuccess` / `onError` are actions and are
+ * filled the same way. Anywhere else — what the action is, where it writes,
+ * its `statusKeys`, a template standing where an action should — a `{field}`
+ * refuses the whole action (ROW_TEMPLATE_REFUSED): it is dropped, never run
+ * half-filled.
+ */
+export function fillRowTemplate(value: unknown, row: Readonly<Record<string, unknown>>): unknown {
+  return fillActions(value, row)
+}
+
+/** An action, or a list of them. */
+function fillActions(value: unknown, row: Readonly<Record<string, unknown>>): unknown {
+  if (Array.isArray(value)) {
+    const out = value.map((v) => fillAction(v, row))
+    return out.includes(ROW_TEMPLATE_REFUSED) ? ROW_TEMPLATE_REFUSED : out
+  }
+  return fillAction(value, row)
+}
+
+function fillAction(action: unknown, row: Readonly<Record<string, unknown>>): unknown {
+  if (action === null || typeof action !== 'object' || Array.isArray(action)) return hasTemplate(action) ? ROW_TEMPLATE_REFUSED : action
+  const out: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(action as Record<string, unknown>)) {
+    const filled = DATA_MEMBERS.has(k)
+      ? fillData(v, row)
+      : ADDRESS_MEMBERS.has(k)
+        ? fillAddress(v, row)
+        : k === 'onSuccess' || k === 'onError'
+          ? fillActions(v, row)
+          : hasTemplate(v)
+            ? ROW_TEMPLATE_REFUSED
+            : v
+    if (filled === ROW_TEMPLATE_REFUSED) return ROW_TEMPLATE_REFUSED
+    out[k] = filled
+  }
+  return out
+}
+
+/** The data members a row may fill. */
+const DATA_MEMBERS: ReadonlySet<string> = new Set(['id', 'values', 'value', 'input'])
+
+/** Does a value hold a `{field}` (or `{*}`) anywhere? */
+function hasTemplate(v: unknown): boolean {
+  if (typeof v === 'string') return /\{([\w.]+|\*)\}/.test(v)
+  if (Array.isArray(v)) return v.some(hasTemplate)
+  if (v !== null && typeof v === 'object') return Object.values(v as Record<string, unknown>).some(hasTemplate)
+  return false
+}
+
+/** Data: every `{field}` filled, member by member. */
+function fillData(value: unknown, row: Readonly<Record<string, unknown>>): unknown {
+  if (typeof value === 'string') {
+    if (value === '{*}') return row
+    const whole = /^\{([\w.]+)\}$/.exec(value)
+    if (whole) return getNestedValue(row as Record<string, unknown>, whole[1]!)
+    return value.replace(/\{([\w.]+)\}/g, (_m, field: string) => displayValue(getNestedValue(row as Record<string, unknown>, field)))
+  }
+  if (Array.isArray(value)) return value.map((v) => fillData(v, row))
+  if (value !== null && typeof value === 'object') {
+    return Object.fromEntries(Object.entries(value as Record<string, unknown>).map(([k, v]) => [k, fillData(v, row)]))
+  }
+  return value
+}
+
+/**
+ * An address: a whole-value `{field}` must be an in-app path (inAppPath); in a
+ * longer template each `{field}` is one encoded segment or query value, never
+ * `.` or `..`, and never empty in the path part (before the first `?` or `#`:
+ * `/items/{id}` with no id would be the collection itself).
+ */
+function fillAddress(value: unknown, row: Readonly<Record<string, unknown>>): unknown {
+  if (typeof value !== 'string') return hasTemplate(value) ? ROW_TEMPLATE_REFUSED : value
+  if (value.includes('{*}')) return ROW_TEMPLATE_REFUSED
+  const whole = /^\{([\w.]+)\}$/.exec(value)
+  if (whole) return inAppPath(getNestedValue(row as Record<string, unknown>, whole[1]!)) ?? ROW_TEMPLATE_REFUSED
+  const queryAt = value.search(/[?#]/)
+  let refused = false
+  const filled = value.replace(/\{([\w.]+)\}/g, (_m, field: string, offset: number) => {
+    const v = getNestedValue(row as Record<string, unknown>, field)
+    const text = v === null || v === undefined ? '' : String(v)
+    const inPath = queryAt < 0 || offset < queryAt
+    if (text === '.' || text === '..' || (inPath && text.trim() === '')) refused = true
+    return encodeURIComponent(text)
+  })
+  return refused ? ROW_TEMPLATE_REFUSED : filled
+}
+
+/** The members of an action that are addresses: a row's data reaches them only encoded. */
+const ADDRESS_MEMBERS: ReadonlySet<string> = new Set(['url', 'path', 'href', 'endpoint', 'successRedirect'])
+
+/**
+ * A row value used as a whole address: an in-app path (`/orders/7`), else
+ * nothing. A control character or a backslash refuses it; `.` and `..`
+ * segments are refused also percent-encoded; then it is parsed as a browser
+ * parses it (same origin required) and what is returned is the parsed path,
+ * query and fragment, which must start with exactly one `/` after safeHref.
+ */
+function inAppPath(v: unknown): string | undefined {
+  const raw = typeof v === 'string' ? v : typeof v === 'number' ? String(v) : ''
+  // Refused before anything else: a control character or a backslash is read
+  // one way here and another by a browser or a server.
+  // eslint-disable-next-line no-control-regex
+  if (raw === '' || /[\u0000-\u001f\u007f\\]/.test(raw)) return undefined
+  const text = raw.trim()
+  if (!text.startsWith('/') || text.startsWith('//')) return undefined
+  // Dot segments, also percent-encoded, never pass (the URL parser would fold them away).
+  const decoded = text.replace(/%2e/gi, '.').replace(/%2f/gi, '/').replace(/%5c/gi, '/')
+  if (decoded.startsWith('//') || decoded.split(/[/?#]/).some((seg) => seg === '.' || seg === '..')) return undefined
+  // Parsed as a browser parses it: the same origin, and what is written is
+  // the parsed path, query and fragment, checked again.
+  let parsed: URL
+  try {
+    parsed = new URL(text, 'http://app.invalid')
+  } catch {
+    return undefined
+  }
+  if (parsed.origin !== 'http://app.invalid') return undefined
+  // Every segment of the parsed path, decoded once, is a plain name: never a
+  // separator, a backslash, a path parameter (`;`), a control character, a
+  // second encoding, padding, `.` or `..`, and never empty except at the end.
+  const segs = parsed.pathname.split('/').slice(1)
+  for (let i = 0; i < segs.length; i++) {
+    const seg = segs[i]!
+    if (seg === '') {
+      if (i === segs.length - 1) continue
+      return undefined
+    }
+    let d: string
+    try {
+      d = decodeURIComponent(seg)
+    } catch {
+      return undefined
+    }
+    // eslint-disable-next-line no-control-regex
+    if (/[/\\%;\u0000-\u001f\u007f]/.test(d) || d !== d.trim() || d === '.' || d === '..') return undefined
+  }
+  const out = parsed.pathname + parsed.search + parsed.hash
+  if (!out.startsWith('/') || out.startsWith('//')) return undefined
+  const safe = safeHref(out)
+  return typeof safe === 'string' && safe.startsWith('/') && !safe.startsWith('//') && !safe.includes('\\') ? safe : undefined
+}
+
+/** A row's content as one string, to tell whether it changed. */
+function contentOf(row: unknown): string {
+  try {
+    return JSON.stringify(row) ?? ''
+  } catch {
+    return String(row)
+  }
+}
+
+/** The text of a row template (a confirm question): every `{field}` as text. */
+function fillRowText(template: string, row: Readonly<Record<string, unknown>>): string {
+  return template.replace(/\{([\w.]+)\}/g, (_m, field: string) => displayValue(getNestedValue(row as Record<string, unknown>, field)))
 }
 
 // ============================================================
@@ -152,7 +386,7 @@ interface TableColumnData {
   key: string
   header: string
   width?: number | string
-  align?: 'left' | 'center' | 'right'
+  align?: 'start' | 'left' | 'center' | 'right' | 'end'
   type?: 'text' | 'number' | 'currency' | 'badge' | 'link' | 'avatar' | 'image' | 'button' | 'icon' | 'date'
   decimals?: number
   /** `currency`: the ISO 4217 code (TRY, EUR, USD), or `currencyKey` for a row's own. */
@@ -383,7 +617,7 @@ export const TableBlock: BlockComponent = ({ props, block, context }) => {
       .map((key) =>
         isNumberColumn(key)
           ? { key, header: key, align: 'right' as const, type: 'number' as const }
-          : { key, header: key, align: 'left' as const }
+          : { key, header: key, align: 'start' as const }
       )
   }, [p.columnsFrom, rawData])
   const columns =
@@ -411,24 +645,122 @@ export const TableBlock: BlockComponent = ({ props, block, context }) => {
   }, [])
   const filterable = Boolean(p.filterable && filterStateKey)
   // What the controls show; the request itself goes to the page's state.
-  const [sort, setSort] = React.useState<{ key: string; dir: 'asc' | 'desc' } | null>(null)
+  // THE ORDER THE PAGE HOLDS (`sort`, bound to `{{state.<sortStateKey>}}`):
+  // the arrow is drawn for an order kept in the address or the session after
+  // a reload, and follows when the page changes it.
+  const sortOf = (v: unknown): { key: string; dir: 'asc' | 'desc' } | null =>
+    v !== null && typeof v === 'object' && typeof (v as { key?: unknown }).key === 'string' && ((v as { dir?: unknown }).dir === 'asc' || (v as { dir?: unknown }).dir === 'desc')
+      ? { key: (v as { key: string }).key, dir: (v as { dir: 'asc' | 'desc' }).dir }
+      : null
+  const boundSort = sortOf(p.sort)
+  const [sort, setSort] = React.useState<{ key: string; dir: 'asc' | 'desc' } | null>(boundSort)
+  const boundSortKey = boundSort ? `${boundSort.key}:${boundSort.dir}` : p.sort === null ? 'none' : undefined
+  const lastBoundSort = React.useRef(boundSortKey)
+  if (lastBoundSort.current !== boundSortKey) {
+    lastBoundSort.current = boundSortKey
+    if (boundSortKey !== undefined) setSort(boundSort)
+  }
   const [filter, setFilter] = React.useState('')
 
   // The rows as the page gives them: sorting and filtering are the data
   // layer's (the page binds `data` to a sorted, searched list).
   const data = rawData
 
+  // THE PAGER (admin lists): the table writes the row offset to a state key
+  // a source reads, as control.pagination does. A new sort, search or filter
+  // goes back to the first page, in the same press.
+  const pageStateKey = typeof p.pageStateKey === 'string' && p.pageStateKey ? p.pageStateKey : undefined
+  const pageSize = typeof p.pageSize === 'number' && Number.isFinite(p.pageSize) && p.pageSize >= 1 ? Math.floor(p.pageSize) : undefined
+  const paged = Boolean(pageStateKey && pageSize)
+  const totalRaw = typeof p.totalRows === 'string' && (p.totalRows as string).trim() !== '' ? Number(p.totalRows) : p.totalRows
+  const totalRows = typeof totalRaw === 'number' && Number.isFinite(totalRaw) && totalRaw >= 0 ? Math.floor(totalRaw) : undefined
+  const [offset, setOffset] = React.useState(0)
+  /** The action list of a change that also puts the pager back to the first page. */
+  const withPageReset = (action: { type: string; key: string; value: unknown }): unknown => {
+    if (!paged || !pageStateKey) return action
+    setOffset(0)
+    return [action, { type: 'setState', key: pageStateKey, value: 0 }]
+  }
+  const goToOffset = (next: number): void => {
+    if (!paged || !pageStateKey) return
+    setOffset(next)
+    emit({ type: 'table:page', surfaceId, blockId: block.id, payload: { offset: next, action: { type: 'setState', key: pageStateKey, value: next } } } as never)
+  }
+
+  // CHOICE FILTERS (a status): each writes its value to its own state key.
+  const filters = listOf<TableFilter>(p.filters).filter(
+    (f) => f !== null && typeof f === 'object' && typeof f.stateKey === 'string' && f.stateKey !== ''
+  )
+  const [filterValues, setFilterValues] = React.useState<Record<string, string>>({})
+  const changeChoice = (f: TableFilter, value: string): void => {
+    setFilterValues((prev) => ({ ...prev, [f.stateKey]: value }))
+    emit({ type: SURFACE_EVENTS.INPUT_CHANGE, surfaceId, blockId: block.id, payload: { value, inputId: `${block.id}-filter-${f.stateKey}`, action: withPageReset({ type: 'setState', key: f.stateKey, value }) } } as never)
+  }
+
   const cycleSort = (key: string): void => {
     if (!sortable || !sortStateKey) return
     const next: { key: string; dir: 'asc' | 'desc' } | null =
       sort?.key !== key ? { key, dir: 'asc' } : sort.dir === 'asc' ? { key, dir: 'desc' } : null
     setSort(next)
-    emit({ type: 'table:sort', surfaceId, blockId: block.id, payload: { sort: next, action: { type: 'setState', key: sortStateKey, value: next } } } as never)
+    emit({ type: 'table:sort', surfaceId, blockId: block.id, payload: { sort: next, action: withPageReset({ type: 'setState', key: sortStateKey, value: next }) } } as never)
   }
   const changeFilter = (text: string): void => {
     setFilter(text)
     if (!filterStateKey) return
-    emit({ type: SURFACE_EVENTS.INPUT_CHANGE, surfaceId, blockId: block.id, payload: { value: text, inputId: `${block.id}-filter`, action: { type: 'setState', key: filterStateKey, value: text } } } as never)
+    emit({ type: SURFACE_EVENTS.INPUT_CHANGE, surfaceId, blockId: block.id, payload: { value: text, inputId: `${block.id}-filter`, action: withPageReset({ type: 'setState', key: filterStateKey, value: text }) } } as never)
+  }
+
+  // ROW ACTIONS: a press emits `table:row-action` with the action filled from
+  // the row; one with `confirm` asks in the row first (focus on the way back).
+  const rowActions = listOf<TableRowAction>(p.rowActions).filter(
+    (a) => a !== null && typeof a === 'object' && typeof a.id === 'string' && a.id !== '' && typeof a.label === 'string' && a.label.trim() !== ''
+  )
+  const words = useAppMessages()
+  const actionsHeader = typeof p.actionsHeader === 'string' && p.actionsHeader.trim() ? p.actionsHeader.trim() : messageOf(words, 'ui.table.actions', '')
+  const cancelLabel = typeof p.cancelLabel === 'string' && p.cancelLabel.trim() ? p.cancelLabel.trim() : messageOf(words, 'ui.table.cancel', '')
+  // THE QUESTION IS ABOUT ONE RECORD, never a position: the row's identity
+  // key and its content when asked. A sort, a refetch or an edit that moves or
+  // changes the row ends the question (see the reconcile effect below), and
+  // the answer runs on the row as it was asked about.
+  const [confirming, setConfirming] = React.useState<{ key: string; content: string; action: string } | null>(null)
+  const cancelRef = React.useRef<HTMLButtonElement | null>(null)
+  const focusBackRef = React.useRef<string | null>(null)
+  const actionButtonId = (rowIndex: number, actionId: string): string => `${block.id}-row${rowIndex}-${actionId}`
+  React.useEffect(() => {
+    if (confirming) {
+      cancelRef.current?.focus()
+      return
+    }
+    // Back to the button that asked (it is drawn again in place of the question).
+    const id = focusBackRef.current
+    focusBackRef.current = null
+    if (id) document.getElementById(id)?.focus()
+  }, [confirming])
+  const runRowAction = (a: TableRowAction, row: Record<string, unknown>, rowIndex: number): void => {
+    const filled = a.action !== undefined && a.action !== null ? fillRowTemplate(a.action, row) : undefined
+    if (filled === ROW_TEMPLATE_REFUSED) {
+      // Fails closed: the whole action (its list too) is dropped.
+      console.warn(`[table] row action "${a.id}" was not run: the row's data cannot fill its address safely`)
+      return
+    }
+    emit({
+      type: 'table:row-action',
+      surfaceId,
+      blockId: block.id,
+      payload: {
+        actionId: a.id,
+        row,
+        rowIndex,
+        ...(filled !== undefined ? { action: filled } : {}),
+      },
+    } as never)
+  }
+  const endConfirm = (): void => {
+    if (confirming) {
+      const at = rowKeysRef.current.indexOf(confirming.key)
+      if (at >= 0) focusBackRef.current = actionButtonId(at, confirming.action)
+    }
+    setConfirming(null)
   }
 
   const bordered = p.bordered
@@ -447,25 +779,107 @@ export const TableBlock: BlockComponent = ({ props, block, context }) => {
   const inert = context?.interactionMode === 'inert'
 
   const [hoveredRow, setHoveredRow] = React.useState<number | null>(null)
-  const [selected, setSelected] = React.useState<Set<number>>(() => new Set())
+  // THE SELECTION IS BY ROW IDENTITY, never by position: the chosen rows'
+  // `selectionField` (default `id`; a row without it is known by its whole
+  // value). By position, a sort, a filter, a new page or a refetch left the
+  // ticks and the state key on other records than the ones chosen, and a bulk
+  // delete could hit rows nobody ticked. The selection holds only rows the
+  // table shows: a row that leaves `data` leaves the selection too.
+  //
+  // THE SELECTION LEAVES THE TABLE (selectionStateKey): every change writes
+  // the chosen rows' `selectionField` values, in row order, to page state, so
+  // a page can act on them (a bulk delete, an export). Bind `selected` to the
+  // same key and the table follows it: a page that empties the key after the
+  // bulk action clears the ticks.
+  const selectionStateKey = typeof p.selectionStateKey === 'string' && p.selectionStateKey ? p.selectionStateKey : undefined
+  const selectionField = typeof p.selectionField === 'string' && p.selectionField ? p.selectionField : 'id'
+  const idOf = (row: unknown): unknown =>
+    row && typeof row === 'object' && selectionField in (row as object) ? (row as Record<string, unknown>)[selectionField] : row
+  const keyOf = (id: unknown): string => {
+    try {
+      return typeof id === 'string' ? `s:${id}` : `j:${JSON.stringify(id)}`
+    } catch {
+      return `x:${String(id)}`
+    }
+  }
+  const rowKeys = data.map((row) => keyOf(idOf(row)))
+  const rowKeysKey = rowKeys.join('\u0000')
+  const rowKeysRef = React.useRef(rowKeys)
+  rowKeysRef.current = rowKeys
+  // A question whose record left the rows, or changed, ends.
+  React.useEffect(() => {
+    if (!confirming) return
+    const at = rowKeys.indexOf(confirming.key)
+    if (at < 0 || contentOf(data[at]) !== confirming.content) setConfirming(null)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rowKeysKey, data])
+  // The page's value (`selected`, bound to the state key), as keys.
+  const bound = Array.isArray(p.selected) ? (p.selected as readonly unknown[]) : p.selected === null || (p.selected as unknown) === '' ? [] : undefined
+  // Starts as the page's value, cut to the rows shown: the ticks and the key agree from the first draw.
+  const [selected, setSelected] = React.useState<ReadonlySet<string>>(() => new Set(bound ? bound.map(keyOf).filter((k) => rowKeys.includes(k)) : []))
+  const write = (keys: ReadonlySet<string>): void => {
+    if (!selectionStateKey) return
+    const value = data.filter((_, i) => keys.has(rowKeys[i]!)).map(idOf)
+    emit({ type: SURFACE_EVENTS.INPUT_CHANGE, surfaceId, blockId: block.id, payload: { value, inputId: `${block.id}-selection`, action: { type: 'setState', key: selectionStateKey, value } } } as never)
+  }
+  const choose = (next: ReadonlySet<string>): void => {
+    setSelected(next)
+    write(next)
+  }
 
-  const allSelected = data.length > 0 && selected.size === data.length
-  const someSelected = selected.size > 0 && !allSelected
+  // ROWS CHANGED (a sort, a filter, a page, a refetch): ids no longer shown
+  // leave the selection, and the state key is written again when it changed.
+  const lastRows = React.useRef(rowKeysKey)
+  React.useEffect(() => {
+    if (lastRows.current === rowKeysKey) return
+    lastRows.current = rowKeysKey
+    const shown = new Set(rowKeys)
+    const kept = new Set([...selected].filter((k) => shown.has(k)))
+    if (kept.size !== selected.size) choose(kept)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [rowKeysKey])
+
+  // THE PAGE'S VALUE (`selected`, bound to the state key): when it changes
+  // from outside — emptied after a bulk action — the ticks follow it.
+  const boundKey = bound ? JSON.stringify(bound.map(keyOf).sort()) : undefined
+  const lastBound = React.useRef(boundKey)
+  if (lastBound.current !== boundKey) {
+    lastBound.current = boundKey
+    if (bound) {
+      const next = new Set(bound.map(keyOf).filter((k) => rowKeys.includes(k)))
+      if (next.size !== selected.size || [...next].some((k) => !selected.has(k))) setSelected(next)
+    }
+  }
+
+  // THE KEY NEVER NAMES A ROW THE TABLE DOES NOT SHOW: when the page's value
+  // holds ids that are not among the rows (on the first draw too), the cut
+  // list is written back, so a bulk action never reaches a record nobody sees
+  // ticked.
+  React.useEffect(() => {
+    if (!selectionStateKey || !bound) return
+    const shown = new Set(rowKeys)
+    if (bound.some((v) => !shown.has(keyOf(v)))) write(new Set(bound.map(keyOf).filter((k) => shown.has(k))))
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [boundKey, rowKeysKey, selectionStateKey])
+
+  const allSelected = data.length > 0 && rowKeys.every((k) => selected.has(k))
+  const someSelected = !allSelected && rowKeys.some((k) => selected.has(k))
 
   const toggleRow = (rowIndex: number): void => {
     if (inert) return
-    setSelected((prev) => {
-      const next = new Set(prev)
-      if (next.has(rowIndex)) next.delete(rowIndex)
-      else next.add(rowIndex)
-      return next
-    })
+    const key = rowKeys[rowIndex]
+    if (key === undefined) return
+    const next = new Set(selected)
+    if (next.has(key)) next.delete(key)
+    else next.add(key)
+    choose(next)
   }
 
   const toggleAll = (): void => {
     if (inert) return
-    setSelected((prev) => (prev.size === data.length ? new Set() : new Set(data.map((_, i) => i))))
+    choose(allSelected ? new Set() : new Set(rowKeys))
   }
+
 
   const tableStyle: React.CSSProperties = {
     width: '100%',
@@ -474,7 +888,7 @@ export const TableBlock: BlockComponent = ({ props, block, context }) => {
     ...(p.fixedLayout ? { tableLayout: 'fixed' as const } : {}),
   }
 
-  const cellStyle = (align: 'left' | 'center' | 'right' = 'left'): React.CSSProperties => ({
+  const cellStyle = (align: 'start' | 'left' | 'center' | 'right' | 'end' = 'start'): React.CSSProperties => ({
     padding: compact
       ? '8px 12px'
       : '12px 16px',
@@ -484,7 +898,7 @@ export const TableBlock: BlockComponent = ({ props, block, context }) => {
     borderRight: bordered ? '1px solid var(--pw-color-border)' : undefined,
   })
 
-  const headerStyle = (align: 'left' | 'center' | 'right' = 'left'): React.CSSProperties => ({
+  const headerStyle = (align: 'start' | 'left' | 'center' | 'right' | 'end' = 'start'): React.CSSProperties => ({
     ...cellStyle(align),
     backgroundColor: headerColor ?? 'var(--pw-color-card)',
     color: headerTextColor ?? 'var(--pw-color-text-on-card, var(--pw-color-text))',
@@ -828,7 +1242,124 @@ export const TableBlock: BlockComponent = ({ props, block, context }) => {
     typeof p.filterPlaceholder === 'string' && p.filterPlaceholder ? p.filterPlaceholder : filterWord
   const skeletonRows =
     typeof p.loadingRows === 'number' && Number.isFinite(p.loadingRows) ? Math.min(50, Math.max(1, Math.round(p.loadingRows))) : 3
-  const bodyColSpan = columns.length + (selectable ? 1 : 0) || 1
+  const hasActions = rowActions.length > 0
+  const bodyColSpan = columns.length + (selectable ? 1 : 0) + (hasActions ? 1 : 0) || 1
+
+  // The pager: drawn only when there is another page to go to.
+  const hasNext = paged && pageSize ? (totalRows !== undefined ? offset + pageSize < totalRows : data.length >= pageSize) : false
+  const showPager = paged && (offset > 0 || hasNext)
+  const rangeFrom = data.length > 0 ? offset + 1 : 0
+  const rangeTo = offset + data.length
+  const rangeText =
+    totalRows !== undefined
+      ? messageOf(words, 'ui.table.range', '', { from: String(rangeFrom), to: String(rangeTo), total: String(totalRows) }) || `${rangeFrom}–${rangeTo}`
+      : `${rangeFrom}–${rangeTo}`
+  const pagerLabel = messageOf(words, 'ui.pagination.label', '')
+  const previousWord = messageOf(words, 'ui.pagination.previous', '')
+  const nextWord = messageOf(words, 'ui.pagination.next', '')
+
+  const toolbarControlStyle: React.CSSProperties = {
+    boxSizing: 'border-box',
+    minHeight: '24px',
+    padding: '7px 12px',
+    fontSize: 'var(--pw-font-size-sm)',
+    fontFamily: 'inherit',
+    color: 'var(--pw-color-text-on-card, var(--pw-color-text))',
+    backgroundColor: 'var(--pw-color-card)',
+    border: '1px solid var(--pw-color-border)',
+    borderRadius: 'var(--pw-border-radius-sm, 6px)',
+  }
+  const smallButtonStyle = (variant: string): React.CSSProperties => ({
+    ...(buttonVariantStyles[variant] ?? buttonVariantStyles.secondary),
+    display: 'inline-flex',
+    alignItems: 'center',
+    justifyContent: 'center',
+    gap: 4,
+    minHeight: '24px',
+    padding: '4px 12px',
+    borderRadius: 'var(--pw-button-radius, var(--pw-border-radius))',
+    fontSize: 'var(--pw-font-size-xs)',
+    fontFamily: 'inherit',
+    fontWeight: 600,
+    lineHeight: 1.6,
+    cursor: 'pointer',
+    whiteSpace: 'nowrap',
+  })
+
+  const renderActionsCell = (row: Record<string, unknown>, rowIndex: number): React.ReactNode => {
+    const asking =
+      confirming && confirming.key === rowKeys[rowIndex] && confirming.content === contentOf(row) ? rowActions.find((a) => a.id === confirming.action) : undefined
+    if (asking) {
+      const question = fillRowText(asking.confirm ?? '', row)
+      const yes = typeof asking.confirmLabel === 'string' && asking.confirmLabel.trim() ? asking.confirmLabel.trim() : asking.label
+      return (
+        <span
+          role="group"
+          aria-label={question || undefined}
+          data-pw-table-confirm=""
+          style={{ display: 'inline-flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 }}
+          onKeyDown={(e) => {
+            if (e.key === 'Escape') {
+              e.stopPropagation()
+              endConfirm()
+            }
+          }}
+        >
+          <span role="alert">{question}</span>
+          <button
+            type="button"
+            data-pw-press=""
+            data-pw-hit=""
+            data-pw-table-control=""
+            style={smallButtonStyle(asking.variant ?? 'secondary')}
+            onClick={() => {
+              // Only the record the question was about, unchanged.
+              if (confirming && confirming.key === rowKeys[rowIndex] && confirming.content === contentOf(row)) runRowAction(asking, row, rowIndex)
+              endConfirm()
+            }}
+          >
+            {yes}
+          </button>
+          <button ref={cancelRef} type="button" data-pw-press="" data-pw-hit="" data-pw-table-control="" style={smallButtonStyle('ghost')} onClick={endConfirm}>
+            {cancelLabel}
+          </button>
+        </span>
+      )
+    }
+    // Each button is named with its row ("Edit: Ada"), so a screen reader's
+    // list of buttons is not "Edit, Edit, Edit".
+    const rowName = columns.length > 0 ? displayValue(getNestedValue(row, columns[0]!.key)) : ''
+    return (
+      <span style={{ display: 'inline-flex', flexWrap: 'wrap', gap: 8 }}>
+        {rowActions.map((a) => {
+          const paths = a.icon ? iconOf(a.icon, context.icons) : undefined
+          return (
+            <button
+              key={a.id}
+              id={actionButtonId(rowIndex, a.id)}
+              type="button"
+              data-pw-press=""
+              data-pw-hit=""
+              data-pw-row-action={a.id}
+              data-pw-table-control=""
+              aria-label={rowName ? `${a.label}: ${rowName}` : undefined}
+              style={smallButtonStyle(a.variant ?? 'secondary')}
+              onClick={(e) => {
+                e.stopPropagation()
+                if (typeof a.confirm === 'string' && a.confirm.trim() !== '') setConfirming({ key: rowKeys[rowIndex] ?? '', content: contentOf(row), action: a.id })
+                else runRowAction(a, row, rowIndex)
+              }}
+            >
+              {paths ? (
+                <svg width={14} height={14} viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true" dangerouslySetInnerHTML={{ __html: paths.join('') }} />
+              ) : null}
+              {a.label}
+            </button>
+          )
+        })}
+      </span>
+    )
+  }
 
   return (
     <div
@@ -846,8 +1377,15 @@ export const TableBlock: BlockComponent = ({ props, block, context }) => {
       }}
       data-block-type="table"
     >
-      {filterable && (
-        <div style={{ padding: '10px 12px', borderBottom: bordered ? '1px solid var(--pw-color-border)' : undefined }}>
+      {(filterable || filters.length > 0) && (
+        <div
+          style={{
+            padding: '10px 12px',
+            borderBottom: bordered ? '1px solid var(--pw-color-border)' : undefined,
+            ...(filters.length > 0 ? { display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: 8 } : {}),
+          }}
+        >
+          {filterable && (
           <input
             type="search"
             value={filter}
@@ -869,6 +1407,32 @@ export const TableBlock: BlockComponent = ({ props, block, context }) => {
               borderRadius: 'var(--pw-border-radius-sm, 6px)',
             }}
           />
+          )}
+          {filters.map((f) => {
+            const label = typeof f.label === 'string' ? f.label : ''
+            const all = typeof f.allLabel === 'string' && f.allLabel.trim() ? f.allLabel : label
+            return (
+              <select
+                key={f.stateKey}
+                aria-label={label || undefined}
+                data-pw-table-filter=""
+                value={filterValues[f.stateKey] ?? ''}
+                onChange={(e) => changeChoice(f, e.target.value)}
+                style={{ ...toolbarControlStyle, maxWidth: 240 }}
+              >
+                <option value="">{all}</option>
+                {listOf<TableFilter['options'][number]>(f.options).map((o) => {
+                  const value = typeof o === 'string' ? o : o && typeof o === 'object' ? String(o.value ?? '') : String(o)
+                  const text = typeof o === 'object' && o !== null && typeof o.label === 'string' ? o.label : value
+                  return value === '' ? null : (
+                    <option key={value} value={value}>
+                      {text}
+                    </option>
+                  )
+                })}
+              </select>
+            )
+          })}
         </div>
       )}
       {/* The scroll box is its own element: block.style used to land on
@@ -879,7 +1443,7 @@ export const TableBlock: BlockComponent = ({ props, block, context }) => {
           The box is a size container so the rule follows the table's real
           width (a narrow aside stacks too), not the viewport. Inline cell
           styles are overridden with !important on purpose. */}
-      <style>{PRESS_CSS + TABLE_STACK_CSS + HIT_AREA_CSS + TABLE_TOUCH_CSS}</style>
+      <style>{PRESS_CSS + TABLE_STACK_CSS + HIT_AREA_CSS + TABLE_TOUCH_CSS + (hasActions || paged ? TABLE_CONTROL_TOUCH_CSS : '')}</style>
       {/* position: relative — the visually hidden caption and link helpers are
           absolutely positioned; without a positioned box here they were placed
           against the page, outside the scroller, and widened it sideways. */}
@@ -968,6 +1532,11 @@ export const TableBlock: BlockComponent = ({ props, block, context }) => {
                 )}
               </th>
             ))}
+            {hasActions && (
+              <th scope="col" style={{ ...headerStyle('right'), width: '1%', whiteSpace: 'nowrap' }}>
+                {actionsHeader}
+              </th>
+            )}
           </tr>
         </thead>
         <tbody>
@@ -976,7 +1545,7 @@ export const TableBlock: BlockComponent = ({ props, block, context }) => {
               and announced — a tooltip reached nobody. */}
           {failed ? (
             <tr data-source-error>
-              <td colSpan={bodyColSpan} style={cellStyle('left')}>
+              <td colSpan={bodyColSpan} style={cellStyle('start')}>
                 <div
                   role="alert"
                   style={{
@@ -1049,13 +1618,14 @@ export const TableBlock: BlockComponent = ({ props, block, context }) => {
                       />
                     </td>
                   ))}
+                  {hasActions && <td style={cellStyle('right')} data-label={actionsHeader} />}
                 </tr>
               ))
             : null}
           {data.map((row: Record<string, unknown>, rowIndex: number) => {
             const accentRaw = rowAccentKey ? getNestedValue(row, rowAccentKey) : undefined
             const accent = typeof accentRaw === 'string' ? accentRaw : undefined
-            const isSelected = selected.has(rowIndex)
+            const isSelected = selected.has(rowKeys[rowIndex] ?? '')
             return (
               <tr
                 key={rowIndex}
@@ -1096,12 +1666,61 @@ export const TableBlock: BlockComponent = ({ props, block, context }) => {
                     {renderCell(col, row, rowIndex)}
                   </td>
                 ))}
+                {hasActions && (
+                  <td style={{ ...cellStyle('right'), whiteSpace: 'nowrap' }} data-label={actionsHeader} data-pw-table-actions="">
+                    {renderActionsCell(row, rowIndex)}
+                  </td>
+                )}
               </tr>
             )
           })}
         </tbody>
       </table>
       </div>
+      {showPager && pageSize ? (
+        <nav
+          aria-label={pagerLabel || undefined}
+          data-pw-table-pager=""
+          style={{
+            display: 'flex',
+            flexWrap: 'wrap',
+            alignItems: 'center',
+            justifyContent: 'flex-end',
+            gap: 8,
+            padding: '8px 12px',
+            borderTop: bordered ? '1px solid var(--pw-color-border)' : undefined,
+            fontSize: 'var(--pw-font-size-sm)',
+          }}
+        >
+          <span aria-live="polite" style={{ color: 'var(--pw-color-text-muted, #71717a)' }}>
+            {rangeText}
+          </span>
+          <button
+            type="button"
+            data-pw-press=""
+            data-pw-hit=""
+            data-pw-table-control=""
+            aria-label={previousWord || undefined}
+            disabled={offset === 0}
+            onClick={() => goToOffset(Math.max(0, offset - pageSize))}
+            style={{ ...smallButtonStyle('secondary'), opacity: offset === 0 ? 0.5 : undefined, cursor: offset === 0 ? 'default' : 'pointer' }}
+          >
+            <span aria-hidden="true">‹</span>
+          </button>
+          <button
+            type="button"
+            data-pw-press=""
+            data-pw-hit=""
+            data-pw-table-control=""
+            aria-label={nextWord || undefined}
+            disabled={!hasNext}
+            onClick={() => goToOffset(offset + pageSize)}
+            style={{ ...smallButtonStyle('secondary'), opacity: hasNext ? undefined : 0.5, cursor: hasNext ? 'pointer' : 'default' }}
+          >
+            <span aria-hidden="true">›</span>
+          </button>
+        </nav>
+      ) : null}
     </div>
   )
 }

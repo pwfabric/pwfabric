@@ -1,28 +1,36 @@
 {
   "id": "feedback.toast",
   "kind": "block",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "category": "feedback",
   "name": "toast",
   "state": "stable",
   "knowledge": {
-    "purpose": "In-flow notification banner that conveys a success, info, warning, or error message",
+    "purpose": "Notification: an in-flow banner that conveys a success, info, warning or error message, or (mode region) the page's fixed toast stack that blocks and page actions post to",
     "useCases": [
       "Confirmation after a form is saved",
       "Inline warning about an incomplete step",
-      "Error message on a failed action"
+      "Error message on a failed action",
+      "Region: \"Row deleted\" with an Undo button after a table row is removed",
+      "Region: \"Saved\" after a form submits, posted by a behavior on form:submit",
+      "Region: an error that stays until the visitor closes it"
     ],
     "composesWith": [
       "form.form",
       "container.card",
-      "control.button"
+      "control.button",
+      "data.table"
     ],
     "antiPatterns": [
       "Persistent page-top strip — use a layout.section with the line of text at the top of the page",
       "Blocking confirmation — a toast is transient and never waits for an answer",
-      "Compact status label — use control.badge"
+      "Compact status label — use control.badge",
+      "Two regions on one page — place one region (usually in the layout) and post every toast to it",
+      "Region for content the visitor must read to go on — a toast leaves on its own; use an inline banner or a modal",
+      "Words in the region's props — every word comes with the post (message, title, actionLabel)",
+      "Binding toasts to a source's rows, or relying on an action inside a state post — only state may be bound, and a bound post's action is dropped; run it from a behavior on toast:action"
     ],
-    "implementation": "Further use cases:\n- Informational tip placed within page content"
+    "implementation": "Further use cases:\n- Informational tip placed within page content\n\nRegion (mode: \"region\"): place ONE toast with mode \"region\" (in the layout, so every page has it). It draws a fixed, labelled stack (word ui.notifications) with a polite live region; an error toast is role=alert. Nothing shows until something is posted. Focus is never moved to a toast; Tab reaches its buttons, Escape inside a toast closes it.\n\nA post is an object { message, title?, tone?: \"info\"|\"success\"|\"warning\"|\"error\", actionLabel?, action?, duration?, id? }. message or title is required (a post without words is ignored). actionLabel draws the action button with the poster's words; action is a surface action or a list (setState, write, navigate, ...) run when it is pressed, only in a post a block sends (toast:show).\n\nTwo ways to post:\n1. Page state (receipts): bind toasts to a state key, \"toasts\": \"{{state.toasts}}\" (only state may be bound there), and append posts with a behavior: { \"event\": \"block:click\", \"targetBlockId\": \"delete\", \"actions\": [ { \"type\": \"addToState\", \"key\": \"toasts\", \"value\": { \"message\": \"Row deleted\", \"tone\": \"success\", \"actionLabel\": \"Undo\", \"id\": \"deleted\" } } ] }. A post read through toasts carries NO action, whatever it holds: it is data, and data never makes the app act (a write, a download, a sign-in). Its button sends toast:action { toastId } and the author's own behavior runs the action: { \"event\": \"toast:action\", \"targetBlockId\": \"<region id>\", \"actions\": [ { \"type\": \"setState\", \"key\": \"restore\", \"value\": \"{{state.selected}}\" } ] }. Each item appended is shown once; dismissing does not change the list (setState [] clears it). A single object written by setState shows whenever it changes (give it an id to show the same words again).\n2. Surface event (blocks of any pack): emit { type: \"toast:show\", payload: <post> } on the surface event bus (useSurfaceEvents().emit). Every region on the page shows it.\n\nTiming: duration ms (default 5000); a toast with an action stays twice as long; an error stays until closed; a post's own duration wins (0 = until closed). Hovering the stack or focusing inside it pauses every toast. max (default 5) toasts at once, the oldest leaves first.\n\nEvents the region sends: toast:action { action?, toastId } when the action button is pressed (payload.action only for a post a block sent with toast:show, which the runtime runs; a behavior on toast:action with targetBlockId the region hears it too), toast:dismiss { toastId } when the close button or Escape closes one. toastId is the post's id, else one the region makes. The inline props (variant, title, message, dismissible, icon) are not read in region mode; the close button is always drawn."
   },
   "definition": {
     "props": [
@@ -77,12 +85,126 @@
         },
         "bindable": true,
         "default": ""
+      },
+      {
+        "name": "mode",
+        "type": "\"inline\" | \"region\"",
+        "description": "inline: the in-flow banner drawn from variant/title/message. region: a fixed toast stack that shows posts (toast:show events, or the toasts state).",
+        "jsonSchema": {
+          "type": "string",
+          "enum": [
+            "inline",
+            "region"
+          ],
+          "description": "inline: the in-flow banner. region: a fixed stack that shows posted toasts; place one per page (in the layout)."
+        },
+        "bindable": false,
+        "default": "inline"
+      },
+      {
+        "name": "toasts",
+        "type": "ToastPost[] | ToastPost",
+        "description": "Region: the page state posts are read from, bound as {{state.<key>}} (a binding that reads anything but state is refused). A list (addToState) shows each appended item once; an object (setState) shows when it changes. A post: { message, title?, tone?, actionLabel?, duration?, id? }. An action in a post read here is DROPPED: its button sends toast:action with the toastId only, and a behavior on toast:action decides what runs.",
+        "jsonSchema": {
+          "type": [
+            "array",
+            "object"
+          ],
+          "description": "Region: posts bound from page state ({{state.toasts}}). Each post: { message, title?, tone (info|success|warning|error)?, actionLabel?, action (a surface action or list)?, duration (ms, 0 = until closed)?, id? }."
+        },
+        "bindable": true,
+        "default": [],
+        "bindableFrom": [
+          "state"
+        ]
+      },
+      {
+        "name": "position",
+        "type": "\"bottom-end\" | \"bottom-start\" | \"bottom-center\" | \"top-end\" | \"top-start\" | \"top-center\"",
+        "description": "Region: where the stack sits on the screen (logical: end is right in a left-to-right page).",
+        "jsonSchema": {
+          "type": "string",
+          "enum": [
+            "bottom-end",
+            "bottom-start",
+            "bottom-center",
+            "top-end",
+            "top-start",
+            "top-center"
+          ],
+          "description": "Region: where the stack sits (end follows the writing direction)."
+        },
+        "bindable": false,
+        "default": "bottom-end"
+      },
+      {
+        "name": "duration",
+        "type": "number",
+        "description": "Region: how long a toast stays, in ms. A toast with an action stays twice as long; an error stays until closed; a post's own duration wins.",
+        "jsonSchema": {
+          "type": "integer",
+          "minimum": 0,
+          "description": "Region: ms a toast stays (x2 with an action; errors stay). 0: every toast stays until closed."
+        },
+        "bindable": false,
+        "default": 5000
+      },
+      {
+        "name": "max",
+        "type": "number",
+        "description": "Region: the most toasts shown at once; a newer one pushes the oldest out.",
+        "jsonSchema": {
+          "type": "integer",
+          "minimum": 1,
+          "description": "Region: the most toasts shown at once; the oldest leaves first."
+        },
+        "bindable": false,
+        "default": 5
       }
     ],
     "events": [
       {
         "name": "block:click",
         "description": "The visitor pressed the block or one of its items (a link, an action, a choice); the payload names which."
+      },
+      {
+        "name": "toast:action",
+        "description": "Region: the visitor pressed a toast's action button; the runtime runs payload.action.",
+        "payload": {
+          "type": "object",
+          "properties": {
+            "action": {
+              "description": "The post's action: one surface action or a list."
+            },
+            "toastId": {
+              "type": [
+                "string",
+                "number"
+              ]
+            }
+          },
+          "required": [
+            "toastId"
+          ]
+        }
+      },
+      {
+        "name": "toast:dismiss",
+        "description": "Region: the visitor closed a toast (its close button or Escape).",
+        "payload": {
+          "type": "object",
+          "properties": {
+            "toastId": {
+              "type": [
+                "string",
+                "number"
+              ]
+            }
+          },
+          "required": [
+            "toastId"
+          ]
+        }
       }
     ],
     "defaultProps": {
@@ -90,7 +212,12 @@
       "title": "",
       "message": "",
       "dismissible": true,
-      "icon": ""
+      "icon": "",
+      "mode": "inline",
+      "toasts": [],
+      "position": "bottom-end",
+      "duration": 5000,
+      "max": 5
     },
     "canHaveChildren": false,
     "icon": "◧",
@@ -101,6 +228,13 @@
       {
         "id": "ui.dismiss",
         "when": "dismissible"
+      },
+      {
+        "id": "ui.notifications",
+        "when": "mode",
+        "is": [
+          "region"
+        ]
       }
     ]
   },

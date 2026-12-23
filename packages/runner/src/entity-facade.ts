@@ -59,7 +59,7 @@ function resolveCreateEntityFacade(): CreateEntityFacade | null {
   const fn = runtimeNs()['createEntityFacade']
   return typeof fn === 'function' ? (fn as CreateEntityFacade) : null
 }
-import type { PwappConnections, PwappEngineManifest, SurfaceReceipt } from './types.js'
+import type { PwappConnection, PwappConnections, PwappEngineManifest, SurfaceReceipt } from './types.js'
 
 /** Mirrors runtime `ENTITY_KEY_SEPARATOR` (a runtime VALUE is not imported here: see `runtimeNs`). */
 const ENTITY_KEY_SEPARATOR = '::'
@@ -280,6 +280,44 @@ export function mirrorDeclaredEngines(
   return mirrored
 }
 
+/**
+ * EVERY DECLARED CONNECTION HAS ITS ENGINE, not only those a page's sources read.
+ *
+ * The facade builds the engine of a connection a source names. A connection
+ * the page only acts through — a `download` — is named by no source, so its
+ * engine was never built, never mirrored into the registry, and the action
+ * answered "not connected". Built here into the same cache, with the same
+ * token rule, so `mirrorDeclaredEngines` hands it to the registry.
+ *
+ * Returns the names it built; a connection already cached is left alone, one
+ * whose declaration cannot be built is said and skipped.
+ */
+export function buildDeclaredEngines(
+  connections: PwappConnections | null | undefined,
+  cache: Map<string, EntityConnector>,
+  getAccessToken: (resource?: string, connection?: PwappConnection & { readonly engine?: unknown }) => Promise<string | null>
+): string[] {
+  const built: string[] = []
+  for (const def of (connections?.connections ?? []) as readonly (PwappConnection & { readonly engine?: unknown })[]) {
+    if (def.engine === undefined || cache.has(def.name)) continue
+    try {
+      cache.set(
+        def.name,
+        createDeclared({
+          name: def.name,
+          declaration: def.engine,
+          config: (def.config ?? {}) as Record<string, unknown>,
+          getAccessToken: () => getAccessToken(def.resource, def),
+        })
+      )
+      built.push(def.name)
+    } catch (err) {
+      console.warn(`[pwapp] connection "${def.name}": its engine could not be constructed: ${String(err)}`)
+    }
+  }
+  return built
+}
+
 export function needsNoIdentity(manifest: PwappEngineManifest | null | undefined): boolean {
   return (manifest ?? []).some(
     (e) => (e.engine as { auth?: { type?: string } } | undefined)?.auth?.type === 'none'
@@ -312,7 +350,7 @@ export async function buildEntityFacade(
   bindings: readonly EntityBinding[],
   connections: PwappConnections | null | undefined,
   /** The visitor's token for a resource (RFC 8707); `undefined` is the app's own. A connection asks for its `resource`. */
-  getAccessToken: (resource?: string) => Promise<string | null>,
+  getAccessToken: (resource?: string, connection?: PwappConnection & { readonly engine?: unknown }) => Promise<string | null>,
   connectorCache?: Map<string, EntityConnector>,
   /**
    * The host's engine registry, when one exists.
@@ -361,7 +399,7 @@ export async function buildEntityFacade(
             name: def.name,
             declaration: declaration as never,
             config: (def.config ?? {}) as Record<string, unknown>,
-            getAccessToken: () => getAccessToken(def.resource),
+            getAccessToken: () => getAccessToken(def.resource, def),
           })
         } catch (err) {
           // A declaration naming an unknown transform throws at construction —

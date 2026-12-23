@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { checkPageData } from '../../commands/lib/page-data.js'
-import { checkAccess, checkSignIn, checkSignedOutSources, checkEntities, checkMessages, checkReservedSources, checkSourceLimits, checkSeeds, checkFontMetrics, checkPlanScripts, checkStatusKeys, checkTitleTemplate, injectedProps, reachableMessageIds } from '../../commands/lib/report.js'
+import { checkAccess, checkAssignRights, checkSignIn, checkSignedOutSources, checkEntities, checkMessages, checkReservedSources, checkSourceLimits, checkStaticData, checkSeeds, checkFontMetrics, checkPlanScripts, checkStatusKeys, checkTitleTemplate, injectedProps, reachableMessageIds } from '../../commands/lib/report.js'
 import { tempDir } from './helpers.js'
 
 async function project(files: Record<string, unknown>): Promise<string> {
@@ -64,6 +64,31 @@ describe('checkEntities', () => {
     expect(codes(issues)).toEqual(['ENTITY_INVALID', 'ENTITY_INVALID'])
     expect(issues[0].message).toContain('entities[0] has no "typeId" (it has: id, fields)')
     expect(issues[1].message).toContain('entities[0].fields[0] has no "name" (it has: key)')
+  })
+
+  it('warns on a field rule the server cannot keep (ENTITY_FIELD_RULE); a good one passes', async () => {
+    const root = await project({
+      'app/definitions/entities.json': {
+        entities: [{
+          typeId: 'Ticket',
+          fields: [
+            { name: 'code', type: 'text', maxLength: 5, minLength: 1, pattern: '[A-Z]+' },
+            { name: 'qty', type: 'number', maxLength: 3 },
+            { name: 'note', type: 'text', maxLength: -1, pattern: '([' },
+            { name: 'tag', type: 'text', minLength: 9, maxLength: 3 },
+            { name: 'label', type: 'text', min: 1 },
+          ],
+        }],
+      },
+    })
+    const issues = checkEntities(root)
+    expect(codes(issues)).toEqual(Array(5).fill('ENTITY_FIELD_RULE'))
+    expect(issues.map((i) => i.severity)).toEqual(Array(5).fill('warning'))
+    expect(issues[0].message).toContain('("qty") declares maxLength on a number field')
+    expect(issues[1].message).toContain('maxLength must be a whole number')
+    expect(issues[2].message).toContain('is not a regular expression')
+    expect(issues[3].message).toContain('minLength 9 is over maxLength 3')
+    expect(issues[4].message).toContain('declares min on a text field')
   })
 
   it('flags a file that is not JSON or not the entities shape', async () => {
@@ -204,6 +229,33 @@ describe('checkAccess', () => {
     expect(checkAccess(noAccess)[0]!.message).toContain('has no access rules')
     const noAuth = await project({ 'app/definitions/entities.json': entities })
     expect(checkAccess(noAuth).map((i) => i.message.match(/model "(\w+)"/)?.[1])).toEqual(['Product', 'Order'])
+  })
+})
+
+describe('checkAssignRights (ACCESS_CREATE_CANNOT_ASSIGN)', () => {
+  const entities = { entities: [{ typeId: 'Invoice', fields: [{ name: 'customerEmail', type: 'text' }, { name: 'total', type: 'number' }] }] }
+  const auth = (rules: unknown[], roles = ['clerk']) => ({ required: false, topology: 'app', methods: ['password'], access: { roles, rules } })
+  const read = { subject: 'member', model: 'Invoice', rule: 'read', match: { field: 'customerEmail', equals: '$caller.email' } }
+
+  it('warns of a role that may create records of a model with a match but may not assign them', async () => {
+    const root = await project({ 'app/definitions/entities.json': entities, 'app/definitions/auth.json': auth([read, { subject: 'clerk', model: 'Invoice', rule: 'create' }]) })
+    const issues = checkAssignRights(root)
+    expect(codes(issues)).toEqual(['ACCESS_CREATE_CANNOT_ASSIGN'])
+    expect(issues[0]).toMatchObject({ severity: 'warning', path: 'app/definitions/auth.json' })
+    expect(issues[0]!.message).toMatch(/"clerk".*Invoice.*customerEmail.*403.*"update"/)
+  })
+
+  it('is quiet when the role may assign, when no rule has a match, and for public and member', async () => {
+    const quiet = [
+      auth([read, { subject: 'clerk', model: 'Invoice', rule: 'create' }, { subject: 'clerk', model: 'Invoice', rule: 'read, update' }]),
+      auth([read, { subject: 'clerk', model: 'Invoice', rule: 'create, update' }]),
+      auth([{ subject: 'member', model: 'Invoice', rule: 'read own' }, { subject: 'clerk', model: 'Invoice', rule: 'create' }]),
+      auth([read, { subject: 'member', model: 'Invoice', rule: 'create' }, { subject: 'public', model: 'Invoice', rule: 'create' }]),
+    ]
+    for (const a of quiet) expect(checkAssignRights(await project({ 'app/definitions/entities.json': entities, 'app/definitions/auth.json': a }))).toEqual([])
+    // An update limited by own or match does not assign either.
+    const limited = auth([read, { subject: 'clerk', model: 'Invoice', rule: 'create, update own' }])
+    expect(codes(checkAssignRights(await project({ 'app/definitions/entities.json': entities, 'app/definitions/auth.json': limited })))).toEqual(['ACCESS_CREATE_CANNOT_ASSIGN'])
   })
 })
 
@@ -387,6 +439,24 @@ describe('MESSAGES_MISSING', () => {
     ])
   })
 
+  it('STATIC_DATA_EXPRESSION: a {{…}} in a static source\'s data is bound as written (warning)', async () => {
+    const receipt = (staticData: unknown) => ({ blocks: [], capabilities: [{ capability: 'platform/persistence', config: { dataSources: [{ id: 'menu', kind: 'static', staticData }] } }] })
+    const root = await project({
+      'app/surfaces/a.receipt.json': receipt([{ label: "{{t('menu.home')}}", href: '/' }]),
+      'app/surfaces/b.receipt.json': receipt({ deep: [{ text: 'Today is {{today()}}' }] }),
+      'app/surfaces/c.receipt.json': receipt([{ label: 'Home', href: '/' }]),
+      'app/surfaces/d.receipt.json': receipt("{{t('x')}}"),
+    })
+    const issues = checkStaticData(root)
+    expect(issues.map((i) => [i.code, i.severity, i.path])).toEqual([
+      ['STATIC_DATA_EXPRESSION', 'warning', 'app/surfaces/a.receipt.json'],
+      ['STATIC_DATA_EXPRESSION', 'warning', 'app/surfaces/b.receipt.json'],
+      ['STATIC_DATA_EXPRESSION', 'warning', 'app/surfaces/d.receipt.json'],
+    ])
+    expect(issues[0]!.message).toContain('staticData[0].label')
+    expect(issues[1]!.message).toContain('staticData.deep[0].text')
+  })
+
   it('SOURCE_LIMIT_DEFAULT: an own-records list with no limit reads the default page only (info)', async () => {
     const source = (extra: Record<string, unknown>) => ({ id: 'logs', kind: 'entity', entityType: 'Log', ...extra })
     const receipt = (s: unknown) => ({ blocks: [], capabilities: [{ capability: 'platform/persistence', config: { dataSources: [s] } }] })
@@ -399,6 +469,18 @@ describe('MESSAGES_MISSING', () => {
       'app/surfaces/e.receipt.json': receipt(source({ entityType: 'Undeclared' })),
     })
     expect(checkSourceLimits(root).map((i) => [i.severity, i.code, i.path])).toEqual([['info', 'SOURCE_LIMIT_DEFAULT', 'app/surfaces/a.receipt.json']])
+  })
+
+  it('SOURCE_LIMIT_DEFAULT is not reported for a source the page only writes to (5.3)', async () => {
+    const receipt = {
+      blocks: [{ id: 'f', type: 'form', props: {} }],
+      capabilities: [
+        { capability: 'platform/persistence', config: { dataSources: [{ id: 'logs', kind: 'entity', entityType: 'Log' }] } },
+        { capability: 'platform/entities', config: { formBindings: [{ formId: 'f', sourceId: 'logs', method: 'POST' }] } },
+      ],
+    }
+    const root = await project({ 'app/definitions/entities.json': { entities: [{ typeId: 'Log', fields: [{ name: 'n', type: 'number' }] }] }, 'app/surfaces/a.receipt.json': receipt })
+    expect(checkSourceLimits(root)).toEqual([])
   })
 
   it('E-4: an app with a page reaches the renderer’s ui.retry (a block that failed to load), never ui.loading', async () => {
@@ -486,7 +568,7 @@ describe('PLAN_TITLE_TEMPLATE_INVALID', () => {
   })
 
   it('refuses any other', async () => {
-    for (const bad of ['Acme', '%s %s', '%s at 5%', 7]) {
+    for (const bad of ['Acme', '%s %s', '%s at 5%', 7, "%s · {{t('app.name')}}", '{{state.x}} %s']) {
       expect(codes(checkTitleTemplate(await project({ 'app/plan.json': { titleTemplate: bad } }))), String(bad)).toEqual(['PLAN_TITLE_TEMPLATE_INVALID'])
     }
   })

@@ -195,7 +195,7 @@ export const BottomBarBlock: BlockComponent = ({ props, block, context }) => {
       ref={wrapRef}
       id={block.id}
       data-block-id={block.id}
-      data-block-type="bottom-bar"
+      data-block-type="bottom-bar" data-pw-print="hide"
       style={fixed ? { height: `calc(${height}px + env(safe-area-inset-bottom, 0px))`, flexShrink: 0 } : undefined}
     >
       <style>{PRESS_CSS + (fixed ? BOTTOM_BAR_SCROLL_CSS : '')}</style>

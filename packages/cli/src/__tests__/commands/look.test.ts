@@ -9,6 +9,7 @@ import { main } from '../../index.js'
 import {
   checkHeadings,
   checkIcons,
+  checkFrameOrigins,
   checkImageAlts,
   checkLandmarks,
   checkPatterns,
@@ -36,6 +37,7 @@ const MANIFESTS: Record<string, Record<string, unknown>> = {
   heading: manifest('heading', [{ name: 'text' }, { name: 'level', jsonSchema: { anyOf: [{ type: 'string', enum: ['h1', 'h2', 'h3', 'h4', 'h5', 'h6'] }, { type: 'integer' }] }, default: 'h2' }]),
   container: manifest('container', [{ name: 'landmark' }]),
   input: manifest('input', [{ name: 'pattern' }, { name: 'patternMessage' }]),
+  embed: manifest('embed', [{ name: 'src' }, { name: 'title' }]),
 }
 
 function ctx(over: Partial<LookContext> = {}): LookContext {
@@ -168,12 +170,46 @@ describe('ICON_UNKNOWN with app icons', () => {
   })
 })
 
+describe('FRAME_ORIGIN_UNKNOWN', () => {
+  it('an embed whose address gives no host for frame-src is a warning that says how to give one', () => {
+    const issues = checkFrameOrigins(
+      page(
+        { id: 'a', type: 'embed', props: { src: '{{ state.url }}' } },
+        { id: 'b', type: 'embed', props: { src: '{{state.url}}' } },
+        { id: 'c', type: 'embed', props: { src: 'https://{{ state.tenant }}.example.net/x' } },
+      ),
+      P,
+      ctx()
+    )
+    expect(codes(issues)).toEqual(['FRAME_ORIGIN_UNKNOWN', 'FRAME_ORIGIN_UNKNOWN', 'FRAME_ORIGIN_UNKNOWN'])
+    expect(issues.every((i) => i.severity === 'warning')).toBe(true)
+    expect(issues[0]?.message).toMatch(/block "a".*frame-src.*https:\/\/www\.example\.com\/embed\/\{\{state\.id\}\}/)
+  })
+
+  it('an embed with its host written, with or without spaces in its expression, its own document, an empty one, and another block are no finding', () => {
+    const receipt = page(
+      { id: 'a', type: 'embed', props: { src: 'https://www.example.com/embed/{{ state.id }}' } },
+      { id: 'b', type: 'embed', props: { src: 'https://www.example.com/embed/x' } },
+      { id: 'c', type: 'embed', props: { src: 'pwpack/media/terms.pdf' } },
+      { id: 'd', type: 'embed', props: { src: '' } },
+      { id: 'e', type: 'embed', props: {} },
+      { id: 'f', type: 'image', props: { src: '{{row.photo}}', alt: 'x' } },
+    )
+    expect(checkFrameOrigins(receipt, P, ctx())).toEqual([])
+  })
+})
+
 describe('IMAGE_ALT_MISSING', () => {
   it('flags a picture with no alt or an empty one', () => {
     const issues = checkImageAlts(page({ id: 'a', type: 'image', props: { src: 'pwpack/media/a.webp' } }, { id: 'b', type: 'image', props: { src: 'https://x.test/b.jpg', alt: '  ' } }), P, 'home', ctx())
     expect(codes(issues)).toEqual(['IMAGE_ALT_MISSING', 'IMAGE_ALT_MISSING'])
     expect(issues[0]?.severity).toBe('warning')
     expect(issues[0]?.message).toContain('--decorative')
+  })
+
+  it('an explicit alt "" marks the picture decorative; no alt prop at all is still reported', () => {
+    expect(checkImageAlts(page({ id: 'a', type: 'image', props: { src: 'https://x.test/a.jpg', alt: '' } }), P, 'home', ctx())).toEqual([])
+    expect(codes(checkImageAlts(page({ id: 'a', type: 'image', props: { src: 'https://x.test/a.jpg' } }), P, 'home', ctx()))).toEqual(['IMAGE_ALT_MISSING'])
   })
 
   it('a picture declared decorative (by its file or by the slot it fills) is no finding', () => {

@@ -32,7 +32,7 @@
  */
 
 import type { RouterMode } from './types.js'
-import { announceLocation, writeHistory } from './location-event.js'
+import { announceLocation, SCROLL_KEY, writeHistory } from './location-event.js'
 import type { ToHref } from './helpers.js'
 import { strayPageKeyOf } from './helpers.js'
 import { focusJumpTarget } from './page-arrival.js'
@@ -133,6 +133,70 @@ export interface RouteChange {
 // ============================================================
 // ANCHOR SCROLLING
 // ============================================================
+
+/**
+ * BACK TO A PAGE, WHERE IT WAS LEFT. A `popstate` names an entry the reader
+ * has been on; the scroll it was left at (writeHistory) is put back once the
+ * page is drawn and long enough — the list fills in after the route resolves,
+ * so it is tried again as the page changes, until it is reached, the reader
+ * scrolls, or ANCHOR_WATCH_MS runs out. Without it Back from a record put the
+ * reader at the top of the list.
+ */
+let restoreY: number | null = null
+function notePopped(): void {
+  const y = (history.state as Record<string, unknown> | null)?.[SCROLL_KEY]
+  restoreY = typeof y === 'number' && Number.isFinite(y) && y > 0 ? y : null
+}
+/** The scroll of the entry shown, kept in it (Back to it puts it back). */
+function stampScroll(): void {
+  const kept = history.state !== null && typeof history.state === 'object' ? (history.state as Record<string, unknown>) : {}
+  try {
+    history.replaceState({ ...kept, [SCROLL_KEY]: window.scrollY }, '')
+  } catch {
+    // not cloneable: no scroll kept
+  }
+}
+
+/**
+ * The runner puts the scroll back itself (restoreScroll): the browser's would
+ * land before the page is drawn. Also when the page was LEFT by a document
+ * load (a link the runner does not take): the scroll is kept as it goes
+ * (`pagehide`), and a document opened by Back reads it.
+ */
+let scrollKept = false
+function manualScrollRestoration(): void {
+  try {
+    if ('scrollRestoration' in history) history.scrollRestoration = 'manual'
+  } catch {
+    // not settable here
+  }
+  if (scrollKept) return
+  scrollKept = true
+  window.addEventListener('pagehide', stampScroll)
+  const nav = typeof performance !== 'undefined' && typeof performance.getEntriesByType === 'function' ? (performance.getEntriesByType('navigation')[0] as { type?: string } | undefined) : undefined
+  if (nav?.type === 'back_forward') notePopped()
+}
+function restoreScroll(): boolean {
+  const y = restoreY
+  restoreY = null
+  if (y === null) return false
+  const attempt = (): boolean => {
+    window.scrollTo(0, y)
+    return Math.abs(window.scrollY - y) < 2
+  }
+  if (attempt() || typeof MutationObserver !== 'function') return true
+  const observer = new MutationObserver(() => {
+    if (attempt()) stop()
+  })
+  const stop = (): void => {
+    observer.disconnect()
+    for (const ev of USER_SCROLL_EVENTS) window.removeEventListener(ev, stop)
+  }
+  observer.observe(document.body, { childList: true, subtree: true })
+  for (const ev of USER_SCROLL_EVENTS) window.addEventListener(ev, stop, { once: true, passive: true })
+  window.setTimeout(stop, ANCHOR_WATCH_MS)
+  return true
+}
 
 /** How long an anchor keeps being honoured while the surface fills in. */
 const ANCHOR_WATCH_MS = 3000
@@ -453,7 +517,9 @@ function createHashRouter(pages: readonly string[], entry: string, locales?: Rou
     },
     toHref: locales ? (key) => hrefIn(shownLocale, key) : hashHref,
     applyScroll() {
-      scrollToAnchor(hashAnchorOf(location.hash))
+      const anchor = hashAnchorOf(location.hash)
+      if ((anchor === null || anchor === '') && restoreScroll()) return
+      scrollToAnchor(anchor)
     },
     anchored: () => anchoredBy(hashAnchorOf(location.hash)),
     follow: followAsLink,
@@ -524,9 +590,19 @@ function createHashRouter(pages: readonly string[], entry: string, locales?: Rou
         // record the reader asked one section of.
         location.hash = `${locales ? hrefIn(shownLocale, stray.key) : `#/${stray.key}`}${stray.suffix}`
       }
+      // A hash route is followed by the browser (no writeHistory): the entry
+      // being left is stamped with its scroll as the link is pressed.
+      const stamp = (ev: MouseEvent): void => {
+        if (ownLinkFromClick(ev) !== null) stampScroll()
+      }
+      manualScrollRestoration()
+      window.addEventListener('popstate', notePopped)
       window.addEventListener('hashchange', onLocation)
+      document.addEventListener('click', stamp, true)
       document.addEventListener('click', onClick)
       detach = () => {
+        window.removeEventListener('popstate', notePopped)
+        document.removeEventListener('click', stamp, true)
         window.removeEventListener('hashchange', onLocation)
         document.removeEventListener('click', onClick)
       }
@@ -624,7 +700,9 @@ function createPathRouter(
     },
     toHref: locales ? (key) => hrefIn(shownLocale, key) : pathHref(base, entry),
     applyScroll() {
-      scrollToAnchor(location.hash.startsWith('#') ? location.hash.slice(1) : null)
+      const anchor = location.hash.startsWith('#') ? location.hash.slice(1) : null
+      if ((anchor === null || anchor === '') && restoreScroll()) return
+      scrollToAnchor(anchor)
     },
     anchored: () => anchoredBy(location.hash.startsWith('#') ? location.hash.slice(1) : null),
     follow: followAsLink,
@@ -702,10 +780,15 @@ function createPathRouter(
         }
         onChange()
       }
-      window.addEventListener('popstate', onLocation)
+      const onPop = (): void => {
+        notePopped()
+        onLocation()
+      }
+      manualScrollRestoration()
+      window.addEventListener('popstate', onPop)
       document.addEventListener('click', onClick)
       detach = () => {
-        window.removeEventListener('popstate', onLocation)
+        window.removeEventListener('popstate', onPop)
         document.removeEventListener('click', onClick)
       }
     },

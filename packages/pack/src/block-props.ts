@@ -34,7 +34,8 @@
  * `withChildren: false` names such a prop; set beside children it is a
  * warning of its own (BLOCK_PROP_WITH_CHILDREN), once per block.
  */
-import { checkPropValue, coercePropValue, type AtomRef, type PropShape } from '@pwfabric/contracts'
+import { blockNodeMembers } from '@pwfabric/contracts/schemas'
+import { checkPropValue, coercePropValue, rootsOutside, type AtomRef, type PropShape } from '@pwfabric/contracts'
 import type { PackFolder, PackIssue } from './types.js'
 
 /** A prop is named that the block's manifest does not declare — or a member its schema does not name; the block ignores it. */
@@ -43,6 +44,70 @@ export const BLOCK_PROP_UNKNOWN = 'BLOCK_PROP_UNKNOWN'
 export const BLOCK_PROP_ENUM = 'BLOCK_PROP_ENUM'
 /** A value's JSON type is not one the prop's `jsonSchema` accepts. */
 export const BLOCK_PROP_TYPE = 'BLOCK_PROP_TYPE'
+/** A `map(list, …)` whose second argument is not written in the page: the runtime does not use it. An error. */
+export const MAP_EXPRESSION_COMPUTED = 'MAP_EXPRESSION_COMPUTED'
+
+/**
+ * How many `map(` calls in one `{{…}}` expression take a second argument that
+ * is not one string literal — the condition the runtime refuses
+ * (@pwfabric/runtime `computedMapArguments`, which parses; this scanner reads
+ * the same thing without the runtime: strings skipped, brackets counted).
+ */
+export function computedMapCalls(expression: string): number {
+  let n = 0
+  const s = expression
+  const re = /(^|[^\w$.])map\s*\(/g
+  for (let m = re.exec(s); m; m = re.exec(s)) {
+    let i = m.index + m[0].length
+    // skip the first argument, to the comma at depth 0
+    let depth = 0
+    for (; i < s.length; i++) {
+      const c = s[i]!
+      if (c === "'" || c === '"' || c === '`') { i = skipString(s, i); continue }
+      if (c === '(' || c === '[' || c === '{') depth++
+      else if (c === ')' || c === ']' || c === '}') { if (depth === 0) break; depth-- }
+      else if (c === ',' && depth === 0) break
+    }
+    if (s[i] !== ',') continue // one argument: nothing to judge
+    let j = i + 1
+    while (j < s.length && /\s/.test(s[j]!)) j++
+    const q = s[j]
+    if (q !== "'" && q !== '"') { n++; continue }
+    let k = skipString(s, j) + 1
+    while (k < s.length && /\s/.test(s[k]!)) k++
+    if (s[k] !== ',' && s[k] !== ')') n++
+  }
+  return n
+}
+
+/** The index of the quote that closes the string opening at `at`. */
+function skipString(s: string, at: number): number {
+  const q = s[at]
+  for (let i = at + 1; i < s.length; i++) {
+    if (s[i] === '\\') { i++; continue }
+    if (s[i] === q) return i
+  }
+  return s.length
+}
+
+/** Retired in 5.3: `order` and `display: none` in a block's style act on its wrapper now. Kept so the number stays taken. */
+export const BLOCK_STYLE_USE_LAYOUT = 'BLOCK_STYLE_USE_LAYOUT'
+
+/** A member a block node does not have (receipt §2): carried, read by nothing. A warning. */
+export const BLOCK_KEY_UNKNOWN = 'BLOCK_KEY_UNKNOWN'
+
+/** `loadingWhen` / `errorWhen` on a block node: carried, not read (receipt §2); a block's loading and error states are its props. A note. */
+export const BLOCK_KEY_NOT_READ = 'BLOCK_KEY_NOT_READ'
+
+/** The members of a block node the engine reads: the contracts block node schema, not a copy (receipt §2). */
+const BLOCK_NODE_MEMBERS: ReadonlySet<string> = new Set(blockNodeMembers())
+/** Members receipt §2 lists as carried, not read on a block node. */
+const BLOCK_NODE_CARRIED: ReadonlySet<string> = new Set(['loadingWhen', 'errorWhen'])
+
+/** A `{{…}}` in a block's `style`: style values are written as they stand, never resolved. An error. */
+export const BLOCK_STYLE_EXPRESSION = 'BLOCK_STYLE_EXPRESSION'
+/** A binding reads a root the prop's `bindableFrom` does not name (data where only state may go); the runtime leaves the prop out. An error. */
+export const BLOCK_PROP_BINDING_SOURCE = 'BLOCK_PROP_BINDING_SOURCE'
 /** A `{{…}}` template sits in a prop declared `bindable: false`; it is not resolved and renders as written. */
 export const BLOCK_PROP_NOT_BINDABLE = 'BLOCK_PROP_NOT_BINDABLE'
 /**
@@ -60,6 +125,8 @@ export interface BlockPropDescriptor {
   readonly jsonSchema?: unknown
   /** `false`: the prop takes a literal only (block-manifest, "Prop descriptor"). Absent means bindable. */
   readonly bindable?: boolean
+  /** The roots a binding in this prop may read (block-manifest, "Prop descriptor"; BLOCK_PROP_BINDING_SOURCE). */
+  readonly bindableFrom?: readonly string[]
   /**
    * `true`: the prop is words a visitor reads (a label, a heading, an
    * accessible name) — the app's to write, in its language (block-manifest,
@@ -92,7 +159,7 @@ export interface BlockSource {
 }
 
 /** A page's receipt, a page's receipt for one locale, and the app's layout (receipt §4): the props of each are checked. */
-const RECEIPT = /^app\/(?:surfaces\/[^/]+|layout)\.receipt\.json$/
+const RECEIPT = /^app\/(?:surfaces\/(?:[^/]+\/)*[^/]+|layout)\.receipt\.json$/
 
 function isRecord(v: unknown): v is Record<string, unknown> {
   return typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -266,6 +333,14 @@ const HAS_EXPRESSION_PATTERN = /\{\{.+?\}\}/
 /** A string the runtime would resolve as a template (`resolveString`), were its prop bindable. */
 export function isTemplate(value: unknown): value is string {
   return typeof value === 'string' && (WHOLE_VALUE_PATTERN.test(value) || HAS_EXPRESSION_PATTERN.test(value))
+}
+
+/** Every place in a value that holds a binding (`prop.lines[1].text`), as checkPropValue names its paths. */
+function templatePaths(value: unknown, at: string, out: string[] = []): string[] {
+  if (isBinding(value)) out.push(at)
+  else if (Array.isArray(value)) value.forEach((v, i) => templatePaths(v, `${at}[${i}]`, out))
+  else if (isRecord(value)) for (const [k, v] of Object.entries(value)) templatePaths(v, `${at}.${k}`, out)
+  return out
 }
 
 /** The first template in a value, nested in lists and objects too, and where it is (`prop.lines[1].text`). */
@@ -506,6 +581,17 @@ export function checkReceiptBlockProps(receipt: unknown, catalog: BlockPropsCata
               message: `${where} sets ${template.at} to ${short(template.text)}, but ${entry.atomId} declares ${prop} bindable: false; the {{…}} is not resolved and renders as written`,
             })
           }
+          if (!literal && Array.isArray(spec.bindableFrom)) {
+            const outside = rootsOutside(value, spec.bindableFrom)
+            if (outside.length > 0) {
+              issues.push({
+                severity: 'error',
+                code: BLOCK_PROP_BINDING_SOURCE,
+                path,
+                message: `${where} binds ${prop} to ${outside.join(', ')}, but ${entry.atomId} lets ${prop} read only ${spec.bindableFrom.length ? spec.bindableFrom.map((r) => `${r}.*`).join(', ') : 'helpers and literals (the app\'s words)'}: data must not reach a prop the block acts on; the prop is left out`,
+              })
+            }
+          }
           const found = valueIssue(where, prop, value, spec.jsonSchema, entry.atomId, literal)
           if (found) issues.push({ severity: 'warning', path, ...found })
           else {
@@ -522,11 +608,18 @@ export function checkReceiptBlockProps(receipt: unknown, catalog: BlockPropsCata
               })
             }
           }
-          if (!found && isRecord(spec.jsonSchema) && (literal || !carriesBinding(value))) {
+          if (!found && isRecord(spec.jsonSchema)) {
             // The rest of the shape, as the runtime reads it: bounds, formats, nested members.
             const shape = spec.jsonSchema as PropShape
+            // A VALUE THAT HOLDS A BINDING is checked in its written parts
+            // (5.3): only what sits at, under or holds a `{{…}}` is not judged
+            // (its value is known at run time). The whole value used to be
+            // skipped, so a wrong member beside one binding went unseen.
+            const bound = literal ? [] : templatePaths(value, prop)
+            const judged = (path: string, code: string): boolean =>
+              !bound.some((b) => path === b || path.startsWith(`${b}.`) || path.startsWith(`${b}[`) || ((code === 'type' || code === 'const' || code === 'enum') && (b.startsWith(`${path}.`) || b.startsWith(`${path}[`))))
             // A member the schema does not name is reported above, by name.
-            for (const issue of checkPropValue(coercePropValue(value, shape), shape, prop).filter((i) => i.code !== 'unknownMember')) {
+            for (const issue of checkPropValue(coercePropValue(value, shape), shape, prop).filter((i) => i.code !== 'unknownMember' && judged(i.path, i.code))) {
               issues.push({
                 severity: 'warning',
                 code: BLOCK_PROP_SHAPE,
@@ -550,6 +643,69 @@ export function checkReceiptBlockProps(receipt: unknown, catalog: BlockPropsCata
             `keep the children and remove ${unread.length === 1 ? 'this prop' : 'these props'}, or remove the children (and "repeat") to use ${unread.length === 1 ? 'it' : 'them'}`,
         })
       }
+    }
+    // A map(…) whose expression is computed at run time is refused there:
+    // said here, so the page is fixed before it ships.
+    {
+      const found: string[] = []
+      const scan = (v: unknown): void => {
+        if (typeof v === 'string') {
+          for (const m of v.matchAll(/\{\{([\s\S]*?)\}\}/g)) if (computedMapCalls(m[1] ?? '') > 0) found.push(m[0])
+        } else if (Array.isArray(v)) v.forEach(scan)
+        else if (isRecord(v)) Object.entries(v).forEach(([k, x]) => { if (k !== 'children') scan(x) })
+      }
+      scan(node)
+      for (const text of found) {
+        const id = typeof node['id'] === 'string' && node['id'] ? ` "${node['id']}"` : ''
+        issues.push({
+          severity: 'error',
+          code: MAP_EXPRESSION_COMPUTED,
+          path,
+          message: `${at} (${String(node['type'] ?? 'block')}${id}) calls map with an expression that is not written in the page (${short(text)}); it is not used. Write the expression as text, pass outer values as a third argument (map(rows, 'item.x * rate', { rate: state.rate })), or read a computed field with pluck(rows, field)`,
+        })
+      }
+    }
+    // A MEMBER A BLOCK NODE DOES NOT HAVE (`events`, `onClick`, `action` beside
+    // `props`) is carried and read by nothing: the block silently does not do
+    // what it says. A warning, with the member it most likely meant.
+    if (typeof node['type'] === 'string') {
+      for (const key of Object.keys(node)) {
+        if (BLOCK_NODE_MEMBERS.has(key)) continue
+        const id = typeof node['id'] === 'string' && node['id'] ? ` "${node['id']}"` : ''
+        if (BLOCK_NODE_CARRIED.has(key)) {
+          issues.push({
+            severity: 'info',
+            code: BLOCK_KEY_NOT_READ,
+            path,
+            message: `${at} (${node['type'] as string}${id}) has "${key}", which a block node carries but nothing reads (receipt §2). A block that shows a loading or an error state takes it as a prop its manifest declares; a repeated block uses repeatLoading and repeatEmpty`,
+          })
+          continue
+        }
+        const near = nearestName(key, [...BLOCK_NODE_MEMBERS])
+        issues.push({
+          severity: 'warning',
+          code: BLOCK_KEY_UNKNOWN,
+          path,
+          message: `${at} (${node['type'] as string}${id}) has "${key}", which a block node does not have (receipt §2: ${[...BLOCK_NODE_MEMBERS].join(', ')}); nothing reads it${near ? `; did you mean "${near}"?` : ''}. A behaviour goes in the page's capabilities, an action in props`,
+        })
+      }
+    }
+    // `order` and `display: none` in a block's style act on its wrapper (5.3,
+    // the runtime hoists them), so they are no finding: BLOCK_STYLE_USE_LAYOUT
+    // is no longer emitted.
+    // A block's `style` is written as it stands: a `{{…}}` in it is not
+    // resolved (receipt, "style"), so the look a page meant never shows. An
+    // error, where it was ignored in silence: bind a prop or a look token instead.
+    const style = node['style']
+    if (isRecord(style) && carriesBinding(style)) {
+      const id = typeof node['id'] === 'string' && node['id'] ? ` "${node['id']}"` : ''
+      const keys = Object.entries(style).filter(([, v]) => carriesBinding(v)).map(([k]) => k)
+      issues.push({
+        severity: 'error',
+        code: BLOCK_STYLE_EXPRESSION,
+        path,
+        message: `${at} (${typeof node['type'] === 'string' ? node['type'] : 'block'}${id}) writes {{…}} in style (${keys.join(', ')}); a style value is used as written, never resolved. Use a prop the block declares, a variant, or visibleWhen for a state-driven look`,
+      })
     }
     const children = node['children']
     if (Array.isArray(children)) children.forEach((c, i) => walk(c, `${at}.children[${i}]`))

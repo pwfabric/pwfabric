@@ -177,6 +177,10 @@ describe('shell', () => {
     expect(plain).not.toContain('as="font"')
     expect(plain).not.toContain('name="description"')
     expect(plain).toContain('<html lang="tr-TR">')
+    // A language written right to left runs the document that way from its first paint.
+    for (const lang of ['ar', 'he-IL', 'fa']) {
+      expect(buildShellHtml({ title: 'x', lang, preloadRenderer: false, bootFiles: [] })).toContain(`<html lang="${lang}" dir="rtl">`)
+    }
     // A gated app's visitor may never need the renderer: not named.
     expect(plain).not.toContain('embed')
     expect(plain.match(/as="fetch"/g)).toHaveLength(1)

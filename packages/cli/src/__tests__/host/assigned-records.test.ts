@@ -60,7 +60,7 @@ const auth = authDeclarationOf({
   },
 })
 
-const staffUser = { id: 'dev-user', email: 'dev@localhost', displayName: 'Developer' }
+const staffUser = { id: 'dev-user', email: 'dev@example.test', displayName: 'Developer' }
 const staff = { principal: staffUser }
 const ali = { principal: { id: 'dev-ali@example.com', email: 'ali@example.com', displayName: 'Ali' } }
 const bob = { principal: { id: 'dev-bob@example.com', email: 'bob@example.com', displayName: 'Bob' } }

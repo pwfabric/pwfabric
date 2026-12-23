@@ -1,7 +1,7 @@
 {
   "id": "layout.split-view",
   "kind": "block",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "category": "layout",
   "name": "split-view",
   "state": "experimental",
@@ -22,7 +22,7 @@
       "Keeping the selection out of the URL — then the selected record cannot be shared and Back does nothing",
       "Using the list with a single item — with nothing to choose this is not a split, it is one column"
     ],
-    "implementation": "Field mapping: bind items to a source and name its fields with titleKey / bodyKey / metaKey / excerptKey / idKey / entriesKey (dotted paths allowed) — the list and the detail read the record's own fields. Selection: the first row is selected by default; give emptyLabel (or autoSelect:false) and nothing is selected until the visitor picks.\n\nFurther anti-patterns:\n- Turning the detail pane into a second navigation area — the detail is the answer, not a menu"
+    "implementation": "Field mapping: bind items to a source and name its fields with titleKey / bodyKey / metaKey / excerptKey / idKey / entriesKey (dotted paths allowed) — the list and the detail read the record's own fields. Selection: the first row is selected by default; give emptyLabel (or autoSelect:false) and nothing is selected until the visitor picks.\n\nFurther anti-patterns:\n- Turning the detail pane into a second navigation area — the detail is the answer, not a menu On a narrow box (a phone) the two panels STACK by design: the list, then the detail under it, then the children; choosing a row scrolls the detail into view, and Back undoes the selection. It does not swap to a list page and a detail page: with an empty list that hid the detail and the action area."
   },
   "definition": {
     "props": [

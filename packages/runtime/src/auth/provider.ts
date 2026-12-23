@@ -382,7 +382,9 @@ export class OAuth2PkceAuthProvider implements AuthProvider {
 
       const encodedPayload = parts[1]
       if (!encodedPayload) return undefined
-      const payload = JSON.parse(atob(encodedPayload.replace(/-/g, '+').replace(/_/g, '/'))) as {
+      // Read as UTF-8: `atob` gives one character per byte, so a name outside ASCII arrived as mojibake.
+      const binary = atob(encodedPayload.replace(/-/g, '+').replace(/_/g, '/'))
+      const payload = JSON.parse(new TextDecoder('utf-8').decode(Uint8Array.from(binary, (c) => c.charCodeAt(0)))) as {
         sub?: string
         name?: string
         email?: string

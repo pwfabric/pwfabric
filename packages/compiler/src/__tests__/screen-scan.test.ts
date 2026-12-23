@@ -42,3 +42,20 @@ describe('maskSource keeps the text\'s shape', () => {
     for (const blankLiterals of [true, false]) expect(maskSource('a = 1 // x\nb = 2 /* z */', blankLiterals)).toBe('a = 1     \nb = 2        ')
   })
 })
+
+describe('a `from` inside a string is no import (5.3)', () => {
+  it("w['from'] in a block without semicolons is not read as an import", () => {
+    const src = "export default function B({props}){ const w = props.words\n return <p>{w['from']} {w['to']}</p> }"
+    expect(scanSource(src).imports).toEqual([])
+  })
+  it('real imports are still found, with and without semicolons', () => {
+    const imports = (src: string) => scanSource(src).imports.map((i) => i.spec)
+    expect(imports("import x from 'evil'\nexport default () => null")).toEqual(['evil'])
+    expect(imports("import x from 'evil';\nexport default () => null;")).toEqual(['evil'])
+    expect(imports("export * from 'evil'\nimport 'side-effect'\n")).toEqual(['evil', 'side-effect'])
+    expect(imports("const from = 1\nimport {a,\n b} from \"evil\"\n")).toEqual(['evil'])
+    expect(imports("export { x } from 'evil'; const s = 'from'")).toEqual(['evil'])
+    // a commented-out or string import stays no import (guard)
+    expect(imports("// import x from 'evil'\nconst s = \"import x from 'evil'\"")).toEqual([])
+  })
+})

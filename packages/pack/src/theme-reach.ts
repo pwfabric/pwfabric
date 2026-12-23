@@ -25,7 +25,7 @@ export const THEME_LITERAL_LOOK = 'THEME_LITERAL_LOOK'
 export const THEME_LITERAL_COLOR = 'THEME_LITERAL_COLOR'
 
 const APPEARANCE = 'app/definitions/appearance.json'
-const RECEIPT = /^app\/(?:surfaces\/[^/]+\.receipt\.json|layout\.receipt\.json)$/
+const RECEIPT = /^app\/(?:surfaces\/(?:[^/]+\/)*[^/]+\.receipt\.json|layout\.receipt\.json)$/
 const LOOK_KEYS = ['borderRadius', 'boxShadow'] as const
 
 function isRecord(v: unknown): v is Record<string, unknown> {

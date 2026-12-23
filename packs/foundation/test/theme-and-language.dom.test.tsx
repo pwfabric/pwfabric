@@ -48,7 +48,7 @@ describe('theme-toggle: icon (the default)', () => {
     }
   })
 
-  it('showSystem: false moves light ↔ dark; a device-following page shows System and moves to light', () => {
+  it('showSystem: false moves light ↔ dark; a device-following page shows System and moves away from what the device shows', () => {
     const set = vi.fn()
     render(withWords(tree(ThemeToggleBlock, 'tt', 'theme-toggle', { showSystem: false }, { colorScheme: 'dark', setColorScheme: set })))
     fireEvent.click(screen.getByRole('button'))
@@ -57,7 +57,8 @@ describe('theme-toggle: icon (the default)', () => {
     const set2 = vi.fn()
     render(withWords(tree(ThemeToggleBlock, 'tt', 'theme-toggle', { showSystem: false }, { setColorScheme: set2 })))
     fireEvent.click(screen.getByRole('button', { name: 'Görünüm: Sistem' }))
-    expect(set2).toHaveBeenCalledWith('light')
+    // jsdom's device is light (no dark preference): the first press is Dark (4.4.0; it was Light, which changed nothing)
+    expect(set2).toHaveBeenCalledWith('dark')
   })
 
   it('a 36px target on a desktop, 44px on a phone or touch screen; hover only where a pointer hovers', () => {

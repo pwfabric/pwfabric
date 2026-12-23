@@ -1,7 +1,7 @@
 {
   "id": "layout.grid",
   "kind": "block",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "category": "layout",
   "name": "grid",
   "state": "stable",
@@ -29,11 +29,48 @@
     "props": [
       {
         "name": "columns",
-        "type": "number",
+        "type": "number | { xs?, sm?, md?, lg?, xl?, 2xl? }",
         "jsonSchema": {
-          "type": "integer",
+          "type": [
+            "integer",
+            "object"
+          ],
           "minimum": 1,
-          "maximum": 12
+          "maximum": 12,
+          "properties": {
+            "xs": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12
+            },
+            "sm": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12
+            },
+            "md": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12
+            },
+            "lg": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12
+            },
+            "xl": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12
+            },
+            "2xl": {
+              "type": "integer",
+              "minimum": 1,
+              "maximum": 12
+            }
+          },
+          "additionalProperties": false,
+          "description": "Columns, or a breakpoint map of them ({ xs: 2, md: 3, lg: 4 }): the widest value is the full count, xs the phone count (as columnsXs), md (else sm) the count between 641 and 1024px."
         },
         "bindable": false,
         "default": 2

@@ -68,7 +68,7 @@ import { DevIssuer, type Grant } from './oidc.js'
 import { TokenStore, type Principal } from './tokens.js'
 import type { CreateLocalHost, LocalHost, LocalHostOptions } from './types.js'
 
-export const DEFAULT_DEV_USER = { id: 'dev-user', name: 'Developer', email: 'dev@localhost' } as const
+export const DEFAULT_DEV_USER = { id: 'dev-user', name: 'Developer', email: 'dev@example.test' } as const
 
 /** The cookie the provider round trip leaves on the app's origin. */
 export const SESSION_COOKIE = 'pwf_dev_session'

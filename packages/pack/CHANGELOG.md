@@ -1,5 +1,20 @@
 # @pwfabric/pack
 
+## 5.3.0
+
+- Added: `BLOCK_PROP_BINDING_SOURCE`, an error: a placed block binds a prop that declares `bindableFrom` to a root the declaration does not name.
+- `placedBlockWords` reads `includes`: a word under a list prop is asked for only while the list holds one of the values; a bound list, or a bound item of it, counts.
+- Added: `BLOCK_STYLE_EXPRESSION` (6110), an error: a `{{…}}` in a block's `style`, at any depth. Style values are written as they stand and were never resolved; the look a page meant did not show, and nothing said so.
+- Added: `BLOCK_KEY_UNKNOWN` (6111), a warning: a block node carries a member it does not have (`events` on a button), which nothing reads; with the member it most likely meant.
+- Added: `BLOCK_STYLE_USE_LAYOUT` (6112), a warning: `order`, or `display: "none"`, in a block's `style` acts on the block inside its wrapper, so the container does not reorder it and a hidden block keeps its gap; `layout.order` and `layout.hideOn` act on the wrapper.
+- `UNKNOWN_TOP_LEVEL` (1012) keeps quiet on the authoring entries a folder holds beside its content: root `*.md`, `*.mjs` and `*.cjs` files, `package.json`, `tsconfig.json`, and the folders `scripts/`, `server/`, `test/`, `tests/` and `node_modules/`. An allowlist: any other entry outside the pack content is still noted. None of them is pack content, so none ends up in the `.pwpack` or the build.
+- Added: `MAP_EXPRESSION_COMPUTED` (6113), an error: a placed block calls `map` with a second argument that is not written in the page; the runtime does not use it. `computedMapCalls` reads the condition.
+- `BLOCK_KEY_UNKNOWN` takes its members from the contracts block node schema, not a hand list: it reported `repeatEmpty` and `repeatLoading`, which the runtime reads, as unread. `loadingWhen` and `errorWhen` on a block node, carried but not read (receipt §2), are a note (`BLOCK_KEY_NOT_READ`, PWF6114) that points to the block's props.
+- `THEME_BLOCK_TOKEN_NO_DARK` warns only of a light-only block colour the build cannot derive (an `rgb()`, a colour name …): a `#hex` one is now moved onto the dark ground (`#218379` → `#98e5dd`), and the message said dark drew the same value.
+- `BLOCK_STYLE_USE_LAYOUT` (PWF6112) is no longer reported: `style.order` and `style.display: "none"` work on the wrapper now.
+- `BLOCK_PROP_SHAPE` checks a value that holds a binding in its written parts: only what sits at, under or holds a `{{…}}` is not judged. The whole value was skipped, so a wrong member beside one binding (`{ size: "big", title: "{{state.t}}" }`) went unseen.
+- A page in a subfolder (`app/surfaces/work/rope-warehouse.receipt.json`) is checked like any page: the words its blocks need (`ui.compare.handle`), its block props and the theme tokens it reaches were skipped, so `pwf validate` said nothing.
+
 ## 5.2.0
 
 - `RUNTIME_UNSUPPORTED` says what the folder declares and the `runtime` to write (`"5"`, the major).

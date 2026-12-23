@@ -150,26 +150,29 @@ describe('a segmented control inside a form is submitted', () => {
   })
 })
 
-describe('a required field in a hidden step does not block the submit silently', () => {
-  it('tells the visitor which hidden field is missing, instead of doing nothing', async () => {
+describe('a required field the page does not show', () => {
+  it('in a block its page hides (visibleWhen false: the wrapper display none) does not hold: the form submits (5.3)', async () => {
     const events = mount(rsvp({ step: 3 }))
-    fillAll(true) // the optional note, made required by the model, left empty
-    await clickSubmit()
-    expect(submits(events)).toHaveLength(0)
-    const alert = screen.getByRole('alert')
-    expect(alert.textContent).toContain('Note')
-    expect(alert.textContent).not.toContain('Full name')
-  })
-
-  it('submits once the hidden field has a value, and clears the message', async () => {
-    const events = mount(rsvp({ step: 3 }))
-    fillAll(true)
-    await clickSubmit()
-    expect(screen.queryByRole('alert')).not.toBeNull()
-    fill('field-note', 'We are coming')
+    fillAll(true) // the note, required, left empty in a step not shown
     await clickSubmit()
     expect(submits(events)).toHaveLength(1)
     expect(screen.queryByRole('alert')).toBeNull()
+  })
+
+  it('hidden another way (a closed panel, the hidden attribute) is named in an alert, then submits once filled', async () => {
+    const events = mount(
+      el(FormBlock, 'f', 'form', { submitLabel: 'Send' }, [
+        <div key="panel" hidden>
+          {el(InputBlock, 'note', 'input', { name: 'note', label: 'Note', required: true })}
+        </div>,
+      ])
+    )
+    await clickSubmit('Send')
+    expect(submits(events)).toHaveLength(0)
+    expect(screen.getByRole('alert').textContent).toContain('Note')
+    fill('note', 'Hi')
+    await clickSubmit('Send')
+    expect(submits(events)).toHaveLength(1)
   })
 
   it('a missing VISIBLE field gets its message inline and takes focus', async () => {

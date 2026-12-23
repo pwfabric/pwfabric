@@ -193,6 +193,20 @@ describe('embed.js, the visitor bundle', () => {
     // with progress, write-only sources named by a write action, navigate _top.
     // 5.0.1: about 176,100 bytes — object literals in expressions, ctx.perform,
     // array interaction inputs, and files sent straight to storage.
-    expect(gzipSync(code, { level: 9 }).length).toBeLessThan(177_000)
+    // 5.3.0: 177,886 bytes — props that bind only the roots their manifest names
+    // (bindableFrom: the expression-root reader), now(), an embedded app's own
+    // surface id, id-token claims read as UTF-8, block colours derived for dark.
+    // 5.3.0 with the data fixes: 179,167 bytes — an action list that waits for
+    // its writes and onError, polls that keep rows, a source that reads one
+    // record by id (recordId).
+    // 5.3.0 with the write-path checks: 180,011 bytes — one record-id and one
+    // write-path condition shared by the page and the request (decoded,
+    // allowlisted segments), the held-record and retry guards.
+    // 5.3.0 final: 181,219 bytes — map's written-expression rule, own-data
+    // reads, visitor state kept as text, seeds and behaviours after the
+    // event's own writes, expression pages on the data-bound path.
+    // 5.3.0, last batch: 183,475 bytes — the first frame's clock, Back's
+    // scroll, page-keyed blocks, template links, value-equal refreshes.
+    expect(gzipSync(code, { level: 9 }).length).toBeLessThan(185_000)
   })
 })

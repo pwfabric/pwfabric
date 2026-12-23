@@ -3,6 +3,7 @@ import type { BlockDefinition } from '@pwfabric/core'
 import { messageOf, useAppMessages } from '@pwfabric/runtime'
 import type { BlockComponent } from '../../../lib/component-types.js'
 import { safeHref } from '../../../lib/_shared-utils.js'
+import { contentHeadings, type AnchorStyle } from '../../../lib/_shared-html.js'
 
 // ============================================================
 // TYPES
@@ -22,6 +23,26 @@ export interface TableOfContentsProps {
   readonly items: readonly TocItem[]
   /** Mark the section being read as the visitor scrolls. Default true. */
   readonly trackScroll?: boolean
+  /**
+   * A body (HTML or Markdown) whose headings are the items, linked to the
+   * anchors prose writes for them: bind it to the same field the page's prose
+   * block draws. Used when `items` is empty.
+   */
+  readonly content?: string
+  /** How the anchors of `content` are written; the same value as the prose block's `anchors`. */
+  readonly anchors?: AnchorStyle
+  /** The heading levels of `content` listed (default [2, 3]); the shallowest is drawn as a section, the others under it. */
+  readonly levels?: readonly number[]
+}
+
+/** The items a body's headings give (see TableOfContentsProps.content). */
+export function itemsFromContent(content: string, anchors: AnchorStyle = 'compact', levels: readonly number[] = [2, 3]): TocItem[] {
+  const wanted = levels.filter((l) => Number.isInteger(l) && l >= 1 && l <= 6)
+  if (wanted.length === 0) return []
+  const top = Math.min(...wanted)
+  return contentHeadings(content, anchors)
+    .filter((h) => wanted.includes(h.level) && h.text !== '')
+    .map((h) => ({ label: h.text, href: `#${h.id}`, level: h.level === top ? 2 : 3 }))
 }
 
 // ============================================================
@@ -89,15 +110,21 @@ const TOC_CSS =
  * A page's own table of contents: its sections as links to their anchors, an
  * h3 under the h2 above it. While the visitor scrolls, the section being read
  * carries aria-current="location" (trackScroll). The items are the page's
- * headings as the app lists them; the block never reads the page to find them,
- * so the first frame already draws them.
+ * headings as the app lists them, or the headings of a body (`content`) read
+ * from the same text the prose block draws; the block never reads the page to
+ * find them, so the first frame already draws them.
  */
 export const TableOfContentsBlock: BlockComponent = ({ props, block, context }) => {
   const p = props as unknown as TableOfContentsProps
   const appWords = useAppMessages()
   // Items may come from data: each href passes the same check the other navigation blocks use
   // (a javascript: or otherwise unsafe address drops the item).
-  const items = (Array.isArray(p.items) ? p.items : [])
+  const given = Array.isArray(p.items) ? p.items : []
+  const fromContent =
+    given.length === 0 && typeof p.content === 'string' && p.content.trim() !== ''
+      ? itemsFromContent(p.content, p.anchors === 'github' ? 'github' : 'compact', Array.isArray(p.levels) && p.levels.length > 0 ? p.levels : [2, 3])
+      : []
+  const items = (given.length > 0 ? given : fromContent)
     .filter((i) => i && typeof i.label === 'string' && typeof i.href === 'string')
     .map((i) => ({ ...i, href: safeHref(i.href) }))
     .filter((i): i is TocItem => typeof i.href === 'string' && i.href !== '')
@@ -142,7 +169,7 @@ export const TableOfContentsBlock: BlockComponent = ({ props, block, context }) 
     <nav
       id={block.id}
       data-block-id={block.id}
-      data-block-type="table-of-contents"
+      data-block-type="table-of-contents" data-pw-print="hide"
       data-pw-toc=""
       aria-labelledby={title ? titleId : undefined}
       style={{ display: 'flex', flexDirection: 'column', gap: 'var(--pw-table-of-contents-row-gap, 8px)', minWidth: 0, ...block.style }}

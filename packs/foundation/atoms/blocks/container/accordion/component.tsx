@@ -2,9 +2,37 @@ import * as React from 'react'
 import type { BlockDefinition } from '@pwfabric/core'
 import type { BlockComponent } from '../../../lib/component-types.js'
 import { MOTION, listOf, safeRenderValue, transitionOf, PRESS_CSS } from '../../../lib/_shared-utils.js'
+import { sanitizeHtml } from '../../../lib/_shared-html.js'
+import { HtmlBody } from '../../../lib/_shared-html-body.js'
 
 /** A visitor who asks for less motion gets the panel open and closed at once. */
-const ACCORDION_CSS = '@media (prefers-reduced-motion: reduce) { [data-pw-accordion-panel] { transition: none !important; } }'
+const ACCORDION_CSS =
+  '@media (prefers-reduced-motion: reduce) { [data-pw-accordion-panel] { transition: none !important; } }' +
+  // An HTML body: the first and last block sit flush with the panel's padding; links read as links.
+  '[data-pw-accordion-html] > :first-child { margin-top: 0; } [data-pw-accordion-html] > :last-child { margin-bottom: 0; }' +
+  '[data-pw-accordion-html] a { color: var(--pw-color-primary-ink, var(--pw-color-primary)); }' +
+  '[data-pw-accordion-html] ul, [data-pw-accordion-html] ol { padding-inline-start: 1.25em; }'
+
+/** The tones an item's status line takes. */
+export const ACCORDION_STATUS_TONES = ['neutral', 'info', 'success', 'warning', 'error'] as const
+type StatusTone = (typeof ACCORDION_STATUS_TONES)[number]
+
+/** A status chip: a tint of its tone and an ink of it (badge's soft variant). */
+function statusStyle(tone: StatusTone): React.CSSProperties {
+  const token = tone === 'neutral' ? 'var(--pw-color-text-muted)' : `var(--pw-color-${tone})`
+  return {
+    display: 'inline-flex',
+    alignItems: 'center',
+    flex: '0 0 auto',
+    padding: '2px 8px',
+    borderRadius: 'var(--pw-border-radius-full, 9999px)',
+    fontSize: 'var(--pw-font-size-xs, 0.75rem)',
+    fontWeight: 500,
+    lineHeight: 1.4,
+    backgroundColor: `color-mix(in srgb, ${token} 14%, transparent)`,
+    color: `color-mix(in srgb, ${token} 35%, var(--pw-color-text-on-card, var(--pw-color-text)))`,
+  }
+}
 
 // ============================================================
 // PROPS — declared in manifest.json, applied by the runtime
@@ -13,8 +41,12 @@ const ACCORDION_CSS = '@media (prefers-reduced-motion: reduce) { [data-pw-accord
 export interface AccordionItem {
   readonly id: string
   readonly title: string
-  readonly content: string
+  /** The body: text, or HTML with `contentFormat: "html"`. Optional when a child fills the body. */
+  readonly content?: string
   readonly disabled?: boolean
+  /** A short status shown beside the title ("Read", "Updated"). */
+  readonly status?: string
+  readonly statusTone?: StatusTone
 }
 
 export interface AccordionProps {
@@ -27,6 +59,8 @@ export interface AccordionProps {
    */
   readonly openAll?: boolean
   readonly variant: 'default' | 'bordered' | 'separated'
+  /** How `content` is read: as text (default), or as HTML drawn through the prose sanitizer. */
+  readonly contentFormat?: 'text' | 'html'
 }
 
 // ============================================================
@@ -44,14 +78,17 @@ export const accordionDefinition: BlockDefinition = {
     variant: 'default',
   },
   defaultLayout: { span: { xs: 4, sm: 8, md: 8, lg: 12 } },
-  canHaveChildren: false,
+  canHaveChildren: true,
 }
 
 // ============================================================
 // COMPONENT
 // ============================================================
 
-export const AccordionBlock: BlockComponent = ({ props, block }) => {
+const toneOf = (tone: unknown): StatusTone =>
+  (ACCORDION_STATUS_TONES as readonly unknown[]).includes(tone) ? (tone as StatusTone) : 'neutral'
+
+export const AccordionBlock: BlockComponent = ({ props, block, children, context }) => {
   const p = props as unknown as AccordionProps
   // Unset → [] (the manifest default): nothing drawn. "Section 1 / Section 2"
   // samples reached visitors.
@@ -64,6 +101,9 @@ export const AccordionBlock: BlockComponent = ({ props, block }) => {
     ? items.map((item, index) => item.id ?? String(index))
     : Array.isArray(p.defaultOpen) ? p.defaultOpen : []
   const variant = p.variant
+  const html = p.contentFormat === 'html'
+  // Children fill the items' bodies in order (the first child the first item's), after any content.
+  const childArray = React.Children.toArray(children)
 
   const [openItems, setOpenItems] = React.useState<Set<string>>(new Set(defaultOpen))
 
@@ -167,7 +207,14 @@ export const AccordionBlock: BlockComponent = ({ props, block }) => {
               aria-controls={panelId}
               aria-disabled={item.disabled ?? false}
             >
-              <span>{safeRenderValue(item.title)}</span>
+              <span style={{ display: 'inline-flex', alignItems: 'center', gap: 'var(--pw-space-sm, 8px)', flexWrap: 'wrap', minWidth: 0 }}>
+                <span>{safeRenderValue(item.title)}</span>
+                {typeof item.status === 'string' && item.status !== '' && (
+                  <span data-pw-accordion-status="" data-tone={toneOf(item.statusTone)} style={statusStyle(toneOf(item.statusTone))}>
+                    {item.status}
+                  </span>
+                )}
+              </span>
               {/* A drawn chevron, not a text glyph: the black triangle read as
                   part of the button's name in tools that take the text content. */}
               <span style={chevronStyle(isOpen)} aria-hidden="true">
@@ -185,7 +232,14 @@ export const AccordionBlock: BlockComponent = ({ props, block }) => {
               inert={!isOpen}
             >
               <div style={{ minHeight: 0, overflow: 'hidden' }}>
-                <div style={{ padding: '12px 16px' }}>{safeRenderValue(item.content)}</div>
+                <div style={{ padding: '12px 16px' }}>
+                  {html && typeof item.content === 'string' ? (
+                    <HtmlBody data-pw-accordion-html="" html={sanitizeHtml(item.content, context?.appHref)} />
+                  ) : (
+                    safeRenderValue(item.content)
+                  )}
+                  {childArray[index]}
+                </div>
               </div>
             </div>
           </div>

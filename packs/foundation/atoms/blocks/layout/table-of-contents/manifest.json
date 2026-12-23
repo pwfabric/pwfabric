@@ -1,7 +1,7 @@
 {
   "id": "layout.table-of-contents",
   "kind": "block",
-  "version": "1.0.0",
+  "version": "1.1.0",
   "category": "layout",
   "name": "table-of-contents",
   "state": "stable",
@@ -10,7 +10,8 @@
     "useCases": [
       "\"On This Page\" column beside a documentation page",
       "Contents list at the top of a long article or policy page",
-      "Section index beside a handbook chapter"
+      "Section index beside a handbook chapter",
+      "Contents of an article or policy kept as one HTML or Markdown field: bind content to the same field as the prose block"
     ],
     "composesWith": [
       "text.prose",
@@ -20,9 +21,10 @@
     "antiPatterns": [
       "Navigation between pages — use layout.sidebar or layout.navbar",
       "A short page with one or two sections — the headings are enough",
-      "Items that are not this page's anchors — it marks the section in view by its id"
+      "Items that are not this page's anchors — it marks the section in view by its id",
+      "Binding content to a different text than the prose block draws — the anchors would not match"
     ],
-    "implementation": "A <nav> named by its title (the title prop, else the app word ui.toc) over links to #anchors, in the order the page shows them. items: [{label, href, level?}] — href is the section's anchor as the content renders it (prose writes GitHub-style ids: \"Track A — run\" is #track-a--run), level 3 sits 12px under the level 2 above it. trackScroll (default true): while the visitor scrolls, the last section whose heading has passed under the top bar carries aria-current=\"location\" and the current ink. The block never reads the page to find its items, so the first frame already draws them. Its look is tokens with fallbacks: --pw-toc-ink, --pw-toc-hover-ink, --pw-toc-current-ink, --pw-toc-title-ink, --pw-toc-title-weight, --pw-toc-title-tracking, --pw-toc-title-gap, --pw-toc-h2-weight, --pw-toc-h3-weight, --pw-toc-indent, --pw-toc-gap, --pw-toc-line-height. On a phone each link is a 44px target."
+    "implementation": "A <nav> named by its title (the title prop, else the app word ui.toc) over links to #anchors, in the order the page shows them. items: [{label, href, level?}] — href is the section's anchor as the content renders it (prose writes GitHub-style ids: \"Track A — run\" is #track-a--run), level 3 sits 12px under the level 2 above it. trackScroll (default true): while the visitor scrolls, the last section whose heading has passed under the top bar carries aria-current=\"location\" and the current ink. The block never reads the page to find its items, so the first frame already draws them. Its look is tokens with fallbacks: --pw-toc-ink, --pw-toc-hover-ink, --pw-toc-current-ink, --pw-toc-title-ink, --pw-toc-title-weight, --pw-toc-title-tracking, --pw-toc-title-gap, --pw-toc-h2-weight, --pw-toc-h3-weight, --pw-toc-indent, --pw-toc-gap, --pw-toc-line-height. On a phone each link is a 44px target. content: when items is empty, the block lists the headings of a body (HTML or Markdown, read as prose reads it) with the ids prose gives them: an id the HTML already has, else one from the heading's text, unique within the body (compact or github, as anchors). levels (default [2, 3]) picks the levels listed. Both blocks read the same text, so the list and the anchors agree from the first frame.\nPRINT: the block is app chrome and carries data-pw-print=\"hide\"; the build's print rules leave it off paper."
   },
   "definition": {
     "props": [
@@ -39,7 +41,7 @@
       {
         "name": "items",
         "type": "[{label, href, level?}]",
-        "description": "The page's sections in order: label, the section's anchor (#options) and its level (2, or 3 for a sub-section).",
+        "description": "The page's sections in order: label, the section's anchor (#options) and its level (2, or 3 for a sub-section). When empty, the headings of content are listed.",
         "jsonSchema": {
           "type": "array",
           "items": {
@@ -77,6 +79,47 @@
         },
         "bindable": false,
         "default": true
+      },
+      {
+        "name": "content",
+        "type": "string",
+        "description": "A body (HTML or Markdown) whose headings become the items, linked to the anchors prose writes for them (a heading without an id gets one from its text). Bind it to the same field the page's prose block draws: \"{{article.body}}\". Used when items is empty.",
+        "jsonSchema": {
+          "type": "string"
+        },
+        "bindable": true
+      },
+      {
+        "name": "anchors",
+        "type": "\"compact\" | \"github\"",
+        "description": "How the anchors of content are written: the same value as the prose block's anchors.",
+        "jsonSchema": {
+          "type": "string",
+          "enum": [
+            "compact",
+            "github"
+          ]
+        },
+        "bindable": false,
+        "default": "compact"
+      },
+      {
+        "name": "levels",
+        "type": "number[]",
+        "description": "The heading levels of content that are listed. The shallowest is drawn as a section, the others under it.",
+        "jsonSchema": {
+          "type": "array",
+          "items": {
+            "type": "integer",
+            "minimum": 1,
+            "maximum": 6
+          }
+        },
+        "bindable": false,
+        "default": [
+          2,
+          3
+        ]
       }
     ],
     "defaultProps": {

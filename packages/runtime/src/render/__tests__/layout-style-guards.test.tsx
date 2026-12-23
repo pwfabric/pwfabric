@@ -501,3 +501,44 @@ describe('a scroller is the containing block of its positioned children', () => 
     expect(echoOf('d')).not.toContain('position')
   })
 })
+
+describe('style order, display none and a font-relative maxWidth act on the wrapper (5.3)', () => {
+  const Text = ({ block }: { block: { id: string } }) => <p>{block.id}</p>
+  const surface = {
+    blocks: [
+      { id: 'first', type: 'text', layout: { span: 12 }, props: {}, style: { order: 2 } },
+      { id: 'gone', type: 'text', layout: { span: 12 }, props: {}, style: { display: { xs: 'none', md: 'block' } } },
+      { id: 'big', type: 'text', layout: { span: 12 }, props: {}, style: { fontSize: '48px', maxWidth: '20ch' } },
+    ],
+  }
+  const html = (vp: 'xs' | 'lg') => renderToStaticMarkup(<SurfaceRenderer surface={surface as never} components={{ text: Text } as never} viewport={vp} />)
+  it('order is on the wrapper, the flex item', () => {
+    expect(wrapperStyle(html('xs'), 'first'), html('xs')).toMatch(/order:\s*2/)
+  })
+  it('display none hides the wrapper where it applies (no gap left), and not where it does not', () => {
+    expect(wrapperStyle(html('xs'), 'gone')).toMatch(/display:\s*none/)
+    expect(wrapperStyle(html('lg'), 'gone')).not.toMatch(/display:\s*none/)
+  })
+  it('a ch max width is measured in the block font: the wrapper carries its fontSize', () => {
+    const w = wrapperStyle(html('lg'), 'big')
+    expect(w).toMatch(/max-width:\s*20ch/)
+    expect(w).toMatch(/font-size:\s*48px/)
+  })
+})
+
+describe("a child of a block's own layout gets no default span (5.3)", () => {
+  const Own = ({ children }: { children?: React.ReactNode }) => <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr' }}>{children}</div>
+  const Text = ({ block }: { block: { id: string } }) => <p>{block.id}</p>
+  const surface = (span?: number) => ({
+    blocks: [{ id: 'own', type: 'my-grid', layout: { span: 12 }, props: {}, children: [{ id: 'a', type: 'text', props: {}, ...(span ? { layout: { span } } : {}) }, { id: 'b', type: 'text', props: {} }] }],
+  })
+  const html = (span?: number) => renderToStaticMarkup(<SurfaceRenderer surface={surface(span) as never} components={{ 'my-grid': Own, text: Text } as never} viewport="lg" />)
+  it('no grid-column on the children of a block the engine does not lay out', () => {
+    expect(wrapperStyle(html(), 'a')).not.toMatch(/grid-column/)
+    expect(wrapperStyle(html(), 'b')).not.toMatch(/grid-column/)
+  })
+  it('a span the receipt writes is kept; a top-level block keeps the surface span (guards)', () => {
+    expect(wrapperStyle(html(6), 'a')).toMatch(/grid-column:/)
+    expect(wrapperStyle(html(), 'own')).toMatch(/grid-column:\s*span 12/)
+  })
+})

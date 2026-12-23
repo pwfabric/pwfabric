@@ -46,6 +46,7 @@ import {
   FIRST_FRAME_SESSION_UNKNOWN,
   FIRST_FRAME_USER,
   STATIC_PAGE_ATTR,
+  FIRST_FRAME_CLOCK,
   STATIC_VIEWPORT,
   STATIC_LAYOUT_ID,
   SHARED_STYLE_ATTR,
@@ -361,6 +362,10 @@ async function paintWith(input: StaticPaintInput, session: PaintSession): Promis
         identity: { state: firstFrameAuthState(firstDoor) },
         viewport: STATIC_VIEWPORT,
         locale: firstFrameLocale(runnerProject),
+        // NO CLOCK in the build's frame: `today()` and `now()` are empty there
+        // (the frame is the same bytes on every build), and its hydration reads
+        // them so too; the update after it brings the visitor's day.
+        clock: FIRST_FRAME_CLOCK,
         ...(page.extra ?? {}),
       } as Record<string, unknown>
       sandbox.openPage(JSON.stringify(surface), JSON.stringify(options), linkHref as (href: string) => string)

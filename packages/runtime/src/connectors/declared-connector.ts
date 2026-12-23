@@ -23,6 +23,7 @@
  */
 
 import { ADDRESS_KEY, insecureTokenUrlReason, isSafeBoundSegment, wholeAddressProblem, type EngineDeclaration } from '@pwfabric/contracts'
+import { ownProperty } from '../binding/own-property.js'
 
 import { HttpEntityConnector } from '../entity/http-connector.js'
 import type {
@@ -256,11 +257,9 @@ function isSafeSegment(value: string): boolean {
   return t !== '' && t !== '.' && t !== '..' && !/[\\/\x00-\x1f]/.test(t) && !/^\.+$/.test(t)
 }
 
+/** A dotted path into an answer, own data only (`ownProperty`): `constructor` or `map` is no member of it. */
 function readPath(source: unknown, path: string): unknown {
-  return path.split('.').reduce<unknown>((acc, key) => {
-    if (acc && typeof acc === 'object') return (acc as Record<string, unknown>)[key]
-    return undefined
-  }, source)
+  return path.split('.').reduce<unknown>((acc, key) => ownProperty(acc, key), source)
 }
 
 /** A failed read, carrying the status (or `network`) the transport reported. */

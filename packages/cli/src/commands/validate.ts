@@ -84,6 +84,14 @@ prop (BLOCK_PROP_UNKNOWN), a value outside the prop's enum (BLOCK_PROP_ENUM)
 or of the wrong JSON type (BLOCK_PROP_TYPE) is a warning; {{…}} bindings are
 not checked, except that a {{…}} in a prop the manifest declares
 bindable: false is a warning (BLOCK_PROP_NOT_BINDABLE): it renders as written.
+A {{…}} in a block's style is an error (BLOCK_STYLE_EXPRESSION): style values
+are written as they stand, never resolved.
+A member a block node does not have (events, onClick …) is a warning
+(BLOCK_KEY_UNKNOWN): nothing reads it. loadingWhen and errorWhen on a block
+node are carried, not read (BLOCK_KEY_NOT_READ, a note): use the block's props.
+A binding that reads a root the prop's bindableFrom does not name (a source's
+rows where only state may go) is an error (BLOCK_PROP_BINDING_SOURCE): the
+runtime leaves the prop out.
 A value of the right type that breaks the rest of its declared shape (a
 bound, length, pattern, format, or a member of a nested object or array
 item) is a warning too (BLOCK_PROP_SHAPE): the block gets it as written.
@@ -112,6 +120,9 @@ declaring the container is a warning (CONTAINER_QUERY_ON_SELF: a container query
 is measured on the nearest ancestor container, never on the element itself, so
 the rule never applies), and a prop declaration the runtime cannot
 read, or whose default does not fit it, is a warning (BLOCK_PROP_DECLARATION).
+An entity field rule the record server cannot keep (a length or pattern on a
+field that is not text or e-mail, a bad length, a pattern that is not a
+regular expression, min over max) is a warning (ENTITY_FIELD_RULE).
 A block's relative value import of a file that is neither shared lib code
 (atoms/lib/) nor a _shared-* file is an error (BLOCK_IMPORT_NOT_COMPANION):
 the build refuses it as NOT_A_COMPANION. HOST_SUBPATH_IMPORT (error): a block
@@ -133,7 +144,10 @@ names a way in other than "password"; a third-party sign-in is declared under
 required or an access rule grants records to a signed-in visitor (member, a
 role, own, a match on the caller) but "methods" names no way to sign in;
 REGISTRATION_UNSTATED, a password door that leaves "registration" to its
-default (open when sign-in is optional).
+default (open when sign-in is optional); ACCESS_CREATE_CANNOT_ASSIGN, a role
+that may create records of a model with a "match" rule but holds no "update"
+on it without own or match: every create it makes for someone else (the
+matched field set to another person's value) is refused 403.
 HOST_MODULE_INVALID (error): app/host.mjs does not compile. It is compiled as
 \`pwf build\` compiles it, never run.
 ERROR_BOUND_AS_TEXT (warning): a receipt shows {{__errors.*}} or a
@@ -161,8 +175,12 @@ page's own (light and dark, as its mode policy draws them) under its line —
 text 4.5:1; the focus ring, a control edge and a selected fill 3:1 (7 / 4.5
 at high contrast); text and textMuted are measured as written.
 IMAGE_ALT_MISSING: a placed picture (a block declaring src and alt) with no
-alt that app/media declares not decorative (\`pwf media add --decorative\`);
-a {{…}} alt or src is not judged. ICON_UNKNOWN: an icon name neither the
+alt prop (alt: "" marks it decorative) that app/media does not declare
+decorative (\`pwf media add --decorative\`);
+a {{…}} alt or src is not judged. FRAME_ORIGIN_UNKNOWN: an embed (a block
+named embed or iframe) whose src gives no host the policy can allow in
+frame-src ({{state.url}}, or an expression in the host): the browser leaves
+the frame empty; write the host and bind the rest. ICON_UNKNOWN: an icon name neither the
 app's own icons (app/icons/<name>.svg) nor the packs' icon set carry (drawn
 as an empty circle), written or read as {{item.<field>}} from rows the app
 ships (a static source, app/content records); ICON_UNCHECKED (info): an icon

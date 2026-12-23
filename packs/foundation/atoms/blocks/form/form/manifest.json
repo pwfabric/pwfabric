@@ -1,7 +1,7 @@
 {
   "id": "form.form",
   "kind": "block",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "category": "form",
   "name": "form",
   "state": "stable",
@@ -11,7 +11,9 @@
       "Login or sign-up form",
       "Contact or feedback submission",
       "Entity create or edit form",
-      "Multi-step form (wizard): ONE form wraps every step; step buttons (button.action setState step) sit inside it; showSubmit only on the summary step; the confirmation shows on the formBinding success statusKey"
+      "Multi-step form (wizard): ONE form wraps every step; step buttons (button.action setState step) sit inside it; showSubmit only on the summary step; the confirmation shows on the formBinding success statusKey",
+      "Admin edit form for one record: fields with defaultValue \"{{record.field}}\", onSubmitAction {type:\"write\", sourceId, op:\"update\", id:\"{{record.id}}\", statusKeys:{loading, success, fields:\"saveFields\"}}, submittingWhen the loading key, fieldErrors \"{{state.saveFields}}\"",
+      "Record detail shown read-only first: disabledWhen \"{{!state.editing}}\", secondaryLabel \"Edit\" with secondaryAction {type:\"setState\", key:\"editing\", value:true}"
     ],
     "composesWith": [
       "form.input",
@@ -22,9 +24,11 @@
     "antiPatterns": [
       "One form per wizard step — one form wraps every step, and state decides which step shows",
       "Single-input search — input + button is fine without a form wrapper",
-      "Wrapping only the first step of a multi-step flow in the form — fields of the later steps are never sent, the record is never written"
+      "Wrapping only the first step of a multi-step flow in the form — fields of the later steps are never sent, the record is never written",
+      "Showing a failed save only in an alert when the server named the fields — bind fieldErrors to the write's statusKeys.fields so each field is marked",
+      "A read-only record drawn as text blocks beside a second, editable copy — one form with disabledWhen"
     ],
-    "implementation": "Operational constraints (install, permissions, polling, read-only scope):\n- Read-only data display — use data.list\n\nFurther use cases:\n- Filter bar that produces a typed query\n\nValidation: the form validates itself on submit. A missing visible field gets the browser's own message on that field; a required field in a hidden wizard step (visibleWhen) is named in an alert above the submit button, so the visitor can go back to it. Mark only the fields the brief requires as required.\nERRORS AND RESULT (WCAG 3.3.1, 4.1.3): on a refused submit every visible invalid field gets its message drawn under it, aria-invalid and aria-describedby naming that message, and the first takes focus; a field in a hidden step is named in a role=alert list instead. The result of the submit is the page's: an alert (role=alert, focusOnShow) or a toast gated by state — both are announced when they appear."
+    "implementation": "Operational constraints (install, permissions, polling, read-only scope):\n- Read-only data display — use data.list\n\nFurther use cases:\n- Filter bar that produces a typed query\n\nValidation: the form validates itself on submit. A missing visible field gets the browser's own message on that field; a required field in a hidden wizard step (visibleWhen) is named in an alert above the submit button, so the visitor can go back to it. Mark only the fields the brief requires as required.\nERRORS AND RESULT (WCAG 3.3.1, 4.1.3): on a refused submit every visible invalid field gets its message drawn under it, aria-invalid and aria-describedby naming that message, and the first takes focus; a field in a hidden step is named in a role=alert list instead. The result of the submit is the page's: an alert (role=alert, focusOnShow) or a toast gated by state — both are announced when they appear.\nFIELD KINDS: the fields are child blocks — form.input (text, email, password, number, tel, url, search, date, time, datetime-local, textarea, hidden carry field), form.textarea, form.select (options written or bound to a source's rows with labelKey/valueKey: a lookup; multiple), form.date-input, form.number-stepper, form.checkbox, form.radio, form.toggle, form.segmented-control, form.slider, form.file-dropzone. Required, min/max, minLength/maxLength and pattern are the fields' props; their messages are the app words ui.form.*.\nSERVER REFUSAL: fieldErrors takes the write's statusKeys.fields (a list of names; message: ui.form.refused, {label}) or a map name → message, and marks those fields like a refused submit does.\nREAD-ONLY: disabledWhen puts the fields in a disabled fieldset (no box, no layout change) and draws no submit or reset; give the key an initial value so the binding never starts unresolved.\nWRITING THROUGH A CONNECTOR: onSubmitAction {type:\"write\", sourceId, op} writes the submitted values to that source. A source of kind entity that names a connector writes through the connector's create/update/delete (a declared connector updates only when it declares write.update); any other source writes over HTTP to its endpoint."
   },
   "definition": {
     "props": [
@@ -132,7 +136,7 @@
             "boolean",
             "string"
           ],
-          "description": "Whether the form renders its own submit button. Bind it for a multi-step flow: wrap EVERY step in this one form and show the submit only on the last step, e.g. {{state.step == 3}}. Unset = shown."
+          "description": "Whether the form renders its own submit button. Bind it for a multi-step flow: wrap EVERY step in this one form and show the submit only on the last step, e.g. {{state.step == 3}}. Unset = shown. While a source it reads has not answered, it is false: no button is drawn until the answer (as a visibleWhen reading it draws nothing)."
         },
         "bindable": true
       },
@@ -441,6 +445,53 @@
           "description": "One declarative surface action dispatched on submit, carried in the form:submit payload — e.g. {\"type\":\"setState\",\"key\":\"submitted\",\"value\":true} so a success block with visibleWhen \"{{state.submitted}}\" shows."
         },
         "bindable": true
+      },
+      {
+        "name": "submissionRef",
+        "type": "string",
+        "description": "A field name: the form sends a random, URL-safe reference under it, one per filled-in form. A resend after an error carries the same one; a reset (after a save, resetWhen) starts a new one. The server can tell a form sent twice.",
+        "jsonSchema": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The field the form's reference is sent under (\"ref\"): one per filled-in form, the same on a resend after an error, new after a reset."
+        },
+        "bindable": false
+      },
+      {
+        "name": "fieldErrors",
+        "type": "string[] | Record<string, string>",
+        "description": "The fields the server refused, marked under each field as the form's own checks mark them (aria-invalid, the message linked by aria-describedby; the first takes focus). Bind a write's statusKeys.fields ({{state.saveFields}}, a list of names: each gets the app word ui.form.refused with {label}), or a map of field name → message. A mark goes when the visitor changes that field; an empty list clears them all.",
+        "jsonSchema": {
+          "oneOf": [
+            {
+              "type": "array",
+              "items": {
+                "type": "string"
+              }
+            },
+            {
+              "type": "object",
+              "additionalProperties": {
+                "type": "string"
+              }
+            }
+          ],
+          "description": "Field names the server refused, or name → message."
+        },
+        "bindable": true
+      },
+      {
+        "name": "disabledWhen",
+        "type": "boolean",
+        "description": "While true every field is disabled and no submit or reset is drawn: a record shown read-only until the visitor chooses to edit it (the secondary control stays, e.g. \"Edit\" with secondaryAction setState). Bind to a state key with an initial value ({{!state.editing}}); turning it off keeps what the fields hold.",
+        "jsonSchema": {
+          "type": [
+            "boolean",
+            "string"
+          ],
+          "description": "Bind {{!state.editing}}: true shows the record read-only."
+        },
+        "bindable": true
       }
     ],
     "events": [
@@ -469,6 +520,12 @@
     "allowedChildTraits": [
       "form-field",
       "form-content"
+    ],
+    "messages": [
+      {
+        "id": "ui.form.refused",
+        "when": "fieldErrors"
+      }
     ]
   },
   "tags": [

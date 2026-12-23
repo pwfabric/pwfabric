@@ -129,6 +129,15 @@ describe('content security policy', () => {
     expect(addresses.directives['img-src']).toEqual(expect.arrayContaining(['https://cdn.example.com', 'https://poster.example.com', 'https://embed.example.com']))
     expect(addresses.directives['frame-src']).toEqual(expect.arrayContaining(['https://embed.example.com']))
   })
+  it('a field pattern or any text that only starts like an address opens nothing; a real image address still does (5.3)', () => {
+    const page = (props: Record<string, unknown>): Map<string, unknown> => new Map([['p', { blocks: [{ type: 'form.input', props }] }]])
+    for (const props of [{ pattern: 'https://.+' }, { pattern: 'https://example\\.com/.+' }, { mask: 'https://.+' }, { src: 'https://example\\.com/a.png' }]) {
+      expect(deriveCsp({ ...base, receipts: page(props) }).header).toBe(deriveCsp(base).header)
+    }
+    const ok = deriveCsp({ ...base, receipts: page({ src: 'https://cdn.example.com:8443/a.png' }) })
+    expect(ok.directives['img-src']).toEqual(expect.arrayContaining(['https://cdn.example.com:8443']))
+  })
+
   it('an address whose origin is an expression is listed as unresolved with the directives a host extends', () => {
     const csp = deriveCsp({ ...base, receipts: new Map([['p', { blocks: [{ type: 'embed', props: { src: 'https://{{state.tenant}}.example.net/x' } }] }]]) })
     expect(csp.unresolved).toEqual([
@@ -136,6 +145,16 @@ describe('content security policy', () => {
     ])
     // Not allowed until the host extends it: the policy has no frame-src at all.
     expect(csp.directives['frame-src']).toBeUndefined()
+  })
+  it('an expression written with spaces inside its braces is read as the same address', () => {
+    const page = (src: string): Map<string, unknown> => new Map([['p', { blocks: [{ type: 'embed', props: { src } }] }]])
+    for (const src of ['https://www.example.com/embed/{{ state.id }}', 'https://www.example.com/embed/{{  item.video.id  }}?autoplay=0']) {
+      expect(deriveCsp({ ...base, receipts: page(src) }).directives['frame-src']).toEqual(['https://www.example.com'])
+    }
+    // The same in the origin: not guessed, listed as the spaceless one is.
+    expect(deriveCsp({ ...base, receipts: page('https://{{ state.tenant }}.example.net/x') }).unresolved).toEqual([
+      { source: 'page:p', value: 'https://{{ state.tenant }}.example.net/x', reason: expect.any(String), directives: ['img-src', 'media-src', 'frame-src'] },
+    ])
   })
   it("allows framing the app's own media document, and only that", () => {
     // An embed showing the app's own PDF was refused: there was no frame-src at all.

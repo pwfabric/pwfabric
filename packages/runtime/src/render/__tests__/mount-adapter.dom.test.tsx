@@ -108,6 +108,37 @@ describe('a mount block in the renderer', () => {
     expect(container.querySelector('[data-pw-mount]')?.textContent).toBe('2')
   })
 
+  it('props equal by value (a source asked again) neither update nor mount again (5.3)', () => {
+    const log: string[] = []
+    const { rerender } = render(draw({ start: 1, rows: [{ id: 'a' }] }, log))
+    rerender(draw({ start: 1, rows: [{ id: 'a' }] }, log))
+    expect(log).toEqual(['mount 1 c1 interactive=true'])
+    const log2: string[] = []
+    const mod = { mount: (el: HTMLElement, props: Readonly<Record<string, unknown>>) => { log2.push(`mount ${String(props['n'])}`); el.textContent = String(props['n']) } }
+    const components = { counter: componentFromMount(mod) } as Partial<BlockComponentRegistry>
+    const view = (rows: unknown) => <SurfaceRenderer surface={surface({ n: 1, rows })} components={components as BlockComponentRegistry} />
+    const r = render(view([{ id: 'a' }]))
+    r.rerender(view([{ id: 'a' }]))
+    expect(log2).toEqual(['mount 1'])
+  })
+
+  it('a page change mounts the page\'s own blocks fresh; a layout block lives on; a query change keeps them (5.3)', () => {
+    const log: string[] = []
+    const mod = { mount: (el: HTMLElement, props: Readonly<Record<string, unknown>>) => { log.push(`mount ${String(props['n'])}`); el.textContent = String(props['n']); return { update: () => { log.push('update') } } } }
+    const components = { clock: componentFromMount(mod), bar: componentFromMount({ mount: () => { log.push('bar') } }) } as Partial<BlockComponentRegistry>
+    const page = (pageOf: string, n: number): RenderableSurface => ({
+      blocks: [
+        { id: 'bar', type: 'bar', layout: DEFAULT_BLOCK_LAYOUT, props: {} },
+        { id: 'clock', type: 'clock', layout: DEFAULT_BLOCK_LAYOUT, props: { n }, pageOf } as Block,
+      ],
+    })
+    const view = (s: RenderableSurface) => <SurfaceRenderer surface={s} components={components as BlockComponentRegistry} />
+    const r = render(view(page('one', 1)))
+    r.rerender(view(page('one', 2))) // same page, other value: update
+    r.rerender(view(page('two', 3))) // another page: mounted fresh
+    expect(log).toEqual(['bar', 'mount 1', 'update', 'mount 3'])
+  })
+
   it('tells the block when the page is inert', () => {
     const log: string[] = []
     render(draw({ start: 1 }, log, undefined, true))

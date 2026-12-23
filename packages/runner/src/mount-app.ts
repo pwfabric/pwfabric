@@ -33,16 +33,17 @@ import { authorizedBlocks, defaultBlockDecision } from './block-registry.js'
 import { APP_ATTR, nextInstanceId, registerHost } from './host-registry.js'
 import { createHostedRouter } from './hosted-router.js'
 import type { AddressAdapter } from './address-adapters.js'
-import { browserSessionState } from './session-state.js'
+import { appSessionOwner, browserSessionState, sessionStateKey, tokenDigest } from './session-state.js'
 import { loadRenderer } from './renderer.js'
 import { applyCanonical, applyDescription, applyNoindex, canonicalOf } from './description.js'
-import { type ToHref, composeTitle, doorHeaders, queryStateSeed, receiptFilesOf, rewriteHrefs, seedStateFromQuery } from './helpers.js'
+import { type ToHref, canonicalQueryKeys, withFileLinks, composeTitle, doorHeaders, queryStateSeed, receiptFilesOf, rewriteHrefs, seedStateFromQuery } from './helpers.js'
 import {
   FIRST_FRAME_SESSION_UNKNOWN,
   FIRST_FRAME_USER,
   PAGE_ATTR,
   STATIC_LAYOUT_ID,
   STATIC_PAGE_ATTR,
+  FIRST_FRAME_CLOCK,
   STATIC_VIEWPORT,
   fetchSharedStyles,
   fillSharedStyles,
@@ -61,6 +62,7 @@ import { authErrorCode, authMethodsOf, authStateOf, authUserOf } from './auth-st
 import { applyShellDarkMode, shellDarkThemeVars, shellModePolicy, shellThemeVars } from './shell-theme.js'
 import { projectAppearanceRef } from './appearance-ref.js'
 import {
+  buildDeclaredEngines,
   buildEntityFacade,
   extractEntityTypes,
   mirrorDeclaredEngines,
@@ -84,7 +86,7 @@ import type { EditPolicy } from '@pwfabric/contracts/edit-policy'
 import { loadEnvelopeFrom } from './load-envelope.js'
 import { authErrorMessage, runnerMessages } from './messages.js'
 import { renderNotFound } from './not-found.js'
-import { declaredBaseOf, declaredBasesOf, isOwnApiRef, ownApiBaseOf, refBaseOf } from './api-base.js'
+import { declaredBaseOf, declaredBasesOf, isConnectionOnOwnApi, isOwnApiRef, ownApiBaseOf, refBaseOf } from './api-base.js'
 import { ownRecordsReceipt } from './own-records.js'
 import { receiptSurfaceId, startPreviewSession, type PreviewPage, type PreviewSession } from './preview-session.js'
 import type { PreviewSurface } from './preview-bridge.js'
@@ -94,6 +96,7 @@ import { assemblePage } from './layout.js'
 import { localesOf, mergeCatalogues } from '@pwfabric/contracts/app-locales'
 import { mountLocaleSuggestion } from './locale-suggestion.js'
 import { arrive } from './page-arrival.js'
+import { documentNavigation } from './document-navigation.js'
 import { applyDocumentLanguage } from './document-language.js'
 import { isPageQuery } from './interaction/page-query.js'
 import type { RunnerMessages } from './messages.js'
@@ -111,6 +114,15 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
   /** Present only when this app owns the page (`runApp`): the document it may write. */
   const page = opts.page
   const doc = page?.document
+  // WHAT THE OWNER'S SERVER WROTE INTO THE DOCUMENT (a canonical per story, a
+  // description) stays on the first page of a load; only an in-app page
+  // change sets them (5.3). Without an origin the first page removed the
+  // server's canonical and replaced its description.
+  const serverHead = {
+    canonical: doc?.head.querySelector('link[rel="canonical"]') != null,
+    description: doc?.head.querySelector('meta[name="description"]') != null,
+  }
+  let firstDraw = true
   const rendererUrl = opts.renderer
   const instanceId = nextInstanceId()
   const cleanups = new ResourceScope()
@@ -142,6 +154,14 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     }) ?? null)
   )
   container.setAttribute(APP_ATTR, instanceId)
+  // AN EMBEDDED APP'S PAGE IS A SURFACE OF ITS OWN ID. The runtime writes a
+  // surface's dark palette under its id (`[data-pw-surface="<id>"]`, with
+  // `!important`); drawn without one, an app opened inside a host page wrote
+  // its dark rules for every surface in the document, and the host's own
+  // header took the app's dark colours. A page-owning app is the only app in
+  // its document and keeps the id-less surface its build drew.
+  const surfaceId = page ? undefined : `pwapp-${instanceId}`
+  const ownSurface = <T extends object>(surface: T): T => (surfaceId ? { ...surface, id: surfaceId } : surface)
 
   // THE APP'S OWN SESSION, read before the first receipt is fetched.
   //
@@ -156,7 +176,25 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
   // gone before anything reads the query string.
   const appId = project.id ?? project.title ?? 'app'
   // The visitor's session for the pages' `sessionState` keys: this tab, this app.
-  const visitorSession = browserSessionState(`pwapp_state:${appId}`)
+  // Owned by the person who wrote it (session-state.ts): `personNow` is
+  // defined below and read only when a page writes.
+  const visitorSession = browserSessionState(sessionStateKey(appId), globalThis.sessionStorage, () => ownerNow())
+  /**
+   * WHO OWNS THE TAB'S SESSION, from the raw parts (never a joined string an
+   * id with ":" could collide in): the app session's person, else the
+   * issuer's. A person whose id is not known yet (the profile is still on its
+   * way) is known by a digest of their own token, so two such people never
+   * share an owner; once the id is known the state moves to it (rebind).
+   */
+  const sessionOwnerOf = appSessionOwner
+  function ownerNow(): string {
+    if (appSession) return sessionOwnerOf(appSession)
+    const user = authUserOf({ bridgeSession: bridge?.session })
+    if (!user) return ''
+    if (user.id) return JSON.stringify(['issuer', user.id])
+    const token = (bridge?.session as { token?: { accessToken?: unknown } } | undefined)?.token?.accessToken
+    return JSON.stringify(['issuer-token', typeof token === 'string' ? tokenDigest(token) : `${Date.now()}-${Math.random()}`])
+  }
   // The app's words (envelope §2): every word the runner draws is read
   // here, and one the app does not set is drawn as nothing.
   // THE APP'S LANGUAGES (envelope §2.3): with `locales`, the words are one
@@ -220,6 +258,12 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     words = next
     sayNow = runnerMessages(words, lang)
     if (doc) applyDocumentLanguage(doc, lang)
+  }
+  // AN APP OF ONE LANGUAGE has no locale to switch to, but its document still
+  // speaks it: `lang`, and `dir="rtl"` for one written right to left (`"locale": "ar"`).
+  // Before, only an app declaring `locales` got its direction.
+  if (doc && !localeDeclaration && typeof project.locale === 'string' && /^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$/.test(project.locale.trim())) {
+    applyDocumentLanguage(doc, project.locale.trim())
   }
   /** The project as a page in the locale drawn reads it: its locale and its words. */
   const projectNow = (): typeof project => (localeDeclaration ? { ...project, ...(drawnLocale ? { locale: drawnLocale } : {}), ...(words ? { messages: words } : {}) } : project)
@@ -327,7 +371,12 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
           opts.appLinks?.go(to.appId, to.address)
           return true
         })
-  const toHref: ToHref = Object.assign((key: string) => router.toHref(key), appLinks ? { app: (id: string, address: string) => appLinks.href(id, address) } : {})
+  // Files the app's server answers (`/feed.xml`) are told from its pages (withFileLinks).
+  const toHref: ToHref = withFileLinks(
+    Object.assign((key: string) => router.toHref(key), appLinks ? { app: (id: string, address: string) => appLinks.href(id, address) } : {}),
+    pages,
+    router.base ?? '/'
+  )
   /** What the address says beside its page — a record's `?id=`, a filter, the section read: the same in every locale. */
   const addressTail = (): string => {
     const [query, fragment] = [router.query(), router.fragment()]
@@ -381,8 +430,14 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
   const hydrateProfile = async (session: AppSession): Promise<AppSession> => {
     const full = await withProfile(session, auth?.sessionUrl)
     if (full !== session && appSession?.token === session.token) {
+      // The session the tab knew by its token is now known by its person:
+      // the state written under that token moves to them (the same token
+      // only), and one another person wrote is cleared.
+      const before = sessionOwnerOf(session)
       appSession = full
       writeAppSession(sessionStorage, appId, full)
+      visitorSession.rebind(before, ownerNow())
+      visitorSession.claim(ownerNow())
     }
     return full
   }
@@ -432,6 +487,8 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
   // wall comes down onto an empty page and the visitor reloads to fix it.
   const onSignedIn = (session: AppSession): void => {
     appSession = session
+    // Another person's basket does not carry into this sign-in.
+    visitorSession.claim(ownerNow())
     authError = null
     signInMode = null
     writeAppSession(sessionStorage, appId, session)
@@ -523,13 +580,31 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
   // runtime's, and the runtime arrives with the renderer.
   let enginesReady: Promise<void> | null = null
   const engineConnections = (): Promise<void> => (enginesReady ??= buildEngineConnections())
+  /**
+   * THE VISITOR'S TOKEN FOR ONE CONNECTION. Through an issuer: the token of
+   * the connection's resource (none named: the app's own). Through the app's
+   * own door: its session, and only for a connection declared on the app's own
+   * API — the door's session is good nowhere else, and must not be handed to
+   * another host. Read at each request, so a sign-in or sign-out is followed.
+   */
+  const connectionToken = async (resource?: string, connection?: { readonly engine?: unknown; readonly config?: Record<string, unknown> }): Promise<string | null> => {
+    if (bridge) return (await bridge.getAccessToken(resource)) ?? null
+    const token = appSession?.token
+    if (!token || resource !== undefined || !connection) return null
+    return isConnectionOnOwnApi(connection.engine as { host?: unknown } | undefined, connection.config, ownApiBase) ? token : null
+  }
   async function buildEngineConnections(): Promise<void> {
-    if (!bridge || !engineManifest || engineManifest.length === 0) return
+    if (!engineManifest || engineManifest.length === 0) return
+    // Without an issuer there is no token for a bundled module (it states
+    // nothing about the host it calls): the registry holds the declared
+    // engines alone, which the route mirrors into it. Before, an app with its
+    // own sign-in had no registry at all, and a `download` was "not connected".
+    if (!bridge && !engineManifest.some((e) => e.engine !== undefined)) return
     const { createConnectorEngineRegistry } = await import('@pwfabric/runtime')
     const authBridge = bridge
     const registry = createConnectorEngineRegistry({
       // The token of THIS connection's resource (none named: the app's own).
-      getAccessToken: async (binding) => (await authBridge.getAccessToken(binding.resource)) ?? null,
+      getAccessToken: async (binding) => (authBridge ? ((await authBridge.getAccessToken(binding.resource)) ?? null) : null),
     })
     const connByName = new Map((connections?.connections ?? []).map((c) => [c.name, c]))
     const bindings: ConnectorConnectionBinding[] = engineManifest
@@ -537,7 +612,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
       // a request for a file named "undefined".
       // Declarations are served by the facade, from the connection they were
       // just carried onto; the registry only ever owned the bundled form.
-      .filter((e) => typeof e.moduleUrl === 'string' && e.moduleUrl.length > 0)
+      .filter((e) => Boolean(bridge) && typeof e.moduleUrl === 'string' && e.moduleUrl.length > 0)
       .map((e) => {
       const cfg = connByName.get(e.connection)?.config
       return {
@@ -585,7 +660,11 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     },
     clearCaches: () => {
       dataCache.clear()
+      // What the visitor carried from page to page (`sessionState`) is theirs: the next person in this tab starts empty.
+      visitorSession.clear()
       connectorCache.clear()
+      // The declared engines mirrored for the person who left go with them (as on an issuer's sign-out below).
+      if (connectionsValue?.engines) connectionsValue.engines.configure(engineBindings)
     },
     regate: () => {
       closeOnDemandGate?.()
@@ -618,6 +697,9 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     const user = authUserOf({ bridgeSession: bridge?.session })
     return user ? ['issuer', user.id || 'signed in', ...[...user.roles].sort()].join(':') : ''
   }
+  // Who is here now owns the tab's session: one another person wrote (a
+  // session that expired, a tab closed without signing out) is cleared.
+  visitorSession.claim(ownerNow())
 
   /** The ways in, for `__auth.methods` — decided once, like `door`. */
   const methods = authMethodsOf({ project, auth, bridge })
@@ -895,11 +977,21 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
 
   /** Draws the route outside of a caller that waits for it; a failure is the host's to hear of, and never an empty page. */
   let redraws = 0
-  function redraw(change?: RouteChange): void {
+  function redraw(change?: RouteChange, navigation = false): void {
     const turn = ++redraws
     route(change).catch((err: unknown) => {
       container.removeAttribute(NAVIGATING_ATTR)
       opts.onError?.(err)
+      // A PAGE THAT COULD NOT BE HAD AFTER A LINK (no connection: its receipt
+      // or a module did not load): the address had moved and the old page
+      // stayed, with no word, and the same link did nothing once back online.
+      // The browser goes to the address itself — its offline page now, the
+      // real page when the connection is back. Only where the runner owns the
+      // window's address, and never for the first page (no loop).
+      if (navigation && turn === redraws && !unmounted && typeof opts.address === 'function' && typeof window !== 'undefined') {
+        documentNavigation.go(window.location.href)
+        return
+      }
       if (turn === redraws && !unmounted && container.childElementCount === 0) showRunnerNotFound()
     })
   }
@@ -972,6 +1064,11 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
       return
     }
     if (shown?.key !== key) publications?.clear()
+    // A NEW QUERY THAT CHANGES THE SEED draws the page anew (another record,
+    // another step: its blocks start from the seeds). That is an arrival like
+    // a page's: the link pressed is gone, and focus fell to <body>. Back to
+    // the same address already arrived so.
+    if (change?.queryOnly && shown !== null && shown.key === key) setOff = true
     shown = { key, seed: seedSig }
     await renderPage(seq, key, receipt, params, false)
   }
@@ -1130,6 +1227,8 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     const address = pageAddress(seq, key, receipt, notFoundPage)
     const session = bridge?.session
 
+    // This draw is the load's first page (serverHead); every later one is an in-app change.
+    const firstOfLoad = firstDraw
     // A PER-RECORD TITLE (`{{dish.0.name}}`) is known only once its record
     // has loaded: until then the tab shows the app's title, and the renderer
     // reports the resolved page title through `onTitle` (receipt §1).
@@ -1142,11 +1241,23 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     // The description the same way: a template is never shown, the app's
     // stands in until the renderer reports it resolved (`onDescription`).
     const descriptionTemplate = typeof receipt.description === 'string' ? receipt.description : undefined
-    if (doc) applyDescription(doc, descriptionTemplate, project.description)
+    if (doc && !(firstOfLoad && serverHead.description)) applyDescription(doc, descriptionTemplate, project.description)
     // The page's own address on the app's public origin, under path routing:
     // the not-found page has none. Under hash routing every page is the one
     // document the build wrote, and keeps its canonical address.
-    if (doc && router.mode === 'path') applyCanonical(doc, notFoundPage ? undefined : canonicalOf(project.origin, router.toHref(key)))
+    // The record's own query keys ride along (5.3; canonicalQueryKeys), and on
+    // the FIRST page of a load a canonical the owner's server wrote stays: only
+    // an in-app page change sets it.
+    if (doc && router.mode === 'path' && !(firstOfLoad && serverHead.canonical)) {
+      const params = new URLSearchParams(router.query())
+      const kept = new URLSearchParams()
+      for (const k of canonicalQueryKeys(receipt)) {
+        const v = params.get(k)
+        if (v !== null && v !== '') kept.set(k, v)
+      }
+      const query = kept.toString()
+      applyCanonical(doc, notFoundPage ? undefined : canonicalOf(project.origin, router.toHref(key) + (query ? `?${query}` : '')))
+    }
     // Out of the index as its built document is: a receipt's `noindex: true`, and the not-found page.
     if (doc) applyNoindex(doc, notFoundPage || receipt.noindex === true)
 
@@ -1164,25 +1275,30 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
      * `auth.type === 'none'` is the engine's own declaration, not an inference.
      */
     const openData = needsNoIdentity(engineManifest)
+    // A visitor signed in through the app's own door is a live session too.
+    const signedIn = Boolean((bridge && session) || appSession)
+    const declaredConnections = withDeclaredEngines(connections, engineManifest)
     const entityFacade =
-      (bridge && session) || openData
+      signedIn || openData
         ? await buildEntityFacade(
             extractEntityTypes(receipt),
             // The declaration the assembler put in the engine manifest, carried
             // onto the connection the facade actually reads. Both documents are
             // in hand exactly here and nowhere else.
-            withDeclaredEngines(connections, engineManifest),
-            async (resource) => (bridge ? ((await bridge.getAccessToken(resource)) ?? null) : null),
+            declaredConnections,
+            connectionToken,
             connectorCache,
             // The registry, so a BUNDLED engine is served by the thing that
             // loaded it. Without this the facade can only serve declarations.
             connectionsValue?.engines ?? null
           )
         : undefined
-    // What the facade just built for the DECLARED engines, the registry must
+    // The connections no source reads (a `download` acts through one) get their engines too.
+    if (signedIn || openData) buildDeclaredEngines(declaredConnections, connectorCache, connectionToken)
+    // What was just built for the DECLARED engines, the registry must
     // know too — the renderer asks the registry, not the facade, and answers
     // a source's fallback for any connection the registry calls unregistered.
-    if (entityFacade) mirrorDeclaredEngines(connectionsValue?.engines, connectorCache)
+    if (signedIn || openData) mirrorDeclaredEngines(connectionsValue?.engines, connectorCache)
 
     // EVERY BLOCK MODULE THE PAGE NAMES, AT ONCE, while the previous page is
     // still on screen. Drawn before they are in, a page arrived in one wave
@@ -1191,7 +1307,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     // The page as this visitor sees it (first-frame.ts): its blocks, the
     // address's seed, the links in its capabilities' config. capabilities
     // MUST travel: DataBound derives its dataSources from them.
-    const surface = pageSurfaceOf(receipt, key, params, pageContext())
+    const surface = ownSurface(pageSurfaceOf(receipt, key, params, pageContext()))
     // The first frame's shared rules, put back while the modules load (only
     // the first page drawn can have a frame to hydrate).
     const sharedFilled = staticTaken
@@ -1268,7 +1384,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
       },
       onDescription: (resolved: string | undefined) => {
         if (!onScreen(seq)) return
-        if (doc) applyDescription(doc, resolved ?? descriptionTemplate, project.description)
+        if (doc && !(firstOfLoad && serverHead.description)) applyDescription(doc, resolved ?? descriptionTemplate, project.description)
       },
       // The page's address: its `urlState` and a split shell's selection live
       // in the route's query, and a record source that finds nothing reports
@@ -1368,6 +1484,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     // in-page link even once the router resolved it.
     router.applyScroll()
     // Arrived by navigation: focus to the new page, its title said.
+    firstDraw = false
     arrived(seq)
   }
 
@@ -1402,13 +1519,17 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     // The first frame is the same for every visitor: no address, no session —
     // the session's seed arrives in the update after it, like the address's.
     const { session: _session, ...firstContext } = pageContext(FIRST_FRAME_USER)
-    const first = pageSurfaceOf(receipt, key, new URLSearchParams(), { ...firstContext, door: firstDoor.door, accountUnknown: FIRST_FRAME_SESSION_UNKNOWN })
+    const first = ownSurface(pageSurfaceOf(receipt, key, new URLSearchParams(), { ...firstContext, door: firstDoor.door, accountUnknown: FIRST_FRAME_SESSION_UNKNOWN }))
     const identity = authHost()
     // Strip `address` and `dataCache` from the hydrating render: the former would
     // trigger a premature not-found report (see block comment above); the latter
     // is the session cache, which carries yesterday's rows — the hydrating render
     // must match the HTML the build wrote.
     const { dataCache: _cache, address: _addr, ...rest } = options
+    // THE FRAME'S CLOCK (none: FIRST_FRAME_CLOCK) while it is hydrated, so
+    // what reads `today()` matches its HTML; the update after hydration,
+    // without it, brings the visitor's day.
+    ;(rest as Record<string, unknown>)['clock'] = FIRST_FRAME_CLOCK
     // The build wrote each locale's address alone; the query and the fragment come with the update.
     if (rest['alternates'] !== undefined) rest['alternates'] = alternatesOf(key, key === project.notFoundSurfaceId, '')
     const handle: Promise<unknown> = Promise.resolve(
@@ -1527,7 +1648,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
       signInMode = null
       setOff = true
     }
-    redraw(change)
+    redraw(change, true)
     if (typeof opts.address !== 'function') opts.onNavigate?.(opts.address.read())
   })
 
@@ -1544,6 +1665,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
       // go, and what is drawn of them, now and not when the next page is ready.
       if (person !== '') {
         dataCache.clear()
+        visitorSession.clear()
         releaseSurface()
         container.replaceChildren()
         // The wall went up in this same change, before the page was cleared, and went with it: put it back.

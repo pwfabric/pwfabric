@@ -117,7 +117,7 @@ describe('the address seeds only what the page reads', () => {
   it('a receipt without persistence gets the capability; the input is not mutated', () => {
     const r = { blocks: [{ id: 't', type: 'text', props: { text: '{{state.step}}' } }] } as SurfaceReceipt
     const out = seedStateFromQuery(r, qs('step=2'))
-    expect(out.capabilities).toEqual([{ capability: 'platform/persistence', config: { initialState: { step: '2' } } }])
+    expect(out.capabilities).toEqual([{ capability: 'platform/persistence', config: { initialState: { step: '2' }, visitorState: ['step'] } }])
     expect(r.capabilities).toBeUndefined()
   })
 
@@ -300,3 +300,16 @@ describe('a detail link keeps its query in both modes', () => {
     expect(out[0]!.props.href).toBe('/apps/x/product?id=7')
   })
 })
+
+describe('a value from the address or the session is the visitor\'s, never an expression', () => {
+  it('names the seeded keys in visitorState, so the renderer reads their text as written', async () => {
+    const { seedStateFromQuery, seedStateFromSession } = await import('./helpers.js')
+    const receipt = { blocks: [], capabilities: [{ capability: 'platform/persistence', config: { urlState: ['q'], sessionState: ['basket'], initialState: { q: '', basket: [], other: '{{x.length}}' } } }] } as never
+    const fromAddress = seedStateFromQuery(receipt, new URLSearchParams('q={{me.email}}')) as { capabilities: { config: Record<string, unknown> }[] }
+    expect(fromAddress.capabilities[0]!.config['visitorState']).toEqual(['q'])
+    expect((fromAddress.capabilities[0]!.config['initialState'] as Record<string, unknown>)['q']).toBe('{{me.email}}')
+    const both = seedStateFromSession(fromAddress as never, { basket: ['{{me.email}}'] }) as { capabilities: { config: Record<string, unknown> }[] }
+    expect(both.capabilities[0]!.config['visitorState']).toEqual(['q', 'basket'])
+  })
+})
+

@@ -1,5 +1,9 @@
 # @pwfabric/compiler
 
+## 5.3.0
+
+- The block screen finds an import statement in the source with its strings, template literals and comments masked, and reads the specifier by position: a `from` inside a string (`w['from']` in a block without semicolons) was read as `export … from ']} {w['` (a false PWF7111). Every real import, with or without semicolons, is still found.
+
 ## 5.2.0
 
 No changes in this package; released with the rest of the engine.

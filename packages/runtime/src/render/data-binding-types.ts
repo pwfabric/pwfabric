@@ -59,6 +59,13 @@ export interface SurfaceDataSourceDefinition {
    */
   readonly notFoundWhenEmpty?: boolean
   /**
+   * Contract parity with `dataSourceSchema.recordId`: the source reads ONE
+   * record, the one with this id (an expression, `{{state.id}}`). A `rest`
+   * source asks `GET <endpoint>/<encoded id>`; it binds the record object;
+   * resolved to nothing it is idle (render/record-id.ts).
+   */
+  readonly recordId?: string | number
+  /**
    * Contract parity with `dataSourceSchema.requiresSession`: only a signed-in
    * visitor can be answered for this source (data-protocol §2.6). While the
    * host says nobody is signed in it is not asked: it settles as a refused
@@ -131,6 +138,9 @@ export type SurfaceActionType =
   | 'hideBlock'
   | 'navigate'
   | 'download'
+  | 'print'
+  | 'copy'
+  | 'share'
   | 'write'
   | AuthActionType
 
@@ -165,6 +175,12 @@ export type SurfaceAction =
   | { readonly type: 'navigate'; readonly url: string; readonly target?: '_self' | '_top' }
   /** Save a file through a connection with the visitor's token (see the contracts schema, `download`). */
   | DownloadAction
+  /** Print the page (5.3). */
+  | { readonly type: 'print' }
+  /** Copy `text` to the clipboard; `resultKey` gets `"copied"` (5.3). */
+  | { readonly type: 'copy'; readonly text: string; readonly resultKey?: string; readonly errorKey?: string }
+  /** Share `url` (navigator.share), else copy it; `resultKey` gets `"shared"` or `"copied"` (5.3). */
+  | { readonly type: 'share'; readonly url: string; readonly title?: string; readonly text?: string; readonly resultKey?: string; readonly errorKey?: string }
   | WriteAction
   | CapabilityRunAction
   | AuthAction
@@ -297,6 +313,14 @@ export interface WriteAction {
    * is read with the rest of the action, at the click.
    */
   readonly onSuccess?: readonly SurfaceAction[]
+  /**
+   * Page actions run in order once the write has FAILED (after its status
+   * keys are written), never after a successful one — no `write` or `auth:*`
+   * among them. Read with the rest of the action, at the click; why it
+   * failed is in `statusKeys.reason` / `fields` / `detail`. In an action
+   * list, a failed write also ends the list: the actions after it do not run.
+   */
+  readonly onError?: readonly SurfaceAction[]
 }
 
 /** Run an action of a capability module (5.0; see the contracts schema, `capability`). */
@@ -333,6 +357,12 @@ export interface RuntimeBehavior {
   readonly event: string
   /** The block whose event it hears. A template id inside a `repeat` names every copy (`<id>--<index>`). */
   readonly targetBlockId?: string
+  /**
+   * With `event: "when:true"` (5.3): the expression watched. Its actions run
+   * once each time it turns from false to true, not on every render (a value
+   * true when the page opens is no change).
+   */
+  readonly when?: string
   readonly actions: readonly SurfaceAction[]
 }
 
@@ -387,6 +417,15 @@ export interface DataBoundSurface {
 export interface DataBoundSurfaceRendererProps extends Omit<SurfaceRendererProps, 'surface'> {
   /** Surface definition with optional dataSources and state */
   readonly surface: DataBoundSurface
+  /**
+   * The instant (ms) `today()` and `now()` read, instead of the visitor's
+   * clock: a frame drawn at build time is hydrated with the build's clock,
+   * so every value derived from it matches the HTML, and the update after
+   * hydration (without it) brings the visitor's day. React never rewrites
+   * an attribute that differed at hydration: a `max: "{{today()}}"` stayed
+   * the build day.
+   */
+  readonly clock?: number
   /** Stored behaviors to execute when their trigger event fires on the bus */
   readonly behaviors?: readonly RuntimeBehavior[]
   /**

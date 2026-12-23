@@ -96,7 +96,7 @@ export const LanguageSwitchBlock: BlockComponent = ({ props, block, context }) =
     emit({ type: SURFACE_EVENTS.BLOCK_CLICK, surfaceId, blockId: block.id, payload: { href } })
   }
   return (
-    <nav id={block.id} data-block-id={block.id} data-block-type="language-switch" aria-label={navWord} style={{ minWidth: 0, ...block.style }}>
+    <nav id={block.id} data-block-id={block.id} data-block-type="language-switch" data-pw-print="hide" aria-label={navWord} style={{ minWidth: 0, ...block.style }}>
       <style>{HIT_AREA_CSS + NAV_LINK_CSS}</style>
       <ul style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', gap: rule ? 0 : '12px', listStyle: 'none', margin: 0, padding: 0 }}>
         {entries.map((e, i) => {

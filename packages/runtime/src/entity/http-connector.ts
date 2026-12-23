@@ -60,6 +60,23 @@ export interface HttpRetryConfig {
   readonly baseDelay: number
   readonly maxDelay: number
   readonly retryableStatuses: readonly number[]
+  /**
+   * Retry a POST or a PATCH too. Off by default: a write that is not
+   * idempotent is sent once, whatever answers it, because a create sent again
+   * after a 5xx or a timeout stores a second record (an order, a payment, a
+   * booking). Set it only when the server honours `Idempotency-Key`: every
+   * attempt of one write then carries the same key.
+   */
+  readonly retryNonIdempotent?: boolean
+}
+
+/** The methods a request may be sent again for without changing what it does (RFC 9110 §9.2.2). */
+const IDEMPOTENT_METHODS: ReadonlySet<string> = new Set(['GET', 'HEAD', 'PUT', 'DELETE', 'OPTIONS'])
+
+/** One key for every attempt of one write. */
+function idempotencyKey(): string {
+  const c = (globalThis as { crypto?: { randomUUID?: () => string } }).crypto
+  return c?.randomUUID ? c.randomUUID() : `${Date.now().toString(16)}-${Math.random().toString(16).slice(2)}-${Math.random().toString(16).slice(2)}`
 }
 
 /**
@@ -192,6 +209,17 @@ export function retryAfterMs(header: string | null | undefined, now: number = Da
   return Number.isNaN(at) ? 0 : Math.min(Math.max(at - now, 0), RETRY_AFTER_CAP_MS)
 }
 
+/**
+ * A record id as ONE path segment: encoded once, and refused (null) when it
+ * is empty, `.` or `..`. Written as it came, an id from a row (`../admin`, `a/b`)
+ * changed the path a read, an update or a delete went to.
+ */
+export function idSegment(id: unknown): string | null {
+  const text = typeof id === 'string' || typeof id === 'number' ? String(id) : ''
+  if (text.trim() === '' || text === '.' || text === '..') return null
+  return encodeURIComponent(text)
+}
+
 // ============================================================
 // HTTP ENTITY CONNECTOR
 // ============================================================
@@ -221,8 +249,9 @@ export class HttpEntityConnector implements EntityConnector {
   }
 
   async read(entityType: EntityTypeId, instanceId: EntityInstanceId): Promise<ConnectorResult> {
-    const url = `${this.buildUrl(entityType)}/${instanceId}`
-    return this.request('GET', url)
+    const seg = idSegment(instanceId)
+    if (seg === null) return { success: false, error: `"${String(instanceId)}" is not a record id` }
+    return this.request('GET', `${this.buildUrl(entityType)}/${seg}`)
   }
 
   async update(
@@ -230,13 +259,15 @@ export class HttpEntityConnector implements EntityConnector {
     instanceId: EntityInstanceId,
     data: Record<string, unknown>
   ): Promise<ConnectorResult> {
-    const url = `${this.buildUrl(entityType)}/${instanceId}`
-    return this.request('PATCH', url, data)
+    const seg = idSegment(instanceId)
+    if (seg === null) return { success: false, error: `"${String(instanceId)}" is not a record id` }
+    return this.request('PATCH', `${this.buildUrl(entityType)}/${seg}`, data)
   }
 
   async delete(entityType: EntityTypeId, instanceId: EntityInstanceId): Promise<ConnectorResult> {
-    const url = `${this.buildUrl(entityType)}/${instanceId}`
-    return this.request('DELETE', url)
+    const seg = idSegment(instanceId)
+    if (seg === null) return { success: false, error: `"${String(instanceId)}" is not a record id` }
+    return this.request('DELETE', `${this.buildUrl(entityType)}/${seg}`)
   }
 
   async query(entityType: EntityTypeId, query: EntityQuery): Promise<ConnectorQueryResult> {
@@ -475,7 +506,14 @@ export class HttpEntityConnector implements EntityConnector {
     expected: string,
     extraHeaders?: Readonly<Record<string, string>>
   ): Promise<{ readonly success: true; readonly data: T } | Extract<ConnectorResult, { success: false }>> {
-    const retryConfig = this.config.retry ?? DEFAULT_RETRY
+    const configured = this.config.retry ?? DEFAULT_RETRY
+    // A POST or a PATCH is sent once unless the connection says its server
+    // honours an idempotency key; then all its attempts carry one key.
+    const idempotent = IDEMPOTENT_METHODS.has(method.toUpperCase())
+    const keyed = !idempotent && configured.retryNonIdempotent === true
+    const retryConfig = idempotent || keyed ? configured : { ...configured, maxRetries: 0 }
+    const writeKey = keyed ? { 'Idempotency-Key': idempotencyKey() } : undefined
+    const sentHeaders = writeKey || extraHeaders ? { ...writeKey, ...extraHeaders } : undefined
     let lastError = ''
 
     for (let attempt = 0; attempt <= retryConfig.maxRetries; attempt++) {
@@ -487,7 +525,7 @@ export class HttpEntityConnector implements EntityConnector {
         if (gate > 0) await this.sleep(gate)
         const response = await fetch(url, {
           method,
-          headers: extraHeaders ? { ...(await this.buildHeaders()), ...extraHeaders } : await this.buildHeaders(),
+          headers: sentHeaders ? { ...(await this.buildHeaders()), ...sentHeaders } : await this.buildHeaders(),
           body: body ? JSON.stringify(body) : null,
           signal: controller.signal,
           ...(this.config.credentials ? { credentials: this.config.credentials } : {}),

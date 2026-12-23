@@ -259,7 +259,12 @@ const SHAPE_CSS =
   '@media (max-width: 639.98px) { [data-pw-shape="side-rail"] { display: none !important; } }' +
   '@media (min-width: 640px) { [data-pw-shape="bottom-bar"] { display: none !important; } }'
 
-const XS_MAX_TARGETS = 5
+/**
+ * How many targets share the phone bar evenly: six fit a 360px phone at 60px
+ * each (above the 44px touch target). A sixth was drawn at a 72px step in a
+ * scrolling bar and cut off at the screen edge; more than six still scroll.
+ */
+const XS_MAX_TARGETS = 6
 const BAR_HEIGHT = 60
 
 function AppRailAsBottomBar({
@@ -286,7 +291,11 @@ function AppRailAsBottomBar({
   inert: boolean
   block: { id: string; style?: React.CSSProperties }
 }): React.ReactElement {
-  const { items: shown, accountLabel } = placeAccountInBar(items, account, XS_MAX_TARGETS)
+  // MORE THAN THE BAR HOLDS: every item stays, and the bar scrolls sideways.
+  // A sixth item (a fifth beside the account) was dropped on a phone without
+  // a word, and its page could not be reached there.
+  const overflow = (items?.length ?? 0) + (account ? 1 : 0) > XS_MAX_TARGETS
+  const { items: shown, accountLabel } = placeAccountInBar(items, account, overflow ? Number.MAX_SAFE_INTEGER : XS_MAX_TARGETS)
   // Both shapes are always in the markup (the first frame is drawn without a
   // viewport); the bar's height is published only while its wrapper is shown.
   const wrapRef = React.useRef<HTMLDivElement>(null)
@@ -299,6 +308,7 @@ function AppRailAsBottomBar({
     // The least: labels that need more lines (200% text) make the bar taller.
     minHeight: BAR_HEIGHT,
     boxSizing: 'border-box',
+    ...(overflow ? { justifyContent: 'flex-start', overflowX: 'auto' as const, overflowY: 'hidden' as const, scrollbarWidth: 'thin' as const } : {}),
     backgroundColor: 'var(--pw-color-card, #ffffff)',
     borderTop: '1px solid var(--pw-color-border, #e4e4e7)',
     position: 'fixed',
@@ -309,13 +319,13 @@ function AppRailAsBottomBar({
   }
   const itemStyle = (state: 'page' | 'section' | null): React.CSSProperties => ({
     ...BAR_SLOT_FIT,
-    flex: '1 1 0',
+    flex: overflow ? '0 0 auto' : '1 1 0',
     display: 'flex',
     flexDirection: 'column',
     alignItems: 'center',
     justifyContent: 'center',
     gap: 2,
-    minWidth: 0,
+    minWidth: overflow ? 72 : 0,
     padding: '6px 2px',
     textDecoration: 'none',
     fontSize: 'var(--pw-font-size-xs, 12px)',
@@ -370,7 +380,7 @@ function AppRailAsBottomBar({
             inert={inert}
             presentation="sheet"
             foldedLabel={accountLabel}
-            wrapperStyle={{ flex: '1 1 0', minWidth: 0, display: 'flex' }}
+            wrapperStyle={{ flex: overflow ? '0 0 auto' : '1 1 0', minWidth: overflow ? 72 : 0, display: 'flex' }}
             renderTrigger={({ ref, ...trigger }, state) => {
               const active = state.signedIn && sameRoute(state.account.profileHref, activeHref)
               return (
@@ -461,7 +471,7 @@ export const AppRailBlock: BlockComponent = ({ props, block, context }) => {
         inert={inert}
         block={block}
       />
-        <div id={block.id} data-block-id={block.id} data-block-type="app-rail" data-pw-shape="side-rail" style={outerStyle}>
+        <div id={block.id} data-block-id={block.id} data-block-type="app-rail" data-pw-print="hide" data-pw-shape="side-rail" style={outerStyle}>
           <style>{PRESS_CSS + RAIL_LABEL_CSS}</style>
           <nav
             aria-label={ariaLabel}

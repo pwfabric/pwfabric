@@ -21,14 +21,15 @@
 
 import * as React from 'react'
 import { SurfaceRenderer } from './renderer.js'
-import { executeSurfaceAction } from './action-executor.js'
+import { executeSurfaceAction, runActionsInOrder, runBrowserAction } from './action-executor.js'
 import { capabilityAction, hasCapability } from '../capability-modules.js'
 import { isNamespacedEvent, warnLegacyEvent } from './event-names.js'
-import { literalPropsOf, resolveBlockExpressions, rowScopeOf, type RowScope } from './resolve-expressions.js'
+import { booleanPropsOf, boundFromOf, literalPropsOf, resolveBlockExpressions, rowScopeOf, stateSeedsOf, type RowScope } from './resolve-expressions.js'
 import { useDynamicBlocks } from './dynamic-artifact-context.js'
 import { readableUrl, urlSchemeOf, type LinkHref } from './links.js'
 import { endpointMissingPathValue, resolveEndpoint, withAggregateFilter } from './endpoint.js'
 import { queryAsksForNothing, resolveQueryState } from './query-state.js'
+import { oneRecordQuery, readsOneRecord, recordIdOf } from './record-id.js'
 import { sourceCycle, sourceDeps, warnSourceCycle } from './source-deps.js'
 import { dataSourceCacheKey, type SurfaceDataCache } from './data-cache.js'
 import { DataCapabilityProvider, useDataService } from '../data/DataCapabilityProvider.js'
@@ -57,6 +58,9 @@ import { entityKeyFor } from '../entity/entity-key.js'
 import { isFileDownloader, safeFileName, saveBlob } from '../connectors/file-download.js'
 import { aggregateThrough } from '../entity/aggregate.js'
 import { SurfaceDataContext, SurfaceLinkHrefContext } from './surface-data-context.js'
+import { clockHelpers } from '../binding/expression.js'
+import { sameValue } from './same-value.js'
+import { isWhenTrueEvent, normalizeEventName, whenTrueActionAllowed } from '@pwfabric/contracts'
 import { createSourceWriter } from './source-writer.js'
 import { resolveAfterWrite, resolveValueIn } from './resolve-expressions.js'
 import { writeFailureDetail, writeFailureFields, writeFailureReason } from '../forms/form-write-target.js'
@@ -74,6 +78,7 @@ import { useNotFoundReport, useUrlStateSync, withRecordFrameHeld } from './addre
 import { stateValueAfter, useSessionStateSync, type SurfaceSessionState } from './session-state.js'
 import { useAppMessages } from './app-messages.js'
 import { messageHelpers, messageOf, readsMessages } from './messages.js'
+import { recordIdText, writePathProblem } from '../data/manager.js'
 
 // ============================================================
 // extract dataSources + initialState from persistence config
@@ -102,8 +107,14 @@ function extractPersistenceSeeds(surface: {
         behaviors?: readonly RuntimeBehavior[]
         urlState?: readonly string[]
         sessionState?: readonly string[]
+        visitorState?: readonly string[]
       }
     | undefined
+  // The keys whose value came from the visitor (the address, the session):
+  // their text is a value, never an expression (see derivedSeedsOf).
+  if (cfg?.initialState && Array.isArray(cfg.visitorState)) {
+    VISITOR_KEYS.set(cfg.initialState, new Set(cfg.visitorState.filter((k): k is string => typeof k === 'string')))
+  }
   return {
     dataSources: cfg?.dataSources,
     initialState: cfg?.initialState,
@@ -124,11 +135,18 @@ function extractPersistenceSeeds(surface: {
  */
 function derivedSeedsOf(initialState: Readonly<Record<string, unknown>> | undefined): Readonly<Record<string, unknown>> {
   const out: Record<string, unknown> = {}
+  // A value the visitor brought (an address `?q={{me.email}}`, a stored
+  // session) is text: evaluated, it was second-order expression injection.
+  const visitor = initialState ? VISITOR_KEYS.get(initialState) : undefined
   for (const [key, value] of Object.entries(initialState ?? {})) {
+    if (visitor?.has(key)) continue
     if (carriesExpression(value)) out[key] = value
   }
   return out
 }
+
+/** Per `initialState` object (as the persistence config carries it), the keys a runner seeded from the visitor (`visitorState`). */
+const VISITOR_KEYS = new WeakMap<object, ReadonlySet<string>>()
 
 function carriesExpression(value: unknown): boolean {
   if (typeof value === 'string') return /\{\{.+?\}\}/.test(value)
@@ -263,20 +281,13 @@ function eventValues(event: SurfaceEvent): Readonly<Record<string, unknown>> | u
 }
 
 /**
- * Does any block read the visitor's identity (`{{me.*}}`, `{{__auth.*}}`)?
- * Such a page needs the data-bound path even with no source: the passthrough
- * resolves no expression, and the greeting would read "Welcome, {{me.name}}".
+ * Does any block carry an expression at all? Only the data-bound path
+ * resolves one: a page with no capability drew `Today {{today()}}` as written.
+ * (Reading the identity or the app's words were two cases of it.)
  */
-const READS_AUTH = /\{\{[^}]*\b(?:me|__auth)\b/
-function blockTreeReadsAuth(blocks: readonly Block[] | undefined): boolean {
+function blockTreeHasExpression(blocks: readonly Block[] | undefined): boolean {
   if (!blocks || blocks.length === 0) return false
-  return READS_AUTH.test(JSON.stringify(blocks))
-}
-
-/** Does any block read the app's words (`{{t('…')}}`, expressions §6)? Only the data-bound path resolves them. */
-function blockTreeReadsMessages(blocks: readonly Block[] | undefined): boolean {
-  if (!blocks || blocks.length === 0) return false
-  return readsMessages(JSON.stringify(blocks))
+  return /\{\{/.test(JSON.stringify(blocks))
 }
 
 function blockTreeHasAction(blocks: readonly Block[] | undefined): boolean {
@@ -338,14 +349,35 @@ export function surfaceNeedsDataBinding(surface: {
     hasEntityFormBindings(surface) ||
     blockTreeHasAction(surface.blocks) ||
     blockTreeHasCondition(surface.blocks) ||
-    blockTreeReadsAuth(surface.blocks) ||
-    blockTreeReadsMessages(surface.blocks)
+    blockTreeHasExpression(surface.blocks)
   )
 }
 
 // ============================================================
 // TYPES
 // ============================================================
+
+/**
+ * Who the visitor is, as a key: their id (`me.id`, else `me.sub`), `''` signed
+ * out. Rows a poll keeps after a failure belong to the person they were read
+ * as; another person, or nobody, never sees them.
+ */
+function whoOf(me: unknown): string {
+  if (me === null || me === undefined || typeof me !== 'object') return ''
+  const m = me as Record<string, unknown>
+  const id = m['id'] ?? m['sub'] ?? m['email']
+  return id === undefined || id === null ? JSON.stringify(m) : String(id)
+}
+
+/**
+ * A failure that may pass on its own: the network or a timeout, a 408, a 429,
+ * a 5xx. Only then does a poll keep the rows it had. A 401, a 403, a 404, a
+ * 410 (access revoked, the record gone) and anything else clear them: kept,
+ * they showed what the visitor may no longer see.
+ */
+function isTransientFailure(code: SourceFailureCode): boolean {
+  return code === 'network' || code === 408 || code === 429 || (typeof code === 'number' && code >= 500)
+}
 
 interface SourceData {
   readonly data: unknown
@@ -360,6 +392,8 @@ interface SourceData {
   readonly meta?: Readonly<Record<string, unknown>> | null
   /** How many rows matched and whether more exist past the ones bound (data-protocol §3.1). */
   readonly page?: DataPageInfo | null
+  /** Who was signed in when these rows were answered (see whoOf): rows are never kept across a change of person. */
+  readonly who?: string
   /** Not fetched: a required path value of the endpoint is empty. */
   readonly idle?: boolean
   /** The resolved request `data` answered (see requestKeyOf). */
@@ -584,6 +618,9 @@ function isIdleSource(source: SurfaceDataSourceDefinition, state: Readonly<Recor
   if (source.kind === 'rest' && Boolean(source.endpoint) && endpointMissingPathValue(source.endpoint as string, state)) {
     return true
   }
+  // One record by id: idle when the id resolves to none (record-id.ts); its
+  // `query` and `aggregate`, list members, are not read.
+  if (readsOneRecord(source)) return recordIdOf(source, state, me, scope?.data) === null
   // A number over the rows another source showed: over none of them, there is nothing to ask.
   if (scope && source.aggregate) return queryAsksForNothing(source.aggregate, state, false, me, scope.data)
   return (
@@ -635,10 +672,12 @@ function requestKeyOf(
   switch (source.kind) {
     case 'rest': {
       if (!source.endpoint) return def
+      if (readsOneRecord(source)) return `${def}|${restEndpointOf(source, state, me, scope?.data)}|#${recordIdOf(source, state, me, scope?.data)}`
       const query = source.query ? safeJson(resolveQueryState(source.query, state, me, scope?.data)) : ''
       return `${def}|${restEndpointOf(source, state, me, scope?.data)}|${query}`
     }
     case 'entity': {
+      if (readsOneRecord(source)) return `${def}|#${recordIdOf(source, state, me, scope?.data)}`
       const query = source.query ? safeJson(resolveQueryState(source.query, state, me, scope?.data)) : ''
       // The resolved aggregate too: a counter whose filter reads
       // `{{state.status}}` must ask again when the status changes.
@@ -800,6 +839,7 @@ function useSurfaceData(
   //
   // `useState` for `lastAppliedInitialState` is declared above; the if-body
   // lives here (after `sourceData`) so `setSourceData` is in scope.
+  const pendingSeedRef = React.useRef<{ prevIS: Record<string, unknown>; entries: Array<[string, unknown]> } | null>(null)
   if (lastAppliedInitialState !== initialState) {
     setLastAppliedInitialState(initialState)
     const prevIS = lastAppliedInitialState ?? {}
@@ -810,6 +850,15 @@ function useSurfaceData(
     for (const [k, v] of Object.entries(nextIS)) {
       if (!iseDerivedKeys.has(k) && prevIS[k] !== v) isChangedEntries.push([k, v])
     }
+    applySeed(prevIS, isChangedEntries)
+    // A render-phase update can be dropped: a page whose `page:open` ran a
+    // capability action (its state writes queued in another lane) committed
+    // the render WITHOUT the seed, while the seed was marked applied — the
+    // record stayed idle and the page went not-found for a valid address.
+    // The same seed is applied again after the commit (a no-op if it took).
+    pendingSeedRef.current = { prevIS, entries: isChangedEntries }
+  }
+  function applySeed(prevIS: Record<string, unknown>, isChangedEntries: Array<[string, unknown]>): void {
     // Apply state changes — only where the user has not already overridden.
     setSurfaceState((current) => {
       const updates: Record<string, unknown> = {}
@@ -856,6 +905,12 @@ function useSurfaceData(
       })
     }
   }
+  React.useLayoutEffect(() => {
+    const pending = pendingSeedRef.current
+    if (!pending) return
+    pendingSeedRef.current = null
+    applySeed(pending.prevIS, pending.entries)
+  })
   // Track whether initial fetch is complete. A page whose every fetched
   // source came out of the cache counts as loaded: the gate has nothing to
   // wait for that the visitor has not already seen.
@@ -922,7 +977,7 @@ function useSurfaceData(
   )
 
   // ---- Fetch a single source ----
-  const fetchSource = React.useCallback(
+  const fetchListed = React.useCallback(
     async (
       source: SurfaceDataSourceDefinition,
       state: Record<string, unknown>,
@@ -1087,9 +1142,12 @@ function useSurfaceData(
 
       // Everything else goes through the DataService, registered for THIS state.
       registerSource(source, state)
+      // One record by id: `GET <endpoint>/<id>`, the id encoded by the data service, once.
+      const one = recordIdOf(source, state, meRef.current, scopeOfRef.current(source)?.data)
       const result = await dataService.fetchData(source.id, {
         signal,
         ...(source.headers ? { headers: source.headers } : {}),
+        ...(typeof one === 'string' ? { recordId: one } : {}),
       })
       if (result.success) {
         return {
@@ -1119,9 +1177,39 @@ function useSurfaceData(
     [dataService, registerSource]
   )
 
+  /**
+   * A source fetched: a list, an aggregate — or ONE RECORD (`recordId`). An
+   * entity source that reads one record asks its facade or connector for the
+   * row with that id and binds the row itself; finding none is the not-found
+   * state (404), as the record endpoint answers. With nothing connected it
+   * draws the fallback row of that id, or none.
+   */
+  const fetchSource = React.useCallback(
+    async (source: SurfaceDataSourceDefinition, state: Record<string, unknown>, signal: AbortSignal): Promise<FetchOutcome> => {
+      if (source.kind !== 'entity' || !readsOneRecord(source)) return fetchListed(source, state, signal)
+      const id = recordIdOf(source, state, meRef.current, scopeOfRef.current(source)?.data)
+      // Idle is decided before a fetch; asked anyway, it finds nothing.
+      if (typeof id !== 'string') return { kind: 'ok', data: null, status: null, meta: null }
+      const { recordId: _r, aggregate: _a, ...rest } = source
+      const outcome = await fetchListed({ ...rest, query: oneRecordQuery(id) }, state, signal)
+      const first = (rows: unknown): unknown => (Array.isArray(rows) ? (rows[0] ?? null) : rows)
+      if (outcome.kind === 'error') {
+        return outcome.fallback ? { ...outcome, fallback: { data: first(outcome.fallback.data) } } : outcome
+      }
+      const record = first(outcome.data)
+      if (record === null || record === undefined) {
+        return { kind: 'error', message: `No ${source.entityType} record "${id}"`, code: 404, status: 404 }
+      }
+      return { kind: 'ok', data: record, status: outcome.status, meta: null }
+    },
+    [fetchListed]
+  )
+
   // ---- Fetch a set of sources for the current state ----
   const fetchSources = React.useCallback(
-    async (sources: readonly SurfaceDataSourceDefinition[]) => {
+    // `poll`: asked again by its own `refreshInterval` — a failure keeps the
+    // rows of the same request (A POLL THAT FAILS KEEPS ITS ROWS, below).
+    async (sources: readonly SurfaceDataSourceDefinition[], poll = false) => {
       const state = stateRef.current
       const settled: { source: SurfaceDataSourceDefinition; data: SourceData }[] = []
       const writeOnlySettled: SurfaceDataSourceDefinition[] = []
@@ -1191,6 +1279,7 @@ function useSurfaceData(
             meta: p?.meta ?? null,
             page: p?.page ?? null,
             ...(p?.key !== undefined ? { key: p.key } : {}),
+            ...(p?.who !== undefined ? { who: p.who } : {}),
           }
         }
         return next
@@ -1217,33 +1306,61 @@ function useSurfaceData(
           if (controller.signal.aborted) return
           controllersRef.current.delete(source.id)
           setSourceData((prev) => {
+            const before = prev[source.id]
+            // AN ANSWER EQUAL BY VALUE to what is bound keeps the bound object
+            // (a `refreshInterval` poll answers new objects with the same rows):
+            // a block given it is not updated, or mounted again, for nothing —
+            // and when nothing at all changed the page is not drawn again.
+            const same = outcome.kind === 'ok' && before !== undefined && before.key === key && before.error === null && sameValue(before.data, outcome.data)
+            if (same && outcome.kind === 'ok' && !before.loading && before.who === whoOf(meRef.current) && before.status === outcome.status && sameValue(before.meta, outcome.meta) && sameValue(before.page ?? null, outcome.page ?? null)) return prev
             const next = { ...prev }
             if (outcome.kind === 'ok') {
               next[source.id] = {
-                data: outcome.data,
+                data: same ? before!.data : outcome.data,
                 loading: false,
                 error: null,
                 status: outcome.status,
                 meta: outcome.meta,
                 page: outcome.page ?? null,
                 key,
+                who: whoOf(meRef.current),
               }
             } else {
               // A REAL FAILURE BINDS NO ROWS (source-failure) — none of
               // another request's, and none of this one's from before either:
-              // a refresh or a poll that fails, or rows seeded from the data
-              // cache, left yesterday's record on screen next to
-              // `__errorCodes.<id>`, and the page drew a session under a 500.
-              // Only "unconnected" binds rows: its `fallback`, cut by the query.
-              next[source.id] = {
-                data: outcome.fallback ? outcome.fallback.data : null,
-                loading: false,
-                error: outcome.message,
-                errorCode: outcome.code,
-                status: outcome.status,
-                meta: null,
-                key,
-              }
+              // a refresh that fails, or rows seeded from the data cache, left
+              // yesterday's record on screen next to `__errorCodes.<id>`, and
+              // the page drew a session under a 500. Only "unconnected" binds
+              // rows: its `fallback`, cut by the query.
+              //
+              // A POLL THAT FAILS FOR A WHILE KEEPS ITS ROWS: a source asked
+              // again by its own `refreshInterval` keeps the rows its same
+              // request last answered, and binds the failure beside them. A chat's
+              // messages vanished on one failed poll and came back on the
+              // next good one.
+              const p = prev[source.id]
+              // Only a failure that may pass on its own (network, timeout, 408,
+              // 429, 5xx), and only for the person the rows were read as: a 401,
+              // 403, 404 or 410, or another person signed in, clears them.
+              const keep =
+                poll &&
+                isTransientFailure(outcome.code) &&
+                p !== undefined &&
+                p.key === key &&
+                p.who === whoOf(meRef.current) &&
+                p.data !== null &&
+                p.data !== undefined
+              next[source.id] = keep
+                ? { ...p, loading: false, error: outcome.message, errorCode: outcome.code, status: outcome.status }
+                : {
+                    data: outcome.fallback ? outcome.fallback.data : null,
+                    loading: false,
+                    error: outcome.message,
+                    errorCode: outcome.code,
+                    status: outcome.status,
+                    meta: null,
+                    key,
+                  }
             }
             return next
           })
@@ -1276,10 +1393,10 @@ function useSurfaceData(
 
   // ---- Refresh a single source ----
   const refreshSource = React.useCallback(
-    async (sourceId: string) => {
+    async (sourceId: string, poll = false) => {
       const source = sourcesRef.current?.find((s) => s.id === sourceId)
       if (!source) return
-      await fetchSources([source])
+      await fetchSources([source], poll)
     },
     [fetchSources]
   )
@@ -1335,7 +1452,7 @@ function useSurfaceData(
     for (const source of dataSources) {
       if (source.refreshInterval && source.refreshInterval > 0) {
         const interval = setInterval(() => {
-          void refreshSource(source.id)
+          void refreshSource(source.id, true)
         }, source.refreshInterval)
         intervals.push(interval)
       }
@@ -1425,8 +1542,10 @@ function useSurfaceData(
     const aggregateIds = new Set(
       (dataSources ?? []).filter((s) => (s.kind === 'entity' || s.kind === 'rest') && s.aggregate !== undefined).map((s) => s.id)
     )
+    // ONE RECORD (`recordId`) binds the record object: `{{booking.name}}`.
+    const oneRecordIds = new Set((dataSources ?? []).filter(readsOneRecord).map((s) => s.id))
     for (const [key, value] of Object.entries(sourceData)) {
-      const listy = LIST_KINDS.has(kindById.get(key) ?? '') && !aggregateIds.has(key)
+      const listy = LIST_KINDS.has(kindById.get(key) ?? '') && !aggregateIds.has(key) && !oneRecordIds.has(key)
       ctx[key] =
         listy && value.data != null && !Array.isArray(value.data) ? [value.data] : value.data
     }
@@ -1511,7 +1630,8 @@ function useSurfaceData(
  * Normalize case without translating obsolete dotted triggers.
  */
 export function canonicalizeEventType(raw: string): string {
-  return raw.trim().toLowerCase()
+  // The one rule the validator reads events by too (contracts normalizeEventName).
+  return normalizeEventName(raw)
 }
 
 // ============================================================
@@ -1550,6 +1670,9 @@ export function isSurfaceAction(value: unknown): value is SurfaceAction {
     obj.type === 'hideBlock' ||
     obj.type === 'navigate' ||
     obj.type === 'download' ||
+    obj.type === 'print' ||
+    obj.type === 'copy' ||
+    obj.type === 'share' ||
     obj.type === 'write' ||
     obj.type === 'capability' ||
     isAuthAction(value)
@@ -1798,7 +1921,12 @@ function DataBoundInner({
 
   // The app's words, read by `{{t('…')}}` (expressions §6), in the locale drawn.
   const appWords = useAppMessages()
-  const wordHelpers = React.useMemo(() => messageHelpers(appWords, locale), [appWords, locale])
+  const clock = (rendererProps as { clock?: unknown }).clock
+  const fixedClock = typeof clock === 'number' && Number.isFinite(clock) ? clock : undefined
+  const wordHelpers = React.useMemo(
+    () => ({ ...messageHelpers(appWords, locale), ...(fixedClock !== undefined ? clockHelpers(fixedClock) : {}) }),
+    [appWords, locale, fixedClock]
+  )
   // How an action is resolved on this page, read when a write has finished.
   const resolveOptionsRef = React.useRef<Parameters<typeof resolveAfterWrite>[2]>({})
   resolveOptionsRef.current = { ...(linkHref ? { linkHref } : {}), ...(locale ? { locale } : {}), helpers: wordHelpers }
@@ -1833,6 +1961,31 @@ function DataBoundInner({
     () => createSourceWriter({ dataSources, entityFacade, dataService, engines: connections?.engines }),
     [dataSources, entityFacade, dataService, connections]
   )
+  const readsOneRecordSource = React.useCallback(
+    (sourceId: string): boolean => {
+      const source = dataSources?.find((x) => x.id === sourceId)
+      return Boolean(source && readsOneRecord(source))
+    },
+    [dataSources]
+  )
+  /** The id of the record a one-record source (`recordId`) holds now, or undefined. */
+  const heldRecordId = React.useCallback(
+    (sourceId: string): string | undefined => {
+      const source = dataSources?.find((s) => s.id === sourceId)
+      if (!source || !readsOneRecord(source)) return undefined
+      // Only a record that has settled AND is the one the source asks for now:
+      // while it loads, or after the address moved on, the record held is not
+      // the one on screen, and a write to it would hit another record.
+      const data = expressionDataRef.current
+      if ((data['__loading'] as Record<string, unknown> | undefined)?.[sourceId] === true) return undefined
+      const held = data[sourceId] as { id?: unknown } | null | undefined
+      const id = held && typeof held === 'object' ? held.id : undefined
+      if (typeof id !== 'string' && typeof id !== 'number') return undefined
+      const asked = recordIdOf(source, (data['state'] as Record<string, unknown> | undefined) ?? {}, data['me'], data)
+      return asked !== null && asked !== undefined && asked === String(id) ? String(id) : undefined
+    },
+    [dataSources]
+  )
 
   /**
    * THE WRITE ACTION: one record created, updated or deleted, the page state
@@ -1850,53 +2003,100 @@ function DataBoundInner({
   const runWrite = React.useCallback(
     async (action: WriteAction): Promise<BlockActionOutcome> => {
       const sk = action.statusKeys
-      if (sk?.loading) setStateValue(sk.loading, true)
-      if (sk?.progress) setStateValue(sk.progress, 0)
-      if (sk?.success) setStateValue(sk.success, false)
-      if (sk?.error) setStateValue(sk.error, false)
-      if (sk?.reason) setStateValue(sk.reason, '')
-      if (sk?.fields) setStateValue(sk.fields, [])
-      if (sk?.detail) setStateValue(sk.detail, '')
-      const id = action.id === undefined || action.id === null || action.id === '' ? undefined : String(action.id)
-      const result = await writeRecord(action.sourceId, {
+      // The state keys this write sets, as set: onSuccess / onError read them
+      // so (data-protocol: run "once its statusKeys are set"), though the
+      // page's state has not taken them yet.
+      const statusSet: Record<string, unknown> = {}
+      const put = (key: string, value: unknown): void => {
+        statusSet[key] = value
+        setStateValue(key, value)
+      }
+      const afterWrite = (extra: Record<string, unknown>): Record<string, unknown> => {
+        const data = expressionDataRef.current
+        return { ...data, state: { ...((data['state'] as Record<string, unknown> | undefined) ?? {}), ...statusSet }, ...extra }
+      }
+      if (sk?.loading) put(sk.loading, true)
+      if (sk?.progress) put(sk.progress, 0)
+      if (sk?.success) put(sk.success, false)
+      if (sk?.error) put(sk.error, false)
+      if (sk?.reason) put(sk.reason, '')
+      if (sk?.fields) put(sk.fields, [])
+      if (sk?.detail) put(sk.detail, '')
+      // A declared id is used only as the request will use it (recordIdText):
+      // one that is blank, `.`, `..` or unresolved is no id, and is refused below.
+      const named = recordIdText(action.id) ?? undefined
+      // A write that OMITS `id`, to a source that reads ONE (`recordId`): the
+      // record it holds, when it is the one the source asks for now (data-
+      // protocol §1.3). A declared id that resolved to nothing is refused:
+      // falling back to the held record could write to another one.
+      const declaresId = Object.prototype.hasOwnProperty.call(action, 'id')
+      const held = !declaresId && action.op !== 'create' ? heldRecordId(action.sourceId) : undefined
+      const id = named ?? held
+      // A declared `path` that resolved to nothing is refused too: the write
+      // would go to the source's default target instead.
+      const declaresPath = Object.prototype.hasOwnProperty.call(action, 'path')
+      const pathProblem = declaresPath ? writePathProblem(action.path) : undefined
+      const refusal = pathProblem
+        ? `the address (path) of this write cannot be used: ${pathProblem}; nothing was written`
+        : action.op === 'create' || id !== undefined
+          ? undefined
+          : declaresId
+            ? 'the record id of this write resolved to nothing; nothing was written'
+            : readsOneRecordSource(action.sourceId)
+              ? 'the record this write would change is not settled (still loading, or the address moved on); nothing was written'
+              : undefined
+      const result = refusal
+        ? ({ success: false, error: { type: 'unknown', message: refusal } } as Awaited<ReturnType<typeof writeRecord>>)
+        : await writeRecord(action.sourceId, {
         op: action.op,
         ...(id !== undefined ? { id } : {}),
         ...(action.values ? { values: action.values } : {}),
         ...(action.method ? { method: action.method } : {}),
-        ...(action.path ? { path: String(action.path) } : {}),
-        ...(sk?.progress ? { onProgress: (fraction: number) => setStateValue(sk.progress as string, Math.round(fraction * 100)) } : {}),
+        // Forwarded on the same condition the gate above checks: a path the action declares.
+        ...(declaresPath ? { path: String(action.path) } : {}),
+        ...(sk?.progress ? { onProgress: (fraction: number) => put(sk.progress as string, Math.round(fraction * 100)) } : {}),
       })
-      if (sk?.loading) setStateValue(sk.loading, false)
-      if (sk?.progress && !result.success) setStateValue(sk.progress, 0)
+      if (sk?.loading) put(sk.loading, false)
+      if (sk?.progress && !result.success) put(sk.progress, 0)
       if (result.success) {
-        if (sk?.success) setStateValue(sk.success, true)
+        if (sk?.success) put(sk.success, true)
         await fetchAllSources()
         // `result` is the record the write returned, with its id. What the
         // click already read stays as it was read (resolveAfterWrite).
         const written = { ...(result.data ?? {}), id: result.id }
         const onSuccess = resolveAfterWrite(
           (action.onSuccess ?? []).filter((next) => next.type !== 'write' && !isAuthAction(next)),
-          { ...expressionDataRef.current, result: written },
+          afterWrite({ result: written }),
           resolveOptionsRef.current
         )
         for (const next of onSuccess) dispatchRef.current?.(next)
         return { ok: true, record: written }
       }
-      if (sk?.error) setStateValue(sk.error, true)
-      if (sk?.reason) setStateValue(sk.reason, writeFailureReason(result.error))
-      if (sk?.fields) setStateValue(sk.fields, writeFailureFields(result.error))
+      if (sk?.error) put(sk.error, true)
+      if (sk?.reason) put(sk.reason, writeFailureReason(result.error))
+      if (sk?.fields) put(sk.fields, writeFailureFields(result.error))
       const detail = writeFailureDetail(result.error)
-      if (sk?.detail) setStateValue(sk.detail, detail)
+      if (sk?.detail) put(sk.detail, detail)
       console.warn(`[surface] write to "${action.sourceId}" failed: ${detail}`)
       // A write that fails must never be silent: tell the host page, which shows one notice with "retry" (the page's own status keys still drive any form).
       if (typeof window !== 'undefined' && typeof CustomEvent === 'function') {
         window.dispatchEvent(
-          new CustomEvent('pw-write-failed', { detail: { sourceId: action.sourceId, op: action.op, reason: writeFailureReason(result.error), detail, retry: () => void runWriteRef.current?.(action) } })
+          new CustomEvent('pw-write-failed', { detail: { sourceId: action.sourceId, op: action.op, reason: writeFailureReason(result.error), detail, ...(refusal && id === undefined ? {} : { retry: () => void runWriteRef.current?.(id !== undefined ? { ...action, id } : action) }) } })
         )
       }
+      // `onError`, the mirror of `onSuccess`: page actions run in order once
+      // the write has failed, after its status keys are written, and a string
+      // that reads `state` is read then (`{{state.reason}}` is this failure's).
+      // No `write` or `auth:*` among them.
+      const onError = resolveAfterWrite(
+        (action.onError ?? []).filter((n) => n.type !== 'write' && !isAuthAction(n)),
+        afterWrite({}),
+        resolveOptionsRef.current
+      )
+      for (const next of onError) dispatchRef.current?.(next)
       return { ok: false, reason: writeFailureReason(result.error), fields: writeFailureFields(result.error), detail }
     },
-    [writeRecord, setStateValue, fetchAllSources]
+    [writeRecord, setStateValue, fetchAllSources, heldRecordId, readsOneRecordSource]
   )
   runWriteRef.current = runWrite
 
@@ -1955,7 +2155,12 @@ function DataBoundInner({
         if (action.resultKey) setStateValue(action.resultKey, result)
         const onSuccess = resolveAfterWrite(
           (action.onSuccess ?? []).filter((next) => next.type !== 'write' && next.type !== 'capability' && !isAuthAction(next)),
-          { ...expressionDataRef.current, result },
+          {
+            ...expressionDataRef.current,
+            // Its resultKey is set: read as set, though the state has not taken it yet.
+            ...(action.resultKey ? { state: { ...((expressionDataRef.current['state'] as Record<string, unknown> | undefined) ?? {}), [action.resultKey]: result } } : {}),
+            result,
+          },
           resolveOptionsRef.current
         )
         for (const next of onSuccess) dispatchRef.current?.(next)
@@ -2011,16 +2216,42 @@ function DataBoundInner({
   // written; the descriptors the host handed the renderer carry them.
   const { blocks: descriptors } = useDynamicBlocks()
   const literalProps = React.useMemo(() => literalPropsOf(descriptors.values()), [descriptors])
+  const boundFrom = React.useMemo(() => boundFromOf(descriptors.values()), [descriptors])
+  const booleanProps = React.useMemo(() => booleanPropsOf(descriptors.values()), [descriptors])
+  const stateSeeds = React.useMemo(() => stateSeedsOf(descriptors.values()), [descriptors])
 
   // Resolve expressions in blocks
+  // THE TIME KEPT CURRENT (5.3): a page whose blocks read `now()` or
+  // `today()` resolves them again at every minute (and so at midnight), and
+  // only such a page. Not while it is drawn with a fixed clock (the first
+  // frame's, which the update after hydration replaces).
+  const readsClock = React.useMemo(() => /\b(?:now|today)\s*\(/.test(JSON.stringify(blocks ?? [])), [blocks])
+  const [minuteTick, setMinuteTick] = React.useState(0)
+  React.useEffect(() => {
+    if (!readsClock || fixedClock !== undefined || interactionMode === 'inert' || typeof window === 'undefined') return
+    let interval: ReturnType<typeof setInterval> | undefined
+    const first = setTimeout(() => {
+      setMinuteTick((t) => t + 1)
+      interval = setInterval(() => setMinuteTick((t) => t + 1), 60_000)
+    }, 60_000 - (Date.now() % 60_000) + 50)
+    return () => {
+      clearTimeout(first)
+      if (interval) clearInterval(interval)
+    }
+  }, [readsClock, fixedClock, interactionMode])
   const resolvedBlocks = React.useMemo(
     () =>
       resolveBlockExpressions(blocks as Block[], expressionData, wordHelpers, {
         literalProps,
+        boundFrom,
+        booleanProps,
+        stateSeeds,
         ...(linkHref ? { linkHref } : {}),
         ...(locale ? { locale } : {}),
       }),
-    [blocks, expressionData, linkHref, literalProps, locale, wordHelpers]
+    // minuteTick: the clock moved (readsClock)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [blocks, expressionData, linkHref, literalProps, boundFrom, booleanProps, stateSeeds, locale, wordHelpers, minuteTick]
   )
 
   // Shared action dispatcher. `values` are the fields of the form whose
@@ -2039,12 +2270,14 @@ function DataBoundInner({
           else console.warn('[surface] blocked unsafe navigate URL:', url)
         },
         runWrite, runDownload, runCapability,
+        runBrowser: (a) => runBrowserAction(a, setStateValue),
         performAuth: (authAction, formValues) => performAuthAction(auth, authAction, formValues),
       }, action, values)
     },
     [persistNow, setStateValue, addToStateList, removeFromStateList, refreshSource, fetchAllSources, onNavigateAction, runWrite, runDownload, runCapability, auth]
   )
   dispatchRef.current = dispatchAction
+
 
   /**
    * ONE ACTION, AWAITED (`ctx.perform`, 5.0.1): what a block's payload action
@@ -2082,10 +2315,14 @@ function DataBoundInner({
   // block's props do: `item` and `index` (rowScopeOf). Outside a repeat
   // neither is in scope.
   const resolveBehaviorAction = React.useCallback(
-    (action: SurfaceAction, row: RowScope | undefined): SurfaceAction =>
+    (action: SurfaceAction, row: RowScope | undefined, state?: Record<string, unknown>): SurfaceAction =>
       resolveValueIn(
         action,
-        row ? { ...expressionDataRef.current, item: row.item, index: row.index } : expressionDataRef.current,
+        {
+          ...expressionDataRef.current,
+          ...(state ? { state } : {}),
+          ...(row ? { item: row.item, index: row.index } : {}),
+        },
         {
           ...(linkHref ? { linkHref } : {}),
           ...(locale ? { locale } : {}),
@@ -2094,6 +2331,47 @@ function DataBoundInner({
       ) as SurfaceAction,
     [linkHref, locale, wordHelpers]
   )
+
+  // A CONDITION THAT TURNS TRUE (`event: "when:true"`, 5.3): its actions run
+  // once per change from false to true of its `when`, read against the page
+  // as it is drawn now. The first reading is the baseline: true when the page
+  // opens is no change. A live page only.
+  //
+  // CLOSED, AND NO CONFUSED DEPUTY. It runs only actions that change nothing
+  // outside the page (whenTrueActionAllowed: never a write, a capability,
+  // a download, an `auth:*` action or a navigate off the app — the validator
+  // refuses them too). The baseline is read only once the page has settled —
+  // not while data is held back, not under the first frame's clock, not while
+  // who is signed in is pending, not before the first load — and read again,
+  // firing nothing, when the page's seeds change (the address's seed after
+  // hydration) or another page is drawn.
+  const whenSeen = React.useRef(new Map<string, boolean>())
+  const whenSeeds = React.useRef<{ initialState: unknown; pageKey: unknown } | null>(null)
+  const holdData = (rendererProps as { holdData?: boolean }).holdData === true
+  const pageKeyNow = (rendererProps as { pageKey?: string }).pageKey
+  const settled = interactionMode !== 'inert' && !holdData && fixedClock === undefined && !(auth !== undefined && authState.pending === true) && initialLoaded
+  React.useEffect(() => {
+    if (!behaviors) return
+    const watched = behaviors.filter((b) => isWhenTrueEvent(b.event) && typeof b.when === 'string')
+    if (watched.length === 0) return
+    if (!settled) {
+      whenSeen.current.clear()
+      return
+    }
+    const seeds = whenSeeds.current
+    const reseeded = seeds !== null && (seeds.initialState !== initialState || seeds.pageKey !== pageKeyNow)
+    whenSeeds.current = { initialState, pageKey: pageKeyNow }
+    if (reseeded) whenSeen.current.clear()
+    for (const b of watched) {
+      const now = Boolean(resolveValueIn(b.when as string, expressionData, { ...(locale ? { locale } : {}), helpers: wordHelpers }))
+      const before = whenSeen.current.get(b.id)
+      whenSeen.current.set(b.id, now)
+      if (before === false && now) {
+        const allowed = b.actions.filter(whenTrueActionAllowed)
+        void runActionsInOrder(allowed.map((action) => resolveBehaviorAction(action, undefined)), (a) => dispatchRef.current?.(a))
+      }
+    }
+  }, [behaviors, expressionData, settled, initialState, pageKeyNow, locale, wordHelpers, resolveBehaviorAction])
 
   // Event interceptor
   const handleEvent = React.useCallback(
@@ -2107,17 +2385,32 @@ function DataBoundInner({
         const payload = event.payload as Record<string, unknown> | undefined
         const action = payload?.action
 
-        // One action, or a list run in order (like a block's `action` prop).
-        // A value that is no action, or a list holding one that is not, is
-        // said once in the console instead of vanishing.
-        // (A string is a form's submit address, not an action.)
+        // One action, or a list run in order (like a block's `action` prop):
+        // a write in it is awaited, and the list stops at the first write
+        // that fails (runActionsInOrder). A value that is no action, or a
+        // list holding one that is not, is said once in the console instead
+        // of vanishing. (A string is a form's submit address, not an action.)
+        // THE STATE A BEHAVIOUR SEES is the page's AFTER the event's own state
+        // writes (its `payload.action` setState / addToState / removeFromState):
+        // a behaviour on `table:sort` read the order from before the press.
+        let stateAfterEvent: Record<string, unknown> | undefined
+        if (typeof action === 'object' && action !== null) {
+          for (const a of blockActionsOf(action)) {
+            const t = (a as { type?: unknown }).type
+            const key = (a as { key?: unknown }).key
+            if ((t !== 'setState' && t !== 'addToState' && t !== 'removeFromState') || typeof key !== 'string') continue
+            stateAfterEvent ??= { ...((expressionDataRef.current['state'] as Record<string, unknown> | undefined) ?? {}) }
+            stateAfterEvent[key] = t === 'setState' ? (a as { value?: unknown }).value : stateValueAfter(a as never, stateAfterEvent[key])
+          }
+        }
         if (typeof action === 'object' && action !== null) {
           const named = blockActionsOf(action)
           const count = Array.isArray(action) ? action.length : 1
           if (named.length < count) {
             console.warn(`[surface] block "${event.blockId}" sent a payload.action that is not a surface action (or a list of them); ${count - named.length} of ${count} ignored`)
           }
-          for (const each of named) dispatchAction(each, eventValues(event))
+          const values = eventValues(event)
+          void runActionsInOrder(named, (each) => dispatchAction(each, values))
         }
 
         const fired = event.type
@@ -2131,15 +2424,26 @@ function DataBoundInner({
         // its own row's values.
         const source = findResolvedBlock(resolvedBlocks, event.blockId)
         if (fired === 'block:click') {
-          blockActionsOf(appliedBlockAction(source, descriptors)).forEach((a) => dispatchAction(a))
+          void runActionsInOrder(blockActionsOf(appliedBlockAction(source, descriptors)), (a) => dispatchAction(a))
         }
 
         // Execute stored behaviors whose trigger matches this canonical event.
-        if (behaviors && behaviors.length > 0) {
+        // Not for a SEED (`payload.seed`): a control writing the value it shows
+        // into state on mount is not the visitor changing it, and a behaviour
+        // that answers a change (back to page one) wiped what the address kept.
+        const seeded = (event.payload as { seed?: unknown } | undefined)?.seed === true
+        if (behaviors && behaviors.length > 0 && !seeded) {
           for (const b of behaviors) {
             if (canonicalizeEventType(b.event) !== fired) continue
             if (b.targetBlockId && !behaviorTargets(b.targetBlockId, event.blockId)) continue
-            for (const action of b.actions) dispatchAction(resolveBehaviorAction(action, rowScopeOf(source)), eventValues(event))
+            // Each resolved at the event, as the page is then; run in order,
+            // a write awaited and the first failed write ending the list.
+            const row = rowScopeOf(source)
+            const values = eventValues(event)
+            void runActionsInOrder(
+              b.actions.map((action) => resolveBehaviorAction(action, row, stateAfterEvent)),
+              (action) => dispatchAction(action, values)
+            )
           }
         }
       }

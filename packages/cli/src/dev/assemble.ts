@@ -63,9 +63,9 @@ import { authDeclarationOf, entityDeclarationsOf, externalAuthEnvelope } from '.
 import { deriveCsp, engineCachePaths, headersFile } from './csp.js'
 import { documentHead, isRecordPage, pageDocuments, wordedText, robotsTxt, SERVED_FOLDERS, sitemapXml, sitemapXmlLocales, type PageDocument } from './documents.js'
 import { CHROME_TRAIT, chromeOf, llmsFullTxt, llmsFullTxtLocales, llmsTxt, llmsTxtLocales, type LlmsPage } from './llms.js'
-import { planHeadersOf, planRedirectsOf, planScriptOrigins, planScriptsOf, redirectsFile } from './plan-site.js'
+import { planHeadersOf, planRedirectsOf, planScriptOrigins, planScriptsOf, redirectsFile, titleTemplateOf } from './plan-site.js'
 import { PaintSession, firstPaintData, framePreloadsAgainstBase, onPageFragmentLinks, paintPages, shareFrameStyles, staticPageFile, staticPageFragment, staticRootHtml, type PaintedPage } from './static-paint.js'
-import { assemblePage, RENDERER_MESSAGE_IDS, RUNNER_MESSAGE_IDS, canonicalOf, colorSchemeScript, hashHref, isTitleTemplate, pathHref } from '@pwfabric/runner'
+import { assemblePage, RENDERER_MESSAGE_IDS, RUNNER_MESSAGE_IDS, canonicalOf, colorSchemeScript, hashHref, pathHref, withFileLinks } from '@pwfabric/runner'
 import {
   BOOT_FILES,
   FIRST_PAINT_SCRIPT,
@@ -247,24 +247,6 @@ function declaredOrigins(atom: CompiledAtom, diagnostics: AssembleDiagnostic[]):
  */
 function titleOf(plan: unknown): string {
   return textOf(plan, 'title') ?? ''
-}
-
-/**
- * The app's title template (`plan.json` `titleTemplate`, receipt §1.1):
- * exactly one `%s`, `%%` for a `%`. Any other is an error, and no template
- * is used.
- */
-function titleTemplateOf(plan: unknown, diagnostics: AssembleDiagnostic[]): string | undefined {
-  const raw = isRecord(plan) ? plan['titleTemplate'] : undefined
-  if (raw === undefined) return undefined
-  if (isTitleTemplate(raw)) return raw
-  diagnostics.push({
-    severity: 'error',
-    code: 'PLAN_TITLE_TEMPLATE_INVALID',
-    message: `plan.json "titleTemplate" is ${JSON.stringify(raw)}: it holds exactly one %s, which the page's title replaces, and writes a % as %%`,
-    path: 'app/plan.json',
-  })
-  return undefined
 }
 
 /** A receipt member that is text as it stands — not empty, no expression — trimmed. */
@@ -1119,7 +1101,9 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   // first frame draws, and the document each page is served from.
   // A page's address in a locale, as the runner's router writes it (envelope §3).
   const hrefIn = (lang: string, key: string): string => localeHref(localed.addresses, lang, key, byPath, base)
-  const toHref = locales ? (key: string): string => hrefIn(locales.defaultLocale, key) : byPath ? pathHref(base, entry) : hashHref
+  // Files the app's server answers (`/feed.xml`) are told from its pages (withFileLinks, 5.3).
+  const pageKeys = [...routes, ...(notFoundPage ? [notFoundPage] : [])].map((r) => r.key)
+  const toHref = withFileLinks(locales ? (key: string): string => hrefIn(locales.defaultLocale, key) : byPath ? pathHref(base, entry) : hashHref, pageKeys, base)
   // The locales a document is drawn in: each under path routing; the
   // default's alone under hash routing, where the one document holds every
   // locale's routes and the runner draws the others.
@@ -1439,7 +1423,7 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
       if (!isRecord(project)) return { pages: [], diagnostics: [] }
       const own = lang !== undefined ? localed.receipts.get(lang) : undefined
       const drawnOf = (key: string): unknown => drawnReceipts.get(own?.get(key)?.key ?? key)
-      const href = lang !== undefined ? (key: string): string => hrefIn(lang, key) : toHref
+      const href = lang !== undefined ? withFileLinks((key: string): string => hrefIn(lang, key), pageKeys, base) : toHref
       return paintPages({
         staticJs: runtime.staticJs as string,
         blockManifest,
@@ -1477,7 +1461,7 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
     }
     let at = 0
     for (const { lang, result } of results) {
-      const href = lang !== undefined ? (key: string): string => hrefIn(lang, key) : toHref
+      const href = lang !== undefined ? withFileLinks((key: string): string => hrefIn(lang, key), pageKeys, base) : toHref
       const mine = shared.pages.slice(at, at + result.pages.length)
       at += result.pages.length
       // Under path routing each page is a document of its own: a fragment-only

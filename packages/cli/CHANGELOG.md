@@ -1,5 +1,58 @@
 # @pwfabric/cli
 
+## 5.3.0
+
+**Behaviour changes for 5.2.0 apps.** What an app may need to change when it moves to 5.3.0 (each is in the package entries below):
+
+- New words: see the list of words an app may now be asked for, below; `pwf validate` names the ones its pages show (`MESSAGES_MISSING`).
+- `map` refuses an expression that is not written in the page (`MAP_EXPRESSION_COMPUTED`): write it as text and pass outer values as a third argument (`map(rows, 'item.x * rate', { rate: state.rate })`), or read a field with `pluck`.
+- `filter … eq null` matches empty values; keep an "All" choice as `""`.
+- `formatDate`: `a`, `h` and `H` are tokens (quote literal letters), and `YYYY`, `YY`, `DD`, `D` are too.
+- A `{{…}}` in `style`, in `titleTemplate` or in `staticData` is not resolved (an error, refused, a warning).
+- A block node member nothing reads is warned of (`BLOCK_KEY_UNKNOWN`); `loadingWhen` / `errorWhen` get a note.
+- `pwf dev` signs in as `dev@example.test` (was `dev@localhost`).
+- A `create` or `update` `write` with no `values` outside a form's `onSubmitAction` (on a kit block or a behaviour) is an error (`WRITE_VALUES_MISSING`); inside a form it sends the submitted fields.
+- A `when:true` behaviour runs page actions only (`WHEN_TRUE_ACTION_REFUSED`).
+- A capability action's `capability` and `action` must be written as text.
+- In a write's `onSuccess` / `onError`, a string that reads `state` sees the state after the write (its statusKeys set).
+- A required field in a block hidden by `visibleWhen` no longer blocks its form.
+- The first frame shows `today()` and `now()` empty until it hydrates; a page that reads them is resolved again every minute.
+- A boolean prop that reads a source with no answer yet is `false` (`true` for one that locks) until the answer.
+- A child of a block the engine does not lay out gets no default page span; write `layout.span` where one is meant.
+- On a page change in a layout, the page's own blocks mount fresh; the layout's live on.
+- A link whose page is an expression, or that names a file the server answers (`/feed.xml`), is written as resolved or as given.
+- The public bundle budget is raised to 185,000 bytes (gzip) for the additions of this release.
+
+- `pwf validate` refuses a binding to a root a prop's `bindableFrom` does not name (`BLOCK_PROP_BINDING_SOURCE`, an error), and `blocks/manifest.json` carries `bindableFrom` to the renderer.
+- The dark rules of a theme colour a theme sets only in its light palette are no longer `initial` (see contracts).
+- Ships foundation 4.4.0 (see its README): tabs, accordion, table-of-contents, modal, toast region, table and form.
+- The development host keeps an entity field's `minLength`, `maxLength` and `pattern` (they were dropped when entities.json was read), so a write breaking them is refused. `pwf validate` warns on a field rule the server cannot keep (`ENTITY_FIELD_RULE`): a length or a pattern on a field that is not text or e-mail, a length that is not a whole number, a pattern that is not a regular expression, a minimum over its maximum, `min`/`max`/`integer` on a field that is not a number.
+- `ON_SUCCESS_NOT_RUN` also covers an `onError` (of a write action or a form binding): a `write` or `auth:*` action there is not run either.
+- The built `<html>` carries `dir="rtl"` for an app whose one locale is right-to-left.
+- Every built app prints dark ink on white: theme.css has a layered `@media print` block that sets the ground and ink tokens over any dark palette and hides `[data-pw-print="hide"]` (app chrome). A dark app printed pale grey on white with its menus and buttons.
+- An embed address with spaces inside its braces (`https://host/embed/{{ state.id }}`) gives its host to `frame-src`, as the spaceless form did; the frame was empty. `pwf validate` warns `FRAME_ORIGIN_UNKNOWN` (6109) when an `embed` or `iframe` block's `src` gives no host for `frame-src`.
+- `pwf validate` warns `ACCESS_CREATE_CANNOT_ASSIGN` (4106) for a declared role that may create records of a model with a `match` rule but holds no `update` on it without `own` or `match`: every record it creates for someone else is refused (403), as the spec says.
+- **One record by id:** the development host serves `entity` sources with `recordId`, and the build marks one `requiresSession` by the `view` reach, not `list`. `pwf validate` reports `SOURCE_RECORD_ID_INVALID` (3008, error) for `recordId` with `query`, `aggregate` or `serverQuery`, or on a `static` or `state` source; `ACCESS_VIEW_MISSING` (4107, error) when the rules name the type but grant nobody `view`; and notes `SOURCE_RECORD_ID_SUGGESTED` (3009, info) for a list that asks for one row by `id eq`.
+- `pwf validate` refuses a `{{…}}` in a block's `style` (`BLOCK_STYLE_EXPRESSION`, an error); it was ignored in silence.
+- `pwf validate` warns of a member a block node does not have (`BLOCK_KEY_UNKNOWN`): `events` on a button passed in silence and the button did nothing.
+- `IMAGE_ALT_MISSING` no longer fires on a picture placed with `alt: ""`, the way to mark it decorative; a picture with no `alt` at all is still reported.
+- `PLAN_TITLE_TEMPLATE_INVALID` also refuses a `{{…}}` in `plan.json` `titleTemplate` (`"%s · {{t('app.name')}}"`): the template is text as it stands, so the expression showed as written in every tab title, and `pwf validate` was silent. `pwf build` and `pwf validate` read the template with one function.
+- `pwf validate` warns of a `{{…}}` in a `static` source's `staticData` (`STATIC_DATA_EXPRESSION`): the data is bound as written, never resolved (data-protocol §2), so a `{{t('…')}}` there showed as written.
+- A base font size in `rem` (`typography.baseFontSize: "1.125rem"`) is applied once: it was set on both `html` and `body`, so the body measured it against the html size (20.25px for 18px).
+- The development account's e-mail is `dev@example.test` (a reserved test domain), which an `email` field accepts: `dev@localhost` was refused, so a rule matching the caller's e-mail could not be tried in `pwf dev`.
+- The build paints each first frame with no clock (`today()` and `now()` empty), so its hydration matches and the visitor's day follows (see runner).
+- `pwf_describe_block` lists the words a block reads of the app (`definition.messages`) and when each is read, in its text and as `messages`: a placed block whose word the app had not set (a picture map's `ui.map.highlighted`) was found only by `pwf validate`.
+- `pwf validate` reports a redirect from an address the app serves (`PLAN_REDIRECT_INVALID`, PWF1306: the entry `/`, a page's address, the engine's folders), as `pwf build` does: validate said 0 errors and the build refused.
+- A build cut short no longer blocks the next one: `publish.json` is written first, and an output folder without it but with the engine's own files (`pwpack/project.json`, `shims/runtime.mjs`) is recognised as an interrupted build and replaced. A folder that is not a build is still left alone.
+- `pwf font add` advises the stack with the family quoted when its name is not a row of identifiers (`'Baloo 2', sans-serif`).
+- `SOURCE_LIMIT_DEFAULT` (PWF3003) is not reported for a source the page only writes to (a form's POST target): it is never fetched, so there is no list to cut off. The rule is the runtime's (`writeOnlySourceIds`).
+- A second shipped family for another script is used: the stand-in (`"<Family> Fallback"`, a local font with no unicode-range) comes after the last shipped family at the start of the stack, not right after the first. `"Caveat Brush", "Aref Ruqaa"` drew Arabic in the stand-in's Arial and never asked for the Arabic file.
+- **Security:** the CSP takes an origin only from a value that is an address a browser loads: its host written as a host name or IP (with a port), parsed by `new URL` to the same host. A field's `pattern` `https://.+` opened `img-src https://.+`, and `https://example\.com/.+` would have opened `https://example`. `pattern` and its like are words.
+- `WRITE_VALUES_MISSING` (PWF3011, error): a `create` or `update` write with no `values` outside a form's `onSubmitAction`.
+- **Words an app may now be asked for (Foundation 4.4.0, shipped with this CLI; `pwf validate` names the ones its pages show, `MESSAGES_MISSING`):** `ui.notifications` (toast with mode region), `ui.table.actions` and `ui.table.cancel` (table with rowActions), `ui.table.range` (table with totalRows), `ui.pagination.label`, `ui.pagination.previous`, `ui.pagination.next` (table with pageStateKey), `ui.form.refused` (form with fieldErrors as a list), `ui.sidebar.menu` (sidebar without title: validate now checks pages in subfolders too), and, for a Widgets rich-text editor, its `ui.editor.*` words. The Foundation README lists them with English and Turkish words.
+- `WHEN_TRUE_ACTION_REFUSED` (PWF3012, error): a `when:true` behaviour names a write, a capability, a download, an `auth:*` action or a navigate off the app.
+- The build writes links to files the app's server answers as given (see runner), and `pwf check --links` checks such a link against the build: a file the build holds passes, one it does not is listed apart ("not in the build, must come from the server", with a count), which is no failure and leaves the exit code as it is.
+
 ## 5.2.0
 
 - `hideOn` and `showOn` (and `states`, `conditionalStates`, responsive styles, group states) of a page stay on that page. Two pages that wrote the same rules had them moved to `assets/frame.<hash>.css`, which every page links, keyed by block id alone: a `navbar` with id `top` hidden on two pages was hidden on a third. Such a text is now scoped to the frames that hold its marker, unless every page of the app carries it. The dark palette of a page with its own theme reached the others the same way. A block's own `<style>` keyed by its block id stays in its frames unless every page carries it.

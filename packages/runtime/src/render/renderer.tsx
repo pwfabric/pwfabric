@@ -45,7 +45,7 @@ import { collectGroupStatesCss } from './group-states-css.js'
 import { buildDarkThemeCss } from './dark-theme-css.js'
 import { resolveAppearanceMode } from '@pwfabric/contracts'
 import { buildKeyframesCss } from './keyframes-css.js'
-import { DEFAULT_BLOCK_LAYOUT } from '@pwfabric/core'
+import { BREAKPOINT_ORDER, DEFAULT_BLOCK_LAYOUT } from '@pwfabric/core'
 import type { BreakpointName } from '@pwfabric/core'
 import type { ImageAdapterProps } from '../adapters/types.js'
 import type {
@@ -231,6 +231,19 @@ export function pinnedAttr(style: React.CSSProperties | undefined): { 'data-pw-p
   return position === 'sticky' || position === 'fixed' ? { 'data-pw-position': position } : {}
 }
 
+/**
+ * A block's React key: its id — a block finds its children by it (a navbar's
+ * named children) — and, for a page's own top-level node in a layout, the
+ * page it is of (`pageOf`, set when the page is assembled into its layout):
+ * on a page change the page's blocks mount fresh, as the page's state starts
+ * fresh; the layout's blocks live on. A query change keeps the page, so
+ * nothing remounts.
+ */
+function reactKeyOf(block: Block): string {
+  const page = (block as { pageOf?: unknown }).pageOf
+  return typeof page === 'string' ? `${page}\u0000${block.id}` : block.id
+}
+
 function emitBlockWrapper(
   block: Block,
   wrapperProps: BlockWrapperProps,
@@ -240,7 +253,7 @@ function emitBlockWrapper(
 ): React.ReactNode {
   if (renderBlockWrapper) {
     return (
-      <React.Fragment key={block.id}>
+      <React.Fragment key={reactKeyOf(block)}>
         {renderBlockWrapper({
           block,
           children: inner,
@@ -251,7 +264,7 @@ function emitBlockWrapper(
     )
   }
   return (
-    <div key={block.id} {...wrapperProps}>
+    <div key={reactKeyOf(block)} {...wrapperProps}>
       {inner}
     </div>
   )
@@ -275,9 +288,11 @@ function flattenResponsiveStyle(block: Block): Block {
   const style = block.style
   if (!style) return block
   let hasResponsive = false
-  const flat: Record<string, string> = {}
+  const flat: Record<string, string | number> = {}
   for (const [prop, value] of Object.entries(style)) {
-    if (typeof value === 'string') {
+    // A number is a flat value too (`order: 2`, `zIndex: 3`): it was taken for
+    // a breakpoint map and dropped.
+    if (typeof value === 'string' || typeof value === 'number') {
       flat[prop] = value
       continue
     }
@@ -290,7 +305,7 @@ function flattenResponsiveStyle(block: Block): Block {
     hasResponsive = true
   }
   if (!hasResponsive) return block
-  return { ...block, style: flat }
+  return { ...block, style: flat as Record<string, string> }
 }
 
 // ============================================================
@@ -340,6 +355,44 @@ const scrolls = (v: unknown): boolean => v === 'auto' || v === 'scroll' || v ===
  */
 function scrollsItsContent(style: Record<string, unknown>): boolean {
   return scrolls(style['overflow']) || scrolls(style['overflowX']) || scrolls(style['overflowY'])
+}
+
+/**
+ * `style.display: "none"` (flat, or at some breakpoints) HIDES THE BLOCK'S
+ * WRAPPER, as `layout.hideOn` does: on the block's own root it left the
+ * wrapper in its parent's flow, and the parent's gap with it (a hidden block
+ * kept a 40px hole). At the breakpoint drawn, a `none` becomes
+ * `layout.hidden`; the `none` values leave the style.
+ */
+function liftDisplayNone(block: Block, viewport: BreakpointName): Block {
+  const style = block.style as Record<string, unknown> | undefined
+  const display = style?.['display']
+  if (display === undefined) return block
+  let hidden = false
+  let rest: unknown = display
+  if (display === 'none') {
+    hidden = true
+    rest = undefined
+  } else if (display !== null && typeof display === 'object' && Object.values(display).includes('none')) {
+    const map = display as Record<string, unknown>
+    let effective: unknown
+    for (const bp of BREAKPOINT_ORDER) {
+      if (map[bp] !== undefined) effective = map[bp]
+      if (bp === viewport) break
+    }
+    hidden = effective === 'none'
+    const kept = Object.fromEntries(Object.entries(map).filter(([, v]) => v !== 'none'))
+    rest = Object.keys(kept).length > 0 ? kept : undefined
+  } else return block
+  const nextStyle: Record<string, unknown> = { ...style }
+  if (rest === undefined) delete nextStyle['display']
+  else nextStyle['display'] = rest
+  const layout = block.layout as unknown as Record<string, unknown> | undefined
+  return {
+    ...block,
+    style: nextStyle,
+    ...(hidden ? { layout: { ...(layout ?? {}), hidden: Object.fromEntries(BREAKPOINT_ORDER.map((bp) => [bp, true])) } } : {}),
+  } as Block
 }
 
 /** block.style minus the hoisted keys — what the component itself may apply. */
@@ -466,7 +519,13 @@ function computeBlockLayoutStyle(
     parentType === 'form' ||
     parentType === 'tabs' ||
     parentType === 'tooltip' ||
-    parentType === CHILD_LAYOUT_OWNER
+    parentType === CHILD_LAYOUT_OWNER ||
+    // ANY OTHER BLOCK THAT HOLDS CHILDREN lays them out itself (5.3): the
+    // surface's 12-column span is the surface's, so a child of a pack's or an
+    // app's own block gets no default `grid-column` — inside that block's own
+    // CSS grid every child spanned N columns and the grid broke. A span the
+    // receipt writes (`layout.span`) is kept.
+    (parentBlock !== undefined && !childDeclaresSpan)
 
   const layout = block.layout ?? DEFAULT_BLOCK_LAYOUT
   const resolved = resolveBlockLayout(layout, viewport)
@@ -573,6 +632,13 @@ function computeBlockLayoutStyle(
   // (`minWidth` is hoisted above, like `maxWidth`.)
   const carriedMinHeight = (block.style as React.CSSProperties | undefined)?.minHeight
   if (carriedMinHeight !== undefined) hoistedStyle.minHeight = carriedMinHeight
+  // A FONT-RELATIVE MAX WIDTH (`20ch`, `30em`) is measured in the block's own
+  // font: on the wrapper it was the wrapper's (16px: a 48px heading got 173px
+  // for 20ch). The block's `fontSize` is carried to the wrapper with it.
+  const ownFontSize = (block.style as React.CSSProperties | undefined)?.fontSize
+  if (ownFontSize !== undefined && typeof hoistedStyle.maxWidth === 'string' && /\d(?:ch|em|ex|lh|cap|ic)\b/.test(hoistedStyle.maxWidth)) {
+    hoistedStyle.fontSize = ownFontSize
+  }
   // A MAX-WIDTH BLOCK IS NOT CENTRED UNLESS IT ASKS TO BE. The wrapper used
   // to get `margin: 0 auto` whenever `maxWidth` came without a margin, so a
   // left-aligned reading column needed `margin: '0'` to undo a rule nobody
@@ -674,7 +740,7 @@ function renderBlock(
   const viewportName = (context.viewport ?? 'lg') as BreakpointName
   const block = applyRowStacking(
     flattenResponsiveStyle(
-      resolveResponsiveProps(rawBlock, viewportName, dynamicBlocks?.get(rawBlock.type)?.definition?.props)
+      resolveResponsiveProps(liftDisplayNone(rawBlock, viewportName), viewportName, dynamicBlocks?.get(rawBlock.type)?.definition?.props)
     ),
     viewportName,
     components
@@ -759,7 +825,12 @@ function renderBlock(
     return emitBlockWrapper(
       block,
       { ...baseWrapperProps({ id: block.id, style: rawBlock.style }, layoutStyle, scopeAttr), 'data-dynamic-block': block.type },
-      <BlockErrorBoundary blockId={block.id} blockType={block.type} props={block.props} declared={descriptor.definition?.props}>
+      // Keyed by TYPE inside the wrapper (whose key stays the id: a block's
+      // children are found by it, `child.key === id`): a block of another
+      // type with the same id in the same place (a layout keeps the page slot
+      // across a link press) gets a new boundary and wrapper, never the
+      // component the type before loaded.
+      <BlockErrorBoundary key={block.type} blockId={block.id} blockType={block.type} props={block.props} declared={descriptor.definition?.props}>
         <DynamicBlockWrapper descriptor={descriptor} block={stripHoistedStyle(block)} context={context}>
           {dynamicChildren}
         </DynamicBlockWrapper>

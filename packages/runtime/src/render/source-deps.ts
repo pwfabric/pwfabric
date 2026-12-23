@@ -1,7 +1,7 @@
 /**
  * A QUERY THAT READS OTHER SOURCES (data-protocol §3).
  *
- * A value of a source's `query`, or of its aggregate's `filter`, may name
+ * A value of a source's `query`, of its aggregate's `filter`, or its `recordId`, may name
  * another source of the page (`{{pluck(ann, 'id')}}`): the likes of the
  * announcements on show, not of every announcement. Such a source WAITS (no
  * request) until each source it reads has settled, then asks with their rows,
@@ -13,6 +13,7 @@
  *
  * @module @pwfabric/runtime/render/source-deps
  */
+import { expressionRootReads } from '../binding/expression.js'
 import type { SurfaceDataSourceDefinition } from './data-binding-types.js'
 
 type Source = SurfaceDataSourceDefinition
@@ -21,9 +22,17 @@ type Source = SurfaceDataSourceDefinition
 const PAGE_NAMES = new Set(['state', 'me'])
 const SOURCE_NAME = /^[A-Za-z_$][\w$-]*$/
 
-/** Whether an expression's text (the part between the braces) reads the name `id`. */
+/**
+ * Whether an expression's text (the part between the braces) reads the name
+ * `id` at its root: the parsed expression, as the evaluator walks it
+ * (`expressionRootReads`, the condition the write-only check uses too). A
+ * member (`order.orders`), an object key and quoted text are no reads. Text
+ * the grammar cannot read is searched for the word outside quotes.
+ */
 export function readsName(expression: string, id: string): boolean {
   if (!SOURCE_NAME.test(id) || PAGE_NAMES.has(id)) return false
+  const reads = expressionRootReads(expression)
+  if (reads !== null) return reads.some((r) => r.name === id)
   const bare = expression.replace(/'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g, "''")
   return new RegExp(`(?<![\\w$.-])${id.replace(/\$/g, '\\$')}(?![\\w$-])(?!\\s*\\()`).test(bare)
 }
@@ -41,6 +50,7 @@ function namedBy(source: Source, all: readonly Source[]): string[] {
   const exprs: string[] = []
   expressionsIn(source.query, exprs)
   expressionsIn(source.aggregate?.filter, exprs)
+  expressionsIn(source.recordId, exprs)
   return exprs.length === 0 ? [] : all.filter((o) => exprs.some((e) => readsName(e, o.id))).map((o) => o.id)
 }
 

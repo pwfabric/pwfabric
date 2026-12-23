@@ -97,6 +97,14 @@ export const blockSnapshotSchema: z.ZodType<any> = z.lazy(() =>
   })
 )
 
+/**
+ * The members of a block node the engine reads (receipt §2), taken from
+ * `blockSnapshotSchema` itself so a validator's list cannot drift from it.
+ */
+export function blockNodeMembers(): readonly string[] {
+  return Object.keys((blockSnapshotSchema as unknown as { unwrap(): { shape: Record<string, unknown> } }).unwrap().shape)
+}
+
 // ============================================================
 // LEGACY SURFACE THEME SCHEMA (retained for AppearanceConfig validation)
 
@@ -298,6 +306,18 @@ export const dataSourceSchema = z.object({
    */
   notFoundWhenEmpty: z.boolean().optional(),
   /**
+   * ONE RECORD BY ID (data-protocol §2.2): the source reads the record with
+   * this id — an expression, `"{{state.id}}"` — and binds that record, not a
+   * list (`{{<id>.<field>}}`). An own-records `entity` source asks
+   * `GET <base>/records/<entityType>/<id>`, which the host answers by the
+   * `view` grant, not `list`; a `rest` source asks `<endpoint>/<id>`. The id
+   * is percent-encoded once; resolved to nothing (or to `.`/`..`) the source
+   * is idle. A 404 is its not-found state. It never takes a list member
+   * (`query`, `aggregate`, `serverQuery`). A `write` that names no id writes
+   * the record it holds.
+   */
+  recordId: z.union([z.string(), z.number()]).optional(),
+  /**
    * ONLY A SIGNED-IN VISITOR CAN BE ANSWERED FOR THIS SOURCE (data-protocol
    * §2.6): the app's access rules grant a visitor who is not signed in no
    * read of it (a `read own` model, an app that requires sign-in). While the
@@ -401,6 +421,20 @@ const pageActionSchemas = [
     loadingKey: z.string().min(1).optional(),
     errorKey: z.string().min(1).optional(),
   }),
+  /** Print the page (`window.print()`), 5.3. */
+  z.object({ type: z.literal('print') }),
+  /**
+   * Copy `text` to the clipboard, 5.3. `resultKey` is set `"copied"` when it is
+   * there; `errorKey` receives the reason when the browser refused.
+   */
+  z.object({ type: z.literal('copy'), text: z.string(), resultKey: z.string().min(1).optional(), errorKey: z.string().min(1).optional() }),
+  /**
+   * Share an address (`navigator.share`), else copy it, 5.3. `url` is an
+   * http(s) or in-app address (another scheme shares nothing). `resultKey` is
+   * set `"shared"` or `"copied"`; `errorKey` receives the reason of a failure
+   * (a visitor who closes the share sheet is no failure).
+   */
+  z.object({ type: z.literal('share'), url: z.string().min(1), title: z.string().optional(), text: z.string().optional(), resultKey: z.string().min(1).optional(), errorKey: z.string().min(1).optional() }),
 ] as const
 const pageActionSchema = z.discriminatedUnion('type', [...pageActionSchemas])
 
@@ -442,6 +476,9 @@ export const surfaceActionSchema = z.discriminatedUnion('type', [
     // Run in order once the write has succeeded (after the refetch), never
     // after a failed one: empty the basket, go to the thank-you page.
     onSuccess: z.array(pageActionSchema).optional(),
+    // Run in order once the write has failed (after its status keys), never
+    // after a success: open the help panel, say so in a toast.
+    onError: z.array(pageActionSchema).optional(),
   }),
   /**
    * Run an ACTION of a capability module (5.0, contracts capability-module):
@@ -485,6 +522,8 @@ export const surfaceBehaviorSchema = z.object({
   id: z.string().min(1),
   event: z.string().regex(/^[^.:\s]+:[^\s]+$/),
   targetBlockId: z.string().optional(),
+  /** With `event: "when:true"`: the expression whose change from false to true runs the actions, once per change (5.3). */
+  when: z.string().min(1).optional(),
   actions: z.array(surfaceActionSchema).min(1),
 })
 

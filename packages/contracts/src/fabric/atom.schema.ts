@@ -141,10 +141,13 @@ const blockMessageSchema = z
     prop: z.string().min(1).optional(),
     when: z.string().min(1).optional(),
     is: z.array(z.union([z.string(), z.number(), z.boolean()])).min(1).optional(),
+    includes: z.array(z.union([z.string(), z.number(), z.boolean()])).min(1).optional(),
     unless: z.string().min(1).optional(),
   })
   .strict()
   .refine((m) => m.is === undefined || m.when !== undefined, { message: '"is" lists the values of the prop "when" names, so it needs "when"', path: ['is'] })
+  .refine((m) => m.includes === undefined || m.when !== undefined, { message: '"includes" lists values the list prop "when" names may hold, so it needs "when"', path: ['includes'] })
+  .refine((m) => m.includes === undefined || m.is === undefined, { message: 'one entry has "is" (the value) or "includes" (an item of a list), not both', path: ['includes'] })
 
 /** Schema twin of {@link BlockEvent}: an event a block emits, under a 5.0 `<namespace>:<name>`. */
 const blockEventSchema = z

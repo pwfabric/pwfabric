@@ -170,6 +170,15 @@ export function applyThemeVars(el: HTMLElement, vars: Readonly<Record<string, st
 const SHEET_ID = 'pwapp-shell-css'
 
 /**
+ * THE MARK OF APP CHROME LEFT OFF PAPER: `data-pw-print="hide"`. The runner
+ * sets it on its session bar, its error line and its sign-in wall; a block
+ * sets it on its own navigation or toolbar. The build's theme.css hides it
+ * under `@media print`, and so does the shell sheet, for a page the build's
+ * stylesheet is not on (an app hosted in another page).
+ */
+export const PRINT_ATTR = 'data-pw-print'
+
+/**
  * Token names used below, all emitted by the contracts appearance cascade:
  * --pw-color-{background,card,text,text-muted,primary,text-on-primary,border,error}
  * --pw-font-family, --pw-font-family-heading, --pw-font-size-base, --pw-font-size-sm
@@ -201,6 +210,7 @@ const SHELL_CSS = `
 #pwapp-session-pill [data-session-signout]{text-decoration:underline}
 #pwapp-session-pill :focus-visible{outline:2px solid var(--pw-focus-ring-color,var(--pw-color-primary,#111111));outline-offset:2px}
 #pwapp-login-error{position:static;flex-basis:100%;margin:0;padding:8px 16px;border-top:1px solid var(--pw-color-error,#f2b8b5);background:var(--pw-color-card,#fdecea);color:var(--pw-color-error,#8c1d18);font-family:var(--pw-font-family,system-ui,sans-serif);font-size:13px;line-height:1.4;text-align:end}
+@media print{[data-pw-print="hide"]{display:none!important}}
 `
 
 /** Inject the shell stylesheet once per document. */

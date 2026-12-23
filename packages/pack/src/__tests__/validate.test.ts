@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest'
 import { createHash } from 'node:crypto'
-import { packFromRecord, validatePack, type PackFolder, type PackValidation } from '../index.js'
+import { isPackContentPath, packFromRecord, validatePack, type PackFolder, type PackValidation } from '../index.js'
 import { CANONICAL_APP, CANONICAL_PACK, mediaPack } from '../__fixtures__/folders.js'
 
 const codes = (v: PackValidation, severity?: string): string[] =>
@@ -548,9 +548,26 @@ describe('validatePack — layout and paths', () => {
   it('notes an app folder\'s own tooling as left out, and warns on a name one letter from a pack folder', () => {
     const v = withIdentity({ id: 'x', version: '1' }, { 'scripts/a.mjs': 'x', 'config/b.json': '{}', 'vendor/c.js': 'x', 'atom/blocks/x.tsx': 'x', 'Media/a.png': 'x' })
     const top = v.issues.filter((i) => i.code === 'UNKNOWN_TOP_LEVEL')
-    expect(top.filter((i) => i.severity === 'info').map((i) => i.path).sort()).toEqual(['config/', 'scripts/', 'vendor/'])
+    expect(top.filter((i) => i.severity === 'info').map((i) => i.path).sort()).toEqual(['config/', 'vendor/'])
     expect(top.filter((i) => i.severity === 'warning').map((i) => i.path).sort()).toEqual(['Media/', 'atom/'])
     expect(top.find((i) => i.path === 'atom/')?.message).toContain('did you mean atoms/?')
+  })
+
+  it('keeps quiet on the authoring files beside an app, which are never packed', () => {
+    const files = {
+      'prompt.md': 'x', 'NOTES.md': 'x', 'samples.mjs': 'x', 'seed.cjs': 'x', 'tsconfig.json': '{}',
+      'server/index.ts': 'x', 'scripts/a.mjs': 'x', 'test/a.ts': 'x', 'tests/a.ts': 'x',
+      'app/surfaces/home.receipt.json': '{"blocks":[]}',
+    }
+    const v = withIdentity({ id: 'x', version: '1' }, files)
+    expect(v.issues.filter((i) => i.code === 'UNKNOWN_TOP_LEVEL')).toEqual([])
+    // Quiet is not shipped: none of them is pack content.
+    for (const path of Object.keys(files)) {
+      if (!path.startsWith('app/')) expect(isPackContentPath(path)).toBe(false)
+    }
+    // A root script that is not Node tooling, a data file and an unknown folder are still noted.
+    const noted = withIdentity({ id: 'x', version: '1' }, { 'Button.tsx': 'x', 'data.json': '{}', 'docs/a.json': '{}' })
+    expect(noted.issues.filter((i) => i.code === 'UNKNOWN_TOP_LEVEL').map((i) => i.path).sort()).toEqual(['Button.tsx', 'data.json', 'docs/'])
   })
 
   it('flags unknown top-level entries once per name', () => {

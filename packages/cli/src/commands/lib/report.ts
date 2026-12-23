@@ -31,10 +31,13 @@ import {
 } from '@pwfabric/pack'
 import { checkDarkPalette, checkThemeBlocks, checkThemeReach } from '@pwfabric/pack'
 import { IdentityMethodSchema, IdentityProviderSchema } from '@pwfabric/contracts/schemas'
-import { isTitleTemplate, RENDERER_MESSAGE_IDS, RUNNER_MESSAGE_IDS } from '@pwfabric/runner'
+import { recordPatternOf } from '@pwfabric/contracts/record-write'
+import { RENDERER_MESSAGE_IDS, RUNNER_MESSAGE_IDS } from '@pwfabric/runner'
+import { writeOnlySourceIds } from '@pwfabric/runtime/render/write-only-sources'
 import { IDENTITY_METHODS, localesOf, PAGE_SLOT_TYPE, RUNTIME_CONTRACT } from '@pwfabric/contracts'
 import { checkLook, servedPages } from './look.js'
 import { checkPageData } from './page-data.js'
+import { checkRecordSources } from './record-sources.js'
 import { cacheDir, cacheRelDir, readCachedPack, readProject } from './project.js'
 import { unreadableFinding, unreadablePinFinding } from './unreadable.js'
 import { engineVersion, pinsOf } from './identity.js'
@@ -53,9 +56,10 @@ import { buildConnections } from '../../dev/envelope.js'
 import { atomKindMeta, resolveSiblingEntry, satisfiesSemverRange } from '@pwfabric/contracts/pack'
 import { collectCompanions } from '@pwfabric/compiler'
 import type { AssembleDiagnostic } from '../../dev/diagnostics.js'
-import { planScriptsOf } from '../../dev/plan-site.js'
+import { planScriptsOf, titleTemplateOf } from '../../dev/plan-site.js'
 import { AppFileError, authDeclarationOf, readAuth, readEntities, readReceipt, readSeed, surfaceKeys, type AccessRuleDeclaration, type AuthDeclaration } from '../../host/definitions.js'
 import { withSessionSources } from '../../host/session-sources.js'
+import { rolesThatCannotAssign } from '../../host/records.js'
 
 /** What a pinned pack's copy in the cache says of itself: the errors that stop a build, and its content hash when it can be read. */
 interface PinnedCopy {
@@ -254,6 +258,37 @@ function receiptReader(root: string): ReceiptReader {
 const ENTITIES_SHAPE = '{ "entities": [ { "typeId": "…", "fields": [ { "name": "…", "type": "text", "required": true } ] } ] }'
 
 /**
+ * A text field's `minLength`, `maxLength` and `pattern`, and a number's `min`,
+ * `max` and `integer`, as the record contract reads them (definitions, "Field
+ * types"): a rule the server cannot keep is said here (`ENTITY_FIELD_RULE`, a
+ * warning), where it was ignored in silence — a length on a number, a
+ * negative or fractional length, a pattern that is not a regular expression,
+ * a minimum over its maximum.
+ */
+function fieldRuleIssues(field: Record<string, unknown>, at: string, path: string): PackIssue[] {
+  const out: PackIssue[] = []
+  const say = (message: string): void => void out.push({ severity: 'warning', code: 'ENTITY_FIELD_RULE', path, message: `${at}${typeof field.name === 'string' ? ` ("${field.name}")` : ''} ${message}` })
+  const type = typeof field.type === 'string' ? field.type : 'text'
+  const textual = type === 'text' || type === 'email'
+  for (const key of ['minLength', 'maxLength', 'pattern'] as const) {
+    if (field[key] === undefined) continue
+    if (!textual) say(`declares ${key} on a ${type} field; only text and email fields keep it, so the server ignores it`)
+    else if (key === 'pattern') {
+      if (typeof field.pattern !== 'string' || recordPatternOf(field.pattern) === null) say(`pattern ${JSON.stringify(field.pattern)} is not a regular expression; the server ignores it`)
+    } else if (typeof field[key] !== 'number' || !Number.isInteger(field[key]) || (field[key] as number) < 0) {
+      say(`${key} must be a whole number of characters, 0 or more; ${JSON.stringify(field[key])} is ignored`)
+    }
+  }
+  if (textual && typeof field.minLength === 'number' && typeof field.maxLength === 'number' && field.minLength > field.maxLength) {
+    say(`minLength ${field.minLength} is over maxLength ${field.maxLength}: no value can be written`)
+  }
+  for (const key of ['min', 'max', 'integer'] as const) {
+    if (field[key] !== undefined && type !== 'number') say(`declares ${key} on a ${type} field; only number fields keep it, so the server ignores it`)
+  }
+  return out
+}
+
+/**
  * `app/definitions/entities.json` as `pwf dev` reads it: an entry without a
  * `typeId`, or a field without a `name`, is dropped there without a word, and the
  * page that writes to it fails in the browser with "Entity type … is not
@@ -283,6 +318,7 @@ export function checkEntities(root: string, receiptOf: ReceiptReader = (key) => 
         if (typeof field.name !== 'string' || !field.name) {
           issues.push({ severity: 'error', code: 'ENTITY_INVALID', path, message: `entities[${i}].fields[${j}] has no "name" (it has: ${Object.keys(field).join(', ') || 'nothing'})` })
         }
+        issues.push(...fieldRuleIssues(field, `entities[${i}].fields[${j}]`, path))
       }
     }
   }
@@ -417,6 +453,55 @@ export function checkReservedSources(root: string, receiptOf: ReceiptReader = (k
 }
 
 /**
+ * A `static` source's `staticData` is data: bound as written, never resolved
+ * (data-protocol §2), so a `{{t('…')}}` or `{{today()}}` in it shows as
+ * written (`STATIC_DATA_EXPRESSION`, warning). One finding per source, at
+ * the first string that holds one.
+ */
+export function checkStaticData(root: string, receiptOf: ReceiptReader = (key) => readReceipt(root, key)): PackIssue[] {
+  const issues: PackIssue[] = []
+  const firstExpression = (value: unknown, at: string): string | undefined => {
+    if (typeof value === 'string') return value.includes('{{') ? at : undefined
+    if (Array.isArray(value)) {
+      for (let i = 0; i < value.length; i++) {
+        const found = firstExpression(value[i], `${at}[${i}]`)
+        if (found) return found
+      }
+      return undefined
+    }
+    if (isObj(value)) {
+      for (const [k, v] of Object.entries(value)) {
+        const found = firstExpression(v, `${at}.${k}`)
+        if (found) return found
+      }
+    }
+    return undefined
+  }
+  for (const key of surfaceKeys(root)) {
+    let receipt: unknown
+    try { receipt = receiptOf(key) } catch { continue }
+    const caps = (receipt as { capabilities?: unknown } | undefined)?.capabilities
+    for (const cap of Array.isArray(caps) ? caps : []) {
+      const sources = (cap as { config?: { dataSources?: unknown } } | null)?.config?.dataSources
+      for (const source of Array.isArray(sources) ? sources : []) {
+        if (!isObj(source) || source['kind'] !== 'static') continue
+        const at = firstExpression(source['staticData'], 'staticData')
+        if (!at) continue
+        issues.push({
+          severity: 'warning',
+          code: 'STATIC_DATA_EXPRESSION',
+          path: `app/surfaces/${key}.receipt.json`,
+          message:
+            `data source "${String(source['id'])}" holds a {{…}} at ${at}: a static source's data is bound as written, never resolved, so it shows as written. ` +
+            `Write the words in the block's props, where {{t('…')}} is read, or as they stand (a page per language holds its own staticData)`,
+        })
+      }
+    }
+  }
+  return issues
+}
+
+/**
  * An own-records list source that asks for no `limit` reads the host's
  * default page — 100 records — and no more (`SOURCE_LIMIT_DEFAULT`, info,
  * data-protocol §5.1). A tracker or a log outgrows it silently unless the page
@@ -436,10 +521,27 @@ export function checkSourceLimits(root: string, receiptOf: ReceiptReader = (key)
     let receipt: unknown
     try { receipt = receiptOf(key) } catch { continue }
     const caps = (receipt as { capabilities?: unknown } | undefined)?.capabilities
+    // A source the page only writes to is never fetched (data-protocol): no list to cut off.
+    const allSources = (Array.isArray(caps) ? caps : []).flatMap((cap) => {
+      const s = (cap as { config?: { dataSources?: unknown } } | null)?.config?.dataSources
+      return Array.isArray(s) ? s.filter((x): x is { id: string } => isObj(x) && typeof x['id'] === 'string') : []
+    })
+    const writeOnly = writeOnlySourceIds({
+      blocks: Array.isArray((receipt as { blocks?: unknown } | undefined)?.blocks) ? ((receipt as { blocks: unknown[] }).blocks) : [],
+      dataSources: allSources,
+      capabilities: Array.isArray(caps) ? caps : [],
+      behaviors: (Array.isArray(caps) ? caps : []).flatMap((cap) => {
+        const b = (cap as { config?: { behaviors?: unknown } } | null)?.config?.behaviors
+        return Array.isArray(b) ? b : []
+      }),
+    })
     for (const cap of Array.isArray(caps) ? caps : []) {
       const sources = (cap as { config?: { dataSources?: unknown } } | null)?.config?.dataSources
       for (const source of Array.isArray(sources) ? sources : []) {
         if (!isObj(source) || source['kind'] !== 'entity' || source['aggregate'] !== undefined) continue
+        if (typeof source['id'] === 'string' && writeOnly.has(source['id'])) continue
+        // One record by id (`recordId`) reads no page.
+        if (source['recordId'] !== undefined) continue
         if (typeof source['connector'] === 'string' && source['connector']) continue
         const type = source['entityType']
         if (typeof type !== 'string' || !declared.has(type)) continue
@@ -498,6 +600,45 @@ export function checkAccess(root: string): PackIssue[] {
         `Add one to access.rules, e.g. { "subject": "public", "model": "${e.typeId}", "rule": "read" } for public data, ` +
         `{ "subject": "member", "model": "${e.typeId}", "rule": "create, read own" } for each visitor's own records, or { "subject": "public", "model": "${e.typeId}", "rule": "none" } for a model no visitor may touch`,
     })
+  }
+  return issues
+}
+
+/**
+ * A role that may create records of a model whose rules have a `match`, but
+ * holds no `update` on it without `own` or `match`
+ * (`ACCESS_CREATE_CANNOT_ASSIGN`, a warning).
+ *
+ * By design a matched field decides who reads the record, and only a role that
+ * manages every record of the model (`update`, neither `own` nor `match`) may
+ * set it to another person's value (definitions, "Who may set a matched
+ * field"). Staff given `create` alone are refused every record they make for
+ * someone else, and nothing said so before a visitor met the 403.
+ */
+export function checkAssignRights(root: string): PackIssue[] {
+  let entities: ReturnType<typeof readEntities>
+  let auth: AuthDeclaration | undefined
+  try {
+    entities = readEntities(root)
+    auth = readAuth(root)
+  } catch {
+    return [] // not valid JSON: reported by the pack validation
+  }
+  const path = 'app/definitions/auth.json'
+  const issues: PackIssue[] = []
+  for (const e of entities) {
+    for (const { role, fields } of rolesThatCannotAssign(e, auth)) {
+      const named = fields.map((f) => `"${f}"`).join(', ')
+      issues.push({
+        severity: 'warning',
+        code: 'ACCESS_CREATE_CANNOT_ASSIGN',
+        path,
+        message:
+          `role "${role}" may create ${e.typeId} records but not assign them: a create that sets ${named} to someone else's value is refused (403 FORBIDDEN), ` +
+          `as only a role with "update" on ${e.typeId} without "own" or "match" may assign a record. ` +
+          `Give it one ({ "subject": "${role}", "model": "${e.typeId}", "rule": "update" }), or let it set ${named} only to its own value`,
+      })
+    }
   }
   return issues
 }
@@ -888,22 +1029,14 @@ export function checkFontMetrics(root: string, pack: PackFolder): PackIssue[] {
 }
 
 /**
- * The app's title template (`app/plan.json` `titleTemplate`, receipt §1.1):
- * exactly one `%s`, and `%%` for a `%` (`PLAN_TITLE_TEMPLATE_INVALID`, the
- * build's code and words).
+ * The app's title template (`app/plan.json` `titleTemplate`, receipt §1.1),
+ * read as `pwf build` reads it (`PLAN_TITLE_TEMPLATE_INVALID`): exactly one
+ * `%s`, `%%` for a `%`, and no `{{…}}`.
  */
 export function checkTitleTemplate(root: string): PackIssue[] {
-  const plan = readJsonFile(join(root, 'app', 'plan.json'))
-  const raw = isObj(plan) ? plan['titleTemplate'] : undefined
-  if (raw === undefined || isTitleTemplate(raw)) return []
-  return [
-    {
-      severity: 'error',
-      code: 'PLAN_TITLE_TEMPLATE_INVALID',
-      path: 'app/plan.json',
-      message: `plan.json "titleTemplate" is ${JSON.stringify(raw)}: it holds exactly one %s, which the page's title replaces, and writes a % as %%`,
-    },
-  ]
+  const diagnostics: AssembleDiagnostic[] = []
+  titleTemplateOf(readJsonFile(join(root, 'app', 'plan.json')), diagnostics)
+  return diagnostics.map(asIssue)
 }
 
 /**
@@ -1055,13 +1188,34 @@ export function blockSourcesOf(sources: LoadedSources): BlockSource[] {
  * `checkBlockIds`). Block types are not judged while a pinned pack could not
  * be read: its blocks are unknown here, and its pin is already reported.
  */
+/**
+ * Whether the engine performs the actions a block of `type` is given: a block
+ * of the kit (Foundation, its Lit twin, Widgets) hands them to the runtime; a
+ * block of the app's own, or of another pack, sends them itself. The app's
+ * own atoms resolve first, then the packs in pin order.
+ */
+function kitPerforms(loaded: LoadedSources): (type: string) => boolean {
+  const KIT = /^@pwpack\/(?:[^/]+\/)?(?:foundation|foundation-lit|widgets)$/
+  const owner = new Map<string, boolean>()
+  const sources = [...(loaded.app ? [{ id: '', atoms: loaded.app.validation.atoms }] : []), ...loaded.packs.map((p) => ({ id: p.id, atoms: p.validation.atoms }))]
+  for (const s of sources) {
+    for (const a of s.atoms) {
+      if (a.kind !== 'block') continue
+      const type = a.id.split('.').pop() as string
+      if (!owner.has(type)) owner.set(type, KIT.test(s.id))
+      if (!owner.has(a.id)) owner.set(a.id, KIT.test(s.id))
+    }
+  }
+  return (type) => owner.get(type) ?? true
+}
+
 export function checkPages(loaded: LoadedSources): PackIssue[] {
   const { app, identity } = loaded
   if (!app || !identity?.app) return []
   const { pages, layout, layoutPath, problems } = servedPages(loaded)
   const issues: PackIssue[] = []
   for (const page of pages) issues.push(...checkBlockIds({ path: page.path, receipt: page.drawn }))
-  issues.push(...checkPageData(pages))
+  issues.push(...checkPageData(pages, kitPerforms(loaded)))
   for (const problem of problems) {
     if (problem.kind === 'source') issues.push({ severity: 'error', code: 'SOURCE_ID_DUPLICATE', path: problem.page.path, message: `${problem.message} (${layoutPath})` })
   }
@@ -1139,7 +1293,7 @@ async function validateLoaded(root: string, pack: PackFolder, memo?: CheckMemo):
   ).map(asIssue)
   // The entry that is no route stops the build (ENTRY_NOT_A_PAGE): the pack format's own warning of it would say it twice.
   const own = appIssues.some((i) => i.code === 'ENTRY_NOT_A_PAGE') ? result.issues.filter((i) => i.code !== 'APP_ENTRY_NOT_IN_ORDER') : result.issues
-  const issues = [...own, ...appIssues, ...shapeIssues, ...pinIssues, ...checkRequiresAgainstPins(result.identity), ...checkCompanionImports(pack, result.atoms), ...subpathIssues, ...engineIssues, ...checkSeeds(root), ...checkEntities(root, receiptOf), ...checkAccess(root), ...checkSignIn(root), ...checkSignedOutSources(root, receiptOf), ...checkMessages(root, placedBlockWords(sources, injectedProps(root))), ...checkTitleTemplate(root), ...checkPlanScripts(root), ...checkFavicon(root, pack), ...checkFontMetrics(root, pack), ...checkReservedSources(root, receiptOf), ...checkSourceLimits(root, receiptOf), ...checkStatusKeys(root, receiptOf), ...(loaded ? checkPages(loaded) : []), ...propIssues(sources), ...(loaded ? checkThemeBlocks(pack, sources, { judgeNames: themeNamesJudged }) : []), ...(loaded ? checkDarkPalette(pack, sources) : []), ...checkThemeReach(pack), ...(loaded ? checkConnectionPaths(pack, sources) : []), ...(loaded ? checkThemeNames(loaded) : []), ...(loaded ? wornThemeFontIssues(loaded).map(asIssue) : []), ...fieldIssues, ...patternIssues, ...hostIssues, ...(loaded ? checkLook(loaded) : [])]
+  const issues = [...own, ...appIssues, ...shapeIssues, ...pinIssues, ...checkRequiresAgainstPins(result.identity), ...checkCompanionImports(pack, result.atoms), ...subpathIssues, ...engineIssues, ...checkSeeds(root), ...checkEntities(root, receiptOf), ...checkAccess(root), ...checkAssignRights(root), ...checkSignIn(root), ...checkSignedOutSources(root, receiptOf), ...checkMessages(root, placedBlockWords(sources, injectedProps(root))), ...checkTitleTemplate(root), ...checkPlanScripts(root), ...checkFavicon(root, pack), ...checkFontMetrics(root, pack), ...checkReservedSources(root, receiptOf), ...checkSourceLimits(root, receiptOf), ...checkStaticData(root, receiptOf), ...checkRecordSources(root, receiptOf), ...checkStatusKeys(root, receiptOf), ...(loaded ? checkPages(loaded) : []), ...propIssues(sources), ...(loaded ? checkThemeBlocks(pack, sources, { judgeNames: themeNamesJudged }) : []), ...(loaded ? checkDarkPalette(pack, sources) : []), ...checkThemeReach(pack), ...(loaded ? checkConnectionPaths(pack, sources) : []), ...(loaded ? checkThemeNames(loaded) : []), ...(loaded ? wornThemeFontIssues(loaded).map(asIssue) : []), ...fieldIssues, ...patternIssues, ...hostIssues, ...(loaded ? checkLook(loaded) : [])]
   return { result: { ...result, issues, ok: !issues.some((i) => i.severity === 'error') }, loaded }
 }
 

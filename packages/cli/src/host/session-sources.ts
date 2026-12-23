@@ -18,7 +18,8 @@
  *  - otherwise a source whose `list` reach is none for a signed-out caller —
  *    no `public` rule grants it, or only `own` (a visitor who is not signed
  *    in owns no record); a plain, unfiltered `count` aggregate is readable
- *    with a `count` grant alone.
+ *    with a `count` grant alone; a source that reads one record by id
+ *    (`recordId`) is judged by its `view` reach instead.
  *
  * Own records only: an `entity` source with no `connector`, of a type the app
  * declares. A source that already states `requiresSession` keeps it. Every
@@ -41,6 +42,10 @@ const NOBODY = { principal: undefined, roles: [] } as const
 function readableSignedOut(source: Json, entity: EntityDeclaration, auth: AuthDeclaration | undefined): boolean {
   if (auth?.required) return false
   const access = accessOf(entity, auth, NOBODY)
+  // One record by id (`recordId`) is read by the `view` verb, never `list`:
+  // a record a stranger may view (a share link, a guest's confirmation) is
+  // readable signed out even where the collection is not.
+  if (source.recordId !== undefined) return access.view !== 'none'
   const aggregate = isObject(source.aggregate) ? source.aggregate : undefined
   const plainCount =
     aggregate !== undefined &&

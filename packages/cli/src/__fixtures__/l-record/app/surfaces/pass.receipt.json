@@ -1,0 +1,15 @@
+{
+  "title": "Pass",
+  "blocks": [],
+  "capabilities": [
+    {
+      "capability": "platform/persistence",
+      "config": {
+        "initialState": { "id": "" },
+        "dataSources": [
+          { "id": "pass", "kind": "entity", "entityType": "Pass", "recordId": "{{state.id}}" }
+        ]
+      }
+    }
+  ]
+}

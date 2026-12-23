@@ -1,5 +1,27 @@
 # @pwfabric/contracts
 
+## 5.3.0
+
+- A block colour a theme sets only in its light palette (`surfaceLow`, `heading`, any camelCase name beyond the named ones) has a dark value: its lightness is moved onto the dark ground, keeping its place between the ground and the text, with its hue. Under a `darkTheme` that states its own `background` it was written `initial`, so every block fell back to its own default in dark mode; without one, the light value was kept (a pale patch on the dark page). A value that is not a hex colour is kept as written; a colour the dark palette sets wins.
+- Added: a prop descriptor may state `bindableFrom`, the roots a binding in the prop may read (`["state"]`; `[]` for helpers and literals only), with `expressionRoots` and `rootsOutside` to read them, and the finding `BLOCK_PROP_BINDING_SOURCE` (6108). For a prop whose value the block acts on, so data read from a source cannot make the app run an action.
+- **The record write keeps a text field's length and form, and a date the calendar has.** `minLength`, `maxLength` (characters, not bytes) and `pattern` (the whole value) on a `text` or `email` field are checked by `prepareRecordWrite` (`code: must be at most 5 characters`); `maxLength` was ignored, and 21 characters were stored where 5 were allowed. A `date` must name a real day and time: `2026-02-30` was accepted (it rolled on to 2 March). Added: `isCalendarDate`, `recordPatternOf`, and the finding `ENTITY_FIELD_RULE` (3108).
+- Added: a block word (`definition.messages`) may say `includes` beside `when`: it is read only while that prop, a list, holds one of the values (a toolbar asks for its link words only when `tools` holds `link`). `is` never matched a list.
+- The `write` action's schema has `onError`, the page actions run once the write has failed.
+- Added the findings `ACCESS_CREATE_CANNOT_ASSIGN` (4106) and `FRAME_ORIGIN_UNKNOWN` (6109).
+- The same for a block's look tokens: a hex colour a theme sets in `theme.blocks.<block>.<token>` and its dark palette does not restate is moved onto the dark ground; it was carried into dark as written.
+- Added: a data source may state `recordId` (a string or number, usually `{{state.id}}`): it reads one record by id and binds that record (data-protocol §2.2.1). Added the findings `SOURCE_RECORD_ID_INVALID` (3008), `SOURCE_RECORD_ID_SUGGESTED` (3009) and `ACCESS_VIEW_MISSING` (4107).
+- Added the finding `BLOCK_STYLE_EXPRESSION` (6110).
+- Added the finding `BLOCK_KEY_UNKNOWN` (6111).
+- Added the finding `BLOCK_STYLE_USE_LAYOUT` (6112).
+- Added the finding `MAP_EXPRESSION_COMPUTED` (6113).
+- Added: the finding `STATIC_DATA_EXPRESSION` (3010), a warning: a `{{…}}` in a `static` source's `staticData`, which is bound as written.
+- `blockNodeMembers()` (`@pwfabric/contracts/schemas`): the block node members the engine reads, from `blockSnapshotSchema`. Finding `BLOCK_KEY_NOT_READ` (PWF6114).
+- A theme's font stack is written with every family name that is not a row of CSS identifiers quoted (`cssFontFamilyList`): `Baloo 2, sans-serif` was no font-family (`2` is not an identifier), the browser dropped it and the text fell back to another font. `Source Sans 3` and `Exo 2` too.
+- `assembleIntoLayout` takes `pageKey` and marks each of the page's own top-level nodes with it (`PAGE_OF`, `pageOf`), so a renderer knows the page's blocks from the layout's.
+- Finding `WRITE_VALUES_MISSING` (3011); `BLOCK_STYLE_USE_LAYOUT` (6112) is retired.
+- The action schema has `print`, `copy` and `share`; a behaviour may state `when` (with `event: "when:true"`).
+- Added: `normalizeEventName`, `isWhenTrueEvent`, `whenTrueActionAllowed` and `WHEN_TRUE_ACTIONS`, the one rule of a `when:true` behaviour; finding `WHEN_TRUE_ACTION_REFUSED` (3012).
+
 ## 5.2.0
 
 - `RUNTIME_CONTRACT` is `"5.2"`. A pack that declares `"runtime"` `"5"`, `"5.0"` or `"5.1"` runs as before.

@@ -12,13 +12,42 @@
 // The runtime's own link rule, BUNDLED into runner.js (the subpath is not an
 // import-map specifier): the runner must load before the renderer does, so it
 // imports nothing the renderer seeds (see run-app.ts, loadRenderer).
-import { isExpressionLink, isHrefKey, isLinkMember, isMediaLink, mediaLinkOf } from '@pwfabric/runtime/render/links'
+import { isExpressionLink, isHrefKey, isLinkMember, isMediaLink, linkPageIsExpression, linkPathEnd, mediaLinkOf } from '@pwfabric/runtime/render/links'
 import type { PwappFooterLink, PwappNavigation, PwappProject, SurfaceBlockNode, SurfaceReceipt } from './types.js'
 
 /** Builds a page href for the active router ('#/x' in hash mode, '<base>/x' in path mode). */
 export type ToHref = ((key: string) => string) & {
   /** A link to a page of ANOTHER app (`app:<appId>/<page>`): the host's address for it. Absent: such a link stays as written. */
   readonly app?: (appId: string, address: string) => string
+  /** Whether `key` is one of the app's pages (fileLinkOf). Absent: every root-relative link is a page. */
+  readonly isPage?: (key: string) => boolean
+  /** A file the app's server answers (`/feed.xml`), with the app's base in front. */
+  readonly file?: (path: string) => string
+}
+
+/**
+ * A ToHref that tells the app's pages from FILES its server answers (5.3):
+ * a root-relative path that names no page and whose last segment has a file
+ * extension (`/feed.xml`, `/calendar.ics`) is written as given — no route, no
+ * trailing slash, the base in front — and opens with a document load. A path
+ * that names a page stays a page, dot and all.
+ */
+export function withFileLinks(toHref: ToHref, pages: readonly string[], base: string): ToHref {
+  const known = new Set(pages)
+  const root = base.replace(/\/+$/, '')
+  return Object.assign((key: string) => toHref(key), toHref, { isPage: (key: string) => known.has(key), file: (path: string) => `${root}${path}` })
+}
+
+/** The file a root-relative link names (see withFileLinks), else undefined: its path has an extension and names no page. */
+export function fileLinkOf(href: string, toHref: ToHref): string | undefined {
+  if (!toHref.isPage || !toHref.file || !href.startsWith('/') || href.startsWith('//') || href.includes('{{')) return undefined
+  const cut = href.search(/[?#]/)
+  const path = cut === -1 ? href : href.slice(0, cut)
+  const last = path.split('/').pop() ?? ''
+  if (!/\.[A-Za-z0-9]{1,8}$/.test(last)) return undefined
+  const key = pageKeyOf(path)
+  if (key !== null && toHref.isPage(key)) return undefined
+  return toHref.file(href)
 }
 
 /** `app:<appId>/<page>?query#fragment`: a link to a page of a sibling app. The address part starts with `/` (or is empty = that app's entry). */
@@ -115,6 +144,9 @@ export function rewriteHrefs<T>(node: T, entry: string, toHref: ToHref, pageKey?
         // A LINK TO A SIBLING APP: the host says where that app lives (the hub: /<appId>/<page>; a standalone page: navigation.apps).
         const m = APP_LINK.exec(v) as RegExpExecArray
         out[k] = toHref.app ? toHref.app(m[1] as string, m[2] || '/') : v
+      } else if (isLinkMember(k, node as Record<string, unknown>) && typeof v === 'string' && fileLinkOf(v, toHref) !== undefined) {
+        // A FILE THE APP'S SERVER ANSWERS (`/feed.xml`): written as given, the base in front (withFileLinks).
+        out[k] = fileLinkOf(v, toHref)
       } else if (v === '' && (k === 'activeHref' || isLinkMember(k, node as Record<string, unknown>))) {
         // AN EMPTY LINK GOES NOWHERE (envelope §3). `href: ""` is a button
         // with no link; read as "the entry page" (`pageKeyOf('')`), every
@@ -127,7 +159,7 @@ export function rewriteHrefs<T>(node: T, entry: string, toHref: ToHref, pageKey?
         // §3): written as that page's address with the fragment, so the link
         // the DOM holds works opened in a new tab or copied, not only clicked.
         out[k] = toHref(pageKey) + v
-      } else if (isLinkMember(k, node as Record<string, unknown>) && typeof v === 'string' && !/^[a-z][a-z0-9+.-]*:/i.test(v) && !v.startsWith('#') && !v.startsWith('//') && !isExpressionLink(v)) {
+      } else if (isLinkMember(k, node as Record<string, unknown>) && typeof v === 'string' && !/^[a-z][a-z0-9+.-]*:/i.test(v) && !v.startsWith('#') && !v.startsWith('//') && !isExpressionLink(v) && !linkPageIsExpression(v)) {
         // THE PAGE IS THE ADDRESS; the query and fragment ride along. Keying
         // the whole href would make `/api-reference#authentication` into the
         // page key `api-reference#authentication`, which names no page — so in
@@ -137,9 +169,9 @@ export function rewriteHrefs<T>(node: T, entry: string, toHref: ToHref, pageKey?
         // The query rides along in BOTH modes: `/product?id={{item.id}}`
         // becomes `<base>/product?id=…` in path mode and `#/product?id=…` in
         // hash mode, where the router reads it back.
-        const cut = /[?#]/.exec(v)
-        const path = cut ? v.slice(0, cut.index) : v
-        out[k] = toHref(pageKeyOf(path) ?? entry) + (cut ? v.slice(cut.index) : '')
+        // The query starts at a `?` outside `{{…}}` (linkPathEnd): a `?` in an expression is the expression's.
+        const end = linkPathEnd(v)
+        out[k] = toHref(pageKeyOf(v.slice(0, end)) ?? entry) + v.slice(end)
       } else {
         out[k] = rewriteHrefs(v, entry, toHref, pageKey)
       }
@@ -629,8 +661,18 @@ export function seedStateFromSession<T extends SurfaceReceipt>(receipt: T, store
   const cap = caps[at]!
   const cfg = cap.config ?? {}
   const base = (cfg.initialState as Record<string, unknown> | undefined) ?? {}
-  caps[at] = { ...cap, config: { ...cfg, initialState: { ...base, ...seed } } }
+  caps[at] = { ...cap, config: { ...cfg, initialState: { ...base, ...seed }, visitorState: visitorKeys(cfg, seed) } }
   return { ...receipt, capabilities: caps }
+}
+
+/**
+ * The keys of `initialState` whose value came from the visitor (the address,
+ * the session): the renderer never reads their text as an expression
+ * (`?q={{me.email}}` is the text, not the person's e-mail).
+ */
+function visitorKeys(cfg: Record<string, unknown>, seed: Readonly<Record<string, unknown>>): string[] {
+  const before = Array.isArray(cfg['visitorState']) ? (cfg['visitorState'] as unknown[]).filter((k): k is string => typeof k === 'string') : []
+  return [...new Set([...before, ...Object.keys(seed)])]
 }
 
 /**
@@ -649,9 +691,39 @@ export function seedStateFromQuery<T extends SurfaceReceipt>(receipt: T, params:
     const cap = caps[at]!
     const cfg = cap.config ?? {}
     const base = (cfg.initialState as Record<string, unknown> | undefined) ?? {}
-    caps[at] = { ...cap, config: { ...cfg, initialState: { ...base, ...seed } } }
+    caps[at] = { ...cap, config: { ...cfg, initialState: { ...base, ...seed }, visitorState: visitorKeys(cfg, seed) } }
   } else {
-    caps.push({ capability: 'platform/persistence', config: { initialState: seed } })
+    caps.push({ capability: 'platform/persistence', config: { initialState: seed, visitorState: Object.keys(seed) } })
   }
   return { ...receipt, capabilities: caps }
+}
+
+/**
+ * The JSON of one base64url part of a JWT, read as UTF-8. `atob` gives one
+ * character per byte, so a claim outside ASCII ("Gökçe") arrived as Latin-1
+ * mojibake when its result was parsed directly. Throws on a part that is not
+ * base64url JSON.
+ */
+export function jwtPartJson(part: string): unknown {
+  const binary = atob(part.replace(/-/g, '+').replace(/_/g, '/'))
+  return JSON.parse(new TextDecoder('utf-8').decode(Uint8Array.from(binary, (c) => c.charCodeAt(0))))
+}
+
+/**
+ * The query keys a record page's canonical address keeps (5.3): the state
+ * keys its sources read one record by (`recordId: "{{state.s}}"`) and those
+ * its title reads (`{{state.s}}` in `title`), sorted. Every `/story/?s=a`
+ * named `/story/` before; another key (`utm_source`) still does not count.
+ */
+export function canonicalQueryKeys(receipt: SurfaceReceipt): string[] {
+  const keys = new Set<string>()
+  const read = (text: unknown): void => {
+    if (typeof text !== 'string') return
+    for (const m of text.matchAll(/\{\{[^}]*?\bstate\.([A-Za-z_$][\w$]*)/g)) keys.add(m[1] as string)
+  }
+  for (const source of (persistenceConfigOf(receipt)?.dataSources as unknown[] | undefined) ?? []) {
+    if (source !== null && typeof source === 'object') read((source as { recordId?: unknown }).recordId)
+  }
+  read((receipt as { title?: unknown }).title)
+  return [...keys].sort()
 }

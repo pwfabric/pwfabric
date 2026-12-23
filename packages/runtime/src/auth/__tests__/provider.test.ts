@@ -269,6 +269,21 @@ describe('OAuth2PkceAuthProvider', () => {
       }
     })
 
+    it('reads the id token claims as UTF-8', async () => {
+      await provider.initialize()
+      await provider.login()
+      const payload = Buffer.from(JSON.stringify({ sub: 'user-1', name: 'Gökçe Işık' })).toString('base64url')
+      vi.stubGlobal(
+        'fetch',
+        vi.fn().mockResolvedValue({
+          ok: true,
+          json: async () => ({ access_token: 'a', id_token: `h.${payload}.s`, expires_in: 3600, scope: 'openid' }),
+        })
+      )
+      const result = await provider.exchangeCode('auth-code-utf8')
+      expect(result.success && result.session.user?.name).toBe('Gökçe Işık')
+    })
+
     it('should handle token exchange when id_token has no sub', async () => {
       await provider.initialize()
       await provider.login()

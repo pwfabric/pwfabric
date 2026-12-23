@@ -19,13 +19,16 @@
  * (`{{orders}}`, `{{__errors.orders}}`, `{{length(orders)}}`) or by naming it
  * whole as a value (`{ "type": "refresh", "sourceId": "orders" }`). So a
  * string reads `<id>` when it IS the id, or when one of its `{{ … }}`
- * expressions names the id as a whole word. Plain text does not: the check
+ * expressions reads the id at its ROOT (`expressionRootReads`, the parsed
+ * expression the evaluator walks). Plain text does not: the check
  * used to search every string for the word, and the shop's own nav link
  * `/orders` (label "Orders" aside) made the checkout's write-only `orders`
  * source read — a 401 on every visit to a page that only creates orders.
- * Inside an expression the search still errs on the side of fetching, except
- * for a MEMBER of something else: `{{app.open}}` reads `app`, not a source
- * called `open` (the page's own `__errors.open` and its like do read it).
+ * Inside an expression a MEMBER of something else (`{{order.returns}}`), an
+ * object key (`{ lose: 1 }`) and quoted text (`state.ask == 'lose'`) are no
+ * reads: each made a page GET a source it only writes. The page's own maps
+ * (`__errors.open`, `__errors[x]` and their like) do read it. An expression
+ * that does not parse errs on the side of fetching (its words outside quotes).
  * A `write` action names its source to write it, not to read it, and a
  * source only a `write` action names is written to and never listed.
  * A write-only source stays declared and registered — it is still the write
@@ -34,6 +37,7 @@
  * @module @pwfabric/runtime/render/write-only-sources
  */
 
+import { expressionRootReads } from '../binding/expression.js'
 import { isCapability } from '../capability/type-mapping.js'
 
 interface FormBindingLike {
@@ -53,8 +57,8 @@ export interface WriteOnlySourceInput {
   readonly behaviors?: readonly unknown[] | undefined
 }
 
-function collectStrings(value: unknown, out: string[], seen: Set<object>): void {
-  collectInto(value, out, seen)
+function collectStrings(value: unknown, out: string[], seen: Set<object>, keys = true): void {
+  collectInto(value, out, seen, keys)
 }
 
 /** The sources a `write` action names, anywhere in `value` (a block's action, a behavior, an `onSuccess`). */
@@ -70,7 +74,7 @@ function collectWriteTargets(value: unknown, out: Set<string>, seen: Set<object>
   for (const v of Object.values(rec)) collectWriteTargets(v, out, seen)
 }
 
-function collectInto(value: unknown, out: string[], seen: Set<object>): void {
+function collectInto(value: unknown, out: string[], seen: Set<object>, keys = true): void {
   if (typeof value === 'string') {
     out.push(value)
     return
@@ -79,15 +83,18 @@ function collectInto(value: unknown, out: string[], seen: Set<object>): void {
   if (seen.has(value)) return
   seen.add(value)
   if (Array.isArray(value)) {
-    for (const v of value) collectInto(v, out, seen)
+    for (const v of value) collectInto(v, out, seen, keys)
     return
   }
   const isWrite = (value as Record<string, unknown>)['type'] === 'write'
   for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
     if (isWrite && k === 'sourceId') continue
-    // A key can be a reference too (`{ records: … }` maps).
-    out.push(k)
-    collectInto(v, out, seen)
+    // A key can be a reference too (`{ records: … }` maps) — but not a
+    // MEMBER NAME of a declaration (`keys` false): a source's own `returns`,
+    // a state key `order.returns`. Every rest source declares `returns`, so
+    // a source named `returns` read itself through its neighbours.
+    if (keys) out.push(k)
+    collectInto(v, out, seen, keys)
   }
 }
 
@@ -139,13 +146,17 @@ export function writeOnlySourceIds(input: WriteOnlySourceInput): ReadonlySet<str
     delete rest['dataSources']
     delete rest['behaviors'] // collected above (the same list, seeded from persistence)
     if (c === entities) delete rest['formBindings']
+    // Page state's keys are its own names, not reads; its values may be expressions.
+    const initial = rest['initialState']
+    delete rest['initialState']
     collectStrings(rest, strings, seen)
+    if (initial !== undefined) collectStrings(initial, strings, seen, false)
   }
 
   const result = new Set<string>()
   for (const id of candidates) {
     const others: string[] = []
-    for (const s of input.dataSources) if (s.id !== id) collectStrings(s, others, new Set())
+    for (const s of input.dataSources) if (s.id !== id) collectStrings(s, others, new Set(), false)
     const read = strings.some((s) => readsSource(s, id)) || others.some((s) => readsSource(s, id))
     if (!read) result.add(id)
   }
@@ -153,18 +164,36 @@ export function writeOnlySourceIds(input: WriteOnlySourceInput): ReadonlySet<str
 }
 
 const EXPRESSION = /\{\{([\s\S]*?)\}\}/g
+const QUOTED = /'(?:[^'\\]|\\.)*'|"(?:[^"\\]|\\.)*"/g
 
-/** Does `text` read the source `id` — is it the id, or does an expression in it name the id? */
+/** Does `text` read the source `id` — is it the id, or does an expression in it read the id at its root? */
 function readsSource(text: string, id: string): boolean {
   if (text.trim() === id) return true
   if (!text.includes('{{')) return false
-  const word = new RegExp(`(^|[^A-Za-z0-9_$])${escapeRegExp(id)}(?![A-Za-z0-9_$])`, 'g')
   for (const m of text.matchAll(EXPRESSION)) {
     const expression = m[1] ?? ''
-    for (const hit of expression.matchAll(word)) {
-      const start = (hit.index ?? 0) + (hit[1]?.length ?? 0)
-      if (!isMemberOfOther(expression, start)) return true
+    const reads = expressionRootReads(expression)
+    if (reads === null) {
+      if (wordReads(expression, id)) return true
+      continue
     }
+    // The id itself, or a page map keyed by source (`__errors.<id>`, any key when computed).
+    if (reads.some((r) => r.name === id || (r.name.startsWith('__') && (r.key === id || r.key === null)))) return true
+  }
+  return false
+}
+
+/**
+ * An expression the grammar cannot read (it renders nothing either): the id
+ * as a whole word outside quotes, not a member of something else, counts, so
+ * the check errs on the side of fetching.
+ */
+function wordReads(expression: string, id: string): boolean {
+  const bare = expression.replace(QUOTED, "''")
+  const word = new RegExp(`(^|[^A-Za-z0-9_$])${escapeRegExp(id)}(?![A-Za-z0-9_$])`, 'g')
+  for (const hit of bare.matchAll(word)) {
+    const start = (hit.index ?? 0) + (hit[1]?.length ?? 0)
+    if (!isMemberOfOther(bare, start)) return true
   }
   return false
 }

@@ -59,6 +59,10 @@ export const tabsDefinition: BlockDefinition = {
 // ============================================================
 
 /** Each tab is at least 44px tall at phone width or on a coarse pointer (R3). */
+/** The selected tab's line (inset, so it sits on the strip's rule and takes no room) and its label weight. */
+const ACTIVE_LINE = 'inset 0 calc(-1 * var(--pw-tabs-indicator-width, 3px)) 0 var(--pw-color-primary)'
+const ACTIVE_WEIGHT = 'var(--pw-tabs-active-weight, 600)'
+
 const TAB_HIT_CSS = '@media (max-width: 640px), (pointer: coarse) { [data-pw-tab] { min-height: 44px; } }'
 
 export const TabsBlock: BlockComponent = ({ props, children, block, context }) => {
@@ -115,8 +119,11 @@ export const TabsBlock: BlockComponent = ({ props, children, block, context }) =
         display: 'flex',
         gap: variant === 'pills' ? '8px' : '0',
         // The rule under the tabs belongs to the tab strip, not to the whole
-        // block — it used to run under the panel content.
-        borderBottom: variant === 'pills' ? undefined : '2px solid var(--pw-color-border)',
+        // block — it used to run under the panel content. Drawn inside the
+        // strip (an inset shadow), with the selected tab's line over it: a
+        // border with the tab pulled 2px over it made the scrolling strip 2px
+        // taller inside than out, and it drew a vertical scrollbar.
+        boxShadow: variant === 'pills' ? undefined : 'inset 0 -2px 0 var(--pw-color-border)',
         marginBottom: '16px',
         maxWidth: '100%',
         minWidth: 0,
@@ -126,7 +133,7 @@ export const TabsBlock: BlockComponent = ({ props, children, block, context }) =
         // the page on a phone.
         ...(variant === 'pills'
           ? { flexWrap: 'wrap' as const }
-          : { overflowX: 'auto' as const, scrollbarWidth: 'thin' as const }),
+          : { overflowX: 'auto' as const, overflowY: 'hidden' as const, scrollbarWidth: 'thin' as const }),
       }
 
   const tabStyle = (isActive: boolean, disabled?: boolean): React.CSSProperties => {
@@ -150,21 +157,14 @@ export const TabsBlock: BlockComponent = ({ props, children, block, context }) =
     if (isVertical) {
       return {
         ...base,
-        borderLeft: isActive ? '2px solid var(--pw-color-primary)' : '2px solid transparent',
+        borderLeft: isActive ? 'var(--pw-tabs-indicator-width, 3px) solid var(--pw-color-primary)' : 'var(--pw-tabs-indicator-width, 3px) solid transparent',
+        ...(isActive ? { fontWeight: ACTIVE_WEIGHT } : {}),
         backgroundColor: isActive ? 'color-mix(in srgb, var(--pw-color-primary) 10%, transparent)' : 'transparent',
         color: isActive ? 'var(--pw-color-text)' : 'var(--pw-color-text-muted)',
         borderRadius: '0 var(--pw-tabs-vertical-radius, var(--pw-border-radius-sm)) var(--pw-tabs-vertical-radius, var(--pw-border-radius-sm)) 0',
       }
     }
 
-    if (variant === 'default') {
-      return {
-        ...base,
-        borderBottom: isActive ? '2px solid var(--pw-color-primary)' : '2px solid transparent',
-        color: isActive ? 'var(--pw-color-text)' : 'var(--pw-color-text-muted)',
-        marginBottom: '-2px',
-      }
-    }
 
     if (variant === 'pills') {
       return {
@@ -182,12 +182,15 @@ export const TabsBlock: BlockComponent = ({ props, children, block, context }) =
       }
     }
 
-    if (variant === 'underline') {
+    if (variant === 'default' || variant === 'underline') {
+      // The selected tab is seen at a glance: a 3px line in the primary over
+      // the strip's 2px rule, and a heavier label (both theme tokens). A 2px
+      // line on a 2px track, the text colour the only other change, hardly
+      // showed on a pale theme.
       return {
         ...base,
-        borderBottom: isActive ? '2px solid var(--pw-color-primary)' : '2px solid transparent',
+        ...(isActive ? { boxShadow: ACTIVE_LINE, fontWeight: ACTIVE_WEIGHT } : {}),
         color: isActive ? 'var(--pw-color-text)' : 'var(--pw-color-text-muted)',
-        marginBottom: '-2px',
       }
     }
 

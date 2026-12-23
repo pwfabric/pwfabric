@@ -106,8 +106,15 @@ export function withFontFallbacks(config: Record<string, unknown> | undefined): 
       if (first === undefined || !shipped.has(first.toLowerCase())) continue
       const name = fallbackFamilyName(first)
       if (stack.includes(name)) continue
-      const parts = stack.split(',')
-      typography[key] = [parts[0]?.trim(), `"${name}"`, ...parts.slice(1).map((p) => p.trim())].join(', ')
+      // AFTER THE LAST SHIPPED FAMILY of the run that starts the stack: a
+      // second shipped family for another script (`"Caveat Brush", "Aref
+      // Ruqaa"`) came after the stand-in, a local Arial with no unicode-range
+      // that has Arabic letters too, so the browser stopped there and the
+      // Arabic file was never asked for.
+      const parts = stack.split(',').map((p) => p.trim())
+      let at = 1
+      while (at < parts.length && shipped.has((parts[at] ?? '').replace(/^["']|["']$/g, '').trim().toLowerCase())) at++
+      typography[key] = [...parts.slice(0, at), `"${name}"`, ...parts.slice(at)].join(', ')
     }
     return { ...group, typography }
   }

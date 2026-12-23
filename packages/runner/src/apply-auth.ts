@@ -139,7 +139,8 @@ export function buildAccountProp(input: {
     ...(links ? { links } : {}),
     signInLabel: say('account.signIn'),
     signOutLabel: say('account.signOut'),
-    profileLabel: say('account.profile'),
+    // Asked for only with a profile page, as `pwf validate` asks the app for it.
+    ...(profileHref ? { profileLabel: say('account.profile') } : {}),
     ...(user && who ? { greetingLabel: say('account.greeting', { name: who }) } : {}),
   }
 }

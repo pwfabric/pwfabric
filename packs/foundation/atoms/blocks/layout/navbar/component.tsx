@@ -893,13 +893,21 @@ export const NavbarBlock: BlockComponent = ({ props, block, context, children })
     const holders = [el, el.parentElement].filter((n): n is HTMLElement => n instanceof HTMLElement)
     setSticky(holders.some((n) => { const pos = getComputedStyle(n).position; return pos === 'sticky' || pos === 'fixed' }))
   })
+  // THE BAR'S HEIGHT, NOT THE OPEN MENU'S (5.3): with the phone menu open the
+  // whole element was published (234px for a 69px bar), and an in-page link
+  // pressed in the menu landed far below the bar once it closed. While the
+  // menu is open the last closed height stays.
+  const mobileOpenRef = React.useRef(mobileOpen)
+  mobileOpenRef.current = mobileOpen
   React.useEffect(() => {
     if (!sticky || typeof document === 'undefined' || typeof ResizeObserver === 'undefined') return
     const el = navRef.current
     if (!el) return
     const root = document.documentElement
-    const publish = (): void =>
+    const publish = (): void => {
+      if (mobileOpenRef.current) return
       root.style.setProperty('--pw-sticky-top-offset', `${Math.ceil(el.getBoundingClientRect().height)}px`)
+    }
     publish()
     const ro = new ResizeObserver(publish)
     ro.observe(el)
@@ -908,6 +916,12 @@ export const NavbarBlock: BlockComponent = ({ props, block, context, children })
       root.style.removeProperty('--pw-sticky-top-offset')
     }
   }, [sticky])
+  // Closed again: the bar's own height, measured now.
+  React.useEffect(() => {
+    if (!sticky || mobileOpen || typeof document === 'undefined') return
+    const el = navRef.current
+    if (el) document.documentElement.style.setProperty('--pw-sticky-top-offset', `${Math.ceil(el.getBoundingClientRect().height)}px`)
+  }, [sticky, mobileOpen])
   // TOO MANY LINKS FOR THE ROW: THE MENU, NOT A SECOND LINE. On a wide screen
   // the links wrapped under each other (six long links at 1440) and the
   // bar grew a ragged second row. When the links break onto a second line, or
@@ -1349,7 +1363,7 @@ export const NavbarBlock: BlockComponent = ({ props, block, context, children })
       data-pw-nav-look={look}
       lang={lang}
       style={{ ...navStyle, ...block.style }}
-      data-block-type="navbar"
+      data-block-type="navbar" data-pw-print="hide"
     >
       {stickyOffsetCss}
       {skipTo && skipLabel && (

@@ -25,6 +25,7 @@
 import type { KeyValueStorage } from './pkce.js'
 import type { PwappAuth } from './types.js'
 import { NO_MESSAGES, type RunnerMessages } from './messages.js'
+import { forgetSessionState } from './session-state.js'
 
 /** The gateway's sign-in addresses when the export names none. */
 export const DEFAULT_START_URL = '/_auth/start'
@@ -82,6 +83,8 @@ export function readAppSession(storage: KeyValueStorage, appId: string): AppSess
     // gate will refuse and then report as "sign-in failed".
     if (parsed.expiresAt && Date.parse(parsed.expiresAt) < Date.now()) {
       storage.removeItem(appSessionKey(appId))
+      // What the expired person kept in the tab goes with the session.
+      forgetSessionState(storage, appId)
       return null
     }
     return parsed

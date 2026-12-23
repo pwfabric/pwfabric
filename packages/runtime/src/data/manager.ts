@@ -10,6 +10,7 @@
  */
 
 import { insecureTokenUrlReason } from '@pwfabric/contracts'
+import { ownProperty } from '../binding/own-property.js'
 import { applyEntityQuery, paginationOf } from '../entity/apply-query.js'
 import type { EntityQuery } from '../entity/types.js'
 import type {
@@ -195,17 +196,84 @@ export function uploadWithProgress(url: string, init: RequestInit, onProgress: (
  * names a host. A query string in `path` is kept, and one already on `base` is
  * moved behind it.
  */
-export function underAddress(base: string, path: string): string {
-  const tail = path.replace(/^\/+/, '')
+/**
+ * A record id as it is used, or null when it is no id — the ONE condition the
+ * page (recordId, a write's id) and the request share: text or a number,
+ * trimmed, not empty, not `.` or `..`, no control character, no unresolved
+ * `{{…}}`. The request encodes what this returns once.
+ */
+export function recordIdText(id: unknown): string | null {
+  if (typeof id !== 'string' && typeof id !== 'number') return null
+  const text = String(id).trim()
+  // eslint-disable-next-line no-control-regex
+  if (text === '' || text === '.' || text === '..' || text.includes('{{') || /[\u0000-\u001f\u007f]/.test(text)) return null
+  return text
+}
+
+/**
+ * Why a write's own `path` cannot be used, or undefined when it can — the ONE
+ * check the write action and the request share. Read as the request reads it:
+ * trimmed, cut at `?` or `#`, leading slashes stripped. Refused: no segment
+ * left (`""`, `"/"`, `"?x"`, `"//"`), an empty segment inside or at the end
+ * (`a//b`, `items/`: an expression that resolved to nothing), `.` or `..` (also
+ * encoded), and a path that names a scheme.
+ */
+export function writePathProblem(path: unknown): string | undefined {
+  if (typeof path !== 'string' && typeof path !== 'number') return 'it resolved to nothing'
+  // Normalise nothing away: a control character or a backslash anywhere is
+  // read differently by browsers and servers, so the path is refused first.
+  // eslint-disable-next-line no-control-regex
+  if (/[\u0000-\u001f\u007f]/.test(String(path))) return 'it holds a control character'
+  if (String(path).includes('\\')) return 'it holds a backslash'
+  const tail = String(path).trim().replace(/^\/+/, '')
   const [segments = ''] = tail.split(/[?#]/, 1)
-  if (/^[a-z][a-z0-9+.-]*:/i.test(segments) || segments.split('/').some((s) => s === '..' || s === '.' || s.toLowerCase() === '%2e%2e')) {
-    throw new Error(`The write's path "${path}" must stay under the source's address`)
+  if (segments === '') return 'it names no segment under the source'
+  if (/^[a-z][a-z0-9+.-]*:/i.test(segments)) return "it names another address, not one under the source's"
+  const parts = segments.split('/')
+  if (parts.some((s) => s.trim() === '')) return 'one of its segments is empty (an expression that resolved to nothing)'
+  // An allowlist of what a segment may hold (RFC 3986 pchar, letters of any
+  // language, and percent-encodings that are whole): anything else is refused.
+  if (!parts.every((seg) => /^(?:[\p{L}\p{N}\-._~!$&'()*+,;=:@]|%[0-9A-Fa-f]{2})+$/u.test(seg))) return 'one of its segments holds a character a path may not'
+  // Each segment as the server will read it: decoded once. A segment that does
+  // not decode, or decodes to a separator, a backslash, a control character,
+  // a `%` (double encoding), or `.` / `..`, is refused.
+  for (const seg of parts) {
+    let d: string
+    try {
+      d = decodeURIComponent(seg)
+    } catch {
+      return 'one of its segments is not a whole percent-encoding'
+    }
+    // eslint-disable-next-line no-control-regex
+    if (/[/\\%;\u0000-\u001f\u007f]/.test(d)) return 'one of its segments decodes to a separator, a path parameter, a control character or another encoding'
+    // Padding some servers strip (`..%20`) is refused, so the name compared is the name used.
+    if (d !== d.trim()) return 'one of its segments is padded with spaces'
+    if (d === '' || d === '.' || d === '..') return "it climbs out of the source's address"
   }
+  return undefined
+}
+
+export function underAddress(base: string, path: string): string {
+  const problem = writePathProblem(path)
+  if (problem) throw new Error(`The write's path "${path}" must stay under the source's address: ${problem}`)
+  const tail = path.trim().replace(/^\/+/, '')
+  const [segments = ''] = tail.split(/[?#]/, 1)
   const at = base.search(/[?#]/)
   const head = (at >= 0 ? base.slice(0, at) : base).replace(/\/+$/, '')
   const rest = at >= 0 ? base.slice(at) : ''
   const suffix = tail.slice(segments.length)
-  return `${head}/${segments}${suffix}${suffix === '' ? rest : suffix.startsWith('?') && rest.startsWith('?') ? `&${rest.slice(1)}` : ''}`
+  const out = `${head}/${segments}${suffix}${suffix === '' ? rest : suffix.startsWith('?') && rest.startsWith('?') ? `&${rest.slice(1)}` : ''}`
+  // Defence in depth: resolved as a browser resolves it, the address is still
+  // on the base's origin and under its path.
+  const probe = 'https://pw.invalid'
+  try {
+    const b = new URL(head + '/', probe)
+    const o = new URL(out, probe)
+    if (o.origin !== b.origin || !o.pathname.startsWith(b.pathname)) throw new Error('outside')
+  } catch {
+    throw new Error(`The write's path "${path}" must stay under the source's address`)
+  }
+  return out
 }
 
 function pluck(body: unknown, path: string | undefined): unknown {
@@ -215,10 +283,19 @@ function pluck(body: unknown, path: string | undefined): unknown {
     if (!node || typeof node !== 'object' || Array.isArray(node)) {
       throw new Error(`Response has no '${path}' — nothing at '${key}'`)
     }
-    node = (node as Record<string, unknown>)[key]
+    node = ownProperty(node, key)
   }
   if (node === undefined) throw new Error(`Response has no '${path}'`)
   return node
+}
+
+/** `pluck`, with `undefined` where the answer holds nothing at the path. */
+function pluckOrNothing(body: unknown, path: string | undefined): unknown {
+  try {
+    return pluck(body, path)
+  } catch {
+    return undefined
+  }
 }
 
 /**
@@ -488,9 +565,14 @@ export class DataService implements DataServiceInterface {
     // One record of the collection, when the call names it. The source's
     // address is the collection; `<collection>/<id>` is how the platform (and
     // every REST API worth the name) addresses a row of it.
+    // `.` and `..` are not ids: as a path segment they climb out of the collection.
+    // The same condition the page used (recordIdText).
+    if (options?.recordId !== undefined && recordIdText(options.recordId) === null) {
+      throw new Error(`[pwapp] request refused: "${String(options.recordId)}" is not a record id`)
+    }
     const recordUrl =
       options?.recordId !== undefined
-        ? `${collection.replace(/\/+$/, '')}/${encodeURIComponent(options.recordId)}`
+        ? `${collection.replace(/\/+$/, '')}/${encodeURIComponent(recordIdText(options.recordId) as string)}`
         : serverQuery
           ? withListParams(collection, source.query)
           : collection
@@ -566,7 +648,11 @@ export class DataService implements DataServiceInterface {
     // with nothing to bind.
     if (response.status === 204) return new RestAnswer(null, response.status, undefined)
     const body: unknown = await response.json()
-    const rows = pluck(body, source.returns)
+    // A WRITE THAT WAS ANSWERED 2xx WAS SAVED. Its answer may carry no
+    // `returns` member (`{ ok: true }` to a source with `returns: "data"`):
+    // that is a success with nothing to bind, not a failure. A read that finds
+    // none is still an error: the list it asked for is not there.
+    const rows = method !== 'GET' ? pluckOrNothing(body, source.returns) : pluck(body, source.returns)
     if (serverQuery && Array.isArray(rows)) {
       // The server filtered, sorted and cut the page: bind it as answered.
       // Its `meta.total` counts every row that matched (§5.2); without one

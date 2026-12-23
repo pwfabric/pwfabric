@@ -93,6 +93,24 @@ function editDistanceAtMostOne(a: string, b: string): boolean {
 /** Family directories that may sit at the root of either layout. */
 const NEUTRAL_ROOT_DIRS: ReadonlySet<string> = new Set(['test'])
 
+/**
+ * Authoring entries an app or pack folder keeps beside its content, said
+ * nothing about (pwpack-format §1.2). An allowlist: anything else outside the
+ * pack content is still noted. None of them is pack content (content.ts), so
+ * pwf pack and pwf build leave them out and the content hash never sees them;
+ * being quiet changes nothing that ships.
+ */
+const AUTHORING_ROOT_DIRS: ReadonlySet<string> = new Set(['node_modules', 'scripts', 'server', 'test', 'tests'])
+const AUTHORING_ROOT_FILES: ReadonlySet<string> = new Set(['package.json', 'tsconfig.json'])
+/** Root Markdown notes (a prompt, a changelog) and Node tooling scripts. */
+const AUTHORING_ROOT_FILE = /^[^/]+\.(?:md|mjs|cjs)$/
+
+function isAuthoringEntry(path: string): boolean {
+  const slash = path.indexOf('/')
+  if (slash === -1) return AUTHORING_ROOT_FILES.has(path) || AUTHORING_ROOT_FILE.test(path)
+  return AUTHORING_ROOT_DIRS.has(path.slice(0, slash))
+}
+
 /** Which layout the folder's paths use. */
 export type PackLayout =
   /** `atoms/`, `app/` (and `pwpack.json`, `media/`) only. */
@@ -407,9 +425,6 @@ export function validatePack(pack: PackFolder): PackValidation {
       canonical = true
       continue
     }
-    if (path === 'package.json') {
-      continue
-    }
     if (PACK_DOC_FILES.has(path)) continue
     if (top === 'media' && parts.length > 1) continue
     // Files a build copies, as they are, to the root of the served app.
@@ -429,11 +444,12 @@ export function validatePack(pack: PackFolder): PackValidation {
       if (!NEUTRAL_ROOT_DIRS.has(top)) rootless = true
       continue
     }
+    if (isAuthoringEntry(path)) continue
     unknownTop.add(parts.length > 1 ? `${top}/` : top)
   }
-  // A folder's own tooling (scripts/, config/, test/, vendor/, …) is not pack
-  // content: pwf pack and the content hash leave it out (content.ts). Said as
-  // a note. A name one letter from a pack folder (`atom/`, `Media/`) is most
+  // A folder's own tooling (config/, vendor/, …) is not pack content: pwf pack
+  // and the content hash leave it out (content.ts). Said as a note, except for
+  // the authoring entries above, which are expected there. A name one letter from a pack folder (`atom/`, `Media/`) is most
   // likely that folder mistyped, whose content would be left out: a warning.
   for (const name of unknownTop) {
     const near = nearPackRoot(name.replace(/\/$/, ''))

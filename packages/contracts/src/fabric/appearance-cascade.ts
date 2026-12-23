@@ -458,9 +458,9 @@ export function surfaceThemeToCSS(
   if (border?.radiusFull) vars['--pw-border-radius-full'] = border.radiusFull
 
   // Typography tokens
-  if (typography?.fontFamily) vars['--pw-font-family'] = typography.fontFamily
-  if (typography?.headingFontFamily) vars['--pw-font-family-heading'] = typography.headingFontFamily
-  if (typography?.monoFontFamily) vars['--pw-font-family-mono'] = typography.monoFontFamily
+  if (typography?.fontFamily) vars['--pw-font-family'] = cssFontFamilyList(typography.fontFamily)
+  if (typography?.headingFontFamily) vars['--pw-font-family-heading'] = cssFontFamilyList(typography.headingFontFamily)
+  if (typography?.monoFontFamily) vars['--pw-font-family-mono'] = cssFontFamilyList(typography.monoFontFamily)
   if (typography?.baseFontSize) vars['--pw-font-size-base'] = typography.baseFontSize
   if (typography?.headingWeight) vars['--pw-font-weight-heading'] = typography.headingWeight
   if (typography?.headingLineHeight) vars['--pw-line-height-heading'] = typography.headingLineHeight
@@ -873,6 +873,48 @@ function ensureAgainst(colour: string, grounds: readonly string[], min = 3): str
   return best.colour
 }
 
+/**
+ * A block colour (§3: `surfaceLow`, `codeSurface`, `heading`, …) moved from the
+ * light palette onto a dark one. Its lightness keeps its place between the
+ * ground and the text: a near-ground surface stays near the ground, an ink
+ * stays an ink. Hue and saturation are kept. A value that is not a hex colour
+ * (a `var()`, a colour function) is kept as written.
+ */
+function darkBlockColour(
+  value: string,
+  lightGround: string,
+  lightText: string,
+  darkGround: string,
+  darkText: string
+): string {
+  const hsl = toHsl(value)
+  if (!hsl) return value
+  const lg = lightnessOf(lightGround, 1)
+  const lt = lightnessOf(lightText, 0.1)
+  const dg = lightnessOf(darkGround, 0.08)
+  const dt = lightnessOf(darkText, 0.92)
+  const l = Math.abs(lt - lg) < 0.05 ? 1 - hsl.l : dg + ((hsl.l - lg) * (dt - dg)) / (lt - lg)
+  return hslToHex(hsl.h, hsl.s, clamp(l, 0, 1))
+}
+
+/** The block colours of `light` that `dark` does not set, each moved onto `dark`'s ground. */
+function darkBlockColours(
+  light: Readonly<Record<string, string | undefined>>,
+  dark: Readonly<Record<string, string | undefined>>
+): Record<string, string> {
+  const out: Record<string, string> = {}
+  const lightGround = light['background'] ?? '#ffffff'
+  const lightText = light['text'] ?? '#1e293b'
+  const darkGround = dark['background'] ?? '#0f172a'
+  const darkText = dark['text'] ?? '#f1f5f9'
+  for (const [name, value] of Object.entries(light)) {
+    if (NAMED_COLORS.has(name) || !BLOCK_COLOR_NAME.test(name) || typeof value !== 'string') continue
+    if (typeof dark[name] === 'string' && dark[name] !== light[name]) continue
+    out[name] = darkBlockColour(value.trim(), lightGround, lightText, darkGround, darkText)
+  }
+  return out
+}
+
 export function deriveDarkTheme(light: SurfaceTheme): SurfaceTheme {
   const c: SurfaceThemeColors = light.colors ?? {}
 
@@ -934,6 +976,10 @@ export function deriveDarkTheme(light: SurfaceTheme): SurfaceTheme {
     ...(c.warning !== undefined ? { warning: ensureAgainst(c.warning, darkGrounds, 4.5) } : {}),
     ...(c.info !== undefined ? { info: ensureAgainst(c.info, darkGrounds, 4.5) } : {}),
   }
+  // A block colour the light palette sets (`surfaceLow`, `heading`) is moved
+  // onto the dark ground too: kept as written, a light surface drew a pale
+  // patch on the dark page.
+  Object.assign(colors, darkBlockColours(c as Record<string, string | undefined>, { ...c, ...colors, background: bgDark, ...(colors.text ? { text: colors.text } : {}) } as Record<string, string | undefined>))
 
   // Depth on a dark ground comes from a soft black glow, not a hairline shadow.
   const shadows = light.shadows
@@ -997,7 +1043,36 @@ export function resolveDarkTheme(
   light: SurfaceTheme,
   ...overrides: ReadonlyArray<SurfaceTheme | undefined>
 ): SurfaceTheme {
-  return mergeSurfaceThemes(deriveDarkTheme(light), ...overrides)
+  const dark = mergeSurfaceThemes(deriveDarkTheme(light), ...overrides)
+  // A dark layer that states its own ground drops the light block colours it
+  // does not restate (`mergeColorLayers`). A block colour set only in the light
+  // theme then had no dark value at all (written `initial`), so every block fell
+  // back to its own default. It is moved onto that dark ground instead.
+  const lightColours = (light.colors ?? {}) as Record<string, string | undefined>
+  const darkColours = (dark.colors ?? {}) as Record<string, string | undefined>
+  const missing = Object.fromEntries(Object.entries(lightColours).filter(([name]) => darkColours[name] === undefined))
+  const moved = darkBlockColours(missing.background === undefined ? { ...missing, background: lightColours['background'], text: lightColours['text'] } : missing, darkColours)
+  const colours = Object.keys(moved).length ? ({ ...darkColours, ...moved } as SurfaceThemeColors) : darkColours
+  // The same for a block's look tokens (`theme.blocks.<block>.<token>`): a hex
+  // colour the light theme set and the dark one did not restate was carried
+  // into dark as written (a pale surface on the dark page).
+  const lightGround = lightColours['background'] ?? '#ffffff'
+  const lightText = lightColours['text'] ?? '#1e293b'
+  const darkGround = (colours as Record<string, string | undefined>)['background'] ?? '#0f172a'
+  const darkText = (colours as Record<string, string | undefined>)['text'] ?? '#f1f5f9'
+  const lightBlocks = (light.blocks ?? {}) as Record<string, Record<string, unknown>>
+  const darkBlocks = (dark.blocks ?? {}) as Record<string, Record<string, unknown>>
+  let blocks: Record<string, Record<string, unknown>> | undefined
+  for (const [block, tokens] of Object.entries(lightBlocks)) {
+    if (!tokens || typeof tokens !== 'object') continue
+    for (const [token, value] of Object.entries(tokens)) {
+      if (typeof value !== 'string' || !/^#[0-9a-f]{3,8}$/i.test(value.trim())) continue
+      if (darkBlocks[block]?.[token] !== value) continue
+      blocks ??= Object.fromEntries(Object.entries(darkBlocks).map(([b, t]) => [b, { ...t }]))
+      blocks[block] = { ...blocks[block], [token]: darkBlockColour(value.trim(), lightGround, lightText, darkGround, darkText) }
+    }
+  }
+  return colours === darkColours && !blocks ? dark : { ...dark, colors: colours, ...(blocks ? { blocks: blocks as SurfaceThemeBlocks } : {}) }
 }
 
 /** One pair a theme fails, as it would RENDER (after the cascade's pushes). */
@@ -1194,4 +1269,47 @@ export function brandInk(
     }
   }
   return { ink: first, brand, darkened: 0, meets: false }
+}
+
+/** The generic families and keywords a font stack names bare. */
+const GENERIC_FAMILIES = new Set([
+  'serif', 'sans-serif', 'monospace', 'cursive', 'fantasy', 'system-ui', 'ui-serif', 'ui-sans-serif', 'ui-monospace', 'ui-rounded',
+  'math', 'emoji', 'fangsong', '-apple-system', 'blinkmacsystemfont', 'inherit', 'initial', 'unset', 'revert',
+])
+
+/**
+ * A font stack as CSS reads it: each family name that is not a row of CSS
+ * identifiers is quoted. Unquoted, `Baloo 2, sans-serif` is no font-family
+ * (`2` is not an identifier), the browser drops the whole declaration, and
+ * the text falls back to another font — so `Source Sans 3` and `Exo 2` too.
+ * A quoted name, a generic family and a `var(…)` are kept as written.
+ */
+export function cssFontFamilyList(value: string): string {
+  if (/[(){};]/.test(value)) return value
+  const names: string[] = []
+  let current = ''
+  let quote: string | null = null
+  for (const ch of value) {
+    if (quote) {
+      current += ch
+      if (ch === quote) quote = null
+    } else if (ch === '"' || ch === "'") {
+      quote = ch
+      current += ch
+    } else if (ch === ',') {
+      names.push(current)
+      current = ''
+    } else current += ch
+  }
+  names.push(current)
+  const IDENT = /^-?(?:[A-Za-z_]|\P{ASCII})(?:[\w-]|\P{ASCII})*$/u
+  return names
+    .map((raw) => raw.trim())
+    .filter((name) => name !== '')
+    .map((name) => {
+      if (/^(["']).*\1$/s.test(name) || GENERIC_FAMILIES.has(name.toLowerCase())) return name
+      const words = name.split(/\s+/)
+      return words.every((w) => IDENT.test(w)) ? words.join(' ') : `"${name.replace(/["\\]/g, '\\$&')}"`
+    })
+    .join(', ')
 }

@@ -179,6 +179,34 @@ describe('the words placed blocks read of their own', () => {
     expect(from({ type: { xs: 'number', md: 'email' }, label: 'x' })).toEqual(['ui.email'])
   })
 
+  it('reads a word under `includes` while the list prop holds one of the values (a toolbar asks for the link words only with its link tool)', () => {
+    const editor = {
+      definition: {
+        props: [{ name: 'tools', default: ['bold', 'italic'] }],
+        messages: [
+          { id: 'ui.editor.link', when: 'tools', includes: ['link'] },
+          { id: 'ui.editor.heading', when: 'tools', includes: ['h2', 'h3'] },
+          { id: 'ui.editor.bold', when: 'tools', includes: ['bold'] },
+        ],
+      },
+    }
+    expect(blockMessagesOf(editor)[0]).toEqual({ id: 'ui.editor.link', when: 'tools', includes: ['link'] })
+    expect(blockMessagesOf({ definition: { messages: [{ id: 'ui.a', includes: ['x'] }] } })).toEqual([{ id: 'ui.a' }])
+    const from = (props: Record<string, unknown>): string[] =>
+      placedBlockWords([
+        { folder: packFromRecord({ 'app/surfaces/home.receipt.json': JSON.stringify({ blocks: [{ id: 'a', type: 'editor', props }] }) }), atoms: [] },
+        { folder: packFromRecord({ 'atoms/blocks/form/editor/manifest.json': JSON.stringify(editor) }), atoms: [{ kind: 'block', id: 'form.editor', relPath: 'atoms/blocks/form/editor/component.tsx' }] },
+      ]).map((w) => w.id)
+    expect(from({})).toEqual(['ui.editor.bold'])
+    expect(from({ tools: ['bold', 'link'] })).toEqual(['ui.editor.link', 'ui.editor.bold'])
+    expect(from({ tools: ['h3'] })).toEqual(['ui.editor.heading'])
+    // `is` never matched a list: the list is not one of the values (unchanged)
+    expect(from({ tools: [] })).toEqual([])
+    // a binding may hold any of them
+    expect(from({ tools: '{{state.tools}}' })).toEqual(['ui.editor.link', 'ui.editor.heading', 'ui.editor.bold'])
+    expect(from({ tools: ['bold', '{{state.extra}}'] })).toEqual(['ui.editor.link', 'ui.editor.heading', 'ui.editor.bold'])
+  })
+
   it('a word under a prop the host injects (the runner’s account) is read whatever the receipt says', () => {
     const bar = { definition: { props: [{ name: 'account' }], messages: [{ id: 'ui.account.menu', when: 'account' }] } }
     const src = (blocks: unknown[]): BlockSource[] => [
@@ -189,6 +217,15 @@ describe('the words placed blocks read of their own', () => {
     expect(placedBlockWords(src(placed)).map((w) => w.id)).toEqual([])
     expect(placedBlockWords(src(placed), (type) => (type === 'navbar' ? ['account'] : [])).map((w) => w.id)).toEqual(['ui.account.menu'])
     expect(placedBlockWords(src(placed), (type) => (type === 'app-rail' ? ['account'] : [])).map((w) => w.id)).toEqual([])
+  })
+
+  it('a block on a page in a subfolder needs its words too (5.3: work/rope-warehouse was skipped)', () => {
+    const cmp = { definition: { props: [], messages: [{ id: 'ui.compare.handle' }] } }
+    const src: BlockSource[] = [
+      { folder: packFromRecord({ 'app/surfaces/work/rope-warehouse.receipt.json': JSON.stringify({ blocks: [{ id: 'c', type: 'image-compare', props: {} }] }) }), atoms: [] },
+      { folder: packFromRecord({ 'atoms/blocks/media/image-compare/manifest.json': JSON.stringify(cmp) }), atoms: [{ kind: 'block', id: 'media.image-compare', relPath: 'atoms/blocks/media/image-compare/component.tsx' }] },
+    ]
+    expect(placedBlockWords(src).map((w) => w.id)).toEqual(['ui.compare.handle'])
   })
 
   it('reads nothing when no placed block declares a word', () => {

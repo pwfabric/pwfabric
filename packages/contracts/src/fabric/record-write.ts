@@ -29,7 +29,9 @@
  *     of the field's `values`. A field of another type is carried
  *     unchecked. On a field that is not `text`, a blank string is no value.
  *     `null` is no value.
- *  5. **Bounds**: a `number` field's `min`, `max` and `integer`.
+ *  5. **Bounds**: a `number` field's `min`, `max` and `integer`; a `text`
+ *     or `email` field's `minLength`, `maxLength` (characters) and `pattern`
+ *     (the whole value). A `date` names a day the calendar has.
  *  6. **`mustBe`**: a field that declares it holds exactly that value when it
  *     has one — a consent box is `{ "type": "boolean", "required": true,
  *     "mustBe": true }`, so `false` is refused.
@@ -103,6 +105,12 @@ export interface RecordFieldDeclaration {
   readonly max?: number
   /** `number` only: a whole number. */
   readonly integer?: boolean
+  /** `text` and `email`: the fewest characters a value may have. */
+  readonly minLength?: number
+  /** `text` and `email`: the most characters a value may have. */
+  readonly maxLength?: number
+  /** `text` and `email`: a regular expression the whole value must match. */
+  readonly pattern?: string
   /** The one value the field may hold (a consent box: `true`). */
   readonly mustBe?: unknown
   /** `relation` only: the entity the field points at. */
@@ -147,9 +155,53 @@ export type RecordWriteResult =
 export const RECORD_ENVELOPE_MEMBERS: ReadonlySet<string> = new Set(['id', 'entityType', 'createdAt', 'updatedAt'])
 const UNSAFE_KEYS: ReadonlySet<string> = new Set(['__proto__', 'constructor', 'prototype'])
 
-const ISO_DATE = /^\d{4}-\d{2}-\d{2}(?:[T ]\d{2}:\d{2}(?::\d{2}(?:\.\d+)?)?(?:Z|[+-]\d{2}:?\d{2})?)?$/
 /** An address: something, `@`, a domain with a dot — the shape, not deliverability. */
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/
+
+/**
+ * An ISO 8601 date or date-time that names a real day and time: the month
+ * has that day (`2026-02-30` is no date; `Date.parse` rolled it on to
+ * 2 March), the hour is under 24 and the minute and second under 60.
+ */
+export function isCalendarDate(text: string): boolean {
+  const m = /^(\d{4})-(\d{2})-(\d{2})(?:[T ](\d{2}):(\d{2})(?::(\d{2})(?:\.\d+)?)?(Z|[+-](\d{2}):?(\d{2}))?)?$/.exec(text)
+  if (!m) return false
+  const [y, mo, d] = [Number(m[1]), Number(m[2]), Number(m[3])]
+  if (mo < 1 || mo > 12 || d < 1) return false
+  const leap = (y % 4 === 0 && y % 100 !== 0) || y % 400 === 0
+  const days = [31, leap ? 29 : 28, 31, 30, 31, 30, 31, 31, 30, 31, 30, 31][mo - 1]!
+  if (d > days) return false
+  if (m[4] !== undefined && (Number(m[4]) > 23 || Number(m[5]) > 59 || (m[6] !== undefined && Number(m[6]) > 59))) return false
+  if (m[8] !== undefined && (Number(m[8]) > 23 || Number(m[9]) > 59)) return false
+  return true
+}
+
+/** The characters of a text, as a person counts them (code points, not UTF-16 units). */
+function lengthOf(text: string): number {
+  return [...text].length
+}
+
+/** A pattern as the whole value must match it; `null` when it is not a regular expression (validate reports it). */
+export function recordPatternOf(pattern: string): RegExp | null {
+  try {
+    return new RegExp(`^(?:${pattern})$`, 'u')
+  } catch {
+    return null
+  }
+}
+
+/** Why a text breaks its field's `minLength`, `maxLength` or `pattern`; `undefined` when it keeps them. An empty text is not checked. */
+function textRuleError(field: Pick<RecordFieldDeclaration, 'minLength' | 'maxLength' | 'pattern'>, text: string): string | undefined {
+  if (text === '') return undefined
+  const n = lengthOf(text)
+  if (typeof field.maxLength === 'number' && n > field.maxLength) return `must be at most ${field.maxLength} characters`
+  if (typeof field.minLength === 'number' && n < field.minLength) return `must be at least ${field.minLength} characters`
+  if (typeof field.pattern === 'string' && field.pattern !== '') {
+    const re = recordPatternOf(field.pattern)
+    if (re && !re.test(text)) return 'does not have the expected form'
+  }
+  return undefined
+}
 
 /** Is `server` a role (or a default) this contract knows? */
 export function isRecordServerField(server: unknown): server is RecordServerField {
@@ -162,17 +214,22 @@ export function isRecordServerField(server: unknown): server is RecordServerFiel
  * for no value), `{ error }` when it is not.
  */
 export function readRecordFieldValue(
-  field: Pick<RecordFieldDeclaration, 'type' | 'values' | 'min' | 'max' | 'integer'>,
+  field: Pick<RecordFieldDeclaration, 'type' | 'values' | 'min' | 'max' | 'integer' | 'minLength' | 'maxLength' | 'pattern'>,
   raw: unknown
 ): { readonly value: unknown } | { readonly error: string } {
   if (raw === null || raw === undefined) return { value: undefined }
   const blank = typeof raw === 'string' && raw.trim() === ''
   switch (field.type) {
-    case 'text':
-      return typeof raw === 'string' ? { value: raw } : { error: 'must be text' }
+    case 'text': {
+      if (typeof raw !== 'string') return { error: 'must be text' }
+      const wrong = textRuleError(field, raw)
+      return wrong ? { error: wrong } : { value: raw }
+    }
     case 'email': {
       if (blank) return { value: undefined }
-      return typeof raw === 'string' && EMAIL.test(raw.trim()) ? { value: raw.trim() } : { error: 'must be an e-mail address' }
+      if (typeof raw !== 'string' || !EMAIL.test(raw.trim())) return { error: 'must be an e-mail address' }
+      const wrong = textRuleError(field, raw.trim())
+      return wrong ? { error: wrong } : { value: raw.trim() }
     }
     case 'number': {
       if (blank) return { value: undefined }
@@ -188,7 +245,7 @@ export function readRecordFieldValue(
     }
     case 'date': {
       if (blank) return { value: undefined }
-      if (typeof raw === 'string' && ISO_DATE.test(raw.trim()) && !Number.isNaN(Date.parse(raw.trim()))) {
+      if (typeof raw === 'string' && isCalendarDate(raw.trim())) {
         return { value: raw.trim() }
       }
       return { error: 'must be an ISO 8601 date' }

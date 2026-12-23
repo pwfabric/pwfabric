@@ -86,6 +86,13 @@ describe('mountSessionPill', () => {
     delete (globalThis as { __pwfabric_dev?: unknown }).__pwfabric_dev
   })
 
+  it('is left off paper: the bar and its error line are marked data-pw-print="hide", and the shell sheet hides that in print', () => {
+    mountSessionPill({ door: true, bridge: fakeBridge({ session: issuerSession('a@x', 'Ali') }), getAppSession: () => null, onSignedOut: vi.fn() })
+    expect(pill()?.getAttribute('data-pw-print')).toBe('hide')
+    expect(document.getElementById('pwapp-login-error')?.getAttribute('data-pw-print')).toBe('hide')
+    expect(document.getElementById('pwapp-shell-css')?.textContent).toMatch(/@media print\{\[data-pw-print="hide"\]\{display:none!important\}\}/)
+  })
+
   it('hides itself when there is neither a bridge nor a session', () => {
     mountSessionPill({ door: true, bridge: null, getAppSession: () => null, onSignedOut: vi.fn() })
     expect(pill()?.getAttribute('data-session')).toBe('none')

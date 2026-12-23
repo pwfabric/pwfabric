@@ -332,13 +332,40 @@ function matchedFields(entity: EntityDeclaration, auth: AuthDeclaration | undefi
  */
 function mayAssign(entity: EntityDeclaration, auth: AuthDeclaration | undefined, caller: CallerRoles): boolean {
   if (!caller.principal) return false
+  return caller.roles.some((role) => roleMayAssign(entity, auth, role))
+}
+
+/** Whether `role` (a declared role, never `public` or `member`) holds `update` on the model with neither `own` nor `match`. */
+function roleMayAssign(entity: EntityDeclaration, auth: AuthDeclaration | undefined, role: string): boolean {
+  if (role === 'public' || role === 'member') return false
   return (rulesOf(entity, auth) ?? []).some((r) => {
-    const subject = r.subject.trim()
-    if (subject === 'public' || subject === 'member' || !caller.roles.includes(subject)) return false
-    if (r.match !== undefined) return false
+    if (r.subject.trim() !== role || r.match !== undefined) return false
     const { verbs, own } = parseRule(r.rule)
     return !own && verbs.includes('update')
   })
+}
+
+/**
+ * The declared roles that may CREATE records of `entity` but may not ASSIGN
+ * them, with the matched fields they cannot set to another person's value.
+ *
+ * By design (definitions §access, "Who may set a matched field"): assigning a
+ * record to someone else takes a role with `update` on the model without
+ * `own` or `match`. A role granted only `create` is refused (403) every create
+ * that fills a matched field with another person's value — usually every
+ * create it was given the right for, as staff create records FOR someone.
+ * `public` and `member` are not listed: they file their own records.
+ */
+export function rolesThatCannotAssign(entity: EntityDeclaration, auth: AuthDeclaration | undefined): { role: string; fields: string[] }[] {
+  const fields = [...matchedFields(entity, auth).keys()]
+  if (fields.length === 0) return []
+  const creators = new Set<string>()
+  for (const r of rulesOf(entity, auth) ?? []) {
+    const subject = r.subject.trim()
+    if (subject === 'public' || subject === 'member') continue
+    if (parseRule(r.rule).verbs.includes('create')) creators.add(subject)
+  }
+  return [...creators].filter((role) => !roleMayAssign(entity, auth, role)).map((role) => ({ role, fields }))
 }
 
 /** The page a list answers when it is not asked for a `limit`, and the most it answers when asked (data-protocol §5.1). */
