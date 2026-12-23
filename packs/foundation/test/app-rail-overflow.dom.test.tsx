@@ -31,6 +31,11 @@ describe('app-rail on a phone', () => {
     const scroller = [...c.querySelectorAll<HTMLElement>('[data-pw-shape="bottom-bar"] *')].find((e) => e.style.overflowX === 'auto')
     expect(scroller).toBeTruthy()
   })
+  it('with six items all six share the bar evenly: none cut off at the edge (5.3)', () => {
+    const c = draw(6)
+    expect(c.querySelectorAll('[data-pw-shape="bottom-bar"] a')).toHaveLength(6)
+    expect([...c.querySelectorAll<HTMLElement>('[data-pw-shape="bottom-bar"] *')].some((e) => e.style.overflowX === 'auto')).toBe(false)
+  })
   it('with five it is the even bar as before (guard)', () => {
     const c = draw(5)
     expect(c.querySelectorAll('[data-pw-shape="bottom-bar"] a')).toHaveLength(5)

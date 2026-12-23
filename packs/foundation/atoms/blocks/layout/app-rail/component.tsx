@@ -259,7 +259,12 @@ const SHAPE_CSS =
   '@media (max-width: 639.98px) { [data-pw-shape="side-rail"] { display: none !important; } }' +
   '@media (min-width: 640px) { [data-pw-shape="bottom-bar"] { display: none !important; } }'
 
-const XS_MAX_TARGETS = 5
+/**
+ * How many targets share the phone bar evenly: six fit a 360px phone at 60px
+ * each (above the 44px touch target). A sixth was drawn at a 72px step in a
+ * scrolling bar and cut off at the screen edge; more than six still scroll.
+ */
+const XS_MAX_TARGETS = 6
 const BAR_HEIGHT = 60
 
 function AppRailAsBottomBar({

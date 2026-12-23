@@ -1,12 +1,12 @@
 {
   "id": "layout.split-view",
   "kind": "block",
-  "version": "0.2.0",
+  "version": "0.2.1",
   "category": "layout",
   "name": "split-view",
   "state": "experimental",
   "knowledge": {
-    "purpose": "SPLIT body: a selecting list on the left, an answering detail on the right. The selection belongs to the SURFACE, not to this block — the runtime shell carries it and mirrors it into the URL (?selectionKey=itemId), so the selected record is shareable as a link and the browser's Back undoes the selection. Two detail modes: `document` reads top-down; `stream` opens with the newest item at the BOTTOM and the composer as the detail's last child.",
+    "purpose": "SPLIT body: a selecting list on the left, an answering detail on the right. The selection belongs to the SURFACE, not to this block — the runtime shell carries it and mirrors it into the URL (?selectionKey=itemId), so the selected record is shareable as a link and the browser's Back undoes the selection. Two detail modes: `document` reads top-down; `stream` opens with the newest item at the BOTTOM and the composer as the detail's last child. On a narrow box (a phone) the two panels STACK by design: the list, then the detail under it, then the children; choosing a row scrolls the detail into view, and Back undoes the selection. It does not swap to a list page and a detail page: with an empty list that hid the detail and the action area.",
     "useCases": [
       "Inbox — subject list + message body (detailMode: document)",
       "Team chat — channel list + message stream + composer (detailMode: stream)",
