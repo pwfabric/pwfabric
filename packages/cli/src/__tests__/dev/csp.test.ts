@@ -129,6 +129,15 @@ describe('content security policy', () => {
     expect(addresses.directives['img-src']).toEqual(expect.arrayContaining(['https://cdn.example.com', 'https://poster.example.com', 'https://embed.example.com']))
     expect(addresses.directives['frame-src']).toEqual(expect.arrayContaining(['https://embed.example.com']))
   })
+  it('a field pattern or any text that only starts like an address opens nothing; a real image address still does (5.3)', () => {
+    const page = (props: Record<string, unknown>): Map<string, unknown> => new Map([['p', { blocks: [{ type: 'form.input', props }] }]])
+    for (const props of [{ pattern: 'https://.+' }, { pattern: 'https://example\\.com/.+' }, { mask: 'https://.+' }, { src: 'https://example\\.com/a.png' }]) {
+      expect(deriveCsp({ ...base, receipts: page(props) }).header).toBe(deriveCsp(base).header)
+    }
+    const ok = deriveCsp({ ...base, receipts: page({ src: 'https://cdn.example.com:8443/a.png' }) })
+    expect(ok.directives['img-src']).toEqual(expect.arrayContaining(['https://cdn.example.com:8443']))
+  })
+
   it('an address whose origin is an expression is listed as unresolved with the directives a host extends', () => {
     const csp = deriveCsp({ ...base, receipts: new Map([['p', { blocks: [{ type: 'embed', props: { src: 'https://{{state.tenant}}.example.net/x' } }] }]]) })
     expect(csp.unresolved).toEqual([
