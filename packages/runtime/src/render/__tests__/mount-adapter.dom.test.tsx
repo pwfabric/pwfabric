@@ -108,6 +108,20 @@ describe('a mount block in the renderer', () => {
     expect(container.querySelector('[data-pw-mount]')?.textContent).toBe('2')
   })
 
+  it('props equal by value (a source asked again) neither update nor mount again (5.3)', () => {
+    const log: string[] = []
+    const { rerender } = render(draw({ start: 1, rows: [{ id: 'a' }] }, log))
+    rerender(draw({ start: 1, rows: [{ id: 'a' }] }, log))
+    expect(log).toEqual(['mount 1 c1 interactive=true'])
+    const log2: string[] = []
+    const mod = { mount: (el: HTMLElement, props: Readonly<Record<string, unknown>>) => { log2.push(`mount ${String(props['n'])}`); el.textContent = String(props['n']) } }
+    const components = { counter: componentFromMount(mod) } as Partial<BlockComponentRegistry>
+    const view = (rows: unknown) => <SurfaceRenderer surface={surface({ n: 1, rows })} components={components as BlockComponentRegistry} />
+    const r = render(view([{ id: 'a' }]))
+    r.rerender(view([{ id: 'a' }]))
+    expect(log2).toEqual(['mount 1'])
+  })
+
   it('tells the block when the page is inert', () => {
     const log: string[] = []
     render(draw({ start: 1 }, log, undefined, true))

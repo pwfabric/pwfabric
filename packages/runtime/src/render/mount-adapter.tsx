@@ -9,6 +9,7 @@
  *
  * @module @pwfabric/runtime/render/mount-adapter
  */
+import { sameValue } from './same-value.js'
 import * as React from 'react'
 import { createPortal } from 'react-dom'
 import type { BlockFirstFrame, BlockMount, BlockMountContext, MountedBlock } from '@pwfabric/contracts'
@@ -242,7 +243,13 @@ export function componentFromMount(mod: MountModule): BlockComponent {
     // A change of props after the first mount: update, or mount again.
     const firstProps = React.useRef(props)
     useIsomorphicLayoutEffect(() => {
-      if (firstProps.current === props) return
+      // By VALUE (5.3): a source asked again hands new objects with the same
+      // data; a board redrew twice a second and a block with no update()
+      // was mounted again, losing what was typed, its focus and its scroll.
+      if (firstProps.current === props || sameValue(firstProps.current, props)) {
+        firstProps.current = props
+        return
+      }
       firstProps.current = props
       const current = mounted.current
       if (!current) return

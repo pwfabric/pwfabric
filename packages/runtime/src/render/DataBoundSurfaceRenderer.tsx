@@ -59,6 +59,7 @@ import { isFileDownloader, safeFileName, saveBlob } from '../connectors/file-dow
 import { aggregateThrough } from '../entity/aggregate.js'
 import { SurfaceDataContext, SurfaceLinkHrefContext } from './surface-data-context.js'
 import { clockHelpers } from '../binding/expression.js'
+import { sameValue } from './same-value.js'
 import { createSourceWriter } from './source-writer.js'
 import { resolveAfterWrite, resolveValueIn } from './resolve-expressions.js'
 import { writeFailureDetail, writeFailureFields, writeFailureReason } from '../forms/form-write-target.js'
@@ -1304,10 +1305,17 @@ function useSurfaceData(
           if (controller.signal.aborted) return
           controllersRef.current.delete(source.id)
           setSourceData((prev) => {
+            const before = prev[source.id]
+            // AN ANSWER EQUAL BY VALUE to what is bound keeps the bound object
+            // (a `refreshInterval` poll answers new objects with the same rows):
+            // a block given it is not updated, or mounted again, for nothing —
+            // and when nothing at all changed the page is not drawn again.
+            const same = outcome.kind === 'ok' && before !== undefined && before.key === key && before.error === null && sameValue(before.data, outcome.data)
+            if (same && outcome.kind === 'ok' && !before.loading && before.who === whoOf(meRef.current) && before.status === outcome.status && sameValue(before.meta, outcome.meta) && sameValue(before.page ?? null, outcome.page ?? null)) return prev
             const next = { ...prev }
             if (outcome.kind === 'ok') {
               next[source.id] = {
-                data: outcome.data,
+                data: same ? before!.data : outcome.data,
                 loading: false,
                 error: null,
                 status: outcome.status,
