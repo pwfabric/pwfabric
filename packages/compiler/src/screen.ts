@@ -258,8 +258,9 @@ export function maskSource(src: string, blankLiterals: boolean): string {
   return out
 }
 
-const IMPORT_FROM_RE = /(?:^|[\n;])[ \t]*(import|export)\b([ \t]+type\b)?([^;]*?)\bfrom[ \t]*['"]([^'"]+)['"]/g
-const BARE_IMPORT_RE = /(?:^|[\n;])[ \t]*import[ \t]*['"]([^'"]+)['"]/g
+// Over the MASKED source (scanSource): the keyword `from`, then the specifier read by position.
+const STATEMENT_FROM_RE = /(?:^|[\n;])[ \t]*(import|export)\b([ \t]+type\b)?([^;]*?)\bfrom\b/g
+const STATEMENT_BARE_RE = /(?:^|[\n;])[ \t]*import\b/g
 
 function lineOf(src: string, index: number): number {
   return src.slice(0, index).split('\n').length
@@ -364,15 +365,32 @@ export function scanSource(source: string): SourceScan {
     }
   }
 
+  // THE STATEMENT IS FOUND IN THE MASKED SOURCE (strings, template
+  // literals and comments blanked, same length), so a `from` inside a string
+  // is no keyword: `w['from']` in a block without semicolons read as
+  // `export … from ']} {w['` (a false PWF7111). The specifier is then read, by
+  // position, from the source with its strings: the quote that follows `from`.
   const specs: Array<{ typeOnly: boolean; spec: string; index: number }> = []
-  IMPORT_FROM_RE.lastIndex = 0
-  let m: RegExpExecArray | null
-  while ((m = IMPORT_FROM_RE.exec(withStrings)) !== null) {
-    specs.push({ typeOnly: m[2] !== undefined, spec: m[4] as string, index: m.index })
+  const specifierAt = (at: number): string | undefined => {
+    let i = at
+    while (i < withStrings.length && (withStrings[i] === ' ' || withStrings[i] === '\t')) i++
+    const q = withStrings[i]
+    if (q !== "'" && q !== '"') return undefined
+    const end = withStrings.indexOf(q, i + 1)
+    if (end < 0) return undefined
+    const spec = withStrings.slice(i + 1, end)
+    return /[\n'"]/.test(spec) ? undefined : spec
   }
-  BARE_IMPORT_RE.lastIndex = 0
-  while ((m = BARE_IMPORT_RE.exec(withStrings)) !== null) {
-    specs.push({ typeOnly: false, spec: m[1] as string, index: m.index })
+  STATEMENT_FROM_RE.lastIndex = 0
+  let m: RegExpExecArray | null
+  while ((m = STATEMENT_FROM_RE.exec(code)) !== null) {
+    const spec = specifierAt(m.index + m[0].length)
+    if (spec !== undefined) specs.push({ typeOnly: m[2] !== undefined, spec, index: m.index })
+  }
+  STATEMENT_BARE_RE.lastIndex = 0
+  while ((m = STATEMENT_BARE_RE.exec(code)) !== null) {
+    const spec = specifierAt(m.index + m[0].length)
+    if (spec !== undefined) specs.push({ typeOnly: false, spec, index: m.index })
   }
 
   const imports: ScannedImport[] = []
