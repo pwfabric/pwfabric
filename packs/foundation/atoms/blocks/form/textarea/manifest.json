@@ -1,7 +1,7 @@
 {
   "id": "form.textarea",
   "kind": "block",
-  "version": "1.1.0",
+  "version": "1.2.0",
   "category": "form",
   "name": "textarea",
   "state": "stable",
@@ -117,6 +117,18 @@
           "description": "Surface state key the value is written to on change, so {{state.<key>}} reads it — a summary step of a multi-step form, or a list filter. Mirrors form.select and form.segmented-control."
         },
         "bindable": false
+      },
+      {
+        "name": "value",
+        "type": "string | number",
+        "jsonSchema": {
+          "type": [
+            "string",
+            "number"
+          ],
+          "description": "The value page state holds for this field — bind it to the key it writes (\"{{state.q}}\" beside stateKey \"q\"). A change from outside (a suggestion chip, a reset) is shown in the box; the echo of the visitor’s own typing is ignored, so the field never remounts mid-word."
+        },
+        "bindable": true
       },
       {
         "name": "defaultValue",

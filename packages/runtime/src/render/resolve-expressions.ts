@@ -135,14 +135,15 @@ export function booleanPropsOf(descriptors: Iterable<DynamicBlockDescriptor>): M
 
 /**
  * The block types a `stateKey` seeds: those whose manifest takes
- * `defaultValue` and `stateKey` but no `value` (a select, a textarea). A block
- * that declares `value` follows its key itself.
+ * `defaultValue` and `stateKey` (a select, a textarea, an input). A block
+ * written with `value` or `defaultValue` is not seeded (stateSeedOf): it
+ * follows what it was given.
  */
 export function stateSeedsOf(descriptors: Iterable<DynamicBlockDescriptor>): Set<string> {
   const out = new Set<string>()
   for (const d of descriptors) {
     const names = new Set((d.definition.props ?? []).map((p) => p.name))
-    if (names.has('stateKey') && names.has('defaultValue') && !names.has('value')) out.add(d.blockType)
+    if (names.has('stateKey') && names.has('defaultValue')) out.add(d.blockType)
   }
   return out
 }

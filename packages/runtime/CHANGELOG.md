@@ -38,6 +38,7 @@
 - A boolean prop that reads a source with no answer yet is `false`, as a `visibleWhen` reading it draws nothing; one that locks (`disabled…`, `readOnly…`, `locked…`, `submitting…`) is `true`. It was absent, so the block's default applied: a form's `showSubmit: "{{length(rows) > 0}}"` drew its button during the first load. The boolean props are read from the block manifests.
 - Added: `clock` on the renderer: the instant `today()` and `now()` read instead of the visitor's clock; `0` is no clock (both empty). `clockHelpers(at)`.
 - `formatDate` takes `YYYY`, `YY`, `DD` and `D` as `yyyy`, `yy`, `dd` and `d`: `D MMM YYYY` printed `D Dec YYYY`. (A word with those letters is written in quotes, as before.)
+- A `stateKey` seeds `defaultValue` for every block that takes both (an `input` too), when it is written with neither `value` nor `defaultValue`.
 
 ## 5.2.0
 

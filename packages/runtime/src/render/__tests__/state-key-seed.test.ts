@@ -25,8 +25,10 @@ describe('stateKey seeds defaultValue', () => {
     expect(run('select', { stateKey: 'status', defaultValue: 'all' }, { status: 'open' })['defaultValue']).toBe('all')
     expect('defaultValue' in run('select', { stateKey: 'status' }, {})).toBe(false)
   })
-  it('a block that declares value (it follows state itself) is left alone', () => {
-    expect('defaultValue' in run('input', { stateKey: 'q' }, { q: 'tea' })).toBe(false)
+  it('a block that declares value is seeded too when written with stateKey alone (5.3: a textarea gained value)', () => {
+    expect(run('input', { stateKey: 'q' }, { q: 'tea' })['defaultValue']).toBe('tea')
+    // written with value, it follows that, and is not seeded
+    expect('defaultValue' in run('input', { stateKey: 'q', value: '{{state.q}}' }, { q: 'tea' })).toBe(false)
   })
   it('only an own key of state, never a prototype member', () => {
     expect('defaultValue' in run('select', { stateKey: 'constructor' }, {})).toBe(false)
