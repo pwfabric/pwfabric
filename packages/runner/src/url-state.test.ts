@@ -312,3 +312,10 @@ describe('a value from the address or the session is the visitor\'s, never an ex
     expect(both.capabilities[0]!.config['visitorState']).toEqual(['q', 'basket'])
   })
 })
+
+describe('a key a when:true behaviour reads is not seeded by the address (5.3)', () => {
+  it('is unseedable', () => {
+    const r = { blocks: [], capabilities: [{ capability: 'platform/persistence', config: { initialState: { go: false }, behaviors: [{ id: 'w', event: 'when:true', when: '{{state.go}}', actions: [{ type: 'refreshAll' }] }] } }] } as never
+    expect([...unseedableStateKeys(r)]).toContain('go')
+  })
+})

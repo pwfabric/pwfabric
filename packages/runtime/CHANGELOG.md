@@ -50,6 +50,7 @@
 - Added: the actions `print` (window.print), `copy` (`text` to the clipboard) and `share` (`url` through navigator.share, else copied), each with `resultKey` (`"copied"`, `"shared"`) and `errorKey`.
 - A page that reads `now()` or `today()` resolves them again at every minute (midnight included); a page that reads neither has no tick. Not while drawn with the first frame's clock.
 - Added: a behaviour with `event: "when:true"` and `when` runs its actions once each time the expression turns from false to true (true when the page opens is no change).
+- **Security:** a `when:true` behaviour reads its baseline only once the page has settled (no held data, no first-frame clock, no pending identity, the first load done), reads it again without firing when the page's seeds change or another page is drawn, and a change no visitor caused runs none of its `write`, `capability` or `auth:*` actions: a crafted link could have made it fire them.
 
 ## 5.2.0
 

@@ -50,3 +50,27 @@ describe('when:true', () => {
     expect(screen.getByTestId('t').textContent).toBe('fired=0')
   })
 })
+
+describe('when:true is no confused deputy (5.3)', () => {
+  const surfaceWith = (go: boolean): never =>
+    ({
+      id: 'p',
+      blocks: [{ id: 'o', type: 'text', layout: L, props: { text: 'fired={{state.fired}}' } }, { id: 'go', type: 'set', layout: L, props: { n: 1 } }],
+      capabilities: [{ capability: 'platform/persistence', config: { initialState: { go, n: 0, fired: 0 }, behaviors: [{ id: 'w', event: 'when:true', when: '{{state.go || state.n == 1}}', actions: [{ type: 'setState', key: 'fired', value: 1 }, { type: 'write', sourceId: 's', op: 'create', values: { a: 1 } }] }] } }],
+    }) as never
+  it('hydrated with an empty state, then updated with a seed from the address: nothing fires', async () => {
+    const { rerender } = render(<DataBoundSurfaceRenderer surface={surfaceWith(false)} components={components} interactionMode="live" holdData />)
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)) })
+    rerender(<DataBoundSurfaceRenderer surface={surfaceWith(false)} components={components} interactionMode="live" />)
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)) })
+    rerender(<DataBoundSurfaceRenderer surface={surfaceWith(true)} components={components} interactionMode="live" />)
+    await act(async () => { await new Promise((r) => setTimeout(r, 40)) })
+    expect(screen.getByTestId('t').textContent).toBe('fired=0')
+  })
+  it('a change the visitor causes does fire', async () => {
+    render(<DataBoundSurfaceRenderer surface={surfaceWith(false)} components={components} interactionMode="live" />)
+    await act(async () => { await new Promise((r) => setTimeout(r, 20)) })
+    fireEvent.click(screen.getByTestId('go'))
+    await waitFor(() => expect(screen.getByTestId('t').textContent).toBe('fired=1'))
+  })
+})

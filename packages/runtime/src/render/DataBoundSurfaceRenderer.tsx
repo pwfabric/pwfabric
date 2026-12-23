@@ -2334,23 +2334,51 @@ function DataBoundInner({
   // once per change from false to true of its `when`, read against the page
   // as it is drawn now. The first reading is the baseline: true when the page
   // opens is no change. A live page only.
+  //
+  // NOT A CONFUSED DEPUTY. The baseline is read only once the page has
+  // settled — not while data is held back, not under the first frame's
+  // clock, not while who is signed in is pending, not before the first load
+  // — and read again, firing nothing, when the page's seeds change (the
+  // address's seed after hydration) or another page is drawn. A change no
+  // visitor caused (a source answering, a timer) runs no `write`,
+  // `capability` or `auth:*` action of it; the runner does not seed from the
+  // address a key a `when` reads.
   const whenSeen = React.useRef(new Map<string, boolean>())
+  const whenSeeds = React.useRef<{ initialState: unknown; pageKey: unknown } | null>(null)
+  const visitorActed = React.useRef(false)
+  const holdData = (rendererProps as { holdData?: boolean }).holdData === true
+  const pageKeyNow = (rendererProps as { pageKey?: string }).pageKey
+  const settled = interactionMode !== 'inert' && !holdData && fixedClock === undefined && !(auth !== undefined && authState.pending === true) && initialLoaded
   React.useEffect(() => {
-    if (interactionMode === 'inert' || !behaviors) return
-    for (const b of behaviors) {
-      if (canonicalizeEventType(b.event) !== 'when:true' || typeof b.when !== 'string') continue
-      const now = Boolean(resolveValueIn(b.when, expressionData, { ...(locale ? { locale } : {}), helpers: wordHelpers }))
+    if (!behaviors) return
+    const watched = behaviors.filter((b) => canonicalizeEventType(b.event) === 'when:true' && typeof b.when === 'string')
+    if (watched.length === 0) return
+    if (!settled) {
+      whenSeen.current.clear()
+      return
+    }
+    const seeds = whenSeeds.current
+    const reseeded = seeds !== null && (seeds.initialState !== initialState || seeds.pageKey !== pageKeyNow)
+    whenSeeds.current = { initialState, pageKey: pageKeyNow }
+    if (reseeded) whenSeen.current.clear()
+    const byVisitor = visitorActed.current
+    visitorActed.current = false
+    for (const b of watched) {
+      const now = Boolean(resolveValueIn(b.when as string, expressionData, { ...(locale ? { locale } : {}), helpers: wordHelpers }))
       const before = whenSeen.current.get(b.id)
       whenSeen.current.set(b.id, now)
       if (before === false && now) {
-        void runActionsInOrder(b.actions.map((action) => resolveBehaviorAction(action, undefined)), (a) => dispatchRef.current?.(a))
+        const allowed = byVisitor ? b.actions : b.actions.filter((a) => a.type !== 'write' && a.type !== 'capability' && !isAuthAction(a))
+        void runActionsInOrder(allowed.map((action) => resolveBehaviorAction(action, undefined)), (a) => dispatchRef.current?.(a))
       }
     }
-  }, [behaviors, expressionData, interactionMode, locale, wordHelpers, resolveBehaviorAction])
+  }, [behaviors, expressionData, settled, initialState, pageKeyNow, locale, wordHelpers, resolveBehaviorAction])
 
   // Event interceptor
   const handleEvent = React.useCallback(
     (event: SurfaceEvent) => {
+      // A visitor's own act (not a control writing the value it shows on mount).
+      if ((event.payload as { seed?: unknown } | undefined)?.seed !== true) visitorActed.current = true
       // Inert (editor/preview): skip block-dispatched surface actions (state
       // mutations / data refreshes) so the surface doesn't mutate its own state
       // while authoring. `onEvent` is a pure notification and STILL fires below
