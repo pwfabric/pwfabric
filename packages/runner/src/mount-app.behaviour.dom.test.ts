@@ -1277,3 +1277,23 @@ describe('the built-in navigate_page interaction', () => {
     await vi.waitFor(() => expect(navs.at(-1)).toBe('/news?id=bpm&tab=price%20list'))
   })
 })
+
+describe('a page that cannot be had after a link (no connection, 5.3)', () => {
+  it('goes to the address by a document load: never the moved address under the old page', async () => {
+    const { createRouter } = await import('./router.js')
+    const { documentNavigation } = await import('./document-navigation.js')
+    const go = vi.spyOn(documentNavigation, 'go').mockImplementation(() => undefined)
+    history.replaceState(null, '', '/')
+    const files = baseFiles()
+    delete (files as Record<string, unknown>)['surfaces/news.json'] // its receipt does not load
+    await boot(files, { address: (ctx: { pages: readonly string[]; entry: string }) => createRouter('path', ctx.pages, ctx.entry, { basePath: '/' }) } as never)
+    await vi.waitFor(() => expect(draws.length).toBe(1))
+    const a = document.createElement('a')
+    a.href = '/news/'
+    target().appendChild(a)
+    a.click()
+    await vi.waitFor(() => expect(go).toHaveBeenCalledWith(location.href))
+    expect(location.pathname).toBe('/news/')
+    history.replaceState(null, '', '/')
+  })
+})

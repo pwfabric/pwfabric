@@ -96,6 +96,7 @@ import { assemblePage } from './layout.js'
 import { localesOf, mergeCatalogues } from '@pwfabric/contracts/app-locales'
 import { mountLocaleSuggestion } from './locale-suggestion.js'
 import { arrive } from './page-arrival.js'
+import { documentNavigation } from './document-navigation.js'
 import { applyDocumentLanguage } from './document-language.js'
 import { isPageQuery } from './interaction/page-query.js'
 import type { RunnerMessages } from './messages.js'
@@ -962,11 +963,21 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
 
   /** Draws the route outside of a caller that waits for it; a failure is the host's to hear of, and never an empty page. */
   let redraws = 0
-  function redraw(change?: RouteChange): void {
+  function redraw(change?: RouteChange, navigation = false): void {
     const turn = ++redraws
     route(change).catch((err: unknown) => {
       container.removeAttribute(NAVIGATING_ATTR)
       opts.onError?.(err)
+      // A PAGE THAT COULD NOT BE HAD AFTER A LINK (no connection: its receipt
+      // or a module did not load): the address had moved and the old page
+      // stayed, with no word, and the same link did nothing once back online.
+      // The browser goes to the address itself — its offline page now, the
+      // real page when the connection is back. Only where the runner owns the
+      // window's address, and never for the first page (no loop).
+      if (navigation && turn === redraws && !unmounted && typeof opts.address === 'function' && typeof window !== 'undefined') {
+        documentNavigation.go(window.location.href)
+        return
+      }
       if (turn === redraws && !unmounted && container.childElementCount === 0) showRunnerNotFound()
     })
   }
@@ -1608,7 +1619,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
       signInMode = null
       setOff = true
     }
-    redraw(change)
+    redraw(change, true)
     if (typeof opts.address !== 'function') opts.onNavigate?.(opts.address.read())
   })
 

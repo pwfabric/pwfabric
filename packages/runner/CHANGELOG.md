@@ -20,6 +20,7 @@
 - `rewriteHrefs` cuts a link's query at a `?` or `#` outside `{{…}}` (`linkPathEnd`), and leaves a link whose page holds an expression for the renderer, as one that starts with an expression.
 - The account control asks for the word `account.profile` only when the app declares a profile page (`account.profileHref`), as `pwf validate` asks for it: an app without one logged `the app sets no message "account.profile"`. Exported: `writeOnlySourceIds` (the runtime's rule), for the CLI.
 - The page is assembled into its layout with its key (`pageKey`), so its blocks mount fresh on a page change.
+- A page a link asked for that cannot be had (no connection: its receipt or a module did not load) is gone to by a document load: the address had moved under the old page with no word, and the same link did nothing once back online.
 
 ## 5.2.0
 
