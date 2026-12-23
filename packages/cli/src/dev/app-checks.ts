@@ -238,7 +238,19 @@ export function checkApp(loaded: LoadedSources): { readonly diagnostics: readonl
   planOriginOf(plan, out)
   planImageOf(plan, app.folder.files, out)
   planHeadersOf(plan, out)
-  planRedirectsOf(plan, out)
+  // A redirect from an address the app serves is the build's error
+  // (PLAN_REDIRECT_INVALID, PWF1306): validate says it too. What a build
+  // always serves: the entry (`/`), each page's own address, the not-found
+  // document and the engine's folders.
+  const pageKeys = servedPageKeys(identity.app).keys
+  const served = (from: string): boolean => {
+    const rel = from.replace(/^\/+/, '').replace(/\/+$/, '')
+    if (rel === '' || rel === 'index.html' || rel === '404.html') return true
+    const key = rel.replace(/\/index\.html$/, '')
+    if (pageKeys.includes(key)) return true
+    return /^(?:assets|blocks|engines|pwpack|shims|capabilities)\//.test(rel)
+  }
+  planRedirectsOf(plan, out, served)
   const policy = jsonOf(app.folder, EDIT_POLICY)
   if (!(policy instanceof Error)) out.push(...checkEditPolicy(policy))
   const used = usedAtomsOf(loaded, app, receipts, out)

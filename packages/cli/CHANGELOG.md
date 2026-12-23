@@ -21,6 +21,7 @@
 - The development account's e-mail is `dev@example.test` (a reserved test domain), which an `email` field accepts: `dev@localhost` was refused, so a rule matching the caller's e-mail could not be tried in `pwf dev`.
 - The build paints each first frame with no clock (`today()` and `now()` empty), so its hydration matches and the visitor's day follows (see runner).
 - `pwf_describe_block` lists the words a block reads of the app (`definition.messages`) and when each is read, in its text and as `messages`: a placed block whose word the app had not set (a picture map's `ui.map.highlighted`) was found only by `pwf validate`.
+- `pwf validate` reports a redirect from an address the app serves (`PLAN_REDIRECT_INVALID`, PWF1306: the entry `/`, a page's address, the engine's folders), as `pwf build` does: validate said 0 errors and the build refused.
 
 ## 5.2.0
 

@@ -86,6 +86,7 @@ describe('pwf validate and pwf build agree', () => {
     ['a page without blocks', 'RECEIPT_INVALID', edit(HOME, (r) => void delete r.blocks)],
     ['a header rule with no path', 'PLAN_HEADER_INVALID', edit(PLAN, (p) => void (p.headers = [{ path: 'x', headers: { A: 'b' } }]))],
     ['a redirect from no path', 'PLAN_REDIRECT_INVALID', edit(PLAN, (p) => void (p.redirects = [{ from: 'x', to: '/' }]))],
+    ['a redirect from an address the app serves (5.3)', 'PLAN_REDIRECT_INVALID', edit(PLAN, (p) => void (p.redirects = [{ from: '/', to: '/x' }]))],
     ['an edit policy that is none', 'EDIT_POLICY_INVALID', (root) => write(root, 'app/definitions/edit-policy.json', { nope: true })],
     ['a pack that is not cached', 'PIN_NOT_CACHED', (root) => rm(join(root, '.pwf'), { recursive: true })],
     ['a page that is not there', 'APP_SURFACE_MISSING', (root) => rm(join(root, HOME))],
