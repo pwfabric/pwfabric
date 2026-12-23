@@ -105,6 +105,10 @@ New abilities an admin screen, a knowledge base and a booking flow need, and two
   | `ui.table.cancel` | table with rowActions, without cancelLabel | Cancel | Vazgeç |
   | `ui.table.range` | table with totalRows | {from}–{to} of {total} | {total} kayıttan {from}–{to} |
   | `ui.form.refused` | form with fieldErrors as a list | {label} was not accepted. | {label} kabul edilmedi. |
+  | `ui.pagination.label` | table with pageStateKey | Pages | Sayfalar |
+  | `ui.pagination.previous` | table with pageStateKey | Previous | Önceki |
+  | `ui.pagination.next` | table with pageStateKey | Next | Sonraki |
+  | `ui.sidebar.menu` | sidebar without title (the phone fold's button); now asked for by `pwf validate` on every page that places one, nested pages too | Menu | Menü |
 
 ### 4.3.0
 
