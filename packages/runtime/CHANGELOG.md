@@ -42,6 +42,7 @@
 - A source only written to (a form's POST target) is not fetched because another declaration has a member of its name: a rest source named `returns` was read through every other rest source's own `returns` member and through a state key `order.returns`, and the page sent `GET /api/returns` on load. Member names of the data sources and of `initialState` are no reads.
 - `style.order` and `style.display: "none"` act on the block's place in its parent: `order` is set on the wrapper (the flex or grid item), and a `none` (flat, or at the breakpoints a map names it) hides the wrapper, so the container reorders the block and drops its gap. A font-relative `maxWidth` (`20ch`) is measured in the block's own `fontSize` (carried to the wrapper). A number in `style` (`order: 2`, `zIndex: 3`) is kept; it was dropped.
 - A link whose page holds an expression (`/{{state.d ? concat('?day=', state.d) : ''}}`) is resolved before it is written, and written for the router: the `?` inside the expression was taken for the start of its query, and the built page held `/{{state.d /? …}}`.
+- A child of a block the engine does not lay out (a pack's or an app's own container) gets no default `grid-column` span: inside that block's own CSS grid every child spanned the surface's columns and the grid broke. A `layout.span` the receipt writes is kept; a top-level block keeps the surface span.
 
 ## 5.2.0
 

@@ -506,7 +506,13 @@ function computeBlockLayoutStyle(
     parentType === 'form' ||
     parentType === 'tabs' ||
     parentType === 'tooltip' ||
-    parentType === CHILD_LAYOUT_OWNER
+    parentType === CHILD_LAYOUT_OWNER ||
+    // ANY OTHER BLOCK THAT HOLDS CHILDREN lays them out itself (5.3): the
+    // surface's 12-column span is the surface's, so a child of a pack's or an
+    // app's own block gets no default `grid-column` — inside that block's own
+    // CSS grid every child spanned N columns and the grid broke. A span the
+    // receipt writes (`layout.span`) is kept.
+    (parentBlock !== undefined && !childDeclaresSpan)
 
   const layout = block.layout ?? DEFAULT_BLOCK_LAYOUT
   const resolved = resolveBlockLayout(layout, viewport)

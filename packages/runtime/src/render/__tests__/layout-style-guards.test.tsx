@@ -525,3 +525,20 @@ describe('style order, display none and a font-relative maxWidth act on the wrap
     expect(w).toMatch(/font-size:\s*48px/)
   })
 })
+
+describe("a child of a block's own layout gets no default span (5.3)", () => {
+  const Own = ({ children }: { children?: React.ReactNode }) => <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr' }}>{children}</div>
+  const Text = ({ block }: { block: { id: string } }) => <p>{block.id}</p>
+  const surface = (span?: number) => ({
+    blocks: [{ id: 'own', type: 'my-grid', layout: { span: 12 }, props: {}, children: [{ id: 'a', type: 'text', props: {}, ...(span ? { layout: { span } } : {}) }, { id: 'b', type: 'text', props: {} }] }],
+  })
+  const html = (span?: number) => renderToStaticMarkup(<SurfaceRenderer surface={surface(span) as never} components={{ 'my-grid': Own, text: Text } as never} viewport="lg" />)
+  it('no grid-column on the children of a block the engine does not lay out', () => {
+    expect(wrapperStyle(html(), 'a')).not.toMatch(/grid-column/)
+    expect(wrapperStyle(html(), 'b')).not.toMatch(/grid-column/)
+  })
+  it('a span the receipt writes is kept; a top-level block keeps the surface span (guards)', () => {
+    expect(wrapperStyle(html(6), 'a')).toMatch(/grid-column:/)
+    expect(wrapperStyle(html(), 'own')).toMatch(/grid-column:\s*span 12/)
+  })
+})
