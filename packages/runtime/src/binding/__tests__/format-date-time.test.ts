@@ -41,3 +41,12 @@ describe('formatDate time tokens', () => {
     expect(fd('en-GB')('2026-11-18T13:05:09', 'm s')).toBe('m s')
   })
 })
+
+describe('formatDate: the moment.js spellings (5.3)', () => {
+  it('D, DD, YY and YYYY are tokens: D MMM YYYY printed D Dec YYYY', () => {
+    expect(fd('en-GB')('2026-12-05', 'D MMM YYYY')).toBe('5 Dec 2026')
+    expect(fd('en-GB')('2026-12-05', 'DD/MM/YY')).toBe('05/12/26')
+    // a quoted word stays as written (guard)
+    expect(fd('en-GB')('2026-12-05', "'Due' D")).toBe('Due 5')
+  })
+})

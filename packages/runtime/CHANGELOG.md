@@ -37,6 +37,7 @@
 - After a link press, a block whose id is the same as a block of another type at the same place on the page before (a layout keeps the page slot mounted) is drawn as its own type: its error boundary and dynamic wrapper are keyed by type inside the block's wrapper, whose React key stays the block id (a block finds its children by it: a navbar's named children). It was drawn as the type before (a container's markup under a heading, or an empty container), until a reload.
 - A boolean prop that reads a source with no answer yet is `false`, as a `visibleWhen` reading it draws nothing; one that locks (`disabled…`, `readOnly…`, `locked…`, `submitting…`) is `true`. It was absent, so the block's default applied: a form's `showSubmit: "{{length(rows) > 0}}"` drew its button during the first load. The boolean props are read from the block manifests.
 - Added: `clock` on the renderer: the instant `today()` and `now()` read instead of the visitor's clock; `0` is no clock (both empty). `clockHelpers(at)`.
+- `formatDate` takes `YYYY`, `YY`, `DD` and `D` as `yyyy`, `yy`, `dd` and `d`: `D MMM YYYY` printed `D Dec YYYY`. (A word with those letters is written in quotes, as before.)
 
 ## 5.2.0
 

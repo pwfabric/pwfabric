@@ -170,17 +170,23 @@ export function namedDateHelpers(tag: string | undefined): Record<string, (...ar
       const clock = clockOf(d) ?? { h: 0, m: 0, s: 0 }
       const two = (n: number): string => String(n).padStart(2, '0')
       const h12 = clock.h % 12 === 0 ? 12 : clock.h % 12
-      return f.replace(/'([^']*)'|yyyy|yy|MMMM|MMM|MM|M|dd|d|EEEE|EEE|HH|H|hh|h|mm|ss|a/g, (token: string, literal?: string) => {
+      // `YYYY`, `YY`, `DD` and `D` are the same as `yyyy`, `yy`, `dd` and `d`
+      // (the moment.js spelling authors write: `D MMM YYYY` printed `D Dec YYYY`).
+      return f.replace(/'([^']*)'|yyyy|YYYY|yy|YY|MMMM|MMM|MM|M|dd|DD|d|D|EEEE|EEE|HH|H|hh|h|mm|ss|a/g, (token: string, literal?: string) => {
         if (literal !== undefined) return literal
         switch (token) {
-          case 'yyyy': return String(y).padStart(4, '0')
-          case 'yy': return String(y % 100).padStart(2, '0')
+          case 'yyyy':
+          case 'YYYY': return String(y).padStart(4, '0')
+          case 'yy':
+          case 'YY': return String(y % 100).padStart(2, '0')
           case 'MMMM': return fmt(loc, { month: 'long' }, day)
           case 'MMM': return fmt(loc, { month: 'short' }, day)
           case 'MM': return String(m).padStart(2, '0')
           case 'M': return String(m)
-          case 'dd': return String(dd).padStart(2, '0')
-          case 'd': return String(dd)
+          case 'dd':
+          case 'DD': return String(dd).padStart(2, '0')
+          case 'd':
+          case 'D': return String(dd)
           case 'EEEE': return fmt(loc, { weekday: 'long' }, day)
           case 'EEE': return fmt(loc, { weekday: 'short' }, day)
           case 'HH': return two(clock.h)
