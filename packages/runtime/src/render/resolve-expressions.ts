@@ -20,7 +20,7 @@ import { rootsOutside, type DynamicBlockDescriptor } from '@pwfabric/contracts'
 import { BREAKPOINT_ORDER } from '@pwfabric/core'
 import { evaluate, interpolate, createExpressionContext } from '../surface/expression.js'
 import type { ExpressionContext } from '../surface/expression.js'
-import { isExpressionLink, isLinkMember, safeDataLink, type LinkHref } from './links.js'
+import { isExpressionLink, isLinkMember, safeDataLink, safeTemplateLink, type LinkHref } from './links.js'
 
 /**
  * The expression scope plus how this page writes an in-app link. Carried in
@@ -252,6 +252,18 @@ function resolveValue(value: unknown, context: ResolveContext): unknown {
       ) {
         const safe = typeof href === 'string' ? safeDataLink(href) : undefined
         resolved[key] = safe === undefined ? undefined : context.linkHref ? context.linkHref(safe) : safe
+      }
+      // A link with an expression INSIDE it (`/{{state.x}}`) keeps the form
+      // the author wrote: data never makes it another site (`//evil.com`) or
+      // gives it a scheme (safeTemplateLink). The host wrote it for its router.
+      else if (
+        typeof written === 'string' &&
+        typeof href === 'string' &&
+        href !== written &&
+        written.includes('{{') &&
+        isLinkMember(key, value as Record<string, unknown>)
+      ) {
+        resolved[key] = safeTemplateLink(written, href)
       }
     }
     return resolved

@@ -118,3 +118,29 @@ export function appHrefOf(linkHref: LinkHref | null | undefined): LinkHref {
     return linkHref ? linkHref(path) : path
   }
 }
+
+/**
+ * A link the author wrote with an expression INSIDE it (`/{{state.x}}`,
+ * `/dish?id={{item.id}}`), as it resolved: it keeps the form the author wrote.
+ *
+ *  - Written as an in-app path (one leading `/`): a run of leading slashes or
+ *    backslashes the data made is collapsed to one (`/{{x}}` with `x` empty
+ *    gave `//`; with `evil.com` it would have been `//evil.com`, another site),
+ *    and the result must still be an in-app path (safeDataLink).
+ *  - Written with its own scheme (`https://…/{{x}}`, `mailto:{{x}}`): as resolved.
+ *  - Otherwise (`#{{x}}`, `?q={{x}}`, `items/{{id}}`): the data may not give it
+ *    a scheme or make it protocol-relative.
+ *
+ * `undefined`: no link (the block draws none).
+ */
+export function safeTemplateLink(written: string, resolved: string): string | undefined {
+  const w = readableUrl(written)
+  if (w.startsWith('/') && !w.startsWith('//') && !w.startsWith('/\\')) {
+    const collapsed = resolved.trimStart().replace(/^[\/\\\s]+/, '/')
+    return safeDataLink(collapsed)
+  }
+  if (urlSchemeOf(w.split('{{')[0] ?? '') !== null) return resolved
+  const r = readableUrl(resolved)
+  if (urlSchemeOf(r) !== null || r.startsWith('//') || r.startsWith('/\\') || r.startsWith('\\')) return undefined
+  return resolved
+}
