@@ -836,6 +836,7 @@ function useSurfaceData(
   //
   // `useState` for `lastAppliedInitialState` is declared above; the if-body
   // lives here (after `sourceData`) so `setSourceData` is in scope.
+  const pendingSeedRef = React.useRef<{ prevIS: Record<string, unknown>; entries: Array<[string, unknown]> } | null>(null)
   if (lastAppliedInitialState !== initialState) {
     setLastAppliedInitialState(initialState)
     const prevIS = lastAppliedInitialState ?? {}
@@ -846,6 +847,15 @@ function useSurfaceData(
     for (const [k, v] of Object.entries(nextIS)) {
       if (!iseDerivedKeys.has(k) && prevIS[k] !== v) isChangedEntries.push([k, v])
     }
+    applySeed(prevIS, isChangedEntries)
+    // A render-phase update can be dropped: a page whose `page:open` ran a
+    // capability action (its state writes queued in another lane) committed
+    // the render WITHOUT the seed, while the seed was marked applied — the
+    // record stayed idle and the page went not-found for a valid address.
+    // The same seed is applied again after the commit (a no-op if it took).
+    pendingSeedRef.current = { prevIS, entries: isChangedEntries }
+  }
+  function applySeed(prevIS: Record<string, unknown>, isChangedEntries: Array<[string, unknown]>): void {
     // Apply state changes — only where the user has not already overridden.
     setSurfaceState((current) => {
       const updates: Record<string, unknown> = {}
@@ -892,6 +902,12 @@ function useSurfaceData(
       })
     }
   }
+  React.useLayoutEffect(() => {
+    const pending = pendingSeedRef.current
+    if (!pending) return
+    pendingSeedRef.current = null
+    applySeed(pending.prevIS, pending.entries)
+  })
   // Track whether initial fetch is complete. A page whose every fetched
   // source came out of the cache counts as loaded: the gate has nothing to
   // wait for that the visitor has not already seen.

@@ -109,6 +109,25 @@ describe('a recordId source', () => {
     expect(address.notFound).not.toHaveBeenCalled()
   })
 
+  it('with notFoundWhenEmpty, an id that reaches the state a moment after the address shows the record, never not-found', async () => {
+    serve(byId)
+    const address = memoryAddress()
+    const { rerender } = render(<DataBoundSurfaceRenderer surface={page('', booking({ notFoundWhenEmpty: true }), '{{booking.name}}')} components={components} address={address} />)
+    await new Promise((r) => setTimeout(r, 30))
+    rerender(<DataBoundSurfaceRenderer surface={page('b-1', booking({ notFoundWhenEmpty: true }), '{{booking.name}}')} components={components} address={address} />)
+    await waitFor(() => expect(screen.getByTestId('text').textContent).toBe('Ada'))
+    await new Promise((r) => setTimeout(r, 200))
+    expect(address.notFound).not.toHaveBeenCalled()
+  })
+
+  it('with notFoundWhenEmpty and an id that stays empty, the page is not found (once it stays idle)', async () => {
+    serve(byId)
+    const address = memoryAddress()
+    render(<DataBoundSurfaceRenderer surface={page('', booking({ notFoundWhenEmpty: true }), '{{booking.name}}')} components={components} address={address} />)
+    await waitFor(() => expect(address.notFound).toHaveBeenCalledTimes(1))
+    expect(calls).toEqual([])
+  })
+
   it('a 404 is the not-found state; with notFoundWhenEmpty the page is not found, once', async () => {
     serve(byId)
     render(<DataBoundSurfaceRenderer surface={page('nope', booking(), '{{__notFound.booking}}|{{__errors.booking}}|{{booking.name}}')} components={components} />)

@@ -31,6 +31,7 @@
 - A page with no capability resolves its expressions: it was drawn by the passthrough renderer, which resolves none, and showed `Today {{today()}}`. Any `{{…}}` in its blocks now takes it to the data-bound renderer.
 - **Security:** a capability action's `capability` and `action` are kept as written, never resolved, so a row or page state cannot choose which capability action runs.
 - An event that only seeds state (`payload.seed`, a control writing the value it shows on mount) runs its own `setState`, not the behaviours answering it: a "back to page one" behaviour on a segmented control wiped the page the address kept on every load. And a behaviour sees the state AFTER the event's own state writes: one on `table:sort` read the order from before the press.
+- A record page whose id comes from the address (`recordId: "{{state.id}}"`, `notFoundWhenEmpty`) shows its record when a block runs a `capability` action on `page:open`. The address seed, applied during render, was dropped from the commit while marked applied (the action's state writes were queued in between), so the record stayed idle and the page went not-found for a valid address. The seed is applied again after the commit, and an idle record (its id empty) is reported not found only if it is still idle a moment later; a fetch that finds nothing is reported at once.
 
 ## 5.2.0
 
