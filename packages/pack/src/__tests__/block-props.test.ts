@@ -443,13 +443,13 @@ describe('BLOCK_KEY_UNKNOWN: a member a block node does not have', () => {
   })
 })
 
-describe('BLOCK_STYLE_USE_LAYOUT: order and display none belong to layout', () => {
+describe('style order and display none act on the wrapper (5.3): no finding', () => {
   const catalog: BlockPropsCatalog = new Map([['text', { atomId: 'text.text', props: [{ name: 'content' }] }]])
   const run = (block: Record<string, unknown>) => checkReceiptBlockProps({ blocks: [block] }, catalog, 'p').map((i) => i.code)
-  it('warns of style.order and of style.display none (flat or per breakpoint)', () => {
-    expect(run({ id: 't', type: 'text', style: { order: { xs: -1 } } })).toEqual(['BLOCK_STYLE_USE_LAYOUT'])
-    expect(run({ id: 't', type: 'text', style: { display: { xs: 'none', md: 'block' } } })).toEqual(['BLOCK_STYLE_USE_LAYOUT'])
-    expect(run({ id: 't', type: 'text', style: { display: 'none' } })).toEqual(['BLOCK_STYLE_USE_LAYOUT'])
+  it('style.order and style.display none (flat or per breakpoint) say nothing', () => {
+    expect(run({ id: 't', type: 'text', style: { order: { xs: -1 } } })).toEqual([])
+    expect(run({ id: 't', type: 'text', style: { display: { xs: 'none', md: 'block' } } })).toEqual([])
+    expect(run({ id: 't', type: 'text', style: { display: 'none' } })).toEqual([])
   })
   it('another display and layout.order say nothing (positive control)', () => {
     expect(run({ id: 't', type: 'text', style: { display: 'flex' }, layout: { order: { xs: -1 } } })).toEqual([])

@@ -501,3 +501,27 @@ describe('a scroller is the containing block of its positioned children', () => 
     expect(echoOf('d')).not.toContain('position')
   })
 })
+
+describe('style order, display none and a font-relative maxWidth act on the wrapper (5.3)', () => {
+  const Text = ({ block }: { block: { id: string } }) => <p>{block.id}</p>
+  const surface = {
+    blocks: [
+      { id: 'first', type: 'text', layout: { span: 12 }, props: {}, style: { order: 2 } },
+      { id: 'gone', type: 'text', layout: { span: 12 }, props: {}, style: { display: { xs: 'none', md: 'block' } } },
+      { id: 'big', type: 'text', layout: { span: 12 }, props: {}, style: { fontSize: '48px', maxWidth: '20ch' } },
+    ],
+  }
+  const html = (vp: 'xs' | 'lg') => renderToStaticMarkup(<SurfaceRenderer surface={surface as never} components={{ text: Text } as never} viewport={vp} />)
+  it('order is on the wrapper, the flex item', () => {
+    expect(wrapperStyle(html('xs'), 'first'), html('xs')).toMatch(/order:\s*2/)
+  })
+  it('display none hides the wrapper where it applies (no gap left), and not where it does not', () => {
+    expect(wrapperStyle(html('xs'), 'gone')).toMatch(/display:\s*none/)
+    expect(wrapperStyle(html('lg'), 'gone')).not.toMatch(/display:\s*none/)
+  })
+  it('a ch max width is measured in the block font: the wrapper carries its fontSize', () => {
+    const w = wrapperStyle(html('lg'), 'big')
+    expect(w).toMatch(/max-width:\s*20ch/)
+    expect(w).toMatch(/font-size:\s*48px/)
+  })
+})

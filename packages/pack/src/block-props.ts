@@ -90,7 +90,7 @@ function skipString(s: string, at: number): number {
   return s.length
 }
 
-/** `order` or `display: none` in a block's style, which act inside the wrapper: use layout.order / layout.hideOn. A warning. */
+/** Retired in 5.3: `order` and `display: none` in a block's style act on its wrapper now. Kept so the number stays taken. */
 export const BLOCK_STYLE_USE_LAYOUT = 'BLOCK_STYLE_USE_LAYOUT'
 
 /** A member a block node does not have (receipt §2): carried, read by nothing. A warning. */
@@ -675,21 +675,9 @@ export function checkReceiptBlockProps(receipt: unknown, catalog: BlockPropsCata
         })
       }
     }
-    // `order` and `display: none` in a block's style land on the block, inside
-    // the wrapper its container lays out: the order has no effect and a hidden
-    // block leaves its wrapper (and the container's gap). `layout.order` and
-    // `layout.hideOn` act on the wrapper.
-    if (isRecord(node['style'])) {
-      const st = node['style'] as Record<string, unknown>
-      const hides = (v: unknown): boolean => v === 'none' || (isRecord(v) && Object.values(v).includes('none'))
-      const id = typeof node['id'] === 'string' && node['id'] ? ` "${node['id']}"` : ''
-      if (st['order'] !== undefined) {
-        issues.push({ severity: 'warning', code: BLOCK_STYLE_USE_LAYOUT, path, message: `${at} (${String(node['type'])}${id}) sets style.order; it applies to the block inside its wrapper, so the container does not reorder it. Use layout.order (per breakpoint) instead` })
-      }
-      if (hides(st['display'])) {
-        issues.push({ severity: 'warning', code: BLOCK_STYLE_USE_LAYOUT, path, message: `${at} (${String(node['type'])}${id}) hides itself with style.display "none"; its wrapper stays and the container keeps its gap. Use layout.hideOn (breakpoints) or visibleWhen instead` })
-      }
-    }
+    // `order` and `display: none` in a block's style act on its wrapper (5.3,
+    // the runtime hoists them), so they are no finding: BLOCK_STYLE_USE_LAYOUT
+    // is no longer emitted.
     // A block's `style` is written as it stands: a `{{…}}` in it is not
     // resolved (receipt, "style"), so the look a page meant never shows. An
     // error, where it was ignored in silence: bind a prop or a look token instead.
