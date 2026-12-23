@@ -138,7 +138,7 @@ export function appHrefOf(linkHref: LinkHref | null | undefined): LinkHref {
 export function safeTemplateLink(written: string, resolved: string): string | undefined {
   const w = readableUrl(written)
   if (w.startsWith('/') && !w.startsWith('//') && !w.startsWith('/\\')) {
-    const collapsed = resolved.trimStart().replace(/^[\/\\\s]+/, '/')
+    const collapsed = resolved.trimStart().replace(/^[/\\\s]+/, '/')
     return safeDataLink(collapsed)
   }
   const prefix = w.split('{{')[0] ?? ''
