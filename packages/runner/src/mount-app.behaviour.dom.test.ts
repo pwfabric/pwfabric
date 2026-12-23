@@ -144,6 +144,20 @@ describe('pages and navigation', () => {
     expect(draws[1]?.options['pageKey']).not.toBe(draws[0]?.options['pageKey'])
   })
 
+  it('a new query that draws the page anew (another step, another record) is an arrival: focus does not fall to <body> (5.3)', async () => {
+    const { address } = await boot(baseFiles(), { page: { document } }, '/item?id=a')
+    await vi.waitFor(() => expect(draws.length).toBe(1))
+    const pressed = document.createElement('button')
+    target().appendChild(pressed)
+    pressed.focus()
+    address.write('/item?id=b', 'push')
+    await vi.waitFor(() => expect(draws.length).toBe(2))
+    // the pressed control is gone with the page drawn anew
+    pressed.remove()
+    await vi.waitFor(() => expect(document.activeElement).not.toBe(document.body), { timeout: 3000 })
+    expect(target().contains(document.activeElement)).toBe(true)
+  })
+
   it('a page writing its own query moves the address without drawing again', async () => {
     const { address } = await boot(baseFiles(), {}, '/item?id=a')
     await vi.waitFor(() => expect(draws.length).toBe(1))

@@ -1038,6 +1038,11 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
       return
     }
     if (shown?.key !== key) publications?.clear()
+    // A NEW QUERY THAT CHANGES THE SEED draws the page anew (another record,
+    // another step: its blocks start from the seeds). That is an arrival like
+    // a page's: the link pressed is gone, and focus fell to <body>. Back to
+    // the same address already arrived so.
+    if (change?.queryOnly && shown !== null && shown.key === key) setOff = true
     shown = { key, seed: seedSig }
     await renderPage(seq, key, receipt, params, false)
   }

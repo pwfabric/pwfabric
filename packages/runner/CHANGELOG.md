@@ -14,6 +14,7 @@
 - A light-only page (`appearance.mode.policy: "light"`) stays light on a dark device in an app whose other pages have a dark palette. The shared frame stylesheet scoped a page's dark rules only when they read `[data-pw-surface]`; the id-less form 5.3 writes (`[data-pw-surface=""]`) was shared as written, and every page wore it. `scopeSharedStyle` scopes every surface selector, with or without an id.
 - **Security:** the keys `seedStateFromQuery` and `seedStateFromSession` put into `initialState` are named in the persistence config's `visitorState`, so the renderer reads their text as a value, never as an expression.
 - `staticBlocks` never evaluates a host block module before the runtime exists: `warm` waits for `prepare` until then. Evaluated early, a module that needs what the renderer seeds failed, the browser kept that failure for every later import, and the renderer fell back to fetching `static:<type>` (a page drew nothing).
+- A link to the same page with another query that changes what the page reads (`/book?what=checkup`) draws the page anew as before (another step, another record: its blocks start from the seeds), and now arrives like a page: focus goes to its heading and its title is said. It fell to `<body>` with the link pressed.
 
 ## 5.2.0
 
