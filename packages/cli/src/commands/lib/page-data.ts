@@ -140,13 +140,20 @@ export function checkSourceCycles(page: PageForData): PackIssue[] {
 }
 
 /** WRITE_VALUES_MISSING for one drawn page (data-protocol §1.3). */
-export function checkWriteValues(page: PageForData): PackIssue[] {
+export function checkWriteValues(page: PageForData, performs?: (blockType: string) => boolean): PackIssue[] {
   const receipt = page.drawn
   if (!isRec(receipt)) return []
   const issues: PackIssue[] = []
   const visit = (value: unknown, inForm: boolean): void => {
     if (Array.isArray(value)) return value.forEach((v) => visit(v, inForm))
     if (!isRec(value)) return
+    // ONLY WHERE THE ENGINE PERFORMS THE WRITE: an action handed as a prop to
+    // a block of the app's own (or a pack outside the kit) is that block's to
+    // send, and it may add the values itself (`ctx.perform({ ...send, values })`).
+    if (performs && typeof value['type'] === 'string' && typeof value['id'] === 'string' && isRec(value['props']) && !performs(value['type'])) {
+      visit(value['children'], inForm)
+      return
+    }
     if (value['type'] === 'write' && (value['op'] === 'create' || value['op'] === 'update') && value['values'] === undefined && !inForm) {
       issues.push({
         severity: 'error',
@@ -281,11 +288,11 @@ export function checkFormFields(page: PageForData): PackIssue[] {
 }
 
 /** These checks over every page, a finding the layout gives every page reported once. */
-export function checkPageData(pages: readonly PageForData[]): PackIssue[] {
+export function checkPageData(pages: readonly PageForData[], performs?: (blockType: string) => boolean): PackIssue[] {
   const seen = new Set<string>()
   const out: PackIssue[] = []
   for (const page of pages) {
-    for (const issue of [...checkEndpointExpressions(page), ...checkSourceCycles(page), ...checkFormFields(page), ...checkOnSuccess(page), ...checkWriteValues(page)]) {
+    for (const issue of [...checkEndpointExpressions(page), ...checkSourceCycles(page), ...checkFormFields(page), ...checkOnSuccess(page), ...checkWriteValues(page, performs)]) {
       const key = `${issue.code}\n${issue.message}`
       if (seen.has(key)) continue
       seen.add(key)

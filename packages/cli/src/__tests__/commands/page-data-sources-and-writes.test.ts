@@ -68,3 +68,15 @@ describe('WRITE_VALUES_MISSING (5.3)', () => {
     expect(checkWriteValues(drawn([{ id: 'f', type: 'form', props: { onSubmitAction: { type: 'write', sourceId: 's', op: 'create' } } }]))).toEqual([])
   })
 })
+
+describe('WRITE_VALUES_MISSING only where the engine performs the write (5.3)', () => {
+  it("an action given as a prop to the app's own block is that block's to send", async () => {
+    const { checkWriteValues } = await import('../../commands/lib/page-data.js')
+    const send = { type: 'write', sourceId: 's', op: 'create' }
+    const drawn = { path: 'p', drawn: { blocks: [{ id: 'own', type: 'story-editor', props: { send }, children: [{ id: 'b', type: 'button', props: { action: send } }] }] } }
+    const performs = (t: string) => t !== 'story-editor'
+    // the own block's prop: no finding; a kit button inside it: still one
+    expect(checkWriteValues(drawn, performs).length).toBe(1)
+    expect(checkWriteValues({ path: 'p', drawn: { blocks: [{ id: 'own', type: 'story-editor', props: { send } }] } }, performs)).toEqual([])
+  })
+})

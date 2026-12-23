@@ -1188,13 +1188,34 @@ export function blockSourcesOf(sources: LoadedSources): BlockSource[] {
  * `checkBlockIds`). Block types are not judged while a pinned pack could not
  * be read: its blocks are unknown here, and its pin is already reported.
  */
+/**
+ * Whether the engine performs the actions a block of `type` is given: a block
+ * of the kit (Foundation, its Lit twin, Widgets) hands them to the runtime; a
+ * block of the app's own, or of another pack, sends them itself. The app's
+ * own atoms resolve first, then the packs in pin order.
+ */
+function kitPerforms(loaded: LoadedSources): (type: string) => boolean {
+  const KIT = /^@pwpack\/(?:[^/]+\/)?(?:foundation|foundation-lit|widgets)$/
+  const owner = new Map<string, boolean>()
+  const sources = [...(loaded.app ? [{ id: '', atoms: loaded.app.validation.atoms }] : []), ...loaded.packs.map((p) => ({ id: p.id, atoms: p.validation.atoms }))]
+  for (const s of sources) {
+    for (const a of s.atoms) {
+      if (a.kind !== 'block') continue
+      const type = a.id.split('.').pop() as string
+      if (!owner.has(type)) owner.set(type, KIT.test(s.id))
+      if (!owner.has(a.id)) owner.set(a.id, KIT.test(s.id))
+    }
+  }
+  return (type) => owner.get(type) ?? true
+}
+
 export function checkPages(loaded: LoadedSources): PackIssue[] {
   const { app, identity } = loaded
   if (!app || !identity?.app) return []
   const { pages, layout, layoutPath, problems } = servedPages(loaded)
   const issues: PackIssue[] = []
   for (const page of pages) issues.push(...checkBlockIds({ path: page.path, receipt: page.drawn }))
-  issues.push(...checkPageData(pages))
+  issues.push(...checkPageData(pages, kitPerforms(loaded)))
   for (const problem of problems) {
     if (problem.kind === 'source') issues.push({ severity: 'error', code: 'SOURCE_ID_DUPLICATE', path: problem.page.path, message: `${problem.message} (${layoutPath})` })
   }
