@@ -41,6 +41,7 @@
 - A `stateKey` seeds `defaultValue` for every block that takes both (an `input` too), when it is written with neither `value` nor `defaultValue`.
 - A source only written to (a form's POST target) is not fetched because another declaration has a member of its name: a rest source named `returns` was read through every other rest source's own `returns` member and through a state key `order.returns`, and the page sent `GET /api/returns` on load. Member names of the data sources and of `initialState` are no reads.
 - `style.order` and `style.display: "none"` act on the block's place in its parent: `order` is set on the wrapper (the flex or grid item), and a `none` (flat, or at the breakpoints a map names it) hides the wrapper, so the container reorders the block and drops its gap. A font-relative `maxWidth` (`20ch`) is measured in the block's own `fontSize` (carried to the wrapper). A number in `style` (`order: 2`, `zIndex: 3`) is kept; it was dropped.
+- A link whose page holds an expression (`/{{state.d ? concat('?day=', state.d) : ''}}`) is resolved before it is written, and written for the router: the `?` inside the expression was taken for the start of its query, and the built page held `/{{state.d /? …}}`.
 
 ## 5.2.0
 

@@ -594,3 +594,13 @@ describe('rewriteHrefs — redirects and navigate actions stay inside the app', 
     })
   })
 })
+
+describe('a link whose page holds an expression (5.3)', () => {
+  it('is left as written for the renderer, and a ? inside an expression is not its query', () => {
+    const v = "/{{state.d ? concat('?day=', state.d) : ''}}"
+    expect(rewriteHrefs({ href: v }, ENTRY, pathHref)).toEqual({ href: v })
+    expect(rewriteHrefs({ href: v }, ENTRY, hashHref)).toEqual({ href: v })
+    // a literal page with an expression in its query is rewritten as before (guard)
+    expect(rewriteHrefs({ href: "/product?id={{item.id == 'a?b' ? 1 : 2}}" }, ENTRY, pathHref)).toEqual({ href: "/apps/portal/product?id={{item.id == 'a?b' ? 1 : 2}}" })
+  })
+})

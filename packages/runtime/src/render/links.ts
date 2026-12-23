@@ -63,6 +63,31 @@ export function isExpressionLink(value: string): boolean {
 }
 
 /**
+ * Where a link's path ends: at the first `?` or `#` OUTSIDE a `{{…}}` span.
+ * `/{{state.d ? concat('?day=', state.d) : ''}}` has no query of its own: the
+ * `?` is the expression's, and cut there the path was `/{{state.d ` and the
+ * link was written `/{{state.d /? …}}` into the built page.
+ */
+export function linkPathEnd(value: string): number {
+  for (let i = 0; i < value.length; i++) {
+    if (value.startsWith('{{', i)) {
+      const close = value.indexOf('}}', i + 2)
+      if (close < 0) return value.length
+      i = close + 1
+      continue
+    }
+    const ch = value[i]
+    if (ch === '?' || ch === '#') return i
+  }
+  return value.length
+}
+
+/** A link whose PAGE holds an expression (`/{{x}}`, `/{{a}}/b?c=1`): which page it names is known only once it is resolved. */
+export function linkPageIsExpression(value: string): boolean {
+  return value.slice(0, linkPathEnd(value)).includes('{{')
+}
+
+/**
  * The scheme a browser will read from `url`, lower-cased, or null when it has
  * none. A browser's URL parser DELETES tabs, newlines and other control
  * characters before it reads the scheme, so `java\tscript:` is a `javascript:`

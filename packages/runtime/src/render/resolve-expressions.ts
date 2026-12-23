@@ -20,7 +20,7 @@ import { rootsOutside, type DynamicBlockDescriptor } from '@pwfabric/contracts'
 import { BREAKPOINT_ORDER } from '@pwfabric/core'
 import { evaluate, interpolate, createExpressionContext } from '../surface/expression.js'
 import type { ExpressionContext } from '../surface/expression.js'
-import { isExpressionLink, isLinkMember, safeDataLink, safeTemplateLink, type LinkHref } from './links.js'
+import { isExpressionLink, isLinkMember, linkPageIsExpression, safeDataLink, safeTemplateLink, type LinkHref } from './links.js'
 
 /**
  * The expression scope plus how this page writes an in-app link. Carried in
@@ -295,7 +295,10 @@ function resolveValue(value: unknown, context: ResolveContext): unknown {
         written.includes('{{') &&
         isLinkMember(key, value as Record<string, unknown>)
       ) {
-        resolved[key] = safeTemplateLink(written, href)
+        const safe = safeTemplateLink(written, href)
+        // A page that holds an expression (`/{{…}}`) was left as written by
+        // the host: written for the router now that it is known.
+        resolved[key] = safe !== undefined && context.linkHref && linkPageIsExpression(written) && safe.startsWith('/') ? context.linkHref(safe) : safe
       }
     }
     return resolved

@@ -53,3 +53,14 @@ describe('a link with an expression inside it', () => {
     expect(items('mailto:{{state.m}}', { m: 'a@example.test' })).toBe('mailto:a@example.test')
   })
 })
+
+describe('a link whose page holds an expression is written for the router once resolved (5.3)', () => {
+  const linkHref = (h: string) => `#${h}`
+  const one = (href: string, state: Record<string, unknown>) =>
+    ((resolveBlockExpressions([{ id: 'b', type: 'link', props: { href } } as never], { state }, undefined, { linkHref })[0]!.props as { href?: string }).href)
+  it('/{{…}} with a ? inside the expression resolves to / (never written raw)', () => {
+    const v = "/{{state.d ? concat('?day=', state.d) : ''}}"
+    expect(one(v, { d: '' })).toBe('#/')
+    expect(one(v, { d: 'mon' })).toBe('#/?day=mon')
+  })
+})

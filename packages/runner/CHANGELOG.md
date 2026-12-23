@@ -17,6 +17,7 @@
 - A link to the same page with another query that changes what the page reads (`/book?what=checkup`) draws the page anew as before (another step, another record: its blocks start from the seeds), and now arrives like a page: focus goes to its heading and its title is said. It fell to `<body>` with the link pressed.
 - Back to a page puts it where it was left: the entry being left keeps its scroll (`history.state.pwScrollY`), and after `popstate` it is put back once the page is long enough (tried again as the page fills in, until reached, the reader scrolls, or 3 s). Back from a record put the reader at the top of the list. The runner sets `history.scrollRestoration` to `manual`, and keeps the scroll also when a page is left by a document load (`pagehide`), read back when Back opens it again.
 - A value derived from `today()` or `now()` in an attribute is the visitor's day, not the build's: a date field's `max: "{{today()}}"` stayed the build day (React keeps an attribute that differed at hydration), so from the next day the form refused today, and a `min` let past days be chosen. A first frame is drawn and hydrated with no clock (`FIRST_FRAME_CLOCK`, both empty), and the update after hydration brings the visitor's day. The build stays the same bytes on every run.
+- `rewriteHrefs` cuts a link's query at a `?` or `#` outside `{{…}}` (`linkPathEnd`), and leaves a link whose page holds an expression for the renderer, as one that starts with an expression.
 
 ## 5.2.0
 

@@ -12,7 +12,7 @@
 // The runtime's own link rule, BUNDLED into runner.js (the subpath is not an
 // import-map specifier): the runner must load before the renderer does, so it
 // imports nothing the renderer seeds (see run-app.ts, loadRenderer).
-import { isExpressionLink, isHrefKey, isLinkMember, isMediaLink, mediaLinkOf } from '@pwfabric/runtime/render/links'
+import { isExpressionLink, isHrefKey, isLinkMember, isMediaLink, linkPageIsExpression, linkPathEnd, mediaLinkOf } from '@pwfabric/runtime/render/links'
 import type { PwappFooterLink, PwappNavigation, PwappProject, SurfaceBlockNode, SurfaceReceipt } from './types.js'
 
 /** Builds a page href for the active router ('#/x' in hash mode, '<base>/x' in path mode). */
@@ -127,7 +127,7 @@ export function rewriteHrefs<T>(node: T, entry: string, toHref: ToHref, pageKey?
         // §3): written as that page's address with the fragment, so the link
         // the DOM holds works opened in a new tab or copied, not only clicked.
         out[k] = toHref(pageKey) + v
-      } else if (isLinkMember(k, node as Record<string, unknown>) && typeof v === 'string' && !/^[a-z][a-z0-9+.-]*:/i.test(v) && !v.startsWith('#') && !v.startsWith('//') && !isExpressionLink(v)) {
+      } else if (isLinkMember(k, node as Record<string, unknown>) && typeof v === 'string' && !/^[a-z][a-z0-9+.-]*:/i.test(v) && !v.startsWith('#') && !v.startsWith('//') && !isExpressionLink(v) && !linkPageIsExpression(v)) {
         // THE PAGE IS THE ADDRESS; the query and fragment ride along. Keying
         // the whole href would make `/api-reference#authentication` into the
         // page key `api-reference#authentication`, which names no page — so in
@@ -137,9 +137,9 @@ export function rewriteHrefs<T>(node: T, entry: string, toHref: ToHref, pageKey?
         // The query rides along in BOTH modes: `/product?id={{item.id}}`
         // becomes `<base>/product?id=…` in path mode and `#/product?id=…` in
         // hash mode, where the router reads it back.
-        const cut = /[?#]/.exec(v)
-        const path = cut ? v.slice(0, cut.index) : v
-        out[k] = toHref(pageKeyOf(path) ?? entry) + (cut ? v.slice(cut.index) : '')
+        // The query starts at a `?` outside `{{…}}` (linkPathEnd): a `?` in an expression is the expression's.
+        const end = linkPathEnd(v)
+        out[k] = toHref(pageKeyOf(v.slice(0, end)) ?? entry) + v.slice(end)
       } else {
         out[k] = rewriteHrefs(v, entry, toHref, pageKey)
       }
