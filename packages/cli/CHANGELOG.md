@@ -2,6 +2,27 @@
 
 ## 5.3.0
 
+**Behaviour changes for 5.2.0 apps.** What an app may need to change when it moves to 5.3.0 (each is in the package entries below):
+
+- New words: see the list of words an app may now be asked for, below; `pwf validate` names the ones its pages show (`MESSAGES_MISSING`).
+- `map` refuses an expression that is not written in the page (`MAP_EXPRESSION_COMPUTED`): write it as text and pass outer values as a third argument (`map(rows, 'item.x * rate', { rate: state.rate })`), or read a field with `pluck`.
+- `filter … eq null` matches empty values; keep an "All" choice as `""`.
+- `formatDate`: `a`, `h` and `H` are tokens (quote literal letters), and `YYYY`, `YY`, `DD`, `D` are too.
+- A `{{…}}` in `style`, in `titleTemplate` or in `staticData` is not resolved (an error, refused, a warning).
+- A block node member nothing reads is warned of (`BLOCK_KEY_UNKNOWN`); `loadingWhen` / `errorWhen` get a note.
+- `pwf dev` signs in as `dev@example.test` (was `dev@localhost`).
+- A `create` or `update` `write` with no `values` outside a form's `onSubmitAction` (on a kit block or a behaviour) is an error (`WRITE_VALUES_MISSING`); inside a form it sends the submitted fields.
+- A `when:true` behaviour runs page actions only (`WHEN_TRUE_ACTION_REFUSED`).
+- A capability action's `capability` and `action` must be written as text.
+- In a write's `onSuccess` / `onError`, a string that reads `state` sees the state after the write (its statusKeys set).
+- A required field in a block hidden by `visibleWhen` no longer blocks its form.
+- The first frame shows `today()` and `now()` empty until it hydrates; a page that reads them is resolved again every minute.
+- A boolean prop that reads a source with no answer yet is `false` (`true` for one that locks) until the answer.
+- A child of a block the engine does not lay out gets no default page span; write `layout.span` where one is meant.
+- On a page change in a layout, the page's own blocks mount fresh; the layout's live on.
+- A link whose page is an expression, or that names a file the server answers (`/feed.xml`), is written as resolved or as given.
+- The public bundle budget is raised to 185,000 bytes (gzip) for the additions of this release.
+
 - `pwf validate` refuses a binding to a root a prop's `bindableFrom` does not name (`BLOCK_PROP_BINDING_SOURCE`, an error), and `blocks/manifest.json` carries `bindableFrom` to the renderer.
 - The dark rules of a theme colour a theme sets only in its light palette are no longer `initial` (see contracts).
 - Ships foundation 4.4.0 (see its README): tabs, accordion, table-of-contents, modal, toast region, table and form.
