@@ -127,7 +127,9 @@ export function appHrefOf(linkHref: LinkHref | null | undefined): LinkHref {
  *    backslashes the data made is collapsed to one (`/{{x}}` with `x` empty
  *    gave `//`; with `evil.com` it would have been `//evil.com`, another site),
  *    and the result must still be an in-app path (safeDataLink).
- *  - Written with its own scheme (`https://…/{{x}}`, `mailto:{{x}}`): as resolved.
+ *  - Written with its own scheme, one a link may carry (`mailto:{{x}}`): as
+ *    resolved; for http(s) only when the author wrote the whole host
+ *    (`https://example.com/{{x}}`) and the result keeps it.
  *  - Otherwise (`#{{x}}`, `?q={{x}}`, `items/{{id}}`): the data may not give it
  *    a scheme or make it protocol-relative.
  *
@@ -139,7 +141,30 @@ export function safeTemplateLink(written: string, resolved: string): string | un
     const collapsed = resolved.trimStart().replace(/^[\/\\\s]+/, '/')
     return safeDataLink(collapsed)
   }
-  if (urlSchemeOf(w.split('{{')[0] ?? '') !== null) return resolved
+  const prefix = w.split('{{')[0] ?? ''
+  const scheme = urlSchemeOf(prefix)
+  if (scheme !== null) {
+    // Only a scheme a link may carry, and for http(s) the WHOLE authority in
+    // the author's words, ended by `/`, `?` or `#`: `https://example.com{{x}}`
+    // with `@evil.com`, `.evil.com` or `:8080@evil.com` was another host, and
+    // `https://{{x}}/` let the data name it.
+    if (!LINK_SCHEMES.has(scheme)) return undefined
+    if (scheme === 'http' || scheme === 'https') {
+      const authority = /^https?:\/\/[^/\\?#@{}]+[/?#]/i.exec(prefix)
+      if (!authority) return undefined
+      const r = readableUrl(resolved)
+      if (!r.toLowerCase().startsWith(authority[0].toLowerCase())) return undefined
+      let a: URL, b: URL
+      try {
+        a = new URL(authority[0])
+        b = new URL(r)
+      } catch {
+        return undefined
+      }
+      return a.origin === b.origin && b.username === '' && b.password === '' ? resolved : undefined
+    }
+    return resolved
+  }
   const r = readableUrl(resolved)
   if (urlSchemeOf(r) !== null || r.startsWith('//') || r.startsWith('/\\') || r.startsWith('\\')) return undefined
   return resolved

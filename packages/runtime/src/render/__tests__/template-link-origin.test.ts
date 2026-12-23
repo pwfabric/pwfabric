@@ -11,6 +11,25 @@ import { safeTemplateLink } from '../links.js'
 const items = (href: string, state: Record<string, unknown>) =>
   ((resolveBlockExpressions([{ id: 'b', type: 'bottom-bar', props: { items: [{ label: 'X', href }] } } as never], { state })[0]!.props as { items: { href?: string }[] }).items[0]!.href)
 
+describe('an absolute template keeps the host its author wrote', () => {
+  it('data after a bare host cannot change it', () => {
+    for (const x of ['@evil.com', '.evil.com', ':8080@evil.com']) expect(safeTemplateLink('https://example.com{{x}}', `https://example.com${x}`)).toBeUndefined()
+  })
+  it('a host from an expression is refused', () => {
+    expect(safeTemplateLink('https://{{x}}/', 'https://evil.com/')).toBeUndefined()
+    expect(safeTemplateLink('https://shop.{{x}}/', 'https://shop.evil.com/')).toBeUndefined()
+  })
+  it('a scheme no link may carry is refused', () => {
+    expect(safeTemplateLink('javascript:{{x}}', 'javascript:alert(1)')).toBeUndefined()
+    expect(safeTemplateLink('data:text/html,{{x}}', 'data:text/html,<b>')).toBeUndefined()
+  })
+  it('a whole host, then data in the path or query, is kept (guard)', () => {
+    expect(safeTemplateLink('https://example.com/{{x}}', 'https://example.com/@evil.com')).toBe('https://example.com/@evil.com')
+    expect(safeTemplateLink('https://example.com?q={{x}}', 'https://example.com?q=a')).toBe('https://example.com?q=a')
+    expect(safeTemplateLink('tel:{{x}}', 'tel:+15550100')).toBe('tel:+15550100')
+  })
+})
+
 describe('a link with an expression inside it', () => {
   it('collapses a leading // that came from the data, and stays in the app', () => {
     expect(items('/{{state.x}}', { x: '' })).toBe('/')
