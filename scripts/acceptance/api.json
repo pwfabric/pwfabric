@@ -31,7 +31,7 @@
         "dist/bin.d.ts": "43e818adf60173644896298637f47b01d5819b17eda46eaa32d0c7d64724d012",
         "dist/commands/add.d.ts": "a6962a18f818d937db36a11a8e4f2fb17850f02e491780efa9c3f46098b9b249",
         "dist/commands/build.d.ts": "b9237511c52b895ecfdb630b2b5f424029b07551819eb19f245c5866ebc9ac62",
-        "dist/commands/check.d.ts": "5308ba275360a42a97d58a2b253f2e826f207449d16f13f5d0529061bf9ebc5d",
+        "dist/commands/check.d.ts": "6d894f2f7a707599afd58efc5d608e2fc9018c1737687d46f762b2689f7422ba",
         "dist/commands/compare.d.ts": "a59be6bbf053dc18533863a87962fdb1a45af0420a0c4910c5a745491bb36242",
         "dist/commands/create.d.ts": "429775f6d015a848da8027d506016b5294ab43ceeb81f52b1f4079d7484c7663",
         "dist/commands/dev.d.ts": "ded2542b8534b2a4a16ad7324c851ec4ff58cd068349f64dc76b4df66e03bd12",
