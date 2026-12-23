@@ -12,6 +12,7 @@
 - `BLOCK_KEY_UNKNOWN` takes its members from the contracts block node schema, not a hand list: it reported `repeatEmpty` and `repeatLoading`, which the runtime reads, as unread. `loadingWhen` and `errorWhen` on a block node, carried but not read (receipt §2), are a note (`BLOCK_KEY_NOT_READ`, PWF6114) that points to the block's props.
 - `THEME_BLOCK_TOKEN_NO_DARK` warns only of a light-only block colour the build cannot derive (an `rgb()`, a colour name …): a `#hex` one is now moved onto the dark ground (`#218379` → `#98e5dd`), and the message said dark drew the same value.
 - `BLOCK_STYLE_USE_LAYOUT` (PWF6112) is no longer reported: `style.order` and `style.display: "none"` work on the wrapper now.
+- `BLOCK_PROP_SHAPE` checks a value that holds a binding in its written parts: only what sits at, under or holds a `{{…}}` is not judged. The whole value was skipped, so a wrong member beside one binding (`{ size: "big", title: "{{state.t}}" }`) went unseen.
 
 ## 5.2.0
 

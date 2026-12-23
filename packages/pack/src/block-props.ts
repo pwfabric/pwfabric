@@ -335,6 +335,14 @@ export function isTemplate(value: unknown): value is string {
   return typeof value === 'string' && (WHOLE_VALUE_PATTERN.test(value) || HAS_EXPRESSION_PATTERN.test(value))
 }
 
+/** Every place in a value that holds a binding (`prop.lines[1].text`), as checkPropValue names its paths. */
+function templatePaths(value: unknown, at: string, out: string[] = []): string[] {
+  if (isBinding(value)) out.push(at)
+  else if (Array.isArray(value)) value.forEach((v, i) => templatePaths(v, `${at}[${i}]`, out))
+  else if (isRecord(value)) for (const [k, v] of Object.entries(value)) templatePaths(v, `${at}.${k}`, out)
+  return out
+}
+
 /** The first template in a value, nested in lists and objects too, and where it is (`prop.lines[1].text`). */
 function firstTemplate(value: unknown, at: string): { at: string; text: string } | undefined {
   if (isTemplate(value)) return { at, text: value }
@@ -600,11 +608,18 @@ export function checkReceiptBlockProps(receipt: unknown, catalog: BlockPropsCata
               })
             }
           }
-          if (!found && isRecord(spec.jsonSchema) && (literal || !carriesBinding(value))) {
+          if (!found && isRecord(spec.jsonSchema)) {
             // The rest of the shape, as the runtime reads it: bounds, formats, nested members.
             const shape = spec.jsonSchema as PropShape
+            // A VALUE THAT HOLDS A BINDING is checked in its written parts
+            // (5.3): only what sits at, under or holds a `{{…}}` is not judged
+            // (its value is known at run time). The whole value used to be
+            // skipped, so a wrong member beside one binding went unseen.
+            const bound = literal ? [] : templatePaths(value, prop)
+            const judged = (path: string, code: string): boolean =>
+              !bound.some((b) => path === b || path.startsWith(`${b}.`) || path.startsWith(`${b}[`) || ((code === 'type' || code === 'const' || code === 'enum') && (b.startsWith(`${path}.`) || b.startsWith(`${path}[`))))
             // A member the schema does not name is reported above, by name.
-            for (const issue of checkPropValue(coercePropValue(value, shape), shape, prop).filter((i) => i.code !== 'unknownMember')) {
+            for (const issue of checkPropValue(coercePropValue(value, shape), shape, prop).filter((i) => i.code !== 'unknownMember' && judged(i.path, i.code))) {
               issues.push({
                 severity: 'warning',
                 code: BLOCK_PROP_SHAPE,

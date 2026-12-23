@@ -235,6 +235,13 @@ describe('no stated policy and no dark palette is light only (appearance §4)', 
 describe('font fallbacks (fonts.ts)', () => {
   const font = (family: string) => ({ family, files: [{ src: `media/fonts/${family.toLowerCase().replace(/ /g, '-')}.woff2`, weight: 400 }] })
 
+  it('a second shipped family for another script comes before the stand-in (5.3: the Arabic file was never asked for)', () => {
+    const config = withFontFallbacks({
+      theme: { typography: { headingFontFamily: '"Caveat Brush", "Aref Ruqaa", cursive' }, fonts: [font('Caveat Brush'), font('Aref Ruqaa')] },
+    }) as { theme: { typography: Record<string, string> } }
+    expect(config.theme.typography['headingFontFamily']).toBe('"Caveat Brush", "Aref Ruqaa", "Caveat Brush Fallback", cursive')
+  })
+
   it("names a shipped family's stand-in right after it in its stack, and leaves any other stack as it is", () => {
     const config = withFontFallbacks({
       theme: {

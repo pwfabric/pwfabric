@@ -25,6 +25,7 @@
 - A build cut short no longer blocks the next one: `publish.json` is written first, and an output folder without it but with the engine's own files (`pwpack/project.json`, `shims/runtime.mjs`) is recognised as an interrupted build and replaced. A folder that is not a build is still left alone.
 - `pwf font add` advises the stack with the family quoted when its name is not a row of identifiers (`'Baloo 2', sans-serif`).
 - `SOURCE_LIMIT_DEFAULT` (PWF3003) is not reported for a source the page only writes to (a form's POST target): it is never fetched, so there is no list to cut off. The rule is the runtime's (`writeOnlySourceIds`).
+- A second shipped family for another script is used: the stand-in (`"<Family> Fallback"`, a local font with no unicode-range) comes after the last shipped family at the start of the stack, not right after the first. `"Caveat Brush", "Aref Ruqaa"` drew Arabic in the stand-in's Arial and never asked for the Arabic file.
 
 ## 5.2.0
 

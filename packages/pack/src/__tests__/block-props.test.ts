@@ -475,3 +475,15 @@ describe('MAP_EXPRESSION_COMPUTED: map takes an expression written in the page o
     expect(run({ id: 't', type: 'text', props: { content: "{{sum(map(rows, 'item.x * r', { r: state.r }))}}" } })).toEqual([])
   })
 })
+
+describe('BLOCK_PROP_SHAPE: a value holding a binding is checked in its written parts (5.3)', () => {
+  const catalog: BlockPropsCatalog = new Map([
+    ['card', { atomId: 'content.card', props: [{ name: 'spec', jsonSchema: { type: 'object', properties: { size: { type: 'number' }, title: { type: 'string' } } } }] }],
+  ])
+  const run = (spec: unknown) => checkReceiptBlockProps({ blocks: [{ id: 'c', type: 'card', props: { spec } }] }, catalog, 'p').map((i) => [i.code, i.message.includes('size') ? 'size' : 'other'])
+  it('a wrong written member beside a binding is reported; the bound one is not judged', () => {
+    expect(run({ size: 'big', title: '{{state.t}}' })).toEqual([['BLOCK_PROP_SHAPE', 'size']])
+    expect(run({ size: '{{state.n}}', title: 'Hi' })).toEqual([])
+    expect(run('{{state.spec}}')).toEqual([])
+  })
+})
