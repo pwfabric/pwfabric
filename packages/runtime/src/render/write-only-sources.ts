@@ -57,8 +57,8 @@ export interface WriteOnlySourceInput {
   readonly behaviors?: readonly unknown[] | undefined
 }
 
-function collectStrings(value: unknown, out: string[], seen: Set<object>): void {
-  collectInto(value, out, seen)
+function collectStrings(value: unknown, out: string[], seen: Set<object>, keys = true): void {
+  collectInto(value, out, seen, keys)
 }
 
 /** The sources a `write` action names, anywhere in `value` (a block's action, a behavior, an `onSuccess`). */
@@ -74,7 +74,7 @@ function collectWriteTargets(value: unknown, out: Set<string>, seen: Set<object>
   for (const v of Object.values(rec)) collectWriteTargets(v, out, seen)
 }
 
-function collectInto(value: unknown, out: string[], seen: Set<object>): void {
+function collectInto(value: unknown, out: string[], seen: Set<object>, keys = true): void {
   if (typeof value === 'string') {
     out.push(value)
     return
@@ -83,15 +83,18 @@ function collectInto(value: unknown, out: string[], seen: Set<object>): void {
   if (seen.has(value)) return
   seen.add(value)
   if (Array.isArray(value)) {
-    for (const v of value) collectInto(v, out, seen)
+    for (const v of value) collectInto(v, out, seen, keys)
     return
   }
   const isWrite = (value as Record<string, unknown>)['type'] === 'write'
   for (const [k, v] of Object.entries(value as Record<string, unknown>)) {
     if (isWrite && k === 'sourceId') continue
-    // A key can be a reference too (`{ records: … }` maps).
-    out.push(k)
-    collectInto(v, out, seen)
+    // A key can be a reference too (`{ records: … }` maps) — but not a
+    // MEMBER NAME of a declaration (`keys` false): a source's own `returns`,
+    // a state key `order.returns`. Every rest source declares `returns`, so
+    // a source named `returns` read itself through its neighbours.
+    if (keys) out.push(k)
+    collectInto(v, out, seen, keys)
   }
 }
 
@@ -143,13 +146,17 @@ export function writeOnlySourceIds(input: WriteOnlySourceInput): ReadonlySet<str
     delete rest['dataSources']
     delete rest['behaviors'] // collected above (the same list, seeded from persistence)
     if (c === entities) delete rest['formBindings']
+    // Page state's keys are its own names, not reads; its values may be expressions.
+    const initial = rest['initialState']
+    delete rest['initialState']
     collectStrings(rest, strings, seen)
+    if (initial !== undefined) collectStrings(initial, strings, seen, false)
   }
 
   const result = new Set<string>()
   for (const id of candidates) {
     const others: string[] = []
-    for (const s of input.dataSources) if (s.id !== id) collectStrings(s, others, new Set())
+    for (const s of input.dataSources) if (s.id !== id) collectStrings(s, others, new Set(), false)
     const read = strings.some((s) => readsSource(s, id)) || others.some((s) => readsSource(s, id))
     if (!read) result.add(id)
   }

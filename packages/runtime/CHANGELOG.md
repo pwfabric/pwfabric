@@ -39,6 +39,7 @@
 - Added: `clock` on the renderer: the instant `today()` and `now()` read instead of the visitor's clock; `0` is no clock (both empty). `clockHelpers(at)`.
 - `formatDate` takes `YYYY`, `YY`, `DD` and `D` as `yyyy`, `yy`, `dd` and `d`: `D MMM YYYY` printed `D Dec YYYY`. (A word with those letters is written in quotes, as before.)
 - A `stateKey` seeds `defaultValue` for every block that takes both (an `input` too), when it is written with neither `value` nor `defaultValue`.
+- A source only written to (a form's POST target) is not fetched because another declaration has a member of its name: a rest source named `returns` was read through every other rest source's own `returns` member and through a state key `order.returns`, and the page sent `GET /api/returns` on load. Member names of the data sources and of `initialState` are no reads.
 
 ## 5.2.0
 

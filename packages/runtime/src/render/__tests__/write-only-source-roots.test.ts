@@ -63,3 +63,26 @@ describe('readsName (a source whose query reads another) uses the same condition
     expect(readsName('orders(1)', 'orders')).toBe(false)
   })
 })
+
+describe('a member name of a declaration is no read (5.3)', () => {
+  it('a source named returns, beside rest sources that declare returns, and a state key order.returns', () => {
+    const sources = [
+      { id: 'lose', kind: 'rest', method: 'GET', endpoint: '/api/lose', returns: 'data' },
+      { id: 'returns', kind: 'rest', method: 'GET', endpoint: '/api/returns', returns: 'data' },
+    ]
+    const ids = writeOnlySourceIds({
+      blocks: [{ id: 'b', type: 'text', props: { content: 'dotted: {{order.returns}}' } }],
+      dataSources: sources,
+      capabilities: [
+        { capability: 'platform/persistence', config: { dataSources: sources, initialState: { order: { returns: 3 } } } },
+        { capability: 'platform/entities', config: { formBindings: [{ formId: 'f1', sourceId: 'lose', method: 'POST' }, { formId: 'f2', sourceId: 'returns', method: 'POST' }] } },
+      ],
+    })
+    expect([...ids].sort()).toEqual(['lose', 'returns'])
+  })
+  it('a source another source names in a value is still read (guard)', () => {
+    const sources = [{ id: 'returns', kind: 'rest', endpoint: '/a' }, { id: 'b', kind: 'rest', endpoint: '/b/{{returns[0].id}}' }]
+    const ids = writeOnlySourceIds({ blocks: [], dataSources: sources, capabilities: [{ capability: 'platform/entities', config: { formBindings: [{ formId: 'f', sourceId: 'returns', method: 'POST' }] } }] })
+    expect(ids.has('returns')).toBe(false)
+  })
+})
