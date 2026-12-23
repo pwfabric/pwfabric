@@ -90,6 +90,7 @@ New abilities an admin screen, a knowledge base and a booking flow need, and two
 - `split-view` on a narrow box stacks list, detail and children by design; its knowledge says so.
 - `select` keeps keyboard focus when bound to its own state (its choice echoed back as `defaultValue` remounted it), and takes `value` from state as `input` does.
 - A sticky `navbar` publishes its bar's height as `--pw-sticky-top-offset`, not the open phone menu's: an in-page link pressed in the menu landed far below the bar once it closed.
+- `modal` with `openOnQuery` beside a bound `open` / `stateKey`: its address watcher acts only when the parameter appears or goes. It ran again when the page drew anew (or the block was drawn again open), found no parameter, and closed a dialog a button had just opened.
 - `theme-toggle` without System, on a page that follows the device: the first press moves away from what the device shows (it moved to Light, which on a light device changed nothing).
 - Navigation chrome is left off paper: `navbar`, `bottom-bar`, `app-rail`, `sidebar`, `table-of-contents`, `language-switch`, `theme-toggle` and `pagination` carry `data-pw-print="hide"`, which the build's print rules hide.
 - `navbar` and `app-rail` hide their skip link with the clip pattern (a 1px clipped box at the inline start, shown on focus), not at `left: -9999px`: a right-to-left page counted the far-off link as scroll width, so the navbar folded into its burger menu on a wide screen. foundation-lit's skip link style too.

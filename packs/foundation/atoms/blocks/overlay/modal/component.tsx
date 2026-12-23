@@ -204,9 +204,14 @@ export const ModalBlock: BlockComponent = ({ props, children, block, context }) 
   openRef.current = (): void => {
     if (!isOpen) openModal()
   }
+  // The address parameter as last seen (openOnQuery, below).
+  const lastPresent = React.useRef<boolean | undefined>(undefined)
   const closeModal = React.useCallback((): void => {
     setIsOpen(false)
-    if (queryKey) removeAddressParam(queryKey)
+    if (queryKey) {
+      removeAddressParam(queryKey)
+      lastPresent.current = false
+    }
     emit({
       type: SURFACE_EVENTS.BLOCK_CLICK,
       surfaceId,
@@ -221,16 +226,27 @@ export const ModalBlock: BlockComponent = ({ props, children, block, context }) 
   // first paint (the static first frame has no address), then followed on
   // back/forward and on in-app navigation. Closing takes the parameter out of
   // the address (closeModal), which fires neither event: no loop.
+  // ONLY A CHANGE OF THE ADDRESS moves it (5.3): the watcher ran again
+  // whenever `emit` was a new function, found no parameter, and closed a
+  // dialog a button had just opened through `open` / `stateKey` (about 5 ms
+  // later; pressing again then did nothing). It now acts only when the
+  // parameter appears or goes, and reads the latest emit through a ref.
+  const emitRef = React.useRef(emit)
+  emitRef.current = emit
   React.useEffect(() => {
     if (!queryKey || typeof window === 'undefined') return undefined
     const sync = (): void => {
       const present = addressHasParam(queryKey)
+      const before = lastPresent.current
+      lastPresent.current = present
+      // The first look opens on the parameter only; nothing it did not open is closed.
+      if (before === undefined ? !present : before === present) return
       if (present) {
         returnFocusRef.current = returnFocusRef.current ?? ((document.activeElement as HTMLElement | null) ?? null)
       }
       setIsOpen((was) => {
         if (was !== present && stateKey) {
-          emit({
+          emitRef.current({
             type: SURFACE_EVENTS.BLOCK_CLICK,
             surfaceId,
             blockId: block.id,
@@ -247,7 +263,8 @@ export const ModalBlock: BlockComponent = ({ props, children, block, context }) 
       window.removeEventListener('popstate', sync)
       window.removeEventListener(LOCATION_CHANGE_EVENT, sync)
     }
-  }, [queryKey, stateKey, emit, surfaceId, block.id])
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [queryKey, stateKey, surfaceId, block.id])
 
   // FOCUS GOES BACK TO WHAT OPENED THE DIALOG — however it opened (its own
   // trigger, or a button elsewhere writing `open` through state) and however
