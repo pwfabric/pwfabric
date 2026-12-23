@@ -24,6 +24,7 @@
 - `pwf validate` reports a redirect from an address the app serves (`PLAN_REDIRECT_INVALID`, PWF1306: the entry `/`, a page's address, the engine's folders), as `pwf build` does: validate said 0 errors and the build refused.
 - A build cut short no longer blocks the next one: `publish.json` is written first, and an output folder without it but with the engine's own files (`pwpack/project.json`, `shims/runtime.mjs`) is recognised as an interrupted build and replaced. A folder that is not a build is still left alone.
 - `pwf font add` advises the stack with the family quoted when its name is not a row of identifiers (`'Baloo 2', sans-serif`).
+- `SOURCE_LIMIT_DEFAULT` (PWF3003) is not reported for a source the page only writes to (a form's POST target): it is never fetched, so there is no list to cut off. The rule is the runtime's (`writeOnlySourceIds`).
 
 ## 5.2.0
 

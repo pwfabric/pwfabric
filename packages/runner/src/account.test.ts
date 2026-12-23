@@ -165,6 +165,13 @@ describe('buildAccountProp', () => {
     expect(prop.profileHref).toBe('#/profile')
   })
 
+  it('without a profile page the profile word is not asked for (5.3: no console warning; validate agrees)', () => {
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {})
+    const prop = buildAccountProp({ declaration: { placement: 'navbar' }, user: { name: 'A', email: 'a@x' }, entry: 'home', toHref: hashHref, messages: TR })
+    expect(prop).not.toHaveProperty('profileLabel')
+    expect(warn.mock.calls.flat().join(' ')).not.toContain('account.profile')
+  })
+
   it('path router: the base is applied the same way nav links get it', () => {
     const prop = buildAccountProp({
       declaration: { placement: 'navbar', profileHref: '/profile/' },

@@ -471,6 +471,18 @@ describe('MESSAGES_MISSING', () => {
     expect(checkSourceLimits(root).map((i) => [i.severity, i.code, i.path])).toEqual([['info', 'SOURCE_LIMIT_DEFAULT', 'app/surfaces/a.receipt.json']])
   })
 
+  it('SOURCE_LIMIT_DEFAULT is not reported for a source the page only writes to (5.3)', async () => {
+    const receipt = {
+      blocks: [{ id: 'f', type: 'form', props: {} }],
+      capabilities: [
+        { capability: 'platform/persistence', config: { dataSources: [{ id: 'logs', kind: 'entity', entityType: 'Log' }] } },
+        { capability: 'platform/entities', config: { formBindings: [{ formId: 'f', sourceId: 'logs', method: 'POST' }] } },
+      ],
+    }
+    const root = await project({ 'app/definitions/entities.json': { entities: [{ typeId: 'Log', fields: [{ name: 'n', type: 'number' }] }] }, 'app/surfaces/a.receipt.json': receipt })
+    expect(checkSourceLimits(root)).toEqual([])
+  })
+
   it('E-4: an app with a page reaches the renderer’s ui.retry (a block that failed to load), never ui.loading', async () => {
     const root = await project({ 'app/plan.json': plan(), 'pwpack.json': { app: { entry: 'home', surfaceOrder: ['home'], notFound: 'nf' } } })
     expect(reachableMessageIds(root)).toEqual(['ui.retry'])

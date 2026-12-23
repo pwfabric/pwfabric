@@ -32,7 +32,7 @@ import {
 import { checkDarkPalette, checkThemeBlocks, checkThemeReach } from '@pwfabric/pack'
 import { IdentityMethodSchema, IdentityProviderSchema } from '@pwfabric/contracts/schemas'
 import { recordPatternOf } from '@pwfabric/contracts/record-write'
-import { RENDERER_MESSAGE_IDS, RUNNER_MESSAGE_IDS } from '@pwfabric/runner'
+import { RENDERER_MESSAGE_IDS, RUNNER_MESSAGE_IDS, writeOnlySourceIds } from '@pwfabric/runner'
 import { IDENTITY_METHODS, localesOf, PAGE_SLOT_TYPE, RUNTIME_CONTRACT } from '@pwfabric/contracts'
 import { checkLook, servedPages } from './look.js'
 import { checkPageData } from './page-data.js'
@@ -520,10 +520,25 @@ export function checkSourceLimits(root: string, receiptOf: ReceiptReader = (key)
     let receipt: unknown
     try { receipt = receiptOf(key) } catch { continue }
     const caps = (receipt as { capabilities?: unknown } | undefined)?.capabilities
+    // A source the page only writes to is never fetched (data-protocol): no list to cut off.
+    const allSources = (Array.isArray(caps) ? caps : []).flatMap((cap) => {
+      const s = (cap as { config?: { dataSources?: unknown } } | null)?.config?.dataSources
+      return Array.isArray(s) ? s.filter((x): x is { id: string } => isObj(x) && typeof x['id'] === 'string') : []
+    })
+    const writeOnly = writeOnlySourceIds({
+      blocks: Array.isArray((receipt as { blocks?: unknown } | undefined)?.blocks) ? ((receipt as { blocks: unknown[] }).blocks) : [],
+      dataSources: allSources,
+      capabilities: Array.isArray(caps) ? caps : [],
+      behaviors: (Array.isArray(caps) ? caps : []).flatMap((cap) => {
+        const b = (cap as { config?: { behaviors?: unknown } } | null)?.config?.behaviors
+        return Array.isArray(b) ? b : []
+      }),
+    })
     for (const cap of Array.isArray(caps) ? caps : []) {
       const sources = (cap as { config?: { dataSources?: unknown } } | null)?.config?.dataSources
       for (const source of Array.isArray(sources) ? sources : []) {
         if (!isObj(source) || source['kind'] !== 'entity' || source['aggregate'] !== undefined) continue
+        if (typeof source['id'] === 'string' && writeOnly.has(source['id'])) continue
         // One record by id (`recordId`) reads no page.
         if (source['recordId'] !== undefined) continue
         if (typeof source['connector'] === 'string' && source['connector']) continue
