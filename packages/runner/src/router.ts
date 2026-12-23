@@ -147,13 +147,34 @@ function notePopped(): void {
   const y = (history.state as Record<string, unknown> | null)?.[SCROLL_KEY]
   restoreY = typeof y === 'number' && Number.isFinite(y) && y > 0 ? y : null
 }
-/** The runner puts the scroll back itself (restoreScroll): the browser's would land before the page is drawn. */
+/** The scroll of the entry shown, kept in it (Back to it puts it back). */
+function stampScroll(): void {
+  const kept = history.state !== null && typeof history.state === 'object' ? (history.state as Record<string, unknown>) : {}
+  try {
+    history.replaceState({ ...kept, [SCROLL_KEY]: window.scrollY }, '')
+  } catch {
+    // not cloneable: no scroll kept
+  }
+}
+
+/**
+ * The runner puts the scroll back itself (restoreScroll): the browser's would
+ * land before the page is drawn. Also when the page was LEFT by a document
+ * load (a link the runner does not take): the scroll is kept as it goes
+ * (`pagehide`), and a document opened by Back reads it.
+ */
+let scrollKept = false
 function manualScrollRestoration(): void {
   try {
     if ('scrollRestoration' in history) history.scrollRestoration = 'manual'
   } catch {
     // not settable here
   }
+  if (scrollKept) return
+  scrollKept = true
+  window.addEventListener('pagehide', stampScroll)
+  const nav = typeof performance !== 'undefined' && typeof performance.getEntriesByType === 'function' ? (performance.getEntriesByType('navigation')[0] as { type?: string } | undefined) : undefined
+  if (nav?.type === 'back_forward') notePopped()
 }
 function restoreScroll(): boolean {
   const y = restoreY
@@ -572,13 +593,7 @@ function createHashRouter(pages: readonly string[], entry: string, locales?: Rou
       // A hash route is followed by the browser (no writeHistory): the entry
       // being left is stamped with its scroll as the link is pressed.
       const stamp = (ev: MouseEvent): void => {
-        if (ownLinkFromClick(ev) === null) return
-        const kept = history.state !== null && typeof history.state === 'object' ? (history.state as Record<string, unknown>) : {}
-        try {
-          history.replaceState({ ...kept, [SCROLL_KEY]: window.scrollY }, '')
-        } catch {
-          // not cloneable: no scroll kept
-        }
+        if (ownLinkFromClick(ev) !== null) stampScroll()
       }
       manualScrollRestoration()
       window.addEventListener('popstate', notePopped)
