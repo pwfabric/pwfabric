@@ -12,6 +12,8 @@ export interface ActionEffects {
   runWrite(action: Extract<SurfaceAction,{type:'write'}>): unknown
   runDownload(action: Extract<SurfaceAction,{type:'download'}>): unknown
   runCapability(action: Extract<SurfaceAction,{type:'capability'}>): unknown
+  /** `print`, `copy`, `share`: what the browser does for the page (5.3). */
+  runBrowser?(action: Extract<SurfaceAction,{type:'print'|'copy'|'share'}>): unknown
   performAuth(action: AuthAction, values?: Readonly<Record<string,unknown>>): void
 }
 /**
@@ -36,6 +38,9 @@ export function executeSurfaceAction(e: ActionEffects, action: SurfaceAction, va
     case 'write': return e.runWrite(action.values === undefined && values !== undefined && action.op !== 'delete' ? { ...action, values } : action)
     case 'download': return e.runDownload(action)
     case 'capability': return e.runCapability(action)
+    case 'print':
+    case 'copy':
+    case 'share': return e.runBrowser?.(action)
     case 'auth:signIn':
     case 'auth:register':
     case 'auth:signOut': e.performAuth(action,values); break
@@ -78,4 +83,54 @@ export function runActionsInOrder(
 
 function writeSucceeded(outcome: unknown): boolean {
   return typeof outcome === 'object' && outcome !== null && (outcome as { ok?: unknown }).ok === true
+}
+
+/**
+ * PRINT, COPY, SHARE (5.3): the browser's own. `copy` writes `text` to the
+ * clipboard; `share` asks `navigator.share` and copies the address where
+ * there is none. `resultKey` says what happened (`"copied"`, `"shared"`),
+ * `errorKey` why it could not. A share sheet the visitor closes is no failure.
+ */
+export async function runBrowserAction(
+  action: Extract<SurfaceAction, { type: 'print' | 'copy' | 'share' }>,
+  setState: (key: string, value: unknown) => void
+): Promise<void> {
+  if (typeof window === 'undefined') return
+  if (action.type === 'print') {
+    window.print()
+    return
+  }
+  const ok = (v: string): void => { if (action.resultKey) setState(action.resultKey, v) }
+  const fail = (reason: string): void => {
+    if (action.errorKey) setState(action.errorKey, reason)
+    console.warn(`[surface] ${action.type} failed: ${reason}`)
+  }
+  if (action.errorKey) setState(action.errorKey, '')
+  const copy = async (text: string): Promise<void> => {
+    try {
+      await navigator.clipboard.writeText(text)
+      ok('copied')
+    } catch (err) {
+      fail(err instanceof Error ? err.message : String(err))
+    }
+  }
+  if (action.type === 'copy') return copy(String(action.text ?? ''))
+  let url: URL
+  try {
+    url = new URL(String(action.url), window.location.href)
+  } catch {
+    return fail('the address to share is not an address')
+  }
+  if (url.protocol !== 'https:' && url.protocol !== 'http:') return fail('only an http(s) address is shared')
+  const nav = navigator as Navigator & { share?: (d: { url: string; title?: string; text?: string }) => Promise<void> }
+  if (typeof nav.share === 'function') {
+    try {
+      await nav.share({ url: url.href, ...(action.title ? { title: action.title } : {}), ...(action.text ? { text: action.text } : {}) })
+      ok('shared')
+    } catch (err) {
+      if ((err as { name?: string } | null)?.name !== 'AbortError') fail(err instanceof Error ? err.message : String(err))
+    }
+    return
+  }
+  return copy(url.href)
 }

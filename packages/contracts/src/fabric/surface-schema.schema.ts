@@ -421,6 +421,20 @@ const pageActionSchemas = [
     loadingKey: z.string().min(1).optional(),
     errorKey: z.string().min(1).optional(),
   }),
+  /** Print the page (`window.print()`), 5.3. */
+  z.object({ type: z.literal('print') }),
+  /**
+   * Copy `text` to the clipboard, 5.3. `resultKey` is set `"copied"` when it is
+   * there; `errorKey` receives the reason when the browser refused.
+   */
+  z.object({ type: z.literal('copy'), text: z.string(), resultKey: z.string().min(1).optional(), errorKey: z.string().min(1).optional() }),
+  /**
+   * Share an address (`navigator.share`), else copy it, 5.3. `url` is an
+   * http(s) or in-app address (another scheme shares nothing). `resultKey` is
+   * set `"shared"` or `"copied"`; `errorKey` receives the reason of a failure
+   * (a visitor who closes the share sheet is no failure).
+   */
+  z.object({ type: z.literal('share'), url: z.string().min(1), title: z.string().optional(), text: z.string().optional(), resultKey: z.string().min(1).optional(), errorKey: z.string().min(1).optional() }),
 ] as const
 const pageActionSchema = z.discriminatedUnion('type', [...pageActionSchemas])
 
@@ -508,6 +522,8 @@ export const surfaceBehaviorSchema = z.object({
   id: z.string().min(1),
   event: z.string().regex(/^[^.:\s]+:[^\s]+$/),
   targetBlockId: z.string().optional(),
+  /** With `event: "when:true"`: the expression whose change from false to true runs the actions, once per change (5.3). */
+  when: z.string().min(1).optional(),
   actions: z.array(surfaceActionSchema).min(1),
 })
 

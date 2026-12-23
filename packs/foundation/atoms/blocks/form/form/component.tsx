@@ -436,6 +436,15 @@ const SUBMIT_SMALL_CSS = '@media (max-width: 640px), (pointer: coarse) { [data-p
 // COMPONENT
 // ============================================================
 
+/** A random, URL-safe reference of 22 characters (128 bits): the same alphabet as `newId()`. */
+function newSubmissionRef(): string {
+  const bytes = new Uint8Array(16)
+  globalThis.crypto.getRandomValues(bytes)
+  let bin = ''
+  for (const b of bytes) bin += String.fromCharCode(b)
+  return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+}
+
 export const FormBlock: BlockComponent = ({ props, children, block, context }) => {
   const { emit } = useSurfaceEvents()
   const surfaceId = useSurfaceId()
@@ -461,11 +470,14 @@ export const FormBlock: BlockComponent = ({ props, children, block, context }) =
   const formRef = React.useRef<HTMLFormElement | null>(null)
   const resetSignal = props.resetWhen === true || props.resetWhen === 'true'
   const lastResetRef = React.useRef(resetSignal)
+  // The reference of this fill (submissionRef): kept until the form is reset.
+  const submissionRefRef = React.useRef<string | undefined>(undefined)
   React.useEffect(() => {
     if (resetSignal && !lastResetRef.current) {
       // Native reset: every field returns to its default, and controls that
       // keep their own state (segmented-control) listen for the 'reset' event.
       formRef.current?.reset()
+      submissionRefRef.current = undefined
       if (formRef.current) clearAllFieldErrors(formRef.current)
       setMissing([])
     }
@@ -686,6 +698,14 @@ export const FormBlock: BlockComponent = ({ props, children, block, context }) =
     // The payload is built from the form's elements, not from FormData — see
     // collectFormValues for what FormData lost.
     const values = collectFormValues(e.currentTarget)
+    // ONE REFERENCE PER FILLED-IN FORM (`submissionRef`, 5.3): sent under that
+    // field name, the same on a resend after an error, a new one once the form
+    // is reset (after a save): the server can tell a form sent twice.
+    const refField = typeof props.submissionRef === 'string' && props.submissionRef.trim() ? props.submissionRef.trim() : undefined
+    if (refField) {
+      submissionRefRef.current ??= newSubmissionRef()
+      values[refField] = submissionRefRef.current
+    }
     // Emit a structured form event via SurfaceEventBus.
     // payload matches SURFACE_EVENT_PAYLOAD_SCHEMAS['form:submit'] ({values, formId, timestamp}).
     emit({
@@ -711,6 +731,9 @@ export const FormBlock: BlockComponent = ({ props, children, block, context }) =
       method={(props as unknown as FormProps).method}
       style={{ ...style, ...block.style }}
       onSubmit={handleSubmit}
+      onReset={() => {
+        submissionRefRef.current = undefined
+      }}
       // A field's message goes as soon as the field is valid again.
       onInput={(e) => {
         const t = e.target as unknown as Field

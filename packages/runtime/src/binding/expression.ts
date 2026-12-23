@@ -1461,6 +1461,17 @@ export const DEFAULT_BINDING_HELPERS: Record<string, (...args: unknown[]) => unk
    */
   today: (offsetDays?: unknown) => todayAt(Date.now(), offsetDays),
   /**
+   * A new random, URL-safe id (22 characters, 128 bits) on every call: a
+   * client-made key (`{ "type": "setState", "key": "draftId", "value": "{{newId()}}" }`).
+   */
+  newId: () => {
+    const bytes = new Uint8Array(16)
+    globalThis.crypto.getRandomValues(bytes)
+    let bin = ''
+    for (const b of bytes) bin += String.fromCharCode(b)
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '')
+  },
+  /**
    * The visitor's local date and time to the minute, as `YYYY-MM-DDTHH:mm`:
    * the form a `datetime-local` field stores, so it compares as text with a
    * stored local date-time or a slot's start (`filter(slots, 'start', 'gte',

@@ -447,6 +447,17 @@
         "bindable": true
       },
       {
+        "name": "submissionRef",
+        "type": "string",
+        "description": "A field name: the form sends a random, URL-safe reference under it, one per filled-in form. A resend after an error carries the same one; a reset (after a save, resetWhen) starts a new one. The server can tell a form sent twice.",
+        "jsonSchema": {
+          "type": "string",
+          "minLength": 1,
+          "description": "The field the form's reference is sent under (\"ref\"): one per filled-in form, the same on a resend after an error, new after a reset."
+        },
+        "bindable": false
+      },
+      {
         "name": "fieldErrors",
         "type": "string[] | Record<string, string>",
         "description": "The fields the server refused, marked under each field as the form's own checks mark them (aria-invalid, the message linked by aria-describedby; the first takes focus). Bind a write's statusKeys.fields ({{state.saveFields}}, a list of names: each gets the app word ui.form.refused with {label}), or a map of field name → message. A mark goes when the visitor changes that field; an empty list clears them all.",

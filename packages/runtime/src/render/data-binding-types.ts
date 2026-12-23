@@ -138,6 +138,9 @@ export type SurfaceActionType =
   | 'hideBlock'
   | 'navigate'
   | 'download'
+  | 'print'
+  | 'copy'
+  | 'share'
   | 'write'
   | AuthActionType
 
@@ -172,6 +175,12 @@ export type SurfaceAction =
   | { readonly type: 'navigate'; readonly url: string; readonly target?: '_self' | '_top' }
   /** Save a file through a connection with the visitor's token (see the contracts schema, `download`). */
   | DownloadAction
+  /** Print the page (5.3). */
+  | { readonly type: 'print' }
+  /** Copy `text` to the clipboard; `resultKey` gets `"copied"` (5.3). */
+  | { readonly type: 'copy'; readonly text: string; readonly resultKey?: string; readonly errorKey?: string }
+  /** Share `url` (navigator.share), else copy it; `resultKey` gets `"shared"` or `"copied"` (5.3). */
+  | { readonly type: 'share'; readonly url: string; readonly title?: string; readonly text?: string; readonly resultKey?: string; readonly errorKey?: string }
   | WriteAction
   | CapabilityRunAction
   | AuthAction
@@ -348,6 +357,12 @@ export interface RuntimeBehavior {
   readonly event: string
   /** The block whose event it hears. A template id inside a `repeat` names every copy (`<id>--<index>`). */
   readonly targetBlockId?: string
+  /**
+   * With `event: "when:true"` (5.3): the expression watched. Its actions run
+   * once each time it turns from false to true, not on every render (a value
+   * true when the page opens is no change).
+   */
+  readonly when?: string
   readonly actions: readonly SurfaceAction[]
 }
 

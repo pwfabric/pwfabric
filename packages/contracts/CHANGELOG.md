@@ -19,6 +19,7 @@
 - A theme's font stack is written with every family name that is not a row of CSS identifiers quoted (`cssFontFamilyList`): `Baloo 2, sans-serif` was no font-family (`2` is not an identifier), the browser dropped it and the text fell back to another font. `Source Sans 3` and `Exo 2` too.
 - `assembleIntoLayout` takes `pageKey` and marks each of the page's own top-level nodes with it (`PAGE_OF`, `pageOf`), so a renderer knows the page's blocks from the layout's.
 - Finding `WRITE_VALUES_MISSING` (3011); `BLOCK_STYLE_USE_LAYOUT` (6112) is retired.
+- The action schema has `print`, `copy` and `share`; a behaviour may state `when` (with `event: "when:true"`).
 
 ## 5.2.0
 

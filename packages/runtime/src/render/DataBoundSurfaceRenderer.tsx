@@ -21,7 +21,7 @@
 
 import * as React from 'react'
 import { SurfaceRenderer } from './renderer.js'
-import { executeSurfaceAction, runActionsInOrder } from './action-executor.js'
+import { executeSurfaceAction, runActionsInOrder, runBrowserAction } from './action-executor.js'
 import { capabilityAction, hasCapability } from '../capability-modules.js'
 import { isNamespacedEvent, warnLegacyEvent } from './event-names.js'
 import { booleanPropsOf, boundFromOf, literalPropsOf, resolveBlockExpressions, rowScopeOf, stateSeedsOf, type RowScope } from './resolve-expressions.js'
@@ -1668,6 +1668,9 @@ export function isSurfaceAction(value: unknown): value is SurfaceAction {
     obj.type === 'hideBlock' ||
     obj.type === 'navigate' ||
     obj.type === 'download' ||
+    obj.type === 'print' ||
+    obj.type === 'copy' ||
+    obj.type === 'share' ||
     obj.type === 'write' ||
     obj.type === 'capability' ||
     isAuthAction(value)
@@ -2216,6 +2219,24 @@ function DataBoundInner({
   const stateSeeds = React.useMemo(() => stateSeedsOf(descriptors.values()), [descriptors])
 
   // Resolve expressions in blocks
+  // THE TIME KEPT CURRENT (5.3): a page whose blocks read `now()` or
+  // `today()` resolves them again at every minute (and so at midnight), and
+  // only such a page. Not while it is drawn with a fixed clock (the first
+  // frame's, which the update after hydration replaces).
+  const readsClock = React.useMemo(() => /\b(?:now|today)\s*\(/.test(JSON.stringify(blocks ?? [])), [blocks])
+  const [minuteTick, setMinuteTick] = React.useState(0)
+  React.useEffect(() => {
+    if (!readsClock || fixedClock !== undefined || interactionMode === 'inert' || typeof window === 'undefined') return
+    let interval: ReturnType<typeof setInterval> | undefined
+    const first = setTimeout(() => {
+      setMinuteTick((t) => t + 1)
+      interval = setInterval(() => setMinuteTick((t) => t + 1), 60_000)
+    }, 60_000 - (Date.now() % 60_000) + 50)
+    return () => {
+      clearTimeout(first)
+      if (interval) clearInterval(interval)
+    }
+  }, [readsClock, fixedClock, interactionMode])
   const resolvedBlocks = React.useMemo(
     () =>
       resolveBlockExpressions(blocks as Block[], expressionData, wordHelpers, {
@@ -2226,7 +2247,9 @@ function DataBoundInner({
         ...(linkHref ? { linkHref } : {}),
         ...(locale ? { locale } : {}),
       }),
-    [blocks, expressionData, linkHref, literalProps, boundFrom, booleanProps, stateSeeds, locale, wordHelpers]
+    // minuteTick: the clock moved (readsClock)
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [blocks, expressionData, linkHref, literalProps, boundFrom, booleanProps, stateSeeds, locale, wordHelpers, minuteTick]
   )
 
   // Shared action dispatcher. `values` are the fields of the form whose
@@ -2245,12 +2268,14 @@ function DataBoundInner({
           else console.warn('[surface] blocked unsafe navigate URL:', url)
         },
         runWrite, runDownload, runCapability,
+        runBrowser: (a) => runBrowserAction(a, setStateValue),
         performAuth: (authAction, formValues) => performAuthAction(auth, authAction, formValues),
       }, action, values)
     },
     [persistNow, setStateValue, addToStateList, removeFromStateList, refreshSource, fetchAllSources, onNavigateAction, runWrite, runDownload, runCapability, auth]
   )
   dispatchRef.current = dispatchAction
+
 
   /**
    * ONE ACTION, AWAITED (`ctx.perform`, 5.0.1): what a block's payload action
@@ -2304,6 +2329,24 @@ function DataBoundInner({
       ) as SurfaceAction,
     [linkHref, locale, wordHelpers]
   )
+
+  // A CONDITION THAT TURNS TRUE (`event: "when:true"`, 5.3): its actions run
+  // once per change from false to true of its `when`, read against the page
+  // as it is drawn now. The first reading is the baseline: true when the page
+  // opens is no change. A live page only.
+  const whenSeen = React.useRef(new Map<string, boolean>())
+  React.useEffect(() => {
+    if (interactionMode === 'inert' || !behaviors) return
+    for (const b of behaviors) {
+      if (canonicalizeEventType(b.event) !== 'when:true' || typeof b.when !== 'string') continue
+      const now = Boolean(resolveValueIn(b.when, expressionData, { ...(locale ? { locale } : {}), helpers: wordHelpers }))
+      const before = whenSeen.current.get(b.id)
+      whenSeen.current.set(b.id, now)
+      if (before === false && now) {
+        void runActionsInOrder(b.actions.map((action) => resolveBehaviorAction(action, undefined)), (a) => dispatchRef.current?.(a))
+      }
+    }
+  }, [behaviors, expressionData, interactionMode, locale, wordHelpers, resolveBehaviorAction])
 
   // Event interceptor
   const handleEvent = React.useCallback(
