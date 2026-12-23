@@ -88,6 +88,7 @@ New abilities an admin screen, a knowledge base and a booking flow need, and two
 - `textarea` takes `value` from state (`{{state.<stateKey>}}`), as `input` does: a value set from outside is shown; the echo of typing is not written back.
 - `app-rail` on a phone: six targets share the bottom bar evenly (a sixth was cut off at the screen edge); more than six scroll.
 - `split-view` on a narrow box stacks list, detail and children by design; its knowledge says so.
+- `select` keeps keyboard focus when bound to its own state (its choice echoed back as `defaultValue` remounted it), and takes `value` from state as `input` does.
 - `theme-toggle` without System, on a page that follows the device: the first press moves away from what the device shows (it moved to Light, which on a light device changed nothing).
 - Navigation chrome is left off paper: `navbar`, `bottom-bar`, `app-rail`, `sidebar`, `table-of-contents`, `language-switch`, `theme-toggle` and `pagination` carry `data-pw-print="hide"`, which the build's print rules hide.
 - `navbar` and `app-rail` hide their skip link with the clip pattern (a 1px clipped box at the inline start, shown on focus), not at `left: -9999px`: a right-to-left page counted the far-off link as scroll width, so the navbar folded into its burger menu on a wide screen. foundation-lit's skip link style too.
