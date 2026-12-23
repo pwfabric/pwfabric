@@ -19,6 +19,35 @@ import type { PwappFooterLink, PwappNavigation, PwappProject, SurfaceBlockNode, 
 export type ToHref = ((key: string) => string) & {
   /** A link to a page of ANOTHER app (`app:<appId>/<page>`): the host's address for it. Absent: such a link stays as written. */
   readonly app?: (appId: string, address: string) => string
+  /** Whether `key` is one of the app's pages (fileLinkOf). Absent: every root-relative link is a page. */
+  readonly isPage?: (key: string) => boolean
+  /** A file the app's server answers (`/feed.xml`), with the app's base in front. */
+  readonly file?: (path: string) => string
+}
+
+/**
+ * A ToHref that tells the app's pages from FILES its server answers (5.3):
+ * a root-relative path that names no page and whose last segment has a file
+ * extension (`/feed.xml`, `/calendar.ics`) is written as given — no route, no
+ * trailing slash, the base in front — and opens with a document load. A path
+ * that names a page stays a page, dot and all.
+ */
+export function withFileLinks(toHref: ToHref, pages: readonly string[], base: string): ToHref {
+  const known = new Set(pages)
+  const root = base.replace(/\/+$/, '')
+  return Object.assign((key: string) => toHref(key), toHref, { isPage: (key: string) => known.has(key), file: (path: string) => `${root}${path}` })
+}
+
+/** The file a root-relative link names (see withFileLinks), else undefined: its path has an extension and names no page. */
+export function fileLinkOf(href: string, toHref: ToHref): string | undefined {
+  if (!toHref.isPage || !toHref.file || !href.startsWith('/') || href.startsWith('//') || href.includes('{{')) return undefined
+  const cut = href.search(/[?#]/)
+  const path = cut === -1 ? href : href.slice(0, cut)
+  const last = path.split('/').pop() ?? ''
+  if (!/\.[A-Za-z0-9]{1,8}$/.test(last)) return undefined
+  const key = pageKeyOf(path)
+  if (key !== null && toHref.isPage(key)) return undefined
+  return toHref.file(href)
 }
 
 /** `app:<appId>/<page>?query#fragment`: a link to a page of a sibling app. The address part starts with `/` (or is empty = that app's entry). */
@@ -115,6 +144,9 @@ export function rewriteHrefs<T>(node: T, entry: string, toHref: ToHref, pageKey?
         // A LINK TO A SIBLING APP: the host says where that app lives (the hub: /<appId>/<page>; a standalone page: navigation.apps).
         const m = APP_LINK.exec(v) as RegExpExecArray
         out[k] = toHref.app ? toHref.app(m[1] as string, m[2] || '/') : v
+      } else if (isLinkMember(k, node as Record<string, unknown>) && typeof v === 'string' && fileLinkOf(v, toHref) !== undefined) {
+        // A FILE THE APP'S SERVER ANSWERS (`/feed.xml`): written as given, the base in front (withFileLinks).
+        out[k] = fileLinkOf(v, toHref)
       } else if (v === '' && (k === 'activeHref' || isLinkMember(k, node as Record<string, unknown>))) {
         // AN EMPTY LINK GOES NOWHERE (envelope §3). `href: ""` is a button
         // with no link; read as "the entry page" (`pageKeyOf('')`), every

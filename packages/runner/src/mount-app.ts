@@ -36,7 +36,7 @@ import type { AddressAdapter } from './address-adapters.js'
 import { appSessionOwner, browserSessionState, sessionStateKey, tokenDigest } from './session-state.js'
 import { loadRenderer } from './renderer.js'
 import { applyCanonical, applyDescription, applyNoindex, canonicalOf } from './description.js'
-import { type ToHref, canonicalQueryKeys, composeTitle, doorHeaders, queryStateSeed, receiptFilesOf, rewriteHrefs, seedStateFromQuery } from './helpers.js'
+import { type ToHref, canonicalQueryKeys, withFileLinks, composeTitle, doorHeaders, queryStateSeed, receiptFilesOf, rewriteHrefs, seedStateFromQuery } from './helpers.js'
 import {
   FIRST_FRAME_SESSION_UNKNOWN,
   FIRST_FRAME_USER,
@@ -371,7 +371,12 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
           opts.appLinks?.go(to.appId, to.address)
           return true
         })
-  const toHref: ToHref = Object.assign((key: string) => router.toHref(key), appLinks ? { app: (id: string, address: string) => appLinks.href(id, address) } : {})
+  // Files the app's server answers (`/feed.xml`) are told from its pages (withFileLinks).
+  const toHref: ToHref = withFileLinks(
+    Object.assign((key: string) => router.toHref(key), appLinks ? { app: (id: string, address: string) => appLinks.href(id, address) } : {}),
+    pages,
+    router.base ?? '/'
+  )
   /** What the address says beside its page — a record's `?id=`, a filter, the section read: the same in every locale. */
   const addressTail = (): string => {
     const [query, fragment] = [router.query(), router.fragment()]

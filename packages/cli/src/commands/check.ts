@@ -108,6 +108,9 @@ export function brokenLinks(out: BuiltOutput, origin?: string): { checked: numbe
       const served = resolveServed(out, rel)
       if (served.file) continue
       if (served.redirectedTo && /^https?:\/\//i.test(served.redirectedTo)) continue
+      // A FILE THE APP'S SERVER ANSWERS (`/feed.xml`, 5.3): a path with a file
+      // extension that names no page is no page link; the build has no say in it.
+      if (/\.[A-Za-z0-9]{1,8}$/.test(rel.split('/').pop() ?? '') && !served.redirectedTo) continue
       broken.push({ document: doc, link: raw, why: served.redirectedTo ? `redirects to ${served.redirectedTo}, which the build does not serve` : 'the build serves nothing there' })
     }
   }

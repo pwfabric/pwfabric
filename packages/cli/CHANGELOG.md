@@ -30,6 +30,7 @@
 - `WRITE_VALUES_MISSING` (PWF3011, error): a `create` or `update` write with no `values` outside a form's `onSubmitAction`.
 - **Words an app may now be asked for (Foundation 4.4.0, shipped with this CLI; `pwf validate` names the ones its pages show, `MESSAGES_MISSING`):** `ui.notifications` (toast with mode region), `ui.table.actions` and `ui.table.cancel` (table with rowActions), `ui.table.range` (table with totalRows), `ui.pagination.label`, `ui.pagination.previous`, `ui.pagination.next` (table with pageStateKey), `ui.form.refused` (form with fieldErrors as a list), `ui.sidebar.menu` (sidebar without title: validate now checks pages in subfolders too), and, for a Widgets rich-text editor, its `ui.editor.*` words. The Foundation README lists them with English and Turkish words.
 - `WHEN_TRUE_ACTION_REFUSED` (PWF3012, error): a `when:true` behaviour names a write, a capability, a download, an `auth:*` action or a navigate off the app.
+- The build writes links to files the app's server answers as given (see runner), and `pwf check --links` does not count such a link as a broken page link.
 
 ## 5.2.0
 
