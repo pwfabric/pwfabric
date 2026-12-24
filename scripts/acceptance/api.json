@@ -628,7 +628,7 @@
         "dist/render/responsive-style-css.d.ts": "6bbcea8b623c8d2bd69627839b19179614613c07ae687baaed5e1b0a46d981c0",
         "dist/render/responsive.d.ts": "0400e80a53fb068734946b6ddac03b640b5e5e12f47595008642d2914f202ffc",
         "dist/render/same-value.d.ts": "71a62a8702b17dfc3c7de03f213c191ed37897b6fafa777f131e0ecd2b82c470",
-        "dist/render/scoped-css.d.ts": "7984d559f28a1452499240bcb8e4f313417ad88047a486d5a03fe1fa9efde0b4",
+        "dist/render/scoped-css.d.ts": "1ca4d83e98c598591d7e65046792d6c4e0636ee10e4d7f38c54df4c21a2b8fbf",
         "dist/render/session-state.d.ts": "2846192fd03454ed22066a06ee25dababf98ad668492a210590dfa843004e7bb",
         "dist/render/shell-selection.d.ts": "50eb442ae68c1a19b3c75b2bc9b000df3064cf6871a4cafc578d5efd16198a4e",
         "dist/render/source-deps.d.ts": "26c24eb172208cb54c5c00d5bc11ff5d09db07d52f4df07505df386eeb2c3460",

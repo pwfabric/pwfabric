@@ -17,6 +17,8 @@
  */
 
 import { describe, it, expect } from 'vitest'
+import { createElement } from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import type { Block } from '@pwfabric/core'
 import { DEFAULT_BLOCK_LAYOUT } from '@pwfabric/core'
 import {
@@ -183,5 +185,35 @@ describe('responsive-style-css', () => {
       props: {},
     }
     expect(collectResponsiveStyleCss([block])).toBe('')
+  })
+
+  it('reads a number as a flat style does: pixels, or a plain number where the property takes one', () => {
+    // The receipt is JSON: numbers reach the renderer although the type says strings.
+    const css = blockResponsiveStyleCss('b1', {
+      fontSize: { xs: 20, md: 24.5 },
+      padding: { xs: 0, md: 24 },
+      marginTop: { xs: -8 },
+      lineHeight: { xs: 1.5 },
+      opacity: { xs: 0.5 },
+      zIndex: { xs: 3 },
+      order: { xs: 2 },
+      flexGrow: { xs: 1 },
+      fontWeight: { xs: 600 },
+      WebkitLineClamp: { xs: 2 },
+      '--gap': { xs: 4 },
+      width: { xs: '50%' },
+    } as never)
+    const values = [...css.matchAll(/([\w-]+):([^;{}()]+) !important/g)].map((m) => `${m[1]}:${m[2]}`)
+    expect(values.sort()).toEqual(
+      ['font-size:20px', 'font-size:24.5px', 'padding:0', 'padding:24px', 'margin-top:-8px', 'line-height:1.5', 'opacity:0.5', 'z-index:3', 'order:2', 'flex-grow:1', 'font-weight:600', '-webkit-line-clamp:2', '--gap:4', 'width:50%'].sort()
+    )
+  })
+
+  it('agrees with React on every property that takes a number', () => {
+    const props = ['aspectRatio', 'columnCount', 'columns', 'flex', 'flexShrink', 'flexBasis', 'gridArea', 'gridAutoRows', 'gridColumn', 'gridColumnStart', 'gridColumnEnd', 'gridRow', 'gridRowStart', 'gridRowEnd', 'gridGap', 'gap', 'scale', 'tabSize', 'zoom', 'orphans', 'strokeWidth', 'fillOpacity', 'borderImageWidth', 'borderRadius', 'letterSpacing', 'animationIterationCount', 'inset', 'maxWidth', 'WebkitTextStrokeWidth']
+    for (const prop of props) {
+      const inline = /:([^"]+)"/.exec(renderToStaticMarkup(createElement('i', { style: { [prop]: 2 } })))?.[1]
+      expect(blockResponsiveStyleCss('b', { [prop]: { xs: 2 } } as never), prop).toContain(`:${inline} !important`)
+    }
   })
 })

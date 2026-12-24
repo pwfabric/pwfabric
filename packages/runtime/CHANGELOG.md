@@ -1,5 +1,9 @@
 # @pwfabric/runtime
 
+## Unreleased
+
+- **A number in a responsive `style` value is pixels, as in a flat one.** `fontSize: { "xs": 20, "md": 24 }` and `padding: { "xs": 8, "md": 24 }` were written without a unit, which a browser drops: the size was the block's own and the padding 0. A property that takes a plain number (`lineHeight`, `opacity`, `zIndex`, `order` …) keeps it. An app that wrote such numbers is now drawn with them, so its look can change.
+
 ## 5.3.1
 
 - **A text box written with only `stateKey` keeps its focus while the visitor types.** 5.3.0 seeded its `defaultValue` from state, and an `input` or `textarea` draws its field anew for a new `defaultValue`: every letter replaced the field, and the rest of the word was lost. The seed now goes to `value` for a block that takes it; a block that takes only `defaultValue` is seeded as before. Until an app has this fix, `value: "{{state.<key>}}"` beside `stateKey` avoids it.

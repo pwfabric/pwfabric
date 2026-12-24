@@ -7,6 +7,7 @@
  *
  *   - `cssEscapeId(id)`      — conservative attribute-value escaper for block ids.
  *   - `camelToKebab(prop)`   — CSS camelCase property name → kebab-case.
+ *   - `styleValueCss(p, v)`  — a style value as CSS text; a number is pixels.
  *   - `blockSelector(id)`    — `[data-pw-surface] [data-block-id="<escaped>"]`,
  *                              the scoped base selector every rule attaches to.
  *   - `collectScopedCss(blocks, perBlockFn)` — walk the block tree (including
@@ -30,6 +31,19 @@ export function cssEscapeId(id: string): string {
 /** camelCase CSS property → kebab-case (e.g. `backgroundColor` → `background-color`). */
 export function camelToKebab(prop: string): string {
   return prop.replace(/[A-Z]/g, (m) => `-${m.toLowerCase()}`)
+}
+
+/** The properties whose number is a plain number: React's own list (react-dom's `unitlessNumbers`), so a flat and a responsive value read alike. */
+const UNITLESS =
+  /^(animationIterationCount|aspectRatio|borderImage(Outset|Slice|Width)|box(Flex|FlexGroup|OrdinalGroup)|columnCount|columns|flex(Grow|Positive|Shrink|Negative|Order)?|grid(Area|(Row|Column)(End|Span|Start)?)|fontWeight|lineClamp|lineHeight|opacity|order|orphans|scale|tabSize|widows|zIndex|zoom|(fill|flood|stop|stroke)Opacity|stroke(Dasharray|Dashoffset|Miterlimit|Width)|Webkit(AnimationIterationCount|BoxFlex|BoxOrdinalGroup|ColumnCount|Columns|Flex(Grow|Positive|Shrink)?|LineClamp))$/
+
+/**
+ * A style value as CSS text, a number read as React reads it in an inline
+ * style: in pixels, unless the property takes a plain number (`lineHeight`,
+ * `opacity`, `zIndex` …), the name is a custom property, or it is 0.
+ */
+export function styleValueCss(prop: string, value: unknown): string {
+  return typeof value === 'number' && value !== 0 && !prop.startsWith('--') && !UNITLESS.test(prop) ? `${value}px` : String(value)
 }
 
 /** The bare `[data-block-id="<escaped-id>"]` attribute selector (no surface scope). */

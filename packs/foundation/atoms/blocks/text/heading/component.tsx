@@ -223,6 +223,8 @@ export const HeadingBlock: BlockComponent = ({ props, block, context }) => {
   const fitWord = longest >= 8 && (level === 'h1' || level === 'h2' || level === 'h3')
     ? `max(18px, calc((100vw - 2rem) / ${(longest * 0.62).toFixed(2)}))`
     : null
+  // A number is pixels here too: React adds the unit to a style value, never inside min().
+  const ownSize = (block.style as React.CSSProperties | undefined)?.fontSize ?? headingSizeMap[level]?.fontSize ?? '1em'
   const gradientStyle = gradientCSS(p.gradient)
   // Merge order: headingSizeMap → baseStyle → gradientStyle → block.style (block overrides win)
   const style: React.CSSProperties = {
@@ -232,7 +234,7 @@ export const HeadingBlock: BlockComponent = ({ props, block, context }) => {
     // Layer 4: block-level style overrides
     ...block.style,
     // The word fit wraps whatever size won, the block's own included.
-    ...(fitWord ? { fontSize: `min(${String((block.style as React.CSSProperties | undefined)?.fontSize ?? headingSizeMap[level]?.fontSize ?? '1em')}, ${fitWord})` } : {}),
+    ...(fitWord ? { fontSize: `min(${typeof ownSize === 'number' ? `${ownSize}px` : ownSize}, ${fitWord})` } : {}),
     // Visually hidden, still read (the clip pattern): wins over block.style.
     ...(p.srOnly === true
       ? {
