@@ -486,7 +486,10 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
   // Signing in has to re-fetch the route that was refused. Without this the
   // wall comes down onto an empty page and the visitor reloads to fix it.
   const onSignedIn = (session: AppSession): void => {
+    const before = personNow()
     appSession = session
+    // Somebody else was here, and the page still shows it.
+    if (before !== '' && before !== personNow()) personLeft()
     // Another person's basket does not carry into this sign-in.
     visitorSession.claim(ownerNow())
     authError = null
@@ -658,21 +661,11 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
       authError = null
       clearAppSession(sessionStorage, appId)
     },
-    clearCaches: () => {
-      dataCache.clear()
-      // What the visitor carried from page to page (`sessionState`) is theirs: the next person in this tab starts empty.
-      visitorSession.clear()
-      connectorCache.clear()
-      // The declared engines mirrored for the person who left go with them (as on an issuer's sign-out below).
-      if (connectionsValue?.engines) connectionsValue.engines.configure(engineBindings)
-    },
+    clearCaches: personLeft,
     regate: () => {
       closeOnDemandGate?.()
       closeOnDemandGate = null
       unmountGate()
-      // A required app must not keep the previous visitor's page in the DOM
-      // behind the wall.
-      if (isGated(project, bridge, false)) container.replaceChildren()
       unmountGate = ownSignIn ? (): void => {} : mountGate()
       pill?.refresh()
     },
@@ -686,6 +679,27 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     },
     messages: say,
   })
+
+  /**
+   * THE PERSON HERE HAS LEFT, by either door: what was read as them goes, and
+   * what is drawn of it, now and not when the next page is ready. Its receipt
+   * is asked for over the network; until it came (or for good, when it could
+   * not be had) an app open to everyone kept their rows on screen.
+   */
+  function personLeft(): void {
+    dataCache.clear()
+    // What the visitor carried from page to page (`sessionState`) is theirs: the next person in this tab starts empty.
+    visitorSession.clear()
+    dropConnections()
+    releaseSurface()
+    container.replaceChildren()
+  }
+  function dropConnections(): void {
+    connectorCache.clear()
+    // The mirrored declared engines closed over the old token; rebuild the
+    // registry from the bundled bindings and let the next route mirror anew.
+    if (connectionsValue?.engines) connectionsValue.engines.configure(engineBindings)
+  }
 
   /** Who is signed in, for what must not pass from one person to the next; `''` for nobody. */
   const personNow = (): string => {
@@ -1664,21 +1678,14 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
       // The session is over, from this page or from outside it (another tab, the issuer): the rows read as that person
       // go, and what is drawn of them, now and not when the next page is ready.
       if (person !== '') {
-        dataCache.clear()
-        visitorSession.clear()
-        releaseSurface()
-        container.replaceChildren()
+        personLeft()
         // The wall went up in this same change, before the page was cleared, and went with it: put it back.
         if (!ownSignIn && isGated(project, bridge, Boolean(appSession))) {
           unmountGate()
           unmountGate = mountGate()
         }
-      }
+      } else dropConnections() // what was read as nobody
       person = now
-      connectorCache.clear() // another person — drop per-session caches
-      // The mirrored declared engines closed over the old token; rebuild the
-      // registry from the bundled bindings and let the next route mirror anew.
-      if (connectionsValue?.engines) connectionsValue.engines.configure(engineBindings)
       redraw() // re-run the current route under the new login state
     })
     cleanups.add(unsubscribe)

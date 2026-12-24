@@ -45,6 +45,7 @@ import { VideoBlock } from '../atoms/blocks/media/video/component.js'
 import { NavbarBlock } from '../atoms/blocks/layout/navbar/component.js'
 import { BottomBarBlock } from '../atoms/blocks/layout/bottom-bar/component.js'
 import { applied } from '../../test-support/applied-props.js'
+import { phoneViewport } from '../../test-support/viewport.js'
 
 afterEach(() => {
   cleanup()
@@ -353,6 +354,7 @@ describe('navbar', () => {
   const links = [{ label: 'About us', href: '#about' }]
 
   it('the drawer: aria-expanded, closes on a link, closes on Escape and returns focus', async () => {
+    phoneViewport()
     mount(el(NavbarBlock, 'nav', 'navbar', { logoText: 'Balance', links }, undefined, PHONE))
     const button = screen.getByRole('button', { name: 'Open menu' })
     expect(button.getAttribute('type')).toBe('button')
@@ -370,6 +372,7 @@ describe('navbar', () => {
   })
 
   it('the phone layout keeps block.style and carries the search box', async () => {
+    phoneViewport()
     mount(el(NavbarBlock, 'nav', 'navbar', { logoText: 'Balance', showSearch: true, searchPlaceholder: 'Search' }, undefined, PHONE, { style: { marginTop: '9px' } }))
     expect((document.getElementById('nav') as HTMLElement).style.marginTop).toBe('9px')
     await act(async () => fireEvent.click(screen.getByRole('button', { name: 'Open menu' })))

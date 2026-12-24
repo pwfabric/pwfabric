@@ -39,7 +39,7 @@ describe('grid draws its children as cells', () => {
     const { r } = gridCss({ columns: 3 })
     const box = rootOf(r.container, 'b')
     expect(box.style.display).toBe('grid')
-    expect(box.style.gridTemplateColumns).toBe('repeat(3, minmax(0, 1fr))')
+    expect(box.style.gridTemplateColumns).toBe('repeat(3, minmax(0px, 1fr))')
     expect(box.querySelectorAll(':scope > [data-block-wrapper] [data-cell]')).toHaveLength(3)
   })
   it('rowGap and columnGap override gap', () => {

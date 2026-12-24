@@ -10,6 +10,7 @@ import { BehaviorSurfaceProvider } from '@pwfabric/runtime'
 import { SidebarBlock, sidebarTrail } from '../atoms/blocks/layout/sidebar/component.js'
 import { DefinitionListBlock } from '../atoms/blocks/data/definition-list/component.js'
 import { applied } from '../../test-support/applied-props.js'
+import { phoneViewport } from '../../test-support/viewport.js'
 
 afterEach(() => cleanup())
 
@@ -145,6 +146,7 @@ describe('sidebar: a closed group is not drawn', () => {
 
 describe('sidebar on a phone: one button folds the tree, CSS decides', () => {
   it('a folded tree behind a named button with aria-expanded and aria-controls', () => {
+    phoneViewport()
     mount(SidebarBlock, 'sb', 'sidebar', { title: 'Documentation', items: DOCS })
     const fold = screen.getByRole('button', { name: 'Documentation' })
     expect(fold.getAttribute('type')).toBe('button')
@@ -161,6 +163,7 @@ describe('sidebar on a phone: one button folds the tree, CSS decides', () => {
   })
 
   it('the fold is CSS only: hidden under 768px when folded, the button gone from 768px', () => {
+    phoneViewport()
     mount(SidebarBlock, 'sb', 'sidebar', { navLabel: 'Docs', items: DOCS })
     const css = document.querySelector('#sb style')?.textContent ?? ''
     expect(css).toContain('@media (max-width: 767.98px) { [data-pw-sidebar-tree][data-pw-folded] { display: none !important; }')
