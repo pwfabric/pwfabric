@@ -12,7 +12,7 @@ and runtime bundles it serves). Only `login`, `logout`, `whoami`, `add <pack id>
 | `src/host/` | local host for data and sign-in; implements `CreateLocalHost` from `host/types.ts` | no |
 | `src/mcp/` | `pwf mcp`: the MCP server and its tools, wrapping the command functions; the only importer of the MCP SDK, loaded on demand | no (the `mcp` command imports it lazily) |
 | `src/phiwebs/` | signing in to PhiWebs and its market: config folder and token store, OIDC (discovery, PKCE, loopback), the session reader, the market client (versions, signed download), licence file verification | no (`login.ts` in `commands/` calls it) |
-| `src/args.ts`, `src/index.ts`, `src/bin.ts` | argument parsing and dispatch | — |
+| `src/args.ts`, `src/index.ts`, `src/bin.ts`, `src/output.ts` | argument parsing, dispatch and writing to the terminal | — |
 
 Rules:
 

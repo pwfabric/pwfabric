@@ -1,5 +1,9 @@
 # @pwfabric/cli
 
+## Unreleased
+
+- A command whose reader leaves early (`pwf build --help | head`) no longer ends with an `EPIPE` stack trace. The rest of its output is dropped, the command finishes its work, and its exit code is the command's own.
+
 ## 5.3.0
 
 **Behaviour changes for 5.2.0 apps.** What an app may need to change when it moves to 5.3.0 (each is in the package entries below):
