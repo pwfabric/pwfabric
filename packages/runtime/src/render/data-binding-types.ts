@@ -505,8 +505,6 @@ export interface DataBoundSurfaceRendererProps extends Omit<SurfaceRendererProps
   /**
    * The visitor's identity (`{{__auth.*}}`, `{{me.*}}`) and the host that acts
    * on `auth:*` actions. Absent: nobody is signed in and the actions do nothing.
-   * When the person it names leaves (another one, or nobody signed in), the
-   * page starts anew: nothing read or typed as them stays.
    */
   readonly identity?: SurfaceAuthHost
 }
