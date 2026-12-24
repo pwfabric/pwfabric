@@ -1,6 +1,6 @@
 # PWFabric formats
 
-This repository specifies the file formats and wire protocols of the PWFabric
+This folder specifies the file formats and wire protocols of the PWFabric
 engine on their own terms. A pack, an app or a host written against these
 documents should interoperate with the reference engine without reading its
 source.
@@ -69,19 +69,21 @@ engine's behaviour and the document says so.
 
 ## Running the conformance tests
 
+From the root of the engine repository, which holds this folder:
+
 ```sh
 pnpm install
-pnpm test
+pnpm --filter @pwfabric/contracts build
+pnpm --filter @pwfabric/spec test
 ```
 
-The test (`test/conformance.test.mjs`) checks that every example is accepted or
-refused as its folder says by the JSON Schema. When `@pwfabric/contracts`
-(the reference engine's contracts package, from
-[pwfabric/pwfabric](https://github.com/pwfabric/pwfabric)) can be imported from
-here, `test/reference.test.mjs` also checks each example against the reference
-schema — a disagreement between the two fails — and that the generated schemas
-on disk equal what the generator produces now; without it those checks are
-skipped. After changing a reference schema, run `pnpm generate`.
+`test/conformance.test.mjs` checks that every example is accepted or refused
+as its folder says by the JSON Schema. `test/reference.test.mjs` also checks
+each example against the reference schema of `@pwfabric/contracts` (the
+reference engine's contracts package, `packages/contracts`) — a disagreement
+between the two fails — and that the generated schemas on disk equal what the
+generator produces now. After changing a reference schema, build the contracts
+and run `pnpm --filter @pwfabric/spec generate`.
 
 ## Byte-level fixtures and round-trip apps
 
@@ -93,13 +95,13 @@ a custom block, with data and sign-in) and the fixture pack they pin, for the
 export → import → export rule. `test/fixtures.test.mjs` checks their hashes and
 pins with nothing but Node; it runs with the tests above.
 
-An implementation's verdicts are checked by a runner in the engine repository
-(`node scripts/spec-conformance.mjs`, with this repository cloned into its
-`spec/` folder), which any other implementation can use through a small
-adapter. See [fixtures/README.md](fixtures/README.md) and
+An implementation's verdicts are checked by a runner of the engine repository
+(`node scripts/spec-conformance.mjs`, from its root), which any other
+implementation can use through a small adapter. See
+[fixtures/README.md](fixtures/README.md) and
 [roundtrip/README.md](roundtrip/README.md). The expected values are generated
 by the reference pack library with `node scripts/build-fixtures.mjs` (which
-needs `@pwfabric/pack` built beside it) and committed.
+needs `@pwfabric/pack` built) and committed.
 
 ## Licence
 
