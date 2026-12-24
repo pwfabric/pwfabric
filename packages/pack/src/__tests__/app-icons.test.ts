@@ -99,3 +99,14 @@ describe('appIconsOf', () => {
     expect(byName['nested']).toBeUndefined()
   })
 })
+
+describe('a transform is judged in linear time', () => {
+  const icon = (transform: string) => sanitizeIconSvg(`${ROOT}><path d="M1 1" transform="${transform}"/></svg>`).paths.join('')
+  it('drops a long list that does not match at once, and keeps the lists it kept before', () => {
+    const t = performance.now()
+    expect(icon('scale(1) '.repeat(28) + '!')).not.toMatch(/transform/)
+    expect(performance.now() - t).toBeLessThan(1000)
+    for (const ok of ['scale(1)', ' scale(1) , rotate(2 3) ', 'scale(1)rotate(2),']) expect(icon(ok), ok).toMatch(/transform/)
+    for (const bad of ['', ',scale(1)', 'scale(1),,rotate(2)', 'scale(1) x']) expect(icon(bad), bad).not.toMatch(/transform=".+"/)
+  })
+})

@@ -47,7 +47,7 @@ const PATH_DATA = /^[MmZzLlHhVvCcSsQqTtAa0-9eE.,+\-\s]*$/
 const POINTS = /^[0-9eE.,+\-\s]*$/
 const PAINT = /^(?:none|currentcolor|#[0-9a-f]{3,8}|[a-z]+)$/i
 const DASHES = /^(?:none|[0-9eE.,+\-\s%px]+)$/i
-const TRANSFORM = /^(?:\s*(?:matrix|translate|scale|rotate|skewX|skewY)\s*\([-+0-9eE.,\s]*\)\s*,?)+\s*$/
+const TRANSFORM = /^\s*(?:(?:matrix|translate|scale|rotate|skewX|skewY)\s*\([-+0-9eE.,\s]*\)\s*(?:,\s*)?)+$/
 
 /** The attributes each element keeps, with the pattern its value must match. */
 const PAINT_ATTRIBUTES: Readonly<Record<string, RegExp>> = {

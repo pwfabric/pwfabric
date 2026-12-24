@@ -100,3 +100,13 @@ describe('mergeThemeBlocks never reaches Object.prototype', () => {
     expect(Object.keys(out ?? {})).toEqual(['prose'])
   })
 })
+
+describe('a font family token is judged in linear time', () => {
+  it('refuses a long list that does not match at once, and takes the same stacks as before', () => {
+    const t = performance.now()
+    expect(blockTokenValueProblem('fontFamily', 'a ' + ', a '.repeat(27) + '.')).toMatch(/not a font family/)
+    expect(performance.now() - t).toBeLessThan(1000)
+    for (const ok of ['Inter', 'Red Hat Mono , serif', '"Red Hat Mono" , \'A, B\', ui-monospace']) expect(blockTokenValueProblem('fontFamily', ok), ok).toBeUndefined()
+    for (const bad of ['Inter,', 'Inter,,a', 'Inter, 2a', '2a']) expect(blockTokenValueProblem('fontFamily', bad), bad).toMatch(/not a font family/)
+  })
+})

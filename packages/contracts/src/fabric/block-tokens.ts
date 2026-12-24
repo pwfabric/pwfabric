@@ -73,7 +73,9 @@ const MATH = /^(?:calc|min|max|clamp)\([^;{}<>]+\)$/i
 const LENGTH = /^(?:-?\d*\.?\d+(?:px|rem|em|%|vw|vh|vmin|vmax|ch|ex|lh|rlh|svh|dvh|lvh|svw|dvw|lvw|vi|vb|cqw|cqh|cqi|cqb))$/i
 const NUMBER = /^-?\d*\.?\d+$/
 /** A font stack: family names (plain or quoted) and generic families, comma separated. */
-const FONT_STACK = /^(?:"[^"]+"|'[^']+'|[A-Za-z][A-Za-z0-9 _-]*)(?:\s*,\s*(?:"[^"]+"|'[^']+'|[A-Za-z][A-Za-z0-9 _-]*))*$/
+// A plain name may hold spaces, so the space before a comma fits both the name and the separator, and a stack that does
+// not match would be tried in every combination. `(?=(name))\N` takes the whole name once and never gives part of it back.
+const FONT_STACK = /^(?:"[^"]+"|'[^']+'|(?=([A-Za-z][A-Za-z0-9 _-]*))\1)(?:\s*,\s*(?:"[^"]+"|'[^']+'|(?=([A-Za-z][A-Za-z0-9 _-]*))\2))*$/
 const COLOR_FN = /^(?:rgba?|hsla?|hwb|lab|lch|oklab|oklch|color|color-mix|light-dark)\([^;{}<>]+\)$/i
 const HEX = /^#(?:[0-9a-f]{3,4}|[0-9a-f]{6}|[0-9a-f]{8})$/i
 const NAMED = /^(?:transparent|currentcolor|[a-z]+)$/i

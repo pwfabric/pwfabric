@@ -1,9 +1,11 @@
 # @pwfabric/cli
 
-## Unreleased
+## 5.3.1
 
 - Added: `issuer.endSession` of an external issuer's `auth.json` is written into the envelope, so signing out can end the issuer's session too (see the runner's changelog). The policy of the page is unchanged by it. The issuer stand-in of `pwf dev` answers `end_session_endpoint`.
 - A command whose reader leaves early (`pwf build --help | head`) no longer ends with an `EPIPE` stack trace. The rest of its output is dropped, the command finishes its work, and its exit code is the command's own.
+- Carries `@pwpack/foundation` 4.4.1.
+- `pwf validate --edited` judges a font stack in linear time (see the contracts' changelog).
 
 ## 5.3.0
 

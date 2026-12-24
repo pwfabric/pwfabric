@@ -1,6 +1,6 @@
 # @pwfabric/runtime
 
-## Unreleased
+## 5.3.1
 
 - **A text box written with only `stateKey` keeps its focus while the visitor types.** 5.3.0 seeded its `defaultValue` from state, and an `input` or `textarea` draws its field anew for a new `defaultValue`: every letter replaced the field, and the rest of the word was lost. The seed now goes to `value` for a block that takes it; a block that takes only `defaultValue` is seeded as before. Until an app has this fix, `value: "{{state.<key>}}"` beside `stateKey` avoids it.
 - **Security: two apps in one page that each have a connector engine of the same atom id keep their own.** `ConnectorModuleLoader` kept engines by id alone, so the second app's connection was served by the first app's code, which was handed the second app's access token, and its own module was never fetched or checked against its integrity. Engines are now told apart by id, content hash and export. `isLoaded`, `getFailure` and `invalidate` also take a descriptor; with an id alone they answer for every engine of that id.

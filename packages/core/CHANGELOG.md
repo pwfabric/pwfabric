@@ -1,5 +1,9 @@
 # @pwfabric/core
 
+## 5.3.1
+
+No changes in this package; released with the rest of the engine.
+
 ## 5.3.0
 
 No changes in this package; released with the rest of the engine.
