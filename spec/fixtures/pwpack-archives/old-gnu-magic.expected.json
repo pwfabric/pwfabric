@@ -1,0 +1,21 @@
+{
+  "case": "old-gnu-magic",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "The minimal case with the old GNU magic (\"ustar  \"), whose prefix bytes are not a prefix.",
+  "archiveSha256": "sha256:b6e8f11eee52f92d7fd89ff97229a62bbf99c92bfca64127b5f7b496880e8f7e",
+  "stage": "validate",
+  "valid": true,
+  "errors": [],
+  "warnings": [],
+  "info": [],
+  "layout": "canonical",
+  "files": 3,
+  "contentHash": "sha256:184f6e755bf9c5256657a537c177ae5b46b76e6a3693e984666c7563b3ec603b",
+  "atoms": [
+    {
+      "kind": "block",
+      "id": "text.note"
+    }
+  ]
+}

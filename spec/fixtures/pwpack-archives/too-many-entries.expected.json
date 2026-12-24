@@ -1,0 +1,17 @@
+{
+  "case": "too-many-entries",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "5001 members.",
+  "archiveSha256": "sha256:1a83d8fb1e95715289f26b618a45e610a6865b632382efea4262559e47570e94",
+  "limits": "reference-defaults",
+  "stage": "read",
+  "valid": false,
+  "errors": [
+    "TOO_MANY_ENTRIES"
+  ],
+  "warnings": [],
+  "info": [],
+  "contentHash": null,
+  "atoms": []
+}

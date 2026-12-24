@@ -1,0 +1,21 @@
+{
+  "case": "app-surface-missing",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "An app whose entry and one listed page have no receipt, whose entry is not in the order, which lists a page twice, and which carries a non-receipt file under app/surfaces/.",
+  "valid": false,
+  "errors": [
+    "APP_SURFACE_MISSING"
+  ],
+  "warnings": [
+    "APP_ENTRY_NOT_IN_ORDER",
+    "APP_SURFACE_DUPLICATE",
+    "APP_UNEXPECTED_FILE"
+  ],
+  "info": [],
+  "layout": "canonical",
+  "files": 3,
+  "contentHash": "sha256:c42368dc6edf906b87ec1fa94e907c99621fbe21bd8f28ab03aacae23fe2dd1c",
+  "archiveSha256": "sha256:020ecb4d2cc4358ceecb0888b88bd1e238d41ec1a832cd63dc4f0abbc0c4ad31",
+  "atoms": []
+}

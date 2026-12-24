@@ -1,0 +1,96 @@
+{
+  "dataSources": [
+    {
+      "id": "product",
+      "kind": "entity",
+      "entityType": "Product",
+      "query": {
+        "filter": {
+          "field": "id",
+          "operator": "eq",
+          "value": "{{state.id}}"
+        }
+      },
+      "notFoundWhenEmpty": true
+    },
+    {
+      "id": "orders",
+      "kind": "entity",
+      "entityType": "Order"
+    }
+  ],
+  "initialState": {
+    "id": "",
+    "qty": 1,
+    "cart": []
+  },
+  "urlState": [
+    "id"
+  ],
+  "sessionState": [
+    "cart"
+  ],
+  "behaviors": [
+    {
+      "id": "add-to-cart",
+      "event": "block:click",
+      "targetBlockId": "add",
+      "actions": [
+        {
+          "type": "addToState",
+          "key": "cart",
+          "value": {
+            "product": "{{product.id}}",
+            "label": "{{product.name}} × {{state.qty}}",
+            "total": "{{product.price * state.qty}}"
+          }
+        }
+      ]
+    },
+    {
+      "id": "remove-line",
+      "event": "block:click",
+      "targetBlockId": "remove",
+      "actions": [
+        {
+          "type": "removeFromState",
+          "key": "cart",
+          "index": "{{index}}"
+        }
+      ]
+    },
+    {
+      "id": "place-order",
+      "event": "block:click",
+      "targetBlockId": "checkout",
+      "actions": [
+        {
+          "type": "write",
+          "sourceId": "orders",
+          "op": "create",
+          "values": {
+            "items": "{{join(pluck(state.cart, 'label'), '; ')}}",
+            "total": "{{sumBy(state.cart, 'total')}}"
+          },
+          "statusKeys": {
+            "loading": "placing",
+            "success": "placed",
+            "error": "placeFailed",
+            "reason": "placeReason"
+          },
+          "onSuccess": [
+            {
+              "type": "setState",
+              "key": "cart",
+              "value": []
+            },
+            {
+              "type": "navigate",
+              "url": "/thanks"
+            }
+          ]
+        }
+      ]
+    }
+  ]
+}

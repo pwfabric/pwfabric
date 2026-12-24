@@ -1,0 +1,22 @@
+{
+  "id": "orders",
+  "title": { "en": "Orders", "fr": "Commandes" },
+  "description": { "en": "Open orders and their status" },
+  "version": "1.2.0",
+  "engine": "4.0.0",
+  "entry": "home",
+  "requires": {
+    "identity": "oidc",
+    "issuer": "https://login.example.com/tenant-1/v2.0",
+    "scopes": ["Records.Read"],
+    "resources": ["https://api.example.com"],
+    "server": false
+  },
+  "blocks": ["button", "content-list"],
+  "order": 1,
+  "visible": true,
+  "host": { "followTheme": true, "followLanguage": false },
+  "audience": ["orders-admin"],
+  "signature": null,
+  "license": null
+}

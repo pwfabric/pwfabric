@@ -1,0 +1,15 @@
+{
+  "version": 1,
+  "source": {
+    "url": "https://files.example.com/{file}"
+  },
+  "files": {
+    "project.json": {
+      "paths": {
+        "title": {
+          "text": true
+        }
+      }
+    }
+  }
+}

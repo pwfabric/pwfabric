@@ -1,0 +1,8 @@
+{
+  "noindex": true,
+  "blocks": [
+    {
+      "type": "pw:page"
+    }
+  ]
+}

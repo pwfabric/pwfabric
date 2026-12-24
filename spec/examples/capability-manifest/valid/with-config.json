@@ -1,0 +1,42 @@
+{
+  "id": "capability.booking",
+  "kind": "capability",
+  "version": "1.0.0",
+  "name": "Booking",
+  "state": "stable",
+  "knowledge": {
+    "purpose": "Illustrative: a capability whose host reads settings an author can change",
+    "useCases": [
+      "Booking slots"
+    ],
+    "composesWith": [
+      "form.form"
+    ],
+    "antiPatterns": [
+      "Free-text times"
+    ]
+  },
+  "config": {
+    "fields": [
+      {
+        "key": "slotMinutes",
+        "type": "number",
+        "required": false,
+        "defaultValue": 30,
+        "label": "Slot length (minutes)",
+        "constraints": {
+          "min": 5,
+          "max": 240
+        }
+      },
+      {
+        "key": "timezone",
+        "type": "string",
+        "required": false,
+        "label": "Time zone",
+        "group": "Advanced",
+        "order": 2
+      }
+    ]
+  }
+}

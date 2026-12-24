@@ -1,0 +1,7 @@
+{
+  "formatVersion": "1.0",
+  "app": {
+    "id": "@pwpack/example/bakery",
+    "version": "0.3.0"
+  }
+}

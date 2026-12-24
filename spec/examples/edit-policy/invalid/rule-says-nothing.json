@@ -1,0 +1,1 @@
+{ "version": 1, "source": { "url": "https://files.example.com/{file}" }, "files": { "appearance.json": { "paths": { "theme.colors.primary": {} } } } }

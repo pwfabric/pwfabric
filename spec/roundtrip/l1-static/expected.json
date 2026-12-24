@@ -1,0 +1,23 @@
+{
+  "case": "l1-static",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "L1 — a static two-page app on the foundation: receipts, appearance, navigation.",
+  "valid": true,
+  "errors": [],
+  "warnings": [],
+  "info": [],
+  "layout": "canonical",
+  "files": 6,
+  "contentHash": "sha256:1261c359d4c41cd9ec9221964853c60e328132c26b833b63ee0033bef3b7de3e",
+  "archiveSha256": "sha256:fb295a2c8d24f81e3abf9bab22342a7743fd41416d23cdef303aee28462887f5",
+  "atoms": [],
+  "pins": [
+    {
+      "id": "@pwpack/fixture/foundation",
+      "version": "1.0.0",
+      "hash": "sha256:6d61cf9f765fb80322d4fe897e6f3ab7d5828040e15b0fb7447640050052de3c",
+      "from": "_foundation"
+    }
+  ]
+}

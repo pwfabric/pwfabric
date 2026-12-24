@@ -1,0 +1,27 @@
+{
+  "required": true,
+  "topology": "app",
+  "methods": [
+    "password"
+  ],
+  "providers": [
+    {
+      "id": "google",
+      "label": "Google",
+      "kind": "oidc",
+      "issuer": "https://id.example",
+      "clientId": "abc",
+      "scopes": [
+        "openid",
+        "email",
+        "profile"
+      ],
+      "clientType": "confidential"
+    }
+  ],
+  "claims": {
+    "subject": "sub",
+    "email": "email",
+    "name": "name"
+  }
+}

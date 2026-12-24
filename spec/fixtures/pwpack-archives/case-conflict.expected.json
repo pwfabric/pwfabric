@@ -1,0 +1,27 @@
+{
+  "case": "case-conflict",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "atoms/patterns/Hero.json and atoms/patterns/hero.json: distinct paths (accepted), one file on a case-insensitive file system (warned).",
+  "archiveSha256": "sha256:cb239659d98460aa7575a0b56410d1998e89b400b480b24922190c58ef5c470a",
+  "stage": "validate",
+  "valid": true,
+  "errors": [],
+  "warnings": [
+    "CASE_CONFLICT"
+  ],
+  "info": [],
+  "layout": "canonical",
+  "files": 3,
+  "contentHash": "sha256:1c9e7eabb7f2d76fa74a62f4705d14f812b4cdc942d27e981dfb06c7fd6d5181",
+  "atoms": [
+    {
+      "kind": "pattern",
+      "id": "Hero"
+    },
+    {
+      "kind": "pattern",
+      "id": "hero"
+    }
+  ]
+}

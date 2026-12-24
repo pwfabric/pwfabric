@@ -1,0 +1,9 @@
+{
+  "colors": {
+    "primary": "#2f5d8a",
+    "background": "#ffffff",
+    "card": "#f6f7f9",
+    "text": "#1d232b",
+    "selected": "#e0a400"
+  }
+}

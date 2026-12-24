@@ -1,0 +1,28 @@
+{
+  "required": true,
+  "topology": "app",
+  "methods": [
+    "password"
+  ],
+  "access": {
+    "roles": [
+      "staff"
+    ],
+    "rules": [
+      {
+        "subject": "staff",
+        "model": "Invoice",
+        "rule": "read, write"
+      },
+      {
+        "subject": "member",
+        "model": "Invoice",
+        "rule": "read",
+        "match": {
+          "field": "customerEmail",
+          "equals": "$caller.email"
+        }
+      }
+    ]
+  }
+}

@@ -1,0 +1,15 @@
+{
+  "case": "app-nested-page-keys",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "An app with nested page keys: docs/intro and docs/api/errors live in folders under app/surfaces/, beside a page docs.",
+  "valid": true,
+  "errors": [],
+  "warnings": [],
+  "info": [],
+  "layout": "canonical",
+  "files": 5,
+  "contentHash": "sha256:bab5b0d997723d23bf6b47c57808c75ab03ae01e654e7859da02cbbd89af7bb6",
+  "archiveSha256": "sha256:4d2402e6d2e80ea9d3e64cbf3a00d589c26dbcd27d29351b91f2d851887dcd81",
+  "atoms": []
+}

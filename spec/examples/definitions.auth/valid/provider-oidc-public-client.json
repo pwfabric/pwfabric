@@ -1,0 +1,17 @@
+{
+  "topology": "app",
+  "methods": [],
+  "providers": [
+    {
+      "id": "directory",
+      "label": "Company sign-in",
+      "labelKey": "gate.provider.directory",
+      "kind": "oidc",
+      "issuer": "https://id.example/tenant/v2.0",
+      "clientId": "abc",
+      "authorizeParams": {
+        "prompt": "select_account"
+      }
+    }
+  ]
+}

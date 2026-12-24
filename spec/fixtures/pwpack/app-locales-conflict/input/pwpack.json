@@ -1,0 +1,13 @@
+{
+  "id": "@pwpack/fixture/bakery-intl",
+  "version": "1.0.0",
+  "formatVersion": "1.3",
+  "app": {
+    "entry": "home",
+    "surfaceOrder": [
+      "home",
+      "pricing"
+    ]
+  },
+  "runtime": "5"
+}

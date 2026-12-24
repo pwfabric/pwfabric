@@ -1,0 +1,15 @@
+{
+  "case": "app-locales",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "An app in two languages: locales and defaultLocale in the plan, a catalogue per locale, a translated address, and a German receipt for the entry page.",
+  "valid": true,
+  "errors": [],
+  "warnings": [],
+  "info": [],
+  "layout": "canonical",
+  "files": 7,
+  "contentHash": "sha256:57b8c7927cb0364588aafb222c3ac6a6198d3eb92ee38ad23c86e933396cd239",
+  "archiveSha256": "sha256:356c59955b0085b0767b3df6adc62a0ddcbb2f9caf7a04c1134810dba7fe2583",
+  "atoms": []
+}

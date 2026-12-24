@@ -1,0 +1,8 @@
+{
+  "topology": "external",
+  "issuer": {
+    "issuer": "https://login.example.com",
+    "clientId": "x",
+    "apiBase": "http://api.example.com"
+  }
+}

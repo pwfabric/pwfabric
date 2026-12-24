@@ -1,7 +1,7 @@
 PWFabric is licensed in two parts.
 
   Apache License 2.0        packages/contracts, packages/authoring,
-                            packages/pack, packages/cli
+                            packages/pack, packages/cli, spec
   Business Source License   packages/core, packages/runtime,
   1.1                       packages/runner, packages/embed,
                             packages/compiler

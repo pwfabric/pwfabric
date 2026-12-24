@@ -1,0 +1,13 @@
+{
+  "required": false,
+  "topology": "app",
+  "methods": ["password"],
+  "access": {
+    "roles": ["staff"],
+    "rules": [
+      { "subject": "public", "model": "Vote", "rule": "create" },
+      { "subject": "public", "model": "Vote", "rule": "aggregate", "aggregate": { "fields": ["option"], "minGroup": 3 } },
+      { "subject": "staff", "model": "Vote", "rule": "read" }
+    ]
+  }
+}

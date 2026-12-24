@@ -1,0 +1,21 @@
+{
+  "case": "dot-slash-prefix",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "The minimal case with ./ in front of every member, plus directory entries.",
+  "archiveSha256": "sha256:397370dd4a0b99a9dd7394cf9742e67169c47e4808c72d08a59ad28f2a35148e",
+  "stage": "validate",
+  "valid": true,
+  "errors": [],
+  "warnings": [],
+  "info": [],
+  "layout": "canonical",
+  "files": 3,
+  "contentHash": "sha256:184f6e755bf9c5256657a537c177ae5b46b76e6a3693e984666c7563b3ec603b",
+  "atoms": [
+    {
+      "kind": "block",
+      "id": "text.note"
+    }
+  ]
+}

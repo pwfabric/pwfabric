@@ -1,0 +1,154 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pwfabric.com/spec/schemas/app-manifest.schema.json",
+  "title": "app.json",
+  "description": "What an app folder says about itself (app-manifest.md). Hand-written from the reference runner's parseAppManifest; unknown members are carried.",
+  "type": "object",
+  "$defs": {
+    "text": {
+      "type": "string",
+      "minLength": 1
+    },
+    "localizedText": {
+      "description": "Display text by locale tag. At least one text MUST be non-empty (a rule beyond the schema).",
+      "type": "object",
+      "minProperties": 1,
+      "additionalProperties": {
+        "type": "string"
+      }
+    }
+  },
+  "properties": {
+    "id": {
+      "type": "string",
+      "pattern": "^[a-z0-9][a-z0-9-]*$"
+    },
+    "title": {
+      "$ref": "#/$defs/localizedText"
+    },
+    "description": {
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "icon": {
+      "type": "string"
+    },
+    "version": {
+      "$ref": "#/$defs/text"
+    },
+    "engine": {
+      "$ref": "#/$defs/text"
+    },
+    "entry": {
+      "$ref": "#/$defs/text"
+    },
+    "requires": {
+      "type": "object",
+      "properties": {
+        "identity": {
+          "enum": [
+            "oidc",
+            "password",
+            "none"
+          ]
+        },
+        "issuer": {
+          "$ref": "#/$defs/text"
+        },
+        "scopes": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "resources": {
+          "type": "array",
+          "items": {
+            "type": "string"
+          }
+        },
+        "server": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "identity"
+      ],
+      "if": {
+        "required": [
+          "scopes"
+        ],
+        "properties": {
+          "scopes": {
+            "minItems": 1
+          }
+        }
+      },
+      "then": {
+        "required": [
+          "resources"
+        ],
+        "properties": {
+          "resources": {
+            "minItems": 1
+          }
+        }
+      }
+    },
+    "blocks": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "order": {
+      "type": "number"
+    },
+    "visible": {
+      "type": "boolean"
+    },
+    "host": {
+      "type": "object",
+      "properties": {
+        "followTheme": {
+          "type": "boolean"
+        },
+        "followLanguage": {
+          "type": "boolean"
+        }
+      },
+      "additionalProperties": {
+        "type": "boolean"
+      }
+    },
+    "audience": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "signature": {
+      "type": [
+        "object",
+        "null"
+      ]
+    },
+    "license": {
+      "type": [
+        "object",
+        "null"
+      ]
+    }
+  },
+  "required": [
+    "id",
+    "title",
+    "version",
+    "engine",
+    "entry",
+    "requires",
+    "blocks"
+  ]
+}

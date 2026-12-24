@@ -1,0 +1,62 @@
+{
+  "case": "every-atom-family",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "One file of every classified kind, plus inert cargo (README, connector engine source, an unknown auth method), shared code and tests.",
+  "valid": true,
+  "errors": [],
+  "warnings": [],
+  "info": [
+    "DOC_FILE"
+  ],
+  "layout": "canonical",
+  "files": 20,
+  "contentHash": "sha256:e5c9f18f87eb195cc31a895dffc9f242a907477a67e930219ab96b763da9bed7",
+  "archiveSha256": "sha256:a7a3767ef1ae525900613638c89a19da3f4ae5b5ab05f2de51d027cce74240d2",
+  "atoms": [
+    {
+      "kind": "auth-provider",
+      "id": "auth"
+    },
+    {
+      "kind": "auth-provider",
+      "id": "auth.password"
+    },
+    {
+      "kind": "block",
+      "id": "media.precompiled"
+    },
+    {
+      "kind": "block",
+      "id": "text.note"
+    },
+    {
+      "kind": "capability",
+      "id": "capability.greeter"
+    },
+    {
+      "kind": "connector",
+      "id": "Weather"
+    },
+    {
+      "kind": "icon-set",
+      "id": "icons"
+    },
+    {
+      "kind": "pattern",
+      "id": "hero"
+    },
+    {
+      "kind": "provider",
+      "id": "example.order"
+    },
+    {
+      "kind": "surface",
+      "id": "marketing.landing"
+    },
+    {
+      "kind": "ui-appearance",
+      "id": "theme-plain"
+    }
+  ]
+}

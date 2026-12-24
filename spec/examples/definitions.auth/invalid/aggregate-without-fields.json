@@ -1,0 +1,10 @@
+{
+  "required": false,
+  "topology": "app",
+  "methods": ["password"],
+  "access": {
+    "rules": [
+      { "subject": "public", "model": "Vote", "rule": "aggregate", "aggregate": { "minGroup": 3 } }
+    ]
+  }
+}

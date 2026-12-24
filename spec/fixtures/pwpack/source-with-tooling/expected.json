@@ -1,0 +1,22 @@
+{
+  "case": "source-with-tooling",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "The minimal case as an author’s source folder: package.json, tsconfig.json, vitest.config.ts, scripts/ and test/ beside it. None of it is pack content, so the content hash equals minimal’s.",
+  "valid": true,
+  "errors": [],
+  "warnings": [],
+  "info": [
+    "UNKNOWN_TOP_LEVEL"
+  ],
+  "layout": "canonical",
+  "files": 8,
+  "contentHash": "sha256:184f6e755bf9c5256657a537c177ae5b46b76e6a3693e984666c7563b3ec603b",
+  "archiveSha256": "sha256:7856742027caebab728d619c1a17b73ecb7235a760bcad6b71723b0f8b15e0ae",
+  "atoms": [
+    {
+      "kind": "block",
+      "id": "text.note"
+    }
+  ]
+}

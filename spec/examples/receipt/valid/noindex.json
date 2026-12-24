@@ -1,0 +1,13 @@
+{
+  "title": "Thank you",
+  "noindex": true,
+  "blocks": [
+    {
+      "id": "thanks",
+      "type": "text",
+      "props": {
+        "content": "Your order is on its way."
+      }
+    }
+  ]
+}

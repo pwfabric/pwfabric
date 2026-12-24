@@ -70,6 +70,9 @@ jobs:
               root_hits=""
               while IFS= read -r f; do
                 [ -z "$f" ] && continue
+                # The CLI's tests, the conformance run and the smoke read spec/
+                # without depending on it, so a change there is a full run.
+                case "$f" in spec/*) root_hits="$root_hits $f"; continue ;; esac
                 inside=no
                 for d in $dirs; do case "$f" in "$d"/*) inside=yes; break ;; esac; done
                 [ "$inside" = yes ] && continue
@@ -179,9 +182,10 @@ jobs:
           filters=(); for p in $PACKAGES; do filters+=(--filter "$p"); done
           pnpm -r "${filters[@]}" test:coverage
 
-  # The spec's conformance fixtures, run through the pack library. Always
-  # runs: the fixtures live in the spec repository, checked out
-  # into spec/, which no package filter can see.
+  # The spec's conformance fixtures (spec/fixtures, spec/roundtrip), run
+  # through the pack library of the same commit. Always runs. The spec's own
+  # tests, with the check that its schemas match the contracts, are the tests
+  # of the workspace package @pwfabric/spec and run in the test job.
   scripts:
     name: spec conformance
     runs-on: ubuntu-latest
@@ -195,14 +199,6 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
-
-      # After install: spec/ is not a workspace package.
-      - name: Check out the specification
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: pwfabric/spec
-          persist-credentials: false
-          path: spec
 
       # spec-conformance.mjs loads packages/pack/dist: build it (and what it
       # imports) first.
@@ -275,20 +271,13 @@ jobs:
 
       - run: pnpm install --frozen-lockfile
 
-      # The smoke creates its app from the spec's round-trip foundation.
-      - name: Check out the specification
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: pwfabric/spec
-          persist-credentials: false
-          path: spec
-
       - name: Build pwf and its workspace dependencies
         run: pnpm -r --filter "@pwfabric/cli..." build
 
       - name: Test pwf
         run: pnpm --filter @pwfabric/cli test
 
+      # The smoke creates its app from the spec's round-trip foundation.
       - name: Smoke (create, validate, pack twice, build)
         id: smoke
         run: node scripts/cli-smoke.mjs
@@ -360,13 +349,6 @@ jobs:
           cache: pnpm
 
       - run: pnpm install --frozen-lockfile
-
-      - name: Check out the specification
-        uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
-        with:
-          repository: pwfabric/spec
-          persist-credentials: false
-          path: spec
 
       - name: Build and pack the CLI of this checkout
         run: |

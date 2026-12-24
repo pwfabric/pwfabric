@@ -1,0 +1,16 @@
+{
+  "case": "duplicate-after-unwrap",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "Every member under package/, two of them naming the same path once the wrapper is removed (one via ./).",
+  "archiveSha256": "sha256:141ed2316a4d475c69a91a5bd8182be085ad1874786a312e4d3ea576637af7fe",
+  "stage": "read",
+  "valid": false,
+  "errors": [
+    "DUPLICATE_ENTRY"
+  ],
+  "warnings": [],
+  "info": [],
+  "contentHash": null,
+  "atoms": []
+}

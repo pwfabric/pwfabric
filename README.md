@@ -26,13 +26,25 @@ is not the same as open source for every package; see [Licence](#licence).
 
 Version 5 uses six core packages and a separately versioned CLI. See [the 5.0 migration guide](MIGRATION-5.md) before rebuilding older apps.
 
+## Specification
+
+[`spec/`](spec/README.md) specifies the file formats and wire protocols on
+their own terms: a document per format, its JSON Schema, valid and invalid
+examples, and byte-level conformance fixtures. It is under the Apache License
+2.0 and is not published as a package. A change of behaviour that a document
+there describes changes `spec/` in the same pull request.
+
+`pnpm --filter @pwfabric/spec test` checks the examples and compares the
+schemas with `@pwfabric/contracts`; `pnpm spec:conformance` runs the fixtures
+through the pack library.
+
 ## Licence
 
 PWFabric is licensed in two parts.
 
-**The interface, the tools and the foundation blocks are open source
-(Apache-2.0)**: `contracts`, `pack`, `cli` and the foundation pack
-(`packs/foundation`). Anything that has to agree with PWFabric should be free
+**The interface, the tools, the foundation blocks and the specification are
+open source (Apache-2.0)**: `contracts`, `pack`, `cli`, the foundation pack
+(`packs/foundation`) and `spec/`. Anything that has to agree with PWFabric should be free
 to do so without asking.
 
 **The engine is source-available (Business Source License 1.1), not open
@@ -128,11 +140,7 @@ pnpm typecheck
 | Repository | What it holds |
 |---|---|
 | [pwfabric/pwfabric](https://github.com/pwfabric/pwfabric) | This one: the engine packages |
-| [pwfabric/spec](https://github.com/pwfabric/spec) | The file formats and protocols, their JSON Schemas and conformance fixtures |
-
-Clone the spec into `spec/` to run `pnpm spec:conformance`, the CLI smoke
-(`pnpm smoke:cli`) and the CLI's schema assertions; without it those are
-skipped or have nothing to read.
+| [pwfabric/site](https://github.com/pwfabric/site) | The documentation site, pwfabric.com |
 
 ## Trust and isolation
 

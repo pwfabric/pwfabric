@@ -1,0 +1,15 @@
+{
+  "case": "app-plan-without-surfaces",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "An app whose plan has no surfaces: the page list is app.surfaceOrder.",
+  "valid": true,
+  "errors": [],
+  "warnings": [],
+  "info": [],
+  "layout": "canonical",
+  "files": 4,
+  "contentHash": "sha256:cae12f9ff23dd68473a88421808cc0909eab8283edaba897918d08fd6bc71d6a",
+  "archiveSha256": "sha256:eadcff03f40be8ae844116943da2001ce3ac4bac8b7711959de2cbc80ff7c620",
+  "atoms": []
+}

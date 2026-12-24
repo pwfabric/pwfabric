@@ -1,0 +1,16 @@
+{
+  "case": "unsafe-backslash",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "A member name with backslashes.",
+  "archiveSha256": "sha256:755b2b1e8fb316d1b8630670156f2d8ae4cf51499d9a63065165e7b8b226d8af",
+  "stage": "read",
+  "valid": false,
+  "errors": [
+    "UNSAFE_PATH"
+  ],
+  "warnings": [],
+  "info": [],
+  "contentHash": null,
+  "atoms": []
+}

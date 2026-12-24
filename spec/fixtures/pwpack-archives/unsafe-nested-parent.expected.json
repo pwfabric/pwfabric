@@ -1,0 +1,16 @@
+{
+  "case": "unsafe-nested-parent",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "A member whose path climbs out midway: atoms/../../evil.txt.",
+  "archiveSha256": "sha256:775e13d933b20fcbd17a859ad5eaf8b82caf5534a106628fb26cefd8dfc9ce35",
+  "stage": "read",
+  "valid": false,
+  "errors": [
+    "UNSAFE_PATH"
+  ],
+  "warnings": [],
+  "info": [],
+  "contentHash": null,
+  "atoms": []
+}

@@ -1,0 +1,16 @@
+{
+  "case": "duplicate-entry",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "The same path twice.",
+  "archiveSha256": "sha256:1bc587887d8f215f0a3f8dbe59e962165309fbf92469ff073acb987bf1940b2e",
+  "stage": "read",
+  "valid": false,
+  "errors": [
+    "DUPLICATE_ENTRY"
+  ],
+  "warnings": [],
+  "info": [],
+  "contentHash": null,
+  "atoms": []
+}

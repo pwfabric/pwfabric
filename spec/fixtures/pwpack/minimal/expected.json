@@ -1,0 +1,20 @@
+{
+  "case": "minimal",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "The smallest valid pack: pwpack.json and one block atom.",
+  "valid": true,
+  "errors": [],
+  "warnings": [],
+  "info": [],
+  "layout": "canonical",
+  "files": 3,
+  "contentHash": "sha256:184f6e755bf9c5256657a537c177ae5b46b76e6a3693e984666c7563b3ec603b",
+  "archiveSha256": "sha256:f58980b415fa48f88e7760b4c1614003c04b8cf118d9de1ff6452ecbd89bd29c",
+  "atoms": [
+    {
+      "kind": "block",
+      "id": "text.note"
+    }
+  ]
+}

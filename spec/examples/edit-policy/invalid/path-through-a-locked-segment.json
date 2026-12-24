@@ -1,0 +1,1 @@
+{ "version": 1, "source": { "url": "https://files.example.com/{file}" }, "files": { "surfaces/home.receipt.json": { "paths": { "dataSources.id:news.endpoint": { "text": true } } } } }

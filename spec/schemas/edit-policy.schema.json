@@ -1,0 +1,55 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pwfabric.com/spec/schemas/edit-policy.schema.json",
+  "title": "app/definitions/edit-policy.json",
+  "description": "Which files of an app a library may replace, and within what values (app-manifest.md, The edit policy). Hand-written from @pwfabric/contracts/edit-policy; the rules the schema cannot state (locked path segments) are in app-manifest.md.",
+  "type": "object",
+  "$defs": {
+    "rule": {
+      "type": "object",
+      "properties": {
+        "shape": { "type": "object" },
+        "format": { "enum": ["color", "length", "https-url"] },
+        "font": { "type": "boolean" },
+        "text": { "type": "boolean" }
+      },
+      "anyOf": [
+        { "required": ["shape"] },
+        { "required": ["format"] },
+        { "properties": { "font": { "const": true } }, "required": ["font"] },
+        { "properties": { "text": { "const": true } }, "required": ["text"] }
+      ]
+    }
+  },
+  "properties": {
+    "version": { "const": 1 },
+    "source": {
+      "type": "object",
+      "properties": {
+        "connection": { "type": "string", "minLength": 1 },
+        "url": { "type": "string", "pattern": "^https://.*\\{file\\}" },
+        "timeoutMs": { "type": "integer", "minimum": 1 }
+      },
+      "required": ["url"]
+    },
+    "files": {
+      "type": "object",
+      "propertyNames": { "pattern": "^(?:[A-Za-z0-9_-][A-Za-z0-9_.-]*/)*[A-Za-z0-9_-][A-Za-z0-9_.-]*\\.json$" },
+      "additionalProperties": {
+        "type": "object",
+        "properties": {
+          "paths": { "type": "object", "additionalProperties": { "$ref": "#/$defs/rule" } },
+          "blocks": {
+            "type": "object",
+            "properties": {
+              "siteEditable": { "type": "boolean" },
+              "removable": { "type": "array", "items": { "type": "string" } },
+              "reorderable": { "type": "array", "items": { "type": "string" } }
+            }
+          }
+        }
+      }
+    }
+  },
+  "required": ["version", "source", "files"]
+}

@@ -1,0 +1,10 @@
+{
+  "id": "@pwpack/example/bakery",
+  "version": "0.3.0",
+  "packs": [
+    {
+      "id": "@pwpack/example/cards",
+      "version": "1.2.0"
+    }
+  ]
+}

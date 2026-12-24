@@ -16,7 +16,7 @@ import { runCreate } from '../../commands/create.js'
 import { add } from '../../commands/add.js'
 import { create } from '../../commands/create.js'
 import { addBlock, createPack, scaffoldNameProblem } from '../../commands/lib/scaffold.js'
-import { capture, FIXTURE_FOUNDATION, schemaErrors, SPEC_SCHEMAS_MISSING, tempDir } from './helpers.js'
+import { capture, FIXTURE_FOUNDATION, schemaErrors, tempDir } from './helpers.js'
 
 const readJson = async (path: string): Promise<any> => JSON.parse(await readFile(path, 'utf8'))
 
@@ -55,14 +55,11 @@ describe('pwf create --pack', () => {
     expect(v.out.at(-1)).toBe('@pwpack/cards@0.1.0: valid (0 errors, 0 warnings; layout canonical; 0 atoms)')
   })
 
-  it.skipIf(SPEC_SCHEMAS_MISSING !== undefined)(
-    `writes a pwpack.json that satisfies the spec schema${SPEC_SCHEMAS_MISSING ? ` (skipped: ${SPEC_SCHEMAS_MISSING})` : ''}`,
-    async () => {
-      const cwd = await tempDir()
-      expect(await main(['create', '--pack', 'cards'], capture(cwd).io)).toBe(0)
-      expect(schemaErrors('pwpack-format', await readJson(join(cwd, 'cards', 'pwpack.json')))).toEqual([])
-    }
-  )
+  it('writes a pwpack.json that satisfies the spec schema', async () => {
+    const cwd = await tempDir()
+    expect(await main(['create', '--pack', 'cards'], capture(cwd).io)).toBe(0)
+    expect(schemaErrors('pwpack-format', await readJson(join(cwd, 'cards', 'pwpack.json')))).toEqual([])
+  })
 
   it('takes the name after --pack or before it, --id and --dir', async () => {
     const cwd = await tempDir()
@@ -158,15 +155,12 @@ describe('pwf add block', () => {
     expect(v.out.at(-1)).toBe('@pwpack/cards@0.1.0: valid (0 errors, 0 warnings; layout canonical; 1 atoms)')
   })
 
-  it.skipIf(SPEC_SCHEMAS_MISSING !== undefined)(
-    `writes a manifest that satisfies the spec schema${SPEC_SCHEMAS_MISSING ? ` (skipped: ${SPEC_SCHEMAS_MISSING})` : ''}`,
-    async () => {
-      const root = await pack()
-      expect(await main(['add', 'block', 'content/price-tag'], capture(root).io)).toBe(0)
-      const manifest = await readJson(join(root, 'atoms', 'blocks', 'content', 'price-tag', 'manifest.json'))
-      expect(schemaErrors('block-manifest', manifest)).toEqual([])
-    }
-  )
+  it('writes a manifest that satisfies the spec schema', async () => {
+    const root = await pack()
+    expect(await main(['add', 'block', 'content/price-tag'], capture(root).io)).toBe(0)
+    const manifest = await readJson(join(root, 'atoms', 'blocks', 'content', 'price-tag', 'manifest.json'))
+    expect(schemaErrors('block-manifest', manifest)).toEqual([])
+  })
 
   it('writes a component with no words of its own', async () => {
     const root = await pack()

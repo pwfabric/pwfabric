@@ -1,0 +1,826 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pwfabric.com/spec/schemas/plan.schema.json",
+  "title": "app/plan.json",
+  "description": "How an app was planned: its intent, pages, media needs, data models and the identity it asks for. Engine-neutral subset; producers may add fields. Hand-written; see plan.md.",
+  "type": "object",
+  "properties": {
+    "title": {
+      "type": "string",
+      "maxLength": 80
+    },
+    "titleTemplate": {
+      "description": "How a page's title is composed into the document title: %s is replaced by the page title, %% writes a percent sign (\"%s · Acme Bakery\"). Carried into project.json titleTemplate (envelope.md §2).",
+      "type": "string",
+      "minLength": 2,
+      "maxLength": 200,
+      "pattern": "^(?:[^%]|%%)*%s(?:[^%]|%%)*$"
+    },
+    "description": {
+      "type": "string",
+      "minLength": 1
+    },
+    "locale": {
+      "description": "The app's locale, a BCP 47 tag (en-GB): the language of its words, dates and numbers. Carried into project.json locale.",
+      "type": "string",
+      "minLength": 1
+    },
+    "locales": {
+      "description": "The app's languages, BCP 47 tags, each once. Absent: a single-language app in locale. Carried into project.json locales (envelope.md §2.3).",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$"
+      },
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "defaultLocale": {
+      "description": "The language served at the app's root; one of locales. Carried into project.json defaultLocale.",
+      "type": "string",
+      "pattern": "^[A-Za-z]{2,3}(?:-[A-Za-z0-9]{2,8})*$"
+    },
+    "origin": {
+      "type": "string",
+      "pattern": "^https?://[^/?#\\s]+/?$",
+      "description": "The app's public origin, scheme://host[:port] with no path: each page's canonical address and sitemap entry is built on it. Carried into project.json origin (pwapp-format.md §2.4)."
+    },
+    "image": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The picture a link preview shows for the app (og:image): an absolute http(s) address or a file of the app (media/<file>). Carried into project.json image."
+    },
+    "messages": {
+      "description": "The app's words: message id -> string, in its locale. Carried into project.json messages (envelope.md §2.1).",
+      "type": "object",
+      "additionalProperties": {
+        "type": "string"
+      }
+    },
+    "headers": {
+      "description": "Response headers the app adds, written into _headers after the engine's rules (pwapp-format.md §2.6). Cannot set or take back the Content-Security-Policy.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "path": {
+            "description": "The paths the rule applies to, root-relative to the app; * matches any run of characters.",
+            "type": "string",
+            "pattern": "^/[\\x21-\\x7E]*$"
+          },
+          "headers": {
+            "description": "Header name -> value. A name is an HTTP token (RFC 9110, without !); a value is visible ASCII, spaces and tabs only. Content-Security-Policy is the engine's and cannot be set.",
+            "type": "object",
+            "minProperties": 1,
+            "propertyNames": {
+              "pattern": "^[#$%&'*+.^_`|~0-9A-Za-z-]+$",
+              "not": {
+                "pattern": "^[Cc][Oo][Nn][Tt][Ee][Nn][Tt]-[Ss][Ee][Cc][Uu][Rr][Ii][Tt][Yy]-[Pp][Oo][Ll][Ii][Cc][Yy]$"
+              }
+            },
+            "additionalProperties": {
+              "type": "string",
+              "minLength": 1,
+              "pattern": "^[\\t\\x20-\\x7E]*$"
+            }
+          }
+        },
+        "required": [
+          "path",
+          "headers"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "redirects": {
+      "description": "Redirects the host answers, written into _redirects in order (pwapp-format.md §2.6).",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "from": {
+            "description": "The path redirected, root-relative to the app; a trailing * matches the rest of the path.",
+            "type": "string",
+            "pattern": "^/[\\x21-\\x29\\x2B-\\x7E]*\\*?$"
+          },
+          "to": {
+            "description": "Where to: a root-relative path (:splat stands for what the * matched) or an absolute http(s) URL.",
+            "type": "string",
+            "pattern": "^(?:/[\\x21-\\x7E]*|https?://[\\x21-\\x22\\x24-\\x2E\\x30-\\x3E\\x40-\\x7E]+(?:[/?#][\\x21-\\x7E]*)?)$"
+          },
+          "status": {
+            "description": "The redirect status; default 301.",
+            "enum": [
+              301,
+              302,
+              307,
+              308
+            ]
+          }
+        },
+        "required": [
+          "from",
+          "to"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "scripts": {
+      "description": "Third-party scripts the app loads once the visitor consents to their category. Carried into project.json scripts (envelope.md §2.2).",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "description": "The script's name in the app, unique among its scripts.",
+            "type": "string",
+            "maxLength": 60,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          },
+          "src": {
+            "description": "The script's absolute https address: a lower-case host or bracketed IPv6 address, an optional port, a path; no userinfo, no wildcard. Its origin is added to script-src.",
+            "type": "string",
+            "pattern": "^https://(?:[a-z0-9-]+(?:\\.[a-z0-9-]+)*|\\[[0-9a-f:.]+\\])(?::[0-9]{1,5})?/[\\x21-\\x7E]*$"
+          },
+          "integrity": {
+            "description": "Optional Subresource Integrity of the script (sha256-, sha384- or sha512-<base64>).",
+            "type": "string",
+            "pattern": "^sha(?:256|384|512)-[A-Za-z0-9+/]+={0,2}$"
+          },
+          "origins": {
+            "description": "The further origins the script reaches, by directive, as a block's origins: script origins are exact; connect, img and frame origins may start the host with the wildcard *. (https://*.example.com, a domain of at least two labels). The pattern cannot refuse an IP-like host after *.; a reader does.",
+            "type": "object",
+            "properties": {
+              "script": {
+                "description": "Added to script-src: scripts the script loads in turn (src's own origin is allowed without being listed).",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^https?://(?:[a-z0-9-]+(?:\\.[a-z0-9-]+)*|\\[[0-9a-f:.]+\\])(?::[0-9]{1,5})?$"
+                }
+              },
+              "connect": {
+                "description": "Added to connect-src.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^https?://(?:\\*\\.[a-z0-9-]+(?:\\.[a-z0-9-]+)+|[a-z0-9-]+(?:\\.[a-z0-9-]+)*|\\[[0-9a-f:.]+\\])(?::[0-9]{1,5})?$"
+                }
+              },
+              "img": {
+                "description": "Added to img-src.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^https?://(?:\\*\\.[a-z0-9-]+(?:\\.[a-z0-9-]+)+|[a-z0-9-]+(?:\\.[a-z0-9-]+)*|\\[[0-9a-f:.]+\\])(?::[0-9]{1,5})?$"
+                }
+              },
+              "frame": {
+                "description": "Added to frame-src: an iframe the script adds.",
+                "type": "array",
+                "items": {
+                  "type": "string",
+                  "pattern": "^https?://(?:\\*\\.[a-z0-9-]+(?:\\.[a-z0-9-]+)+|[a-z0-9-]+(?:\\.[a-z0-9-]+)*|\\[[0-9a-f:.]+\\])(?::[0-9]{1,5})?$"
+                }
+              }
+            },
+            "additionalProperties": false
+          },
+          "consent": {
+            "description": "The consent category the script waits for: the script is loaded only once the visitor has consented to it (envelope.md §2.2).",
+            "type": "string",
+            "maxLength": 40,
+            "pattern": "^[a-z0-9]+(?:-[a-z0-9]+)*$"
+          }
+        },
+        "required": [
+          "key",
+          "src",
+          "consent"
+        ],
+        "additionalProperties": false
+      }
+    },
+    "intent": {
+      "type": "object",
+      "properties": {
+        "purpose": {
+          "type": "string",
+          "minLength": 1
+        },
+        "audience": {
+          "type": "string",
+          "minLength": 1
+        },
+        "tone": {
+          "type": "string",
+          "minLength": 1
+        },
+        "successCriteria": {
+          "type": "string",
+          "minLength": 1
+        }
+      },
+      "required": [
+        "purpose",
+        "audience",
+        "tone",
+        "successCriteria"
+      ]
+    },
+    "theme": {
+      "type": "object",
+      "properties": {
+        "direction": {
+          "type": "string",
+          "minLength": 1
+        },
+        "paletteHint": {
+          "type": "string",
+          "minLength": 1
+        },
+        "typographyHint": {
+          "type": "string"
+        },
+        "status": {
+          "enum": [
+            "pending",
+            "generating",
+            "preview",
+            "applied",
+            "failed",
+            "requested"
+          ]
+        },
+        "failure": {
+          "anyOf": [
+            {
+              "type": "null"
+            },
+            {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "message": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 1000
+                },
+                "retryable": {
+                  "type": "boolean"
+                }
+              },
+              "required": [
+                "code",
+                "message"
+              ]
+            }
+          ]
+        },
+        "resolvedTheme": {
+          "type": "object"
+        }
+      },
+      "required": [
+        "direction",
+        "paletteHint",
+        "status"
+      ]
+    },
+    "capabilities": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1
+          },
+          "capabilityId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "purpose": {
+            "type": "string",
+            "minLength": 1
+          },
+          "config": {},
+          "status": {
+            "enum": [
+              "pending",
+              "generating",
+              "preview",
+              "applied",
+              "failed",
+              "requested"
+            ]
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "message": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  },
+                  "retryable": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "code",
+                  "message"
+                ]
+              }
+            ]
+          },
+          "usedBySurfaces": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "key",
+          "capabilityId",
+          "purpose",
+          "status",
+          "usedBySurfaces"
+        ]
+      }
+    },
+    "media": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1
+          },
+          "kind": {
+            "enum": [
+              "image",
+              "file"
+            ]
+          },
+          "purpose": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "generating",
+              "preview",
+              "applied",
+              "failed",
+              "requested"
+            ]
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "message": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  },
+                  "retryable": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "code",
+                  "message"
+                ]
+              }
+            ]
+          },
+          "usedBySurfaces": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "url": {
+            "type": "string"
+          },
+          "origin": {
+            "enum": [
+              "provided",
+              "placeholder",
+              "generated",
+              "uploaded",
+              "library"
+            ]
+          },
+          "decorative": {
+            "type": "boolean"
+          },
+          "slots": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "surfaceKey": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "blockId": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "prop": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "surfaceKey",
+                "blockId",
+                "prop"
+              ]
+            }
+          }
+        },
+        "required": [
+          "key",
+          "kind",
+          "purpose",
+          "status",
+          "usedBySurfaces"
+        ]
+      }
+    },
+    "mediaGeneration": {
+      "enum": [
+        "auto",
+        "manual"
+      ]
+    },
+    "customBlocks": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1
+          },
+          "purpose": {
+            "type": "string",
+            "minLength": 1
+          },
+          "behaviorDescription": {
+            "type": "string",
+            "minLength": 1
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "generating",
+              "preview",
+              "applied",
+              "failed",
+              "requested"
+            ]
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "message": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  },
+                  "retryable": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "code",
+                  "message"
+                ]
+              }
+            ]
+          },
+          "usedBySurfaces": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          }
+        },
+        "required": [
+          "key",
+          "purpose",
+          "behaviorDescription",
+          "status",
+          "usedBySurfaces"
+        ]
+      }
+    },
+    "surfaces": {
+      "description": "Planned pages. Optional: without it the page list is pwpack.json app.surfaceOrder. With it, it agrees with app.surfaceOrder (plan.md §3.1).",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1
+          },
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "isEntry": {
+            "type": "boolean"
+          },
+          "purpose": {
+            "type": "string",
+            "minLength": 1
+          },
+          "keyContent": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "linksTo": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "usesCapabilities": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "usesMedia": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "usesCustomBlocks": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "reads": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "writes": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "counts": {
+            "type": "array",
+            "items": {
+              "type": "string"
+            }
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "generating",
+              "preview",
+              "applied",
+              "failed",
+              "requested"
+            ]
+          },
+          "failure": {
+            "anyOf": [
+              {
+                "type": "null"
+              },
+              {
+                "type": "object",
+                "properties": {
+                  "code": {
+                    "type": "string",
+                    "minLength": 1
+                  },
+                  "message": {
+                    "type": "string",
+                    "minLength": 1,
+                    "maxLength": 1000
+                  },
+                  "retryable": {
+                    "type": "boolean"
+                  }
+                },
+                "required": [
+                  "code",
+                  "message"
+                ]
+              }
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "name",
+          "isEntry",
+          "purpose",
+          "keyContent",
+          "linksTo",
+          "usesCapabilities",
+          "usesMedia",
+          "usesCustomBlocks",
+          "status"
+        ]
+      }
+    },
+    "connections": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      }
+    },
+    "authRequired": {
+      "type": "boolean"
+    },
+    "identityBinding": {
+      "type": "object",
+      "description": "An identity declaration; same shape as app/definitions/auth.json without access."
+    },
+    "models": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "key": {
+            "type": "string",
+            "minLength": 1
+          },
+          "typeId": {
+            "type": "string",
+            "minLength": 1
+          },
+          "displayName": {
+            "type": "string",
+            "minLength": 1
+          },
+          "fields": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "type": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "required": {
+                  "type": "boolean"
+                },
+                "targetTypeId": {
+                  "type": "string",
+                  "minLength": 1
+                }
+              },
+              "required": [
+                "name",
+                "type"
+              ]
+            }
+          },
+          "status": {
+            "enum": [
+              "pending",
+              "generating",
+              "preview",
+              "applied",
+              "failed",
+              "requested"
+            ]
+          }
+        },
+        "required": [
+          "key",
+          "typeId",
+          "displayName",
+          "status"
+        ]
+      }
+    },
+    "access": {
+      "type": "object",
+      "properties": {
+        "roles": {
+          "type": "array",
+          "items": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "rules": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "properties": {
+              "subject": {
+                "type": "string",
+                "minLength": 1
+              },
+              "model": {
+                "type": "string",
+                "minLength": 1
+              },
+              "rule": {
+                "type": "string",
+                "minLength": 1
+              }
+            },
+            "required": [
+              "subject",
+              "model",
+              "rule"
+            ]
+          }
+        }
+      }
+    },
+    "shell": {
+      "enum": [
+        "topnav",
+        "sidebar",
+        "bottomnav",
+        "none",
+        null
+      ]
+    },
+    "packs": {
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "id": {
+            "type": "string",
+            "minLength": 1
+          },
+          "range": {
+            "type": "string",
+            "minLength": 1
+          }
+        },
+        "required": [
+          "id"
+        ]
+      }
+    }
+  },
+  "required": [
+    "intent",
+    "theme",
+    "capabilities",
+    "media",
+    "customBlocks"
+  ]
+}

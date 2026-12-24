@@ -1,0 +1,170 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pwfabric.com/spec/schemas/envelope.auth.schema.json",
+  "title": "auth.json (envelope)",
+  "description": "The addresses a delivered app signs its visitors in at. Present only when the app has a way in: either an issuer (PKCE) or a session-server door (password and/or providers through the app's own origin). Hand-written; see envelope.md.",
+  "type": "object",
+  "properties": {
+    "provider": {
+      "type": "string",
+      "minLength": 1,
+      "description": "oauth2-pkce for an external issuer. For the app door a publisher writes password (the door takes a password) or platform (provider buttons only); a reader treats any other value as the app door."
+    },
+    "issuer": {
+      "type": "string",
+      "format": "uri"
+    },
+    "clientId": {
+      "type": "string",
+      "minLength": 1
+    },
+    "scopes": {
+      "type": "array",
+      "items": {
+        "type": "string"
+      },
+      "description": "The scopes to ask the issuer for. A publisher appends offline_access when the declaration lacks it, so a refresh token (and the door token) exists."
+    },
+    "authorizeUrl": {
+      "type": "string",
+      "format": "uri"
+    },
+    "tokenUrl": {
+      "type": "string",
+      "format": "uri"
+    },
+    "audience": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The audience the issuer's tokens for the app's own API carry. It does not name a scope: the door token's scope is doorScope."
+    },
+    "doorScope": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The scope the door token is asked for (session-protocol.md section 3.4). Absent: the app has no door token."
+    },
+    "resource": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The app's own resource indicator (RFC 8707), sent as resource= on the authorize, code and refresh requests (session-protocol.md section 3.6)."
+    },
+    "refresh": {
+      "type": "boolean",
+      "description": "false: the publisher did not add offline_access to the scopes; absent or true: it did."
+    },
+    "endSession": {
+      "description": "true, or the address of the issuer's end-session endpoint: signing out also ends the session at the issuer (session-protocol.md section 3.5). Absent or false: it does not.",
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "string",
+          "format": "uri",
+          "maxLength": 500
+        }
+      ]
+    },
+    "loginUrl": {
+      "type": "string",
+      "minLength": 1
+    },
+    "registerUrl": {
+      "type": "string",
+      "minLength": 1
+    },
+    "registration": {
+      "description": "Who may make an account: the app's declaration or its default. A runner offers to sign up only when it is open; absent reads closed.",
+      "enum": [
+        "open",
+        "invite",
+        "closed"
+      ]
+    },
+    "logoutUrl": {
+      "type": "string",
+      "minLength": 1
+    },
+    "sessionUrl": {
+      "type": "string",
+      "minLength": 1
+    },
+    "providers": {
+      "description": "The provider buttons of the app door, in the order the app declared them: `method` is the declared provider's `id`; `label` and `labelKey` word the button.",
+      "type": "array",
+      "items": {
+        "type": "object",
+        "properties": {
+          "method": {
+            "type": "string",
+            "pattern": "^[a-z][a-z0-9-]{0,39}$",
+            "not": {
+              "const": "password"
+            }
+          },
+          "label": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 80
+          },
+          "labelKey": {
+            "type": "string",
+            "pattern": "^[A-Za-z][A-Za-z0-9_.-]{0,79}$"
+          }
+        },
+        "required": [
+          "method"
+        ]
+      }
+    },
+    "methods": {
+      "description": "The identity's declared methods, copied as they are. Informative; a runner draws the wall from loginUrl and providers.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "minLength": 1
+      }
+    },
+    "startUrl": {
+      "type": "string",
+      "minLength": 1
+    },
+    "gatewaySessionUrl": {
+      "type": "string",
+      "minLength": 1
+    },
+    "gatewayLogoutUrl": {
+      "type": "string",
+      "minLength": 1
+    },
+    "apiBase": {
+      "type": "string",
+      "minLength": 1,
+      "description": "The app's own API base (where its records are served). Optional; when absent a reader derives it from the first door address that ends in its route, with the route removed (session-protocol.md section 2)."
+    }
+  },
+  "required": [
+    "provider"
+  ],
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "provider": {
+            "const": "oauth2-pkce"
+          }
+        },
+        "required": [
+          "provider"
+        ]
+      },
+      "then": {
+        "required": [
+          "issuer",
+          "clientId",
+          "scopes"
+        ]
+      }
+    }
+  ]
+}

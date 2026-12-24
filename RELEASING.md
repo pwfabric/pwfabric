@@ -44,9 +44,9 @@ GitHub Packages stay as they are. See [Registries](#registries).
    `next-major`; anything else fails in `plan`. A tag on
    `next-major` publishes, so that branch needs the same review rules as
    `main` (founder action).
-4. **The other repository:** `pwfabric/spec` checks this repository out in
-   its CI, and this one checks the spec out. Both are public, so the default
-   CI token reads them.
+4. **The specification** is the folder `spec/` of this repository, a private
+   workspace package: no release publishes it, and CI needs no other
+   repository. A release carries the specification of its own commit.
 
 ## Two version lines
 
@@ -181,9 +181,9 @@ the workspace core is no longer in the old major. Pushing the tag
 `v5.0.0-next.1` (a GitHub Release marked Pre-release) from the branch publishes
 the core prereleases to `next`, verifies them in the registry and skips
 promote; `cli@5.0.0-next.1` from the branch then publishes the CLI, with the
-foundation it carries, against that core. On this branch CI checks out the
-spec's `next-major` branch (the 5.0 specification); point it back at the
-default branch when the major is merged. The stable `v5.0.0` is cut from `main` after the branch is merged.
+foundation it carries, against that core. The specification of the
+new major is the branch's own `spec/`. The stable `v5.0.0` is cut from `main`
+after the branch is merged.
 
 ## After the engine release
 

@@ -1,0 +1,15 @@
+{
+  "case": "app-entry-surface-order",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "An app: app.entry and app.surfaceOrder, each key with its receipt.",
+  "valid": true,
+  "errors": [],
+  "warnings": [],
+  "info": [],
+  "layout": "canonical",
+  "files": 4,
+  "contentHash": "sha256:fe6b00fe341241073fe845eae38c07d9cca6bf3d2c1c47013c3064b40b2f3566",
+  "archiveSha256": "sha256:7e297fb0bdfc7bf5b3c094a63cb9670ea38a911f752ad0fa3a0123f4c9b51926",
+  "atoms": []
+}

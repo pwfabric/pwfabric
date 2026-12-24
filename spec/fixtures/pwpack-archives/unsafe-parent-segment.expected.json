@@ -1,0 +1,16 @@
+{
+  "case": "unsafe-parent-segment",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "A member named ../evil.txt.",
+  "archiveSha256": "sha256:300679ec493de66a2a3fa1e07e3ee2f939b480f965f11bf22053bd81a6499325",
+  "stage": "read",
+  "valid": false,
+  "errors": [
+    "UNSAFE_PATH"
+  ],
+  "warnings": [],
+  "info": [],
+  "contentHash": null,
+  "atoms": []
+}

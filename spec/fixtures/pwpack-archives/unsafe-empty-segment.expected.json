@@ -1,0 +1,16 @@
+{
+  "case": "unsafe-empty-segment",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "A member name with an empty segment.",
+  "archiveSha256": "sha256:ec032060825e701e13f5061d9aaf22bc75050fabc44ce50fbf34f27762ce4831",
+  "stage": "read",
+  "valid": false,
+  "errors": [
+    "UNSAFE_PATH"
+  ],
+  "warnings": [],
+  "info": [],
+  "contentHash": null,
+  "atoms": []
+}

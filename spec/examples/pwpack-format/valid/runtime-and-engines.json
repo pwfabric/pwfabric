@@ -1,0 +1,9 @@
+{
+  "id": "@pwpack/example/cards",
+  "version": "1.2.0",
+  "formatVersion": "1.3",
+  "runtime": "4",
+  "engines": {
+    "pwfabric": ">=4.0 <5"
+  }
+}

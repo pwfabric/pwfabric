@@ -22,10 +22,11 @@ stands by it.
 - `packages/pack` — `@pwfabric/pack`
 - `packages/cli` — `@pwfabric/cli`
 - `packs/foundation` — `@pwpack/foundation`, the foundation pack (also shipped inside `@pwfabric/cli`)
+- `spec` — the specification: documents, JSON Schemas, examples and conformance fixtures (not published as a package; its licence text is [`spec/LICENSE`](./spec/LICENSE))
 
 These are the interface and the tools: the types and schemas that anything
-interoperating with PWFabric has to agree on, the command line, and the
-foundation blocks every app stands on. An interface that is not free to adopt is not an interface, so
+interoperating with PWFabric has to agree on, their specification, the command
+line, and the foundation blocks every app stands on. An interface that is not free to adopt is not an interface, so
 these are under the Apache License 2.0. See [`LICENSE-APACHE`](./LICENSE-APACHE).
 
 The Apache License 2.0 covers the code of these packages only. It grants no

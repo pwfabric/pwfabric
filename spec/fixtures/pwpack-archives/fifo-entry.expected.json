@@ -1,0 +1,16 @@
+{
+  "case": "fifo-entry",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "A FIFO member.",
+  "archiveSha256": "sha256:c9e6b16375b8891b5d40ce039203aba397863702c0e605adc1fc5c5219545d0f",
+  "stage": "read",
+  "valid": false,
+  "errors": [
+    "UNSUPPORTED_ENTRY"
+  ],
+  "warnings": [],
+  "info": [],
+  "contentHash": null,
+  "atoms": []
+}

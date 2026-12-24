@@ -1,0 +1,16 @@
+{
+  "case": "unsafe-pax-path",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "An innocent ustar name overridden by a PAX path record ../pax-evil.txt.",
+  "archiveSha256": "sha256:2e720ad0e71af6ea3507b358a84f41e534325f5734aab3f148f814f6fde5e434",
+  "stage": "read",
+  "valid": false,
+  "errors": [
+    "UNSAFE_PATH"
+  ],
+  "warnings": [],
+  "info": [],
+  "contentHash": null,
+  "atoms": []
+}

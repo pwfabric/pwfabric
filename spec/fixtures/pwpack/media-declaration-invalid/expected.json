@@ -1,0 +1,19 @@
+{
+  "case": "media-declaration-invalid",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "Declarations that break their schema (unknown kind, a file climbing out of media/), and bytes under app/media/.",
+  "valid": false,
+  "errors": [
+    "MEDIA_DECLARATION_INVALID"
+  ],
+  "warnings": [
+    "APP_UNEXPECTED_FILE"
+  ],
+  "info": [],
+  "layout": "canonical",
+  "files": 5,
+  "contentHash": "sha256:1ec66dd7f389ddec06267b6978fa26df180cc96027b221309bd1728580579dcf",
+  "archiveSha256": "sha256:73ac1003b193917d4a65d6901707e257f8a61dd043af706241bb74642345610b",
+  "atoms": []
+}

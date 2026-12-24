@@ -25,6 +25,25 @@ operate — agreed to those types. So:
 If your change makes a contract stricter, expect the review to be slow. That is
 the contract working.
 
+## The specification changes with the code
+
+[`spec/`](spec/README.md) says what the file formats and protocols are. A
+change of behaviour that it describes changes `spec/` in the same pull
+request: the document, and the schema, examples or fixtures that show it.
+
+Where a schema in `spec/schemas/` is generated from `@pwfabric/contracts`,
+write it with the generator, never by hand:
+
+```bash
+pnpm --filter @pwfabric/contracts build
+pnpm --filter @pwfabric/spec generate
+pnpm --filter @pwfabric/spec test
+```
+
+CI fails when a generated schema differs from the contracts of the same
+commit. A change of a pack rule also runs `pnpm spec:conformance`, which sends
+the fixtures through the pack library (build it first).
+
 ## What the engine may not know
 
 PWFabric renders apps. It does not know about accounts, plans, billing, tenants,
@@ -83,8 +102,8 @@ with code it holds the rights to, and a pull request is not such an agreement.
 Issues, bug reports with a reproduction, and discussion of a change are
 welcome; a maintainer writes the code.
 
-**Code for the Apache-2.0 packages** (`contracts`, `authoring`, `pack`, `cli`):
-pull requests are welcome. By opening one you confirm you have the right to
+**Code for the Apache-2.0 packages** (`contracts`, `authoring`, `pack`, `cli`)
+and changes to the specification (`spec/`): pull requests are welcome. By opening one you confirm you have the right to
 contribute the code and are content for it to ship under the Apache License 2.0.
 
 ## Where to ask

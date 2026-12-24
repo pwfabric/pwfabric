@@ -1,0 +1,15 @@
+{
+  "case": "app-layout",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "An app with a layout: app/layout.receipt.json with one page slot wraps every page; one page opts out with layout: false.",
+  "valid": true,
+  "errors": [],
+  "warnings": [],
+  "info": [],
+  "layout": "canonical",
+  "files": 4,
+  "contentHash": "sha256:87ac723bfa204a52e1a441a30019fc5f452a2efea4d3bc7a563aa443f52d691d",
+  "archiveSha256": "sha256:7bd956e353265184f15a6d089ba17b26f4cccbef0ac167d7abd32725175b8f7b",
+  "atoms": []
+}

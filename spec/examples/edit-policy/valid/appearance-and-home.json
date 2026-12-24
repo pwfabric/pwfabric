@@ -1,0 +1,16 @@
+{
+  "version": 1,
+  "source": { "connection": "library", "url": "https://files.example.com/site/{file}", "timeoutMs": 4000 },
+  "files": {
+    "appearance.json": {
+      "paths": {
+        "theme.colors.primary": { "format": "color" },
+        "theme.typography.fontFamily": { "font": true }
+      }
+    },
+    "surfaces/home.receipt.json": {
+      "paths": { "blocks.id:hero.props.title": { "text": true } },
+      "blocks": { "siteEditable": true, "removable": ["promo"], "reorderable": ["main"] }
+    }
+  }
+}

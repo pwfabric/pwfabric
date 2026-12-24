@@ -1,0 +1,16 @@
+{
+  "case": "unsafe-absolute",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "An absolute member name.",
+  "archiveSha256": "sha256:63c18c6db1cb022302e7d5b9ddf871067a298dffcbdaa519978b6b691f8a2968",
+  "stage": "read",
+  "valid": false,
+  "errors": [
+    "UNSAFE_PATH"
+  ],
+  "warnings": [],
+  "info": [],
+  "contentHash": null,
+  "atoms": []
+}

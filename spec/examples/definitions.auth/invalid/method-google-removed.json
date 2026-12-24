@@ -1,0 +1,7 @@
+{
+  "topology": "app",
+  "methods": [
+    "password",
+    "google"
+  ]
+}

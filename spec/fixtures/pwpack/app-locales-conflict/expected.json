@@ -1,0 +1,19 @@
+{
+  "case": "app-locales-conflict",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "An app in two languages whose German address of one page is another page's key, and whose German catalogue lacks an id the default has (a warning: it falls back to English).",
+  "valid": false,
+  "errors": [
+    "APP_ADDRESS_CONFLICT"
+  ],
+  "warnings": [
+    "MESSAGES_LOCALE_MISSING"
+  ],
+  "info": [],
+  "layout": "canonical",
+  "files": 6,
+  "contentHash": "sha256:f8224c02c3e26e65e689ab4692b2be5c443a88b022aba20b4bd3cbe6cb99179b",
+  "archiveSha256": "sha256:0a069fa883e7848854242e11fabcb5f70720d53926590b281c2ff0ad1cfa1aa6",
+  "atoms": []
+}

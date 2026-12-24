@@ -1,0 +1,6 @@
+{
+  "connections": [
+    { "name": "directory", "connector": "rest", "resource": "https://directory.example.com", "config": { "baseUrl": "directory.example.com/v1", "pageSources": [{ "path": "people", "methods": ["GET"] }] } },
+    { "name": "files", "connector": "rest", "resource": "https://files.example.com", "config": { "baseUrl": "files.example.com/v1", "pageSources": [{ "path": "documents", "methods": ["GET", "HEAD"] }] } }
+  ]
+}

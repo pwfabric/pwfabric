@@ -5,9 +5,10 @@ LİMİTED ŞİRKETİ (PhiMajor Solutions), Istanbul, Türkiye
 This product includes software developed at PhiMajor Solutions
 (https://pwfabric.com).
 
-The packages @pwfabric/contracts, @pwfabric/pack and @pwfabric/cli, and
-the foundation pack (packs/foundation, @pwpack/foundation), are licensed
-under the Apache License, Version 2.0. The packages @pwfabric/core,
+The packages @pwfabric/contracts, @pwfabric/pack and @pwfabric/cli,
+the foundation pack (packs/foundation, @pwpack/foundation), and the
+specification (spec) are licensed under the Apache License,
+Version 2.0. The packages @pwfabric/core,
 @pwfabric/runtime, @pwfabric/runner and @pwfabric/compiler are licensed
 under the Business Source License 1.1; see LICENCE.md.
 

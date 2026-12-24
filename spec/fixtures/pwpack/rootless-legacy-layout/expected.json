@@ -1,0 +1,17 @@
+{
+  "case": "rootless-legacy-layout",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "Atom families at the root (the pre-atoms/ layout) and a legacy package.json: refused since engine 5.0.",
+  "valid": false,
+  "errors": [
+    "LAYOUT_ROOTLESS"
+  ],
+  "warnings": [],
+  "info": [],
+  "layout": "rootless",
+  "files": 6,
+  "contentHash": "sha256:01a20a0cad8ab4833410884872510debfd81a0ca82f70ad0d907b72e01107efa",
+  "archiveSha256": "sha256:8f771e7dd4d960fb29d1f70d213a75904630e5a968a91cb308fd3c2bc459e1b3",
+  "atoms": []
+}

@@ -1,0 +1,15 @@
+{
+  "case": "media-declarations",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "An app with media declarations under app/media/: one naming its bytes in media/ (recorded in provenance), one pending without bytes.",
+  "valid": true,
+  "errors": [],
+  "warnings": [],
+  "info": [],
+  "layout": "canonical",
+  "files": 6,
+  "contentHash": "sha256:8b83d369fe8097b8435963059722a6e612f06f911c0ac0fbbfae22c76feb7895",
+  "archiveSha256": "sha256:4fd638ecf1aa01241f7e7a83042419755407935d585a8bcb9e5a64b3e6c4abf8",
+  "atoms": []
+}

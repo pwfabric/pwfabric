@@ -1,0 +1,16 @@
+{
+  "case": "unsafe-directory-entry",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "A directory member named ../up/.",
+  "archiveSha256": "sha256:51acf6b77c23e8b8031cc0e5ce3103263ea3e2a00e98b80ceec39c27e7426af3",
+  "stage": "read",
+  "valid": false,
+  "errors": [
+    "UNSAFE_PATH"
+  ],
+  "warnings": [],
+  "info": [],
+  "contentHash": null,
+  "atoms": []
+}

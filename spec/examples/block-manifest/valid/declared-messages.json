@@ -1,0 +1,73 @@
+{
+  "id": "layout.navbar",
+  "kind": "block",
+  "version": "1.0.0",
+  "category": "layout",
+  "name": "navbar",
+  "state": "stable",
+  "knowledge": {
+    "purpose": "The app's top bar: brand, page links and a menu toggle on narrow screens",
+    "useCases": [
+      "The top of every page, in the layout"
+    ],
+    "composesWith": [
+      "control.language-switch"
+    ],
+    "antiPatterns": [
+      "A second navbar on a page that has one in the layout"
+    ]
+  },
+  "definition": {
+    "props": [
+      {
+        "name": "logoText",
+        "type": "string",
+        "copy": true
+      },
+      {
+        "name": "navLabel",
+        "type": "string",
+        "copy": true
+      },
+      {
+        "name": "copyButton",
+        "type": "boolean",
+        "default": false
+      },
+      {
+        "name": "searchType",
+        "type": "\"text\" | \"email\"",
+        "default": "text"
+      }
+    ],
+    "defaultProps": {},
+    "canHaveChildren": true,
+    "messages": [
+      {
+        "id": "ui.menu.open"
+      },
+      {
+        "id": "ui.menu.close"
+      },
+      {
+        "id": "ui.nav.main",
+        "prop": "navLabel"
+      },
+      {
+        "id": "ui.copy",
+        "when": "copyButton"
+      },
+      {
+        "id": "ui.form.email",
+        "when": "searchType",
+        "is": [
+          "email"
+        ]
+      },
+      {
+        "id": "ui.nav.search",
+        "unless": "copyButton"
+      }
+    ]
+  }
+}

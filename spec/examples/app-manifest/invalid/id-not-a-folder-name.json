@@ -1,0 +1,9 @@
+{
+  "id": "../orders",
+  "title": { "en": "Orders" },
+  "version": "1.0.0",
+  "engine": "4.0.0",
+  "entry": "home",
+  "requires": { "identity": "none" },
+  "blocks": []
+}

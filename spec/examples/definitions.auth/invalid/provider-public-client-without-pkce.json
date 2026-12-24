@@ -1,0 +1,13 @@
+{
+  "topology": "app",
+  "providers": [
+    {
+      "id": "google",
+      "label": "Google",
+      "kind": "oidc",
+      "issuer": "https://id.example",
+      "clientId": "abc",
+      "pkce": false
+    }
+  ]
+}

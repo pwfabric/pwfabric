@@ -1,0 +1,16 @@
+{
+  "case": "unsafe-drive-letter",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "A drive-qualified member name.",
+  "archiveSha256": "sha256:cf427767cd2203512fec83b9b59eff47febb72104a90ec3be4787407190ba8cb",
+  "stage": "read",
+  "valid": false,
+  "errors": [
+    "UNSAFE_PATH"
+  ],
+  "warnings": [],
+  "info": [],
+  "contentHash": null,
+  "atoms": []
+}

@@ -1,0 +1,26 @@
+{
+  "id": "capability.persistence",
+  "kind": "capability",
+  "version": "1.0.0",
+  "name": "Data & State Persistence",
+  "description": "Data fetching, mutation and client-side state",
+  "tags": [
+    "data",
+    "state"
+  ],
+  "state": "stable",
+  "knowledge": {
+    "purpose": "Data fetch, mutation and cache layer that backs surface bindings",
+    "useCases": [
+      "List backed by an entity collection",
+      "Form submit that creates a record"
+    ],
+    "composesWith": [
+      "form.form",
+      "control.select"
+    ],
+    "antiPatterns": [
+      "Client-only ephemeral UI state"
+    ]
+  }
+}

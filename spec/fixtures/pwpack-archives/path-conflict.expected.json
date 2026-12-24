@@ -1,0 +1,16 @@
+{
+  "case": "path-conflict",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "atoms/lib/x is a file and also the directory of atoms/lib/x/y.ts: no file system can hold both.",
+  "archiveSha256": "sha256:1d5ada27d81d4ca062a84b6b27cadd39eec8c798a2cb0e9c18102d399d501190",
+  "stage": "read",
+  "valid": false,
+  "errors": [
+    "PATH_CONFLICT"
+  ],
+  "warnings": [],
+  "info": [],
+  "contentHash": null,
+  "atoms": []
+}
