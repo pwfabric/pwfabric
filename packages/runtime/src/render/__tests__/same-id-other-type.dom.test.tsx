@@ -25,7 +25,7 @@ vi.mock('../dynamic-block-loader.js', () => ({
     load: vi.fn(async (d: { blockType: string }) => MODULES[d.blockType]),
     loadAtom: vi.fn(),
     isLoaded: vi.fn(() => true),
-    getSync: vi.fn((t: string) => MODULES[t] ?? null),
+    getSync: vi.fn((b: string | { blockType: string }) => MODULES[typeof b === 'string' ? b : b.blockType] ?? null),
     subscribeSized: vi.fn(() => () => {}),
     invalidate: vi.fn(),
   },

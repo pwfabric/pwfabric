@@ -1,5 +1,9 @@
 # @pwfabric/runtime
 
+## Unreleased
+
+- Two apps in one page that each have a block of the same type keep their own module. `BlockModuleLoader` kept modules by type alone, so the second app was drawn with the first one's code, and its own module was never run or checked against its integrity. Modules are now told apart by type and content hash. `isLoaded`, `getSync`, `getDefinitionSync` and `invalidate` also take a descriptor, and `register` takes one as a third argument; with a type alone they work as before.
+
 ## 5.3.0
 
 - A surface drawn without an id writes its dark palette for surfaces without an id only (`[data-pw-surface=""]`). The bare `[data-pw-surface]` matched every surface in the document, with `!important`, so an app embedded in a host page and the host repainted each other in dark mode.

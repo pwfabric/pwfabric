@@ -24,7 +24,7 @@ describe('staticBlocks', () => {
     await reg.prepare(tree, {} as never)
     expect(load).toHaveBeenCalledTimes(1)
     expect(loader.register).toHaveBeenCalledTimes(1)
-    expect(loader.register).toHaveBeenCalledWith('a', { Component, definition: { name: 'a' } })
+    expect(loader.register).toHaveBeenCalledWith('a', { Component, definition: { name: 'a' } }, expect.objectContaining({ blockType: 'a' }))
   })
   it('a head start that ran before the renderer was ready is tried again by prepare, and the block registers', async () => {
     const Component = () => null
@@ -57,7 +57,7 @@ describe('staticBlocks', () => {
       g.__pwfabric_runtime = runtime
       await reg.prepare([{ type: 'a' }], {} as never)
       expect(loader.register).toHaveBeenCalledTimes(1)
-      expect(loader.register).toHaveBeenCalledWith('a', { Component, definition: null })
+      expect(loader.register).toHaveBeenCalledWith('a', { Component, definition: null }, expect.objectContaining({ blockType: 'a' }))
       await reg.prepare([{ type: 'a' }], {} as never)
       expect(loader.register).toHaveBeenCalledTimes(1)
     } finally {
@@ -79,7 +79,7 @@ describe('staticBlocks', () => {
       await new Promise((r) => setTimeout(r, 0))
       g.__pwfabric_runtime = runtime
       await reg.prepare([{ type: 'a' }], {} as never)
-      expect(loader.register).toHaveBeenCalledWith('a', { Component, definition: null })
+      expect(loader.register).toHaveBeenCalledWith('a', { Component, definition: null }, expect.objectContaining({ blockType: 'a' }))
     } finally {
       g.__pwfabric_runtime = runtime
       warn.mockRestore()
@@ -88,10 +88,25 @@ describe('staticBlocks', () => {
   it('describes its blocks without a fetchable module', async () => {
     const reg = staticBlocks([desc('a')], { a: async () => ({ Component: () => null }) })
     const out = await reg.descriptors()
-    expect(out[0]?.moduleUrl).toBe('static:a')
+    expect(out[0]?.moduleUrl).toMatch(/^static:a#\d+$/)
     expect(out[0]?.integrity).toBe('')
     expect(reg.kind).toBe('static')
     expect(reg.types()).toEqual(['a'])
+  })
+  it('two apps that carry a block of the same type register each its own; the same loaders keep their name', async () => {
+    const A = () => null
+    const B = () => null
+    const ofA = { a: async () => ({ Component: A }) }
+    const a = staticBlocks([desc('a')], ofA)
+    const b = staticBlocks([desc('a')], { a: async () => ({ Component: B }) })
+    await a.prepare([{ type: 'a' }], {} as never)
+    await b.prepare([{ type: 'a' }], {} as never)
+    const [da, db] = [(await a.descriptors())[0], (await b.descriptors())[0]]
+    expect(da?.moduleUrl).not.toBe(db?.moduleUrl)
+    expect(loader.register).toHaveBeenNthCalledWith(1, 'a', { Component: A, definition: null }, da)
+    expect(loader.register).toHaveBeenNthCalledWith(2, 'a', { Component: B, definition: null }, db)
+    // A host that opens the same app again does not add a module each time.
+    expect((await staticBlocks([desc('a')], ofA).descriptors())[0]?.moduleUrl).toBe(da?.moduleUrl)
   })
   it('a type with no loader is skipped, not thrown', async () => {
     const reg = staticBlocks([desc('a')], {})
@@ -209,7 +224,7 @@ describe('block registry: the corners a host meets', () => {
     const Component = () => null
     const reg = staticBlocks([desc('a')], { a: async () => ({ default: Component, definition: 'nope' }) })
     await reg.prepare([{ type: 'a' }], {} as never)
-    expect(loader.register).toHaveBeenCalledWith('a', { Component, definition: null })
+    expect(loader.register).toHaveBeenCalledWith('a', { Component, definition: null }, expect.objectContaining({ blockType: 'a' }))
   })
   it('a module that exports no component is reported once and registers nothing', async () => {
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => undefined)

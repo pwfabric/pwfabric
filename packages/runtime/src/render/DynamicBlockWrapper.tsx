@@ -12,6 +12,7 @@ import type { DynamicBlockDescriptor } from '@pwfabric/contracts'
 import type { Block } from '@pwfabric/core'
 import type { BlockComponent, BlockContext } from './types.js'
 import { BlockModuleLoader } from './dynamic-block-loader.js'
+import { moduleKeyOf } from './module-key.js'
 import { blockPropsForRender } from './block-props.js'
 import { useAppMessage } from './app-messages.js'
 
@@ -141,20 +142,21 @@ export function DynamicBlockWrapper({
   children,
 }: DynamicBlockWrapperProps): ReactNode {
   const [state, setState] = useState<LoadState>(
-    BlockModuleLoader.isLoaded(descriptor.blockType) ? 'loaded' : 'idle'
+    BlockModuleLoader.isLoaded(descriptor) ? 'loaded' : 'idle'
   )
   const [component, setComponent] = useState<BlockComponent | null>(() =>
-    BlockModuleLoader.getSync(descriptor.blockType)
+    BlockModuleLoader.getSync(descriptor)
   )
   const [errorMessage, setErrorMessage] = useState('')
-  // A NEW TYPE IN THE SAME PLACE (the renderer keys by id and type, so this
-  // is a host's own wrapper keyed by id): what was loaded for the type before
-  // is dropped, during render, so it is never drawn for this one.
-  const [shownType, setShownType] = useState(descriptor.blockType)
-  if (shownType !== descriptor.blockType) {
-    setShownType(descriptor.blockType)
-    setComponent(() => BlockModuleLoader.getSync(descriptor.blockType))
-    setState(BlockModuleLoader.isLoaded(descriptor.blockType) ? 'loaded' : 'idle')
+  // ANOTHER MODULE IN THE SAME PLACE (another type under a host's own wrapper
+  // keyed by id, or the type's code changed): what was loaded before is
+  // dropped, during render, so it is never drawn for this one.
+  const moduleKey = moduleKeyOf(descriptor)
+  const [shownKey, setShownKey] = useState(moduleKey)
+  if (shownKey !== moduleKey) {
+    setShownKey(moduleKey)
+    setComponent(() => BlockModuleLoader.getSync(descriptor))
+    setState(BlockModuleLoader.isLoaded(descriptor) ? 'loaded' : 'idle')
     setErrorMessage('')
   }
 
@@ -185,9 +187,9 @@ export function DynamicBlockWrapper({
   }, [state, loadModule])
 
   const handleRetry = useCallback(() => {
-    BlockModuleLoader.invalidate(descriptor.blockType)
+    BlockModuleLoader.invalidate(descriptor)
     loadModule()
-  }, [descriptor.blockType, loadModule])
+  }, [descriptor, loadModule])
 
   // The manifest is the block's single definition of its props: their
   // defaults and shapes are applied here, before it renders (block-props.ts).

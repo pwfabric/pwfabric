@@ -1,5 +1,9 @@
 # @pwfabric/runner
 
+## Unreleased
+
+- `staticBlocks`: two apps in one page that each carry a block of the same type keep their own module; the one registered last was drawn in both. The descriptors' `moduleUrl`, which is never fetched, is `static:<type>#<n>`.
+
 ## 5.3.0
 
 - An app opened inside a host page (`mountApp`, `createAppLibrary().open`) draws its page as a surface of its own id (`pwapp-<instance>`), so its dark palette stays on it. In dark mode the host's own header took the colours of the app it had opened. A page-owning app (`runApp`) is unchanged.

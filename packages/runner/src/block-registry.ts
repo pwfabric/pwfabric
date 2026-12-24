@@ -133,12 +133,19 @@ export interface StaticBlockModule {
   readonly definition?: unknown
 }
 
+const carried = new WeakMap<object, number>()
+let carriers = 0
+
 /**
  * The host source: `loaders[type]()` gives the module the host carries for a block type. Each is loaded and
- * registered once, on first use. `descriptors` carry the definitions; their `moduleUrl` is never fetched.
+ * registered once, on first use. `descriptors` carry the definitions; their `moduleUrl` is never fetched, it only
+ * names the module: `static:<type>#<n>`, one number per `loaders`, so two apps in one page that each carry a block of
+ * the same type keep their own.
  */
 export function staticBlocks(descriptors: BlockManifest, loaders: Readonly<Record<string, () => Promise<StaticBlockModule>>>): BlockRegistry {
-  const described: BlockManifest = descriptors.map((d) => ({ ...d, moduleUrl: `static:${d.blockType}`, integrity: '' }))
+  const carrier = carried.get(loaders) ?? ++carriers
+  carried.set(loaders, carrier)
+  const described: BlockManifest = descriptors.map((d) => ({ ...d, moduleUrl: `static:${d.blockType}#${carrier}`, integrity: '' }))
   const done = new Map<string, Promise<void>>()
   const failed = new Set<string>()
   // A module that arrived before the renderer defined the runtime (`__pwfabric_runtime`) waits here, and the next
@@ -147,10 +154,10 @@ export function staticBlocks(descriptors: BlockManifest, loaders: Readonly<Recor
   const runtimeReady = (): boolean =>
     Boolean((globalThis as { __pwfabric_runtime?: { BlockModuleLoader?: unknown } }).__pwfabric_runtime?.BlockModuleLoader)
   const toRuntime = (type: string, entry: { Component: unknown; definition: unknown }): void => {
-    const runtime = (globalThis as { __pwfabric_runtime?: { BlockModuleLoader?: { register(t: string, a: unknown): void } } }).__pwfabric_runtime
+    const runtime = (globalThis as { __pwfabric_runtime?: { BlockModuleLoader?: { register(t: string, a: unknown, d?: DynamicBlockDescriptor): void } } }).__pwfabric_runtime
     if (runtime?.BlockModuleLoader) {
       waiting.delete(type)
-      runtime.BlockModuleLoader.register(type, entry)
+      runtime.BlockModuleLoader.register(type, entry, described.find((d) => d.blockType === type))
     } else waiting.set(type, entry)
   }
   // A load that fails is forgotten, so the next one retries: a head start (`warm`) may run before the renderer has
