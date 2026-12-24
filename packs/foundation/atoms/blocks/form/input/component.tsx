@@ -293,7 +293,8 @@ export const InputBlock: BlockComponent = ({ props, block, context }) => {
   const handleChange = (e: React.ChangeEvent<HTMLInputElement | HTMLTextAreaElement>): void => {
     const target = e.target as HTMLInputElement | HTMLTextAreaElement
     syncPatternMessage(target)
-    if (typeof props.stateKey === 'string' && props.stateKey && stateValue !== undefined) {
+    // also before state holds the key: the first letter's echo may come after the second letter
+    if (typeof props.stateKey === 'string' && props.stateKey) {
       pendingEchoes.current.push(target.value)
       if (pendingEchoes.current.length > 50) pendingEchoes.current.shift()
     }

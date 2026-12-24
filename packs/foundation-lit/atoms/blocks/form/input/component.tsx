@@ -81,7 +81,8 @@ function view(k: Kit, p: Props, ctx: BlockMountContext, st: InputState): unknown
     syncPatternMessage(target, st.props)
     const sp = st.props
     const stateKey = typeof sp['stateKey'] === 'string' && sp['stateKey'] ? sp['stateKey'] : undefined
-    if (stateKey && stateValueOf(sp) !== undefined) {
+    // also before state holds the key: the first letter's echo may come after the second letter
+    if (stateKey) {
       st.pendingEchoes.push(target.value)
       if (st.pendingEchoes.length > 50) st.pendingEchoes.shift()
     }

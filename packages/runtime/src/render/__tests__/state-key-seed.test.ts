@@ -5,7 +5,8 @@
  * `value` / `defaultValue` of its own showed nothing for a key the address or
  * the session had already seeded (`?status=open`): the author had to write
  * `defaultValue: "{{state.status}}"` beside it. A block whose manifest takes
- * `defaultValue` (and no `value`) is now seeded from the key.
+ * `defaultValue` is seeded from the key: through `value` when it takes that
+ * too, which follows state without drawing the field anew.
  */
 import { describe, expect, it } from 'vitest'
 import { resolveBlockExpressions, stateSeedsOf } from '../resolve-expressions.js'
@@ -25,10 +26,13 @@ describe('stateKey seeds defaultValue', () => {
     expect(run('select', { stateKey: 'status', defaultValue: 'all' }, { status: 'open' })['defaultValue']).toBe('all')
     expect('defaultValue' in run('select', { stateKey: 'status' }, {})).toBe(false)
   })
-  it('a block that declares value is seeded too when written with stateKey alone (5.3: a textarea gained value)', () => {
-    expect(run('input', { stateKey: 'q' }, { q: 'tea' })['defaultValue']).toBe('tea')
+  it('a block that declares value is seeded through value, never defaultValue, when written with stateKey alone', () => {
+    const seeded = run('input', { stateKey: 'q' }, { q: 'tea' })
+    expect(seeded['value']).toBe('tea')
+    expect('defaultValue' in seeded).toBe(false)
     // written with value, it follows that, and is not seeded
-    expect('defaultValue' in run('input', { stateKey: 'q', value: '{{state.q}}' }, { q: 'tea' })).toBe(false)
+    expect(run('input', { stateKey: 'q', value: '{{state.q}}' }, { q: 'tea' })).toEqual({ stateKey: 'q', value: 'tea' })
+    expect('value' in run('input', { stateKey: 'q', defaultValue: 'milk' }, { q: 'tea' })).toBe(false)
   })
   it('only an own key of state, never a prototype member', () => {
     expect('defaultValue' in run('select', { stateKey: 'constructor' }, {})).toBe(false)
