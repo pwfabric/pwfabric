@@ -10,10 +10,9 @@
  * 3. Every schema has at least one valid and one invalid example.
  * 4. Every format document exists and states its status and format version.
  *
- * This file needs nothing but the spec itself, so the spec stands alone. The
- * checks against the reference implementation (its schemas agree on every
- * example; generated schemas have not drifted) live in reference.test.mjs and
- * run only where that implementation is installed.
+ * This file needs nothing but the spec itself. The checks against the
+ * reference implementation (its schemas agree on every example; generated
+ * schemas have not drifted) live in reference.test.mjs.
  */
 import { readdirSync, readFileSync, existsSync } from 'node:fs'
 import { dirname, join } from 'node:path'

@@ -11,7 +11,7 @@
  * The `input/` folders are written by hand and committed; this script only
  * computes what a conforming implementation must answer for them, by running
  * the reference pack library. It therefore runs where that library is built
- * (the engine repository), not in the standalone spec:
+ * (`pnpm --filter @pwfabric/pack build`):
  *
  *   node scripts/build-fixtures.mjs [--pack <path to the pack library's index.js>] [--check]
  *
