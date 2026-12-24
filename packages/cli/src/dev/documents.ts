@@ -16,6 +16,7 @@
  * address (from the runner's own functions, so the head the build writes is
  * the head the runner keeps), and the Open Graph tags a link preview reads.
  */
+import { localePrefix, type AddressTable, type LocaleDeclaration } from '@pwfabric/contracts'
 import { canonicalOf, composeTitle, descriptionOf, publicOriginOf, runnerMessages } from '@pwfabric/runner'
 
 /** One HTML document of the served folder. */
@@ -30,6 +31,24 @@ export interface PageDocument {
   readonly path?: string
   /** In an app with locales: the locale the document is drawn in (envelope §2.3). */
   readonly locale?: string
+}
+
+/** The locales in the order their sections are written: the default first, then `locales` order. */
+export function orderedLocales(locales: LocaleDeclaration): string[] {
+  return [locales.defaultLocale, ...locales.locales.filter((l) => l !== locales.defaultLocale)]
+}
+
+/**
+ * A page's address in a locale as the runner's router writes it (runner
+ * router.ts): `<base><address>` under path routing, `#/<address>` under hash
+ * routing; an address that is not a page's key in the table is written as given.
+ */
+export function localeHref(addresses: AddressTable, lang: string, key: string, byPath: boolean, base: string): string {
+  const own = addresses[lang]?.[key]
+  const address = (own ?? key).replace(/^\/+|\/+$/g, '')
+  if (!byPath) return `#/${address}`
+  const root = base.replace(/\/+$/, '')
+  return address === '' ? `${root}/` : `${root}/${address}/`
 }
 
 /** The folders of the served folder (§1): a page key named like one has no document of its own under path routing. */
@@ -57,6 +76,32 @@ export function pageDocuments(input: {
   }
   docs.push({ file: '404.html', ...(input.notFound !== undefined ? { key: input.notFound } : {}), notFound: true })
   return docs
+}
+
+/**
+ * The documents of an app with locales: one per page per locale of `langs`
+ * (the default's first), `<prefix>404.html` for each other locale.
+ */
+export function localeDocuments(input: Omit<Parameters<typeof pageDocuments>[0], 'toHref'>, langs: readonly string[], addresses: AddressTable): PageDocument[] {
+  return langs.flatMap((lang, i) =>
+    pageDocuments({ ...input, toHref: (key) => localeHref(addresses, lang, key, input.byPath, input.base) }).map((d) => ({
+      ...d,
+      locale: lang,
+      ...(d.notFound && i > 0 ? { file: `${localePrefix(lang)}404.html` } : {}),
+    }))
+  )
+}
+
+/**
+ * Whether a static host answers `from` (root-relative to the app) with a file
+ * of the app: the file itself, or its folder's `index.html`. `written` is the
+ * files of the served folder. The one rule for a redirect's `from`
+ * (pwapp-format §2.6), over the files a build wrote or the documents
+ * `pwf validate` knows it will write.
+ */
+export function servesAddress(written: { has(file: string): boolean }, from: string): boolean {
+  const rel = from.replace(/^\/+/, '')
+  return rel === '' || written.has(rel) || written.has(`${rel.replace(/\/+$/, '')}/index.html`)
 }
 
 /** A receipt member that is text as it stands — not empty, no expression. */

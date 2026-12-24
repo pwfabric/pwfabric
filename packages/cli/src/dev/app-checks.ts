@@ -8,13 +8,13 @@
  *
  * @module @pwfabric/cli/dev/app-checks
  */
-import { executionIdentityFaults, localesOf, PAGE_SLOT_TYPE } from '@pwfabric/contracts'
+import { addressTable, executionIdentityFaults, localesOf, PAGE_SLOT_TYPE, receiptPathOf } from '@pwfabric/contracts'
 import { editPolicyProblems } from '@pwfabric/contracts/edit-policy'
 import { atomManifestPath, blockTypeFirstUses, resolveBlockType, type PackFolder, type PageReceipt } from '@pwfabric/pack'
-import { pluralProblems } from '@pwfabric/runner'
+import { pathHref, pluralProblems } from '@pwfabric/runner'
 import { claimNamespaces, usesCapability } from './capabilities.js'
 import type { AssembleDiagnostic } from './diagnostics.js'
-import { publicOriginOf } from './documents.js'
+import { localeDocuments, orderedLocales, pageDocuments, publicOriginOf, servesAddress } from './documents.js'
 import { servedPageKeys } from './envelope.js'
 import { planHeadersOf, planRedirectsOf } from './plan-site.js'
 import { isRecord, jsonOf, type LoadedSources, type SourcePack } from './sources.js'
@@ -207,10 +207,44 @@ function usedAtomsOf(loaded: LoadedSources, app: SourcePack, receipts: readonly 
 }
 
 /**
+ * The plan's redirects, against the addresses the app serves
+ * (PLAN_REDIRECT_INVALID). The router is chosen at the build (`--router`), so
+ * only what every build serves is an error here: the entry (`/`) and the
+ * engine's folders. A page's own address is a document under path routing and
+ * none under hash routing, where a redirect from it keeps an old link
+ * (pwapp-format §2.6): that is a note, unless the target is a hash route, and
+ * the build that routes by path refuses it.
+ */
+function checkRedirects(folder: PackFolder, identity: NonNullable<NonNullable<LoadedSources['identity']>['app']>, plan: unknown, diagnostics: AssembleDiagnostic[]): void {
+  const always = new Set(['index.html'])
+  const redirects = planRedirectsOf(plan, diagnostics, (from) => servesAddress(always, from) || /^\/+(?:assets|blocks|engines|pwpack|shims|capabilities)\//.test(from))
+  if (redirects.length === 0) return
+  const { entry, surfaceOrder } = identity
+  const { notFoundKey } = servedPageKeys(identity)
+  const input = { byPath: true, entry, routes: surfaceOrder, ...(notFoundKey !== undefined ? { notFound: notFoundKey } : {}), base: '/' }
+  const locales = localesOf(plan)
+  const pathOf = (key: string): Readonly<Record<string, string>> | undefined => receiptPathOf(jsonOf(folder, `app/surfaces/${key}.receipt.json`))
+  const documents = locales
+    ? localeDocuments(input, orderedLocales(locales), addressTable(locales, [...new Set(surfaceOrder)], entry, pathOf).addresses)
+    : pageDocuments({ ...input, toHref: pathHref('/', entry) })
+  const byPath = new Set(documents.map((d) => d.file))
+  for (const { from, to } of redirects) {
+    if (from.endsWith('*') || to.startsWith('/#') || !servesAddress(byPath, from)) continue
+    diagnostics.push({
+      severity: 'info',
+      code: 'PLAN_REDIRECT_INVALID',
+      message: `the redirect from ${from} works only when the app routes by hash: built with --router path, ${from} is an address the app serves, and the build refuses it`,
+      path: PLAN,
+    })
+  }
+}
+
+/**
  * Everything above for one app, as `pwf validate` reports it, and the blocks
  * and capabilities it uses, for the checks that read their code. What only a
  * build can tell is not here: whether the code compiles, whether a file it
- * writes clashes with one of the plan's headers, redirects or public files.
+ * writes clashes with one of the plan's headers, redirects or public files,
+ * and what follows from the router it is built with.
  */
 export function checkApp(loaded: LoadedSources): { readonly diagnostics: readonly AssembleDiagnostic[]; readonly used: readonly UsedSourceAtom[] } {
   const { app, identity } = loaded
@@ -238,19 +272,7 @@ export function checkApp(loaded: LoadedSources): { readonly diagnostics: readonl
   planOriginOf(plan, out)
   planImageOf(plan, app.folder.files, out)
   planHeadersOf(plan, out)
-  // A redirect from an address the app serves is the build's error
-  // (PLAN_REDIRECT_INVALID, PWF1306): validate says it too. What a build
-  // always serves: the entry (`/`), each page's own address, the not-found
-  // document and the engine's folders.
-  const pageKeys = servedPageKeys(identity.app).keys
-  const served = (from: string): boolean => {
-    const rel = from.replace(/^\/+/, '').replace(/\/+$/, '')
-    if (rel === '' || rel === 'index.html' || rel === '404.html') return true
-    const key = rel.replace(/\/index\.html$/, '')
-    if (pageKeys.includes(key)) return true
-    return /^(?:assets|blocks|engines|pwpack|shims|capabilities)\//.test(rel)
-  }
-  planRedirectsOf(plan, out, served)
+  checkRedirects(app.folder, identity.app, plan, out)
   const policy = jsonOf(app.folder, EDIT_POLICY)
   if (!(policy instanceof Error)) out.push(...checkEditPolicy(policy))
   const used = usedAtomsOf(loaded, app, receipts, out)

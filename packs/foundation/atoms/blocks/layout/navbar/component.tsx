@@ -27,6 +27,30 @@ const NAV_BRAND_TOUCH_CSS = '@media (max-width: 640px), (pointer: coarse) { [dat
   ':root:has([data-pw-position] > [data-pw-navbar]) { scroll-padding-top: var(--pw-sticky-top-offset, 64px); }' +
   SKIP_LINK_CSS
 
+/**
+ * A PAGE OPENED AT `#section` SCROLLED BEFORE THE BAR WAS MEASURED: its heading
+ * stands `guessed` px down (the 64px of the first frame), under a taller bar.
+ * The page is moved by the difference, once. Where the target stands says
+ * whether that is what happened: a visitor who has scrolled, a position the
+ * browser or the runner put back and a page without an anchor have nothing at
+ * that line, and stay. At once and without focus, as the browser's own arrival.
+ */
+function uncoverAnchor(bar: HTMLElement, guessed: number): void {
+  const covered = Math.ceil(bar.getBoundingClientRect().height) - guessed
+  // The section: `#two`, or after a hash route `#/page#two`.
+  let id = window.location.hash.split('#').pop() ?? ''
+  try {
+    id = decodeURIComponent(id)
+  } catch {
+    // a malformed escape: the id as written
+  }
+  if (!(covered > 0) || id === '' || window.scrollY <= 0) return
+  const target = document.getElementById(id) ?? document.querySelector(`[data-block-id="${id.replace(/["\\]/g, '\\$&')}"]`)
+  if (!target) return
+  const line = guessed + (Number.parseFloat(getComputedStyle(target).scrollMarginTop) || 0)
+  if (Math.abs(target.getBoundingClientRect().top - line) <= 1) window.scrollBy({ top: -covered, behavior: 'instant' })
+}
+
 /** The narrow bar's trailing group (children placed in the bar, then the account and menu button), held at the inline end. */
 function narrowTrailCss(bar: string): string {
   return (
@@ -908,7 +932,10 @@ export const NavbarBlock: BlockComponent = ({ props, block, context, children })
       if (mobileOpenRef.current) return
       root.style.setProperty('--pw-sticky-top-offset', `${Math.ceil(el.getBoundingClientRect().height)}px`)
     }
+    // Only here, at the first measurement; a later resize never moves the page.
+    const guessed = Number.parseFloat(getComputedStyle(root).scrollPaddingTop)
     publish()
+    if (surfaceId === '') uncoverAnchor(el, guessed)
     const ro = new ResizeObserver(publish)
     ro.observe(el)
     return () => {

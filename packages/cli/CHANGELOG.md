@@ -1,5 +1,9 @@
 # @pwfabric/cli
 
+## Unreleased
+
+- **A redirect is refused only from an address the build writes.** `pwf validate` and `pwf build` refused one from the entry page's own key (`/home` to `/`), which is served at `/` only, and in an app that routes by hash one from a page's old address to its route (`/menu/` to `/#/menu`), as pwapp-format §2.6 advises. `pwf validate` does not know the router, so it refuses what is served under every one and notes a redirect that only hash routing takes. `pwf build --router path` still refuses it, also at a locale's own address (`/tr/yemekler/`), which validate let pass without a word.
+
 ## 5.3.1
 
 - Added: `issuer.endSession` of an external issuer's `auth.json` is written into the envelope, so signing out can end the issuer's session too (see the runner's changelog). The policy of the page is unchanged by it. The issuer stand-in of `pwf dev` answers `end_session_endpoint`.

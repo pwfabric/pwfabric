@@ -59,6 +59,11 @@ changes; consumers pin to it.
 
 Newest first.
 
+### Unreleased
+
+- `heading`: a `fontSize` written as a number is pixels in an h1–h3 with a word of eight letters or more too. The browser's own size was drawn (32px for an h1). A heading that has such a number changes to the size it states.
+- `navbar`: a page opened at `#section` stands below a sticky bar taller than 64px. The page scrolled before the bar was measured, and the heading stayed under it. The page is moved once, at the first measurement, and not when the visitor has scrolled.
+
 ### 4.4.1
 
 Ships with engine 5.3.1.
