@@ -13,6 +13,11 @@ updates:
     commit-message:
       prefix: chore
       include: scope
+    ignore:
+      # isolated-vm 7 needs Node 24; the packages support Node 22 (engines).
+      # Remove this when they stop. Security updates are not affected.
+      - dependency-name: isolated-vm
+        update-types: ['version-update:semver-major']
   - package-ecosystem: github-actions
     directory: /
     schedule:

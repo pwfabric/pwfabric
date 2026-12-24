@@ -50,7 +50,7 @@ describe('F9 band rhythm', () => {
       { id: 's1', type: 'section', props: {} },
       { id: 's2', type: 'section', props: {} },
     ])
-    expect(getComputedStyle(rootOf(container, 's2')).getPropertyValue('padding-block-start')).toBe('0')
+    expect(getComputedStyle(rootOf(container, 's2')).getPropertyValue('padding-block-start')).toBe('0px')
   })
 })
 

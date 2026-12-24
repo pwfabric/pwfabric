@@ -11,6 +11,7 @@ import { TableBlock } from '../atoms/blocks/data/table/component.js'
 import { NavbarBlock } from '../atoms/blocks/layout/navbar/component.js'
 import { ModalBlock } from '../atoms/blocks/overlay/modal/component.js'
 import { applied } from '../../test-support/applied-props.js'
+import { phoneViewport } from '../../test-support/viewport.js'
 
 afterEach(() => cleanup())
 
@@ -104,6 +105,7 @@ describe('table: loading frame, image column, derived numbers, the app’s words
 
 describe('navbar: the menu button and the bar landmark are named in the app’s words', () => {
   it('ui.menu.open / ui.menu.close / ui.nav.main', async () => {
+    phoneViewport()
     render(
       el(NavbarBlock, 'nav', 'navbar', { logoText: 'Beispiel', links: [{ label: 'Über uns', href: '#about' }] }, {
         context: { viewport: 'xs' },

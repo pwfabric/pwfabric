@@ -16,6 +16,7 @@ import { BehaviorSurfaceProvider } from '@pwfabric/runtime'
 import { NavbarBlock } from '../atoms/blocks/layout/navbar/component.js'
 import { LanguageSwitchBlock } from '../atoms/blocks/control/language-switch/component.js'
 import { applied } from '../../test-support/applied-props.js'
+import { phoneViewport } from '../../test-support/viewport.js'
 import { readFileSync } from 'node:fs'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
@@ -140,6 +141,7 @@ describe('navbar menuChildren: wide screen', () => {
 
 describe('navbar menuChildren: the drawer (narrow form)', () => {
   it('opening the menu moves the child into the drawer, after the links, under a rule; one instance at a time', () => {
+    phoneViewport()
     const { container } = render(tree({ ...base, menuChildren: ['lang'] }))
     fireEvent.click(menuButton(container))
     expect(langSwitches(container)).toHaveLength(1)
@@ -161,6 +163,7 @@ describe('navbar menuChildren: the drawer (narrow form)', () => {
   })
 
   it('the drawer keeps the current-page mark and the switch keeps hreflang, lang and aria-current', () => {
+    phoneViewport()
     const { container } = render(tree({ ...base, menuChildren: ['lang'] }))
     fireEvent.click(menuButton(container))
     const drawer = container.querySelector('#nav-menu') as HTMLElement
@@ -176,6 +179,7 @@ describe('navbar menuChildren: the drawer (narrow form)', () => {
   })
 
   it('Escape closes the drawer, hands focus back to the button and the child returns to the row', () => {
+    phoneViewport()
     const { container } = render(tree({ ...base, menuChildren: ['lang'] }))
     const button = menuButton(container)
     fireEvent.click(button)
@@ -187,6 +191,7 @@ describe('navbar menuChildren: the drawer (narrow form)', () => {
   })
 
   it('without links the drawer draws the child with no rule above it', () => {
+    phoneViewport()
     const { container } = render(tree({ ...base, links: [], menuChildren: ['lang'] }))
     fireEvent.click(menuButton(container))
     const slot = container.querySelector('[data-pw-nav-menu-place="drawer"]') as HTMLElement
