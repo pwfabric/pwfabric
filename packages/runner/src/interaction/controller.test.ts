@@ -197,6 +197,53 @@ describe('idempotent writes (key)', () => {
     expect(keys).toEqual(['retry-me', 'retry-me'])
   })
 
+  it('the same input with its members in another order is the same input', async () => {
+    const { c } = setup({ confirmWrite: () => true })
+    let runs = 0
+    c.register({ ...save, inputSchema: { ...save.inputSchema, properties: { qty: { type: 'integer' }, tags: { type: 'array', items: { type: 'string' }, maxItems: 3 } } } }, () => ++runs)
+    const revision = c.observe().revision
+    const first = await c.invoke({ id: 'save_order', revision, input: { qty: 2, tags: ['a', 'b'] }, key: 'k' })
+    expect(await c.invoke({ id: 'save_order', revision, input: { tags: ['a', 'b'], qty: 2 }, key: 'k' })).toEqual(first)
+    expect(runs).toBe(1)
+    // The order of a list's values is part of the input.
+    expect(await c.invoke({ id: 'save_order', revision, input: { qty: 2, tags: ['b', 'a'] }, key: 'k' })).toEqual({ ok: false, code: 'invalid_input' })
+  })
+
+  it.each(['authorize', 'confirmWrite'] as const)('a call whose %s threw leaves its key unused: the write never ran', async (callback) => {
+    let broken = true
+    const { c } = setup({ confirmWrite: () => true, [callback]: () => { if (broken) throw new Error('dialog'); return true } })
+    let runs = 0
+    c.register(save, () => ++runs)
+    const revision = c.observe().revision
+    expect(await c.invoke({ id: 'save_order', revision, input: { qty: 2 }, key: 'k' })).toEqual({ ok: false, code: 'failed' })
+    expect(runs).toBe(0)
+    broken = false
+    expect(await c.invoke({ id: 'save_order', revision, input: { qty: 2 }, key: 'k' })).toEqual({ ok: true, value: 1 })
+  })
+
+  it('a host callback that throws on a retry keeps the unknown outcome under the key', async () => {
+    let broken = false
+    const { c, state } = setup({ confirmWrite: () => { if (broken) throw new Error('dialog'); return true } })
+    let runs = 0
+    c.register(save, () => { if (++runs === 1) state.page = 'elsewhere'; return runs })
+    const call = (qty: number) => c.invoke({ id: 'save_order', revision: c.observe().revision, input: { qty }, key: 'k' })
+    expect(await call(1)).toEqual({ ok: false, code: 'outcome_unknown' })
+    broken = true
+    expect(await call(1)).toEqual({ ok: false, code: 'failed' })
+    broken = false
+    expect(await call(2)).toEqual({ ok: false, code: 'invalid_input' })
+    expect(await call(1)).toEqual({ ok: true, value: 2 })
+  })
+
+  it('a write whose handler threw stays failed under its key', async () => {
+    const { c } = setup({ confirmWrite: () => true })
+    let runs = 0
+    c.register(save, () => { runs++; throw new Error('backend') })
+    const revision = c.observe().revision
+    for (let i = 0; i < 2; i++) expect(await c.invoke({ id: 'save_order', revision, input: { qty: 1 }, key: 'k' })).toEqual({ ok: false, code: 'failed' })
+    expect(runs).toBe(1)
+  })
+
   it('refuses a malformed key, and ignores keys on reads', async () => {
     const { c } = setup({ confirmWrite: () => true })
     c.register(save, () => true)

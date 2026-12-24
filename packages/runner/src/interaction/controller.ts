@@ -123,6 +123,8 @@ function inputOf(schema: InteractionInputSchema, raw: unknown): InteractionObjec
   }
   return freezeJson(input as InteractionObject)
 }
+/** The input as text to compare: its members sorted, since their order means nothing (its values hold no objects). */
+const inputText = (input: InteractionObject): string => JSON.stringify(Object.keys(input).sort().map(k => [k, input[k]]))
 /** Scoped to one live app. No transport, no DOM scraping, no raw action injection. */
 export function createInteractionController(instanceId: string, options: InteractionOptions, context: () => { page: string | null; available: boolean }): InteractionController {
   const actions = new Map<string, { descriptor: InteractionDescriptor; handler: InteractionHandler; accept?: (input: InteractionObject) => boolean }>()
@@ -198,7 +200,7 @@ export function createInteractionController(instanceId: string, options: Interac
       const key = req.key
       if (key !== undefined && (typeof key !== 'string' || !KEY.test(key))) return fail('invalid_input')
       const keyed = key !== undefined && item.descriptor.effect === 'write' ? `${item.descriptor.id}\u0000${key}` : undefined
-      const inputJson = JSON.stringify(input)
+      const inputJson = inputText(input)
       if (keyed) {
         const prior = completed.get(keyed)
         if (prior) {
@@ -210,6 +212,7 @@ export function createInteractionController(instanceId: string, options: Interac
       const startedPage = context().page
       const ctl = new AbortController()
       active = ctl
+      let ran = false
       const fresh = (): boolean => available() && revision === current && context().page === startedPage && !ctl.signal.aborted && actions.get(req.id) === item && discover(item.descriptor)
       try {
         if (await options.authorize(item.descriptor,input) !== true) return fail('denied')
@@ -219,6 +222,7 @@ export function createInteractionController(instanceId: string, options: Interac
           if (!fresh() || await options.authorize(item.descriptor,input) !== true || !fresh()) return fail('stale')
         }
         let publish: (() => void) | undefined
+        ran = true
         const returned = item.handler(input,ctl.signal, callback => {
           if (publish || typeof callback !== 'function') throw Error('invalid commit')
           publish = callback
@@ -232,7 +236,10 @@ export function createInteractionController(instanceId: string, options: Interac
           try { publish() } catch { return remember(keyed, inputJson, fail('outcome_unknown')) }
         }
         return remember(keyed, inputJson, { ok:true, value:freezeJson(result) })
-      } catch { return remember(keyed, inputJson, fail('failed')) }
+      } catch {
+        // A host callback that threw before the handler ran wrote nothing: the key stays unused.
+        return ran ? remember(keyed, inputJson, fail('failed')) : fail('failed')
+      }
       finally { if (active === ctl) active = null }
     },
     invalidate,

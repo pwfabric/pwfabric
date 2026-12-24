@@ -1,5 +1,10 @@
 # @pwfabric/runner
 
+## Unreleased
+
+- A keyed write retried with the same input in another member order returns its first result; it was refused as `invalid_input`.
+- A write whose `authorize` or `confirmWrite` threw leaves its idempotency key unused, since the handler never ran. The key stayed `failed`, and every retry with it answered `failed` without writing.
+
 ## 5.3.0
 
 - An app opened inside a host page (`mountApp`, `createAppLibrary().open`) draws its page as a surface of its own id (`pwapp-<instance>`), so its dark palette stays on it. In dark mode the host's own header took the colours of the app it had opened. A page-owning app (`runApp`) is unchanged.
