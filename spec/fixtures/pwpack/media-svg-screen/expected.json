@@ -1,0 +1,17 @@
+{
+  "case": "media-svg-screen",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "SVG media: a plain picture (a gradient by url(#id)) passes the SVG screen; one whose style loads an outside url() and whose <use> links to another file fails it.",
+  "valid": false,
+  "errors": [
+    "MEDIA_SVG_UNSAFE"
+  ],
+  "warnings": [],
+  "info": [],
+  "layout": "empty",
+  "files": 4,
+  "contentHash": "sha256:6d1297716706769655389a3ac9dfaf3cb67f73bcf68a345b83d5ff3536bdb2fb",
+  "archiveSha256": "sha256:3addcdd08f26c87e6c20f5935396c3843dfc998a9b618b08e3bc5753ca5bcf8e",
+  "atoms": []
+}

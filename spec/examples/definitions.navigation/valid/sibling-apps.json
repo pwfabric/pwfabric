@@ -1,0 +1,4 @@
+{
+  "navbar": { "links": [{ "label": "Home", "href": "/" }, { "label": "Orders", "href": "app:orders/list" }] },
+  "apps": { "orders": "https://example.com/orders/", "reports": "https://example.com/reports" }
+}

@@ -1,0 +1,20 @@
+{
+  "case": "media-file-missing",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "A declaration whose file is not under media/, and one whose file is there but has no provenance entry.",
+  "valid": false,
+  "errors": [
+    "MEDIA_FILE_MISSING",
+    "MEDIA_FILE_UNRECORDED"
+  ],
+  "warnings": [
+    "MEDIA_UNDECLARED"
+  ],
+  "info": [],
+  "layout": "canonical",
+  "files": 6,
+  "contentHash": "sha256:cc236652cc5281dd793d1d7d8b48c55b9e457e8ce2e33b3c97c3ef9614cf707c",
+  "archiveSha256": "sha256:821c8f438afb9d331281d83bf8247250d180830491d771fcb127a878e43ed58c",
+  "atoms": []
+}

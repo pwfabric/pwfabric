@@ -1,0 +1,9 @@
+{
+  "id": "orders",
+  "title": { "en": "Orders" },
+  "version": "1.0.0",
+  "engine": "4.0.0",
+  "entry": "home",
+  "requires": { "identity": "oidc", "issuer": "https://login.example.com/tenant-1/v2.0", "scopes": ["Records.Read"] },
+  "blocks": ["button"]
+}

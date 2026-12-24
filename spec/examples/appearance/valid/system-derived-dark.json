@@ -1,0 +1,12 @@
+{
+  "theme": {
+    "colors": {
+      "primary": "#b4531c",
+      "background": "#ffffff",
+      "text": "#111827"
+    }
+  },
+  "mode": {
+    "policy": "system"
+  }
+}

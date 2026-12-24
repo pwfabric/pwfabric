@@ -1,0 +1,17 @@
+{
+  "case": "app-plan-surfaces-disagree",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "An app whose plan surfaces disagree with app.surfaceOrder: a served page the plan does not list, an applied page the app does not serve, and the entry marked on another page.",
+  "valid": false,
+  "errors": [
+    "APP_PLAN_SURFACE_MISMATCH"
+  ],
+  "warnings": [],
+  "info": [],
+  "layout": "canonical",
+  "files": 4,
+  "contentHash": "sha256:385ad50620bd90d288f1b272ae8363afbbaa4dbe47ce1665cb2cae38f4d07752",
+  "archiveSha256": "sha256:6105e649c288221f52de30381535431aab8c4f68c64e87ab51ad37ae6df3ae77",
+  "atoms": []
+}

@@ -1,0 +1,9 @@
+{
+  "id": "@pwpack/fixture/requires-bare",
+  "version": "1.0.0",
+  "formatVersion": "1.3",
+  "requires": [
+    "@pwpack/fixture/foundation"
+  ],
+  "runtime": "5"
+}

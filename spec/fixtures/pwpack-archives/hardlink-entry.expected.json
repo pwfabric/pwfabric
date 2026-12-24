@@ -1,0 +1,16 @@
+{
+  "case": "hardlink-entry",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "A hard-link member.",
+  "archiveSha256": "sha256:b1ca26bf26c149806c43593bb45d3c944737aa9276930a35a5beb4ba3986a80d",
+  "stage": "read",
+  "valid": false,
+  "errors": [
+    "LINK_ENTRY"
+  ],
+  "warnings": [],
+  "info": [],
+  "contentHash": null,
+  "atoms": []
+}

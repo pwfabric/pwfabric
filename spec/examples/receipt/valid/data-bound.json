@@ -1,0 +1,45 @@
+{
+  "title": "Products",
+  "blocks": [
+    {
+      "id": "list",
+      "type": "section",
+      "props": {},
+      "children": [
+        {
+          "id": "row",
+          "type": "container",
+          "repeat": "{{Product}}",
+          "props": {},
+          "children": [
+            {
+              "id": "name",
+              "type": "text",
+              "props": {
+                "content": "{{item.name}}"
+              }
+            }
+          ]
+        }
+      ]
+    }
+  ],
+  "capabilities": [
+    {
+      "capability": "platform/persistence",
+      "config": {
+        "dataSources": [
+          {
+            "id": "Product",
+            "kind": "rest",
+            "method": "GET",
+            "endpoint": "https://api.example.com/v1/records/Product",
+            "authProviderRef": "https://api.example.com/v1",
+            "returns": "data"
+          }
+        ],
+        "initialState": {}
+      }
+    }
+  ]
+}

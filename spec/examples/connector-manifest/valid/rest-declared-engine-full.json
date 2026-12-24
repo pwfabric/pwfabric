@@ -1,0 +1,246 @@
+{
+  "id": "RestConnector",
+  "kind": "connector",
+  "version": "1.0.0",
+  "name": "REST connector",
+  "state": "stable",
+  "knowledge": {
+    "purpose": "Reads records from the user's own HTTP API",
+    "useCases": [
+      "A list of products served by a company REST service"
+    ],
+    "composesWith": [
+      "platform/persistence"
+    ],
+    "antiPatterns": [
+      "Writing credentials into the connection config"
+    ]
+  },
+  "connection": "rest",
+  "configSchema": {
+    "fields": [
+      {
+        "key": "baseUrl",
+        "type": "string",
+        "required": true,
+        "label": "API address",
+        "group": "Source"
+      },
+      {
+        "key": "itemsPath",
+        "type": "string",
+        "required": true,
+        "label": "Where the records are",
+        "group": "Response"
+      },
+      {
+        "key": "idField",
+        "type": "string",
+        "required": true,
+        "label": "Id field",
+        "group": "Response"
+      }
+    ]
+  },
+  "engine": {
+    "host": "{baseUrl}",
+    "path": "/{entityType}",
+    "params": {
+      "format": "json"
+    },
+    "auth": {
+      "type": "bearer"
+    },
+    "read": {
+      "items": "value",
+      "id": "id",
+      "flatten": "fields",
+      "lift": [
+        "createdAt"
+      ],
+      "rename": {
+        "link": [
+          "item",
+          "@api.link"
+        ]
+      }
+    },
+    "write": {
+      "bodyWrap": "fields",
+      "update": {
+        "method": "PATCH",
+        "path": "/{id}/fields"
+      },
+      "upload": {
+        "path": "/files/{name}",
+        "paths": {
+          "Document": "/docs/{name}"
+        },
+        "field": "files",
+        "maxBytes": 10485760,
+        "query": "conflict=rename",
+        "response": {
+          "id": "id",
+          "name": "name",
+          "address": "webUrl"
+        },
+        "pictureValue": {
+          "type": "thumbnail",
+          "fileName": "{name}",
+          "serverUrl": "{origin}",
+          "serverRelativeUrl": "{path}"
+        }
+      }
+    },
+    "query": {
+      "field": "fields/{field}",
+      "fieldMap": {
+        "id": "id"
+      },
+      "filter": {
+        "dialect": "odata",
+        "operators": [
+          "eq",
+          "neq",
+          "gt",
+          "gte",
+          "lt",
+          "lte",
+          "in",
+          "contains",
+          "startsWith"
+        ],
+        "booleans": "numeric",
+        "numeric": [
+          "*RefId"
+        ],
+        "maxIn": 40
+      },
+      "sort": {
+        "param": "$orderby",
+        "style": "space"
+      },
+      "limit": "$top",
+      "search": "$search",
+      "select": {
+        "param": "$select",
+        "value": "{fields}"
+      },
+      "headers": {
+        "Prefer": "allow-unindexed"
+      },
+      "nonIndexed": {
+        "headers": {
+          "Prefer": "allow-unindexed"
+        },
+        "fields": {
+          "*": [
+            "Notes"
+          ]
+        }
+      },
+      "recordKey": "id",
+      "next": {
+        "link": "@nextLink",
+        "maxPages": 5
+      }
+    },
+    "search": {
+      "method": "POST",
+      "path": "/search",
+      "body": {
+        "requests": [
+          {
+            "query": "{q}",
+            "from": "{from}",
+            "size": "{size}"
+          }
+        ]
+      },
+      "items": "value.0.hits",
+      "map": {
+        "id": "resource.id",
+        "title": "resource.name"
+      },
+      "more": "value.0.more",
+      "pageSize": 25,
+      "maxPages": 4,
+      "args": [
+        "day"
+      ]
+    },
+    "enrich": {
+      "path": "/people/{id}",
+      "fields": [
+        "birthday"
+      ],
+      "when": {
+        "field": "kind",
+        "equals": "person"
+      },
+      "batch": {
+        "path": "/batch",
+        "size": 20
+      },
+      "max": 100
+    },
+    "transforms": [
+      {
+        "field": "price",
+        "use": "numeric-string"
+      },
+      {
+        "field": "Icon",
+        "use": "json-url",
+        "parts": [
+          "serverUrl",
+          "serverRelativeUrl"
+        ]
+      }
+    ],
+    "media": {
+      "fields": [
+        "Image"
+      ],
+      "via": "/files/{urlBase64Url}/content",
+      "derived": [
+        {
+          "field": "photo",
+          "path": "/people/{key}/photo",
+          "lazy": true
+        }
+      ],
+      "downloadUrl": {
+        "via": "/files/{urlBase64Url}/info",
+        "path": [
+          "downloadAddress"
+        ],
+        "thumbnail": {
+          "size": "large",
+          "via": "/files/{urlBase64Url}/info?renditions={size}",
+          "path": [
+            "renditions",
+            "0",
+            "{size}",
+            "url"
+          ]
+        }
+      },
+      "hosts": [
+        "{storageHost}"
+      ],
+      "extensions": [
+        "png",
+        "jpg"
+      ],
+      "rebase": "https://{storageHost}",
+      "maxBytes": 5242880,
+      "jsonFields": [
+        "files"
+      ],
+      "lazy": [
+        "photo"
+      ]
+    }
+  }
+}

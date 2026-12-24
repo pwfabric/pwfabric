@@ -1,0 +1,16 @@
+{
+  "case": "char-device-entry",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "A character-device member.",
+  "archiveSha256": "sha256:e7e830449bf3cda53f28db8ad9f18fea3c721002265557e0cd064ee98b71e016",
+  "stage": "read",
+  "valid": false,
+  "errors": [
+    "UNSUPPORTED_ENTRY"
+  ],
+  "warnings": [],
+  "info": [],
+  "contentHash": null,
+  "atoms": []
+}

@@ -1,0 +1,22 @@
+{
+  "topology": "external",
+  "providers": [
+    {
+      "id": "google",
+      "label": "Google",
+      "kind": "oidc",
+      "issuer": "https://id.example",
+      "clientId": "abc",
+      "scopes": [
+        "openid",
+        "email",
+        "profile"
+      ],
+      "clientType": "confidential"
+    }
+  ],
+  "issuer": {
+    "issuer": "https://login.example.com",
+    "clientId": "x"
+  }
+}

@@ -1,0 +1,22 @@
+{
+  "provider": "platform",
+  "providers": [
+    {
+      "method": "google",
+      "label": "Google"
+    },
+    {
+      "method": "github",
+      "label": "GitHub",
+      "labelKey": "gate.provider.github"
+    }
+  ],
+  "startUrl": "/_auth/start",
+  "gatewaySessionUrl": "/_auth/session",
+  "gatewayLogoutUrl": "/_auth/logout",
+  "apiBase": "https://api.example.com/apps/a1b2c3",
+  "methods": [
+    "google",
+    "github"
+  ]
+}

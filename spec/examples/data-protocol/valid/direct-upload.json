@@ -1,0 +1,10 @@
+{
+  "dataSources": [
+    {
+      "id": "releases",
+      "kind": "rest",
+      "endpoint": "/api/releases",
+      "upload": { "path": "uploads", "origins": ["https://files.example.com"] }
+    }
+  ]
+}

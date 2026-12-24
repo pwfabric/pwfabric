@@ -1,0 +1,16 @@
+{
+  "case": "bad-checksum",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "A header whose checksum is off by one.",
+  "archiveSha256": "sha256:6dda272f55c23f6df763c44322745e77eef7bd6d477a54fe35721078ed2dc40c",
+  "stage": "read",
+  "valid": false,
+  "errors": [
+    "TAR_INVALID"
+  ],
+  "warnings": [],
+  "info": [],
+  "contentHash": null,
+  "atoms": []
+}

@@ -1,0 +1,18 @@
+{
+  "topology": "app",
+  "providers": [
+    {
+      "id": "google",
+      "label": "Google",
+      "kind": "oidc",
+      "issuer": "http://id.example",
+      "clientId": "abc",
+      "scopes": [
+        "openid",
+        "email",
+        "profile"
+      ],
+      "clientType": "confidential"
+    }
+  ]
+}

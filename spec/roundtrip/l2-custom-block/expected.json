@@ -1,0 +1,28 @@
+{
+  "case": "l2-custom-block",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "L2 — one page that uses the app’s own block (atoms/blocks/custom/greeting).",
+  "valid": true,
+  "errors": [],
+  "warnings": [],
+  "info": [],
+  "layout": "canonical",
+  "files": 6,
+  "contentHash": "sha256:d28181488f32e6113a4b1fe5f5becdb7c2bb157912cd02fd4dc20b7bb4c709d1",
+  "archiveSha256": "sha256:ceec461b936d735430363085f9dd0f0dd133814b25735df7d4241e098a3d1d9b",
+  "atoms": [
+    {
+      "kind": "block",
+      "id": "custom.greeting"
+    }
+  ],
+  "pins": [
+    {
+      "id": "@pwpack/fixture/foundation",
+      "version": "1.0.0",
+      "hash": "sha256:6d61cf9f765fb80322d4fe897e6f3ab7d5828040e15b0fb7447640050052de3c",
+      "from": "_foundation"
+    }
+  ]
+}

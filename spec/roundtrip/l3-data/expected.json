@@ -1,0 +1,23 @@
+{
+  "case": "l3-data",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "L3 — an entity, sign-in and seed records declared under app/, a data-bound page.",
+  "valid": true,
+  "errors": [],
+  "warnings": [],
+  "info": [],
+  "layout": "canonical",
+  "files": 8,
+  "contentHash": "sha256:41746cbcbc49d8bf31f4c3b248cca2f13bcda2a615d9c252843090e15a9074ed",
+  "archiveSha256": "sha256:17c09adce16edfc086ee8c3b5ae6611e7eb3dd192eff96774bec261d6ed4634e",
+  "atoms": [],
+  "pins": [
+    {
+      "id": "@pwpack/fixture/foundation",
+      "version": "1.0.0",
+      "hash": "sha256:6d61cf9f765fb80322d4fe897e6f3ab7d5828040e15b0fb7447640050052de3c",
+      "from": "_foundation"
+    }
+  ]
+}

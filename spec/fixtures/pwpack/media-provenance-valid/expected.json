@@ -1,0 +1,15 @@
+{
+  "case": "media-provenance-valid",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "media/ with a provenance record whose hash matches.",
+  "valid": true,
+  "errors": [],
+  "warnings": [],
+  "info": [],
+  "layout": "empty",
+  "files": 3,
+  "contentHash": "sha256:9a70d90046c6ec5d8d1f1f31602b45566a0098f0695de77a18bd13b8f0f16fb9",
+  "archiveSha256": "sha256:c1ce3fdc560be2559e8aa86e133cc62dc9e328fe95ec5b540318aaf7d07ebbd6",
+  "atoms": []
+}

@@ -1,0 +1,22 @@
+{
+  "version": 1,
+  "source": {
+    "url": "https://files.example.com/{file}"
+  },
+  "files": {
+    "messages/en.json": {
+      "paths": {
+        "hero.title": {
+          "text": true
+        }
+      }
+    },
+    "navigation.json": {
+      "paths": {
+        "items.id:home.label": {
+          "text": true
+        }
+      }
+    }
+  }
+}

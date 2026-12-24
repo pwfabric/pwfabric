@@ -1,0 +1,32 @@
+{
+  "case": "utf8-names-byte-order",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "Upper-case, lower-case and non-ASCII names: ordering is by UTF-8 bytes, not locale.",
+  "valid": true,
+  "errors": [],
+  "warnings": [],
+  "info": [],
+  "layout": "canonical",
+  "files": 5,
+  "contentHash": "sha256:08fa79aab82b59e309e35021d20a146d487725cd3acbd97dab7778c4d51a0b84",
+  "archiveSha256": "sha256:d959684cc57cab12859f6a0b79d8701324c9a6956e6111899d8b6e74309ea537",
+  "atoms": [
+    {
+      "kind": "pattern",
+      "id": "Zeta"
+    },
+    {
+      "kind": "pattern",
+      "id": "alpha"
+    },
+    {
+      "kind": "pattern",
+      "id": "éclair"
+    },
+    {
+      "kind": "pattern",
+      "id": "日本"
+    }
+  ]
+}

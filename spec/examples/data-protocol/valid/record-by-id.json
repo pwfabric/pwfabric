@@ -1,0 +1,14 @@
+{
+  "dataSources": [
+    {
+      "id": "booking",
+      "kind": "entity",
+      "entityType": "Booking",
+      "recordId": "{{state.id}}",
+      "notFoundWhenEmpty": true
+    }
+  ],
+  "initialState": {
+    "id": ""
+  }
+}

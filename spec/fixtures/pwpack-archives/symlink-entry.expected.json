@@ -1,0 +1,16 @@
+{
+  "case": "symlink-entry",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "A symbolic-link member.",
+  "archiveSha256": "sha256:afba340938b0bc96cc4537ef78cffd61b32e68603bea69f34b4a29e457c4b3b8",
+  "stage": "read",
+  "valid": false,
+  "errors": [
+    "LINK_ENTRY"
+  ],
+  "warnings": [],
+  "info": [],
+  "contentHash": null,
+  "atoms": []
+}

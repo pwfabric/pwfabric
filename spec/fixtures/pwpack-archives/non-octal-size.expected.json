@@ -1,0 +1,16 @@
+{
+  "case": "non-octal-size",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "A header whose size field is not an octal number.",
+  "archiveSha256": "sha256:3f9302f713ac25950c71bf0e55bc9f2f53d6a710db0e39ef10e833bbc785b99a",
+  "stage": "read",
+  "valid": false,
+  "errors": [
+    "TAR_INVALID"
+  ],
+  "warnings": [],
+  "info": [],
+  "contentHash": null,
+  "atoms": []
+}

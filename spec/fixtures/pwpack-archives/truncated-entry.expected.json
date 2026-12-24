@@ -1,0 +1,16 @@
+{
+  "case": "truncated-entry",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "A member declaring more bytes than the stream holds.",
+  "archiveSha256": "sha256:9c41c853e79305e091395f972c395dfb905ffe535031dbf3b7074e4472f83a53",
+  "stage": "read",
+  "valid": false,
+  "errors": [
+    "TAR_INVALID"
+  ],
+  "warnings": [],
+  "info": [],
+  "contentHash": null,
+  "atoms": []
+}

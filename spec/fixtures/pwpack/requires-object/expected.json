@@ -1,0 +1,20 @@
+{
+  "case": "requires-object",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "requires in the object form { id, range }.",
+  "valid": true,
+  "errors": [],
+  "warnings": [],
+  "info": [],
+  "layout": "canonical",
+  "files": 2,
+  "contentHash": "sha256:e526f9f7562b44e4be529d3734e76111d7ec4acca3b9591449e58a579cdc5c68",
+  "archiveSha256": "sha256:4dab4370e833cdbd9686a5c5c33b0e1c2c492d6998a67ff348d11e9b0a0f485c",
+  "atoms": [
+    {
+      "kind": "pattern",
+      "id": "hero"
+    }
+  ]
+}

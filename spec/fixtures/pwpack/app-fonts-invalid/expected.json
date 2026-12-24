@@ -1,0 +1,19 @@
+{
+  "case": "app-fonts-invalid",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "Fonts that cannot be served: a .woff2 file whose bytes are not WOFF2, a file the theme names that the pack lacks, and a heading family with no files (a warning: drawn in its fallback).",
+  "valid": false,
+  "errors": [
+    "FONT_FILE_INVALID"
+  ],
+  "warnings": [
+    "FONT_FILES_MISSING"
+  ],
+  "info": [],
+  "layout": "canonical",
+  "files": 5,
+  "contentHash": "sha256:aded149ddb5a13ed19981ae75302809eab3134c81a79d37f678643d80aa3b95f",
+  "archiveSha256": "sha256:6e2b111fdade9e2c6523e29606a724e7512e50f007b7088e97a4e5dec1f60a96",
+  "atoms": []
+}

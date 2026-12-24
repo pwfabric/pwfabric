@@ -1,0 +1,14 @@
+{
+  "navbar": {
+    "links": [
+      {
+        "label": "Home",
+        "href": "/"
+      }
+    ]
+  },
+  "account": {
+    "placement": ["bottom-bar", "navbar"],
+    "profileHref": "/profile/"
+  }
+}

@@ -1,0 +1,12 @@
+{
+  "config": {
+    "theme": {
+      "colors": {
+        "primary": "#5c6b1f"
+      }
+    },
+    "mode": {
+      "policy": "light"
+    }
+  }
+}

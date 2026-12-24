@@ -1,0 +1,10 @@
+{
+  "id": "@pwpack/example/cards",
+  "version": "1.0.0",
+  "requires": [
+    {
+      "id": "@pwpack/example/base",
+      "range": "^2.0.0"
+    }
+  ]
+}

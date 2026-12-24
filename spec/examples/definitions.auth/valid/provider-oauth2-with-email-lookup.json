@@ -1,0 +1,36 @@
+{
+  "topology": "app",
+  "methods": [
+    "password"
+  ],
+  "providers": [
+    {
+      "id": "github",
+      "label": "GitHub",
+      "kind": "oauth2",
+      "clientType": "confidential",
+      "clientId": "abc",
+      "authorizeUrl": "https://id.example/authorize",
+      "tokenUrl": "https://id.example/token",
+      "userinfoUrl": "https://id.example/user",
+      "scopes": [
+        "read:user",
+        "user:email"
+      ],
+      "scopeSeparator": ",",
+      "pkce": false,
+      "profile": {
+        "subject": "id",
+        "email": "email",
+        "name": "login"
+      },
+      "emailLookup": {
+        "url": "https://id.example/user/emails",
+        "list": "",
+        "address": "email",
+        "primary": "primary",
+        "verified": "verified"
+      }
+    }
+  ]
+}

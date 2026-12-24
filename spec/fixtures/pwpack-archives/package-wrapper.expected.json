@@ -1,0 +1,21 @@
+{
+  "case": "package-wrapper",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "The minimal case with every member under package/ (removed on read).",
+  "archiveSha256": "sha256:dcdc6d9f6324e34e462f896ef86031d26c16ed130849cff9b3534a812096c37c",
+  "stage": "validate",
+  "valid": true,
+  "errors": [],
+  "warnings": [],
+  "info": [],
+  "layout": "canonical",
+  "files": 3,
+  "contentHash": "sha256:184f6e755bf9c5256657a537c177ae5b46b76e6a3693e984666c7563b3ec603b",
+  "atoms": [
+    {
+      "kind": "block",
+      "id": "text.note"
+    }
+  ]
+}

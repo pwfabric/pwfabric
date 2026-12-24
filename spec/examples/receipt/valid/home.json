@@ -1,0 +1,27 @@
+{
+  "title": "Home",
+  "blocks": [
+    {
+      "id": "nav",
+      "type": "navbar",
+      "props": {
+        "links": [],
+        "logoText": "Example Analytics"
+      }
+    },
+    {
+      "id": "hero",
+      "type": "hero",
+      "props": {
+        "title": "Example Analytics",
+        "ctaHref": "/people"
+      }
+    }
+  ],
+  "appearance": {
+    "config": {
+      "theme": {}
+    }
+  },
+  "capabilities": []
+}

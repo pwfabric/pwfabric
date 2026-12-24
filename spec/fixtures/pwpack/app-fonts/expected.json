@@ -1,0 +1,15 @@
+{
+  "case": "app-fonts",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "An app with its own font: a woff2 file under media/fonts/, recorded in provenance, its licence text beside it, and the theme's fonts naming it.",
+  "valid": true,
+  "errors": [],
+  "warnings": [],
+  "info": [],
+  "layout": "canonical",
+  "files": 6,
+  "contentHash": "sha256:a000399f8c31e68a089b3f6f9c3d8bf658795b8001adb27a32680e2e63e63133",
+  "archiveSha256": "sha256:6cd18f1819a8843ebbd3cf4b8e260e634700e03a790d6e4bfab3720446e81414",
+  "atoms": []
+}

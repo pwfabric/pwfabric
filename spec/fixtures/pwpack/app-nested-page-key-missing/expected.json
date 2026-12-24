@@ -1,0 +1,19 @@
+{
+  "case": "app-nested-page-key-missing",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "An app listing a nested key with no receipt in its folder, and a receipt in a folder that the order does not list.",
+  "valid": false,
+  "errors": [
+    "APP_SURFACE_MISSING"
+  ],
+  "warnings": [
+    "APP_SURFACE_NOT_SERVED"
+  ],
+  "info": [],
+  "layout": "canonical",
+  "files": 3,
+  "contentHash": "sha256:24baf4197cd0ec99b0602b21f90e03ccef84447f29899e27117a1be334660064",
+  "archiveSha256": "sha256:bbaa45bff74419de82634c74b2c2d649fed411b19b2d3cc3d8d2078493ee7795",
+  "atoms": []
+}

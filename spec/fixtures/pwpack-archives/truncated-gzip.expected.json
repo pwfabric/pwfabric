@@ -1,0 +1,16 @@
+{
+  "case": "truncated-gzip",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "A gzip stream cut in half.",
+  "archiveSha256": "sha256:07341dc253c7c49ed3c0bd73160e00592429ecc1ee04030a02b3cfc6027ca683",
+  "stage": "read",
+  "valid": false,
+  "errors": [
+    "GZIP_INVALID"
+  ],
+  "warnings": [],
+  "info": [],
+  "contentHash": null,
+  "atoms": []
+}

@@ -1,0 +1,17 @@
+{
+  "case": "media-provenance-invalid",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "media/provenance.json that breaks its schema (unknown source, bad timestamp).",
+  "valid": false,
+  "errors": [
+    "MEDIA_PROVENANCE_INVALID"
+  ],
+  "warnings": [],
+  "info": [],
+  "layout": "empty",
+  "files": 3,
+  "contentHash": "sha256:a5273151ff1cf1ec05de402305d8565aba725b2110cd1afc4b64fc37253bb55d",
+  "archiveSha256": "sha256:dd13d7ce0ffb1179c1c017f1fdd8c9a05a68a7ab1b21dbc7c89c343d3e7fb5ef",
+  "atoms": []
+}

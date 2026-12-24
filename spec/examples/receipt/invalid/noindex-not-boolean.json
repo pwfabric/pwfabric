@@ -1,0 +1,9 @@
+{
+  "noindex": "yes",
+  "blocks": [
+    {
+      "id": "thanks",
+      "type": "text"
+    }
+  ]
+}

@@ -1,0 +1,20 @@
+{
+  "case": "requires-bare-name",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "requires as a bare pack name (older files).",
+  "valid": true,
+  "errors": [],
+  "warnings": [],
+  "info": [],
+  "layout": "canonical",
+  "files": 2,
+  "contentHash": "sha256:0a8d94b22c3b197c3bebb5d51652b5fafe9a59a574f83d9bea01a38ca7fc5341",
+  "archiveSha256": "sha256:c59cbb8a8596d198e83d5336e9256db5706ad1ce11715661a57e82199b250791",
+  "atoms": [
+    {
+      "kind": "pattern",
+      "id": "hero"
+    }
+  ]
+}

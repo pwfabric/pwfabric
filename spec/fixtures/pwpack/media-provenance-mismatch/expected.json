@@ -1,0 +1,20 @@
+{
+  "case": "media-provenance-mismatch",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "Provenance naming a file the pack lacks, a wrong hash, and a media file without provenance.",
+  "valid": false,
+  "errors": [
+    "MEDIA_PROVENANCE_PATH_MISSING"
+  ],
+  "warnings": [
+    "MEDIA_HASH_MISMATCH",
+    "MEDIA_UNDECLARED"
+  ],
+  "info": [],
+  "layout": "empty",
+  "files": 4,
+  "contentHash": "sha256:32dbd8982a52e9467c782e915a8d209510224669d77a9626c40ff5929f1e9ba1",
+  "archiveSha256": "sha256:197ce553969a2d15ca7f37cfd626b168f1418954546d536aaa49ee2b17bd2003",
+  "atoms": []
+}

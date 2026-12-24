@@ -1,0 +1,14 @@
+{
+  "topology": "app",
+  "methods": [],
+  "providers": [
+    {
+      "id": "directory",
+      "label": "Company sign-in",
+      "kind": "oidc",
+      "issuer": "https://id.example/tenant/v2.0",
+      "clientId": "abc",
+      "trustEmail": "yes"
+    }
+  ]
+}

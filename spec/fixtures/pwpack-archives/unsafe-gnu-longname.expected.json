@@ -1,0 +1,16 @@
+{
+  "case": "unsafe-gnu-longname",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "An innocent ustar name overridden by a GNU long name ../gnu-evil.txt.",
+  "archiveSha256": "sha256:910af36a1aa717094c1de7b4966209add883aada0388d00d97d1b1f66a17c5ed",
+  "stage": "read",
+  "valid": false,
+  "errors": [
+    "UNSAFE_PATH"
+  ],
+  "warnings": [],
+  "info": [],
+  "contentHash": null,
+  "atoms": []
+}

@@ -1,0 +1,17 @@
+{
+  "case": "media-legacy-assets-folder",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "Declarations and bytes under app/assets/, which is not part of the format: every file there is an error and nothing is read.",
+  "valid": false,
+  "errors": [
+    "LEGACY_ASSETS_FOLDER"
+  ],
+  "warnings": [],
+  "info": [],
+  "layout": "canonical",
+  "files": 4,
+  "contentHash": "sha256:6c466d3cf2d10d2e660529bfa728cb1c8eba42c187ba9a007b85e530cde79ad1",
+  "archiveSha256": "sha256:4f5e4f0e9d50caffc240d22633d4d56ad7a80a2eb397be385395ed022de035b4",
+  "atoms": []
+}

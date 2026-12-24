@@ -1,0 +1,15 @@
+{
+  "case": "app-public-files",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "An app with public files: a favicon, a .well-known file and a file beside a page document; all are pack content.",
+  "valid": true,
+  "errors": [],
+  "warnings": [],
+  "info": [],
+  "layout": "canonical",
+  "files": 6,
+  "contentHash": "sha256:0cf0ad0bcbc725c6b8ee87403135b3a4bd14e07bd41013cc0cfe3fda5922187e",
+  "archiveSha256": "sha256:102b05e99bf7668b33c4faa2645aa5a30df9b94082326d12a23be43c1c2db605",
+  "atoms": []
+}

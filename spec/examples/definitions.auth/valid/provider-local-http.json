@@ -1,0 +1,12 @@
+{
+  "topology": "app",
+  "providers": [
+    {
+      "id": "dev",
+      "label": "Dev",
+      "kind": "oidc",
+      "issuer": "http://localhost:9000",
+      "clientId": "abc"
+    }
+  ]
+}

@@ -1,0 +1,23 @@
+{
+  "case": "partial-wrapper",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "Only some members under package/: the wrapper is kept as an ordinary directory.",
+  "archiveSha256": "sha256:d0a40526a19d479e07c0a57dfa4b08e080882dfe3bee09b91e08ac22f04b33e5",
+  "stage": "validate",
+  "valid": true,
+  "errors": [],
+  "warnings": [],
+  "info": [
+    "UNKNOWN_TOP_LEVEL"
+  ],
+  "layout": "canonical",
+  "files": 4,
+  "contentHash": "sha256:184f6e755bf9c5256657a537c177ae5b46b76e6a3693e984666c7563b3ec603b",
+  "atoms": [
+    {
+      "kind": "block",
+      "id": "text.note"
+    }
+  ]
+}

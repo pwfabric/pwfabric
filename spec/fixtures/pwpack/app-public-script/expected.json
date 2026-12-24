@@ -1,0 +1,17 @@
+{
+  "case": "app-public-script",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "Public files that are script: a .js, a .wasm, an HTML file with a <script> element, an SVG with an onload attribute and an HTML link to a javascript: URL; a static verification HTML file beside them is allowed.",
+  "valid": false,
+  "errors": [
+    "APP_PUBLIC_SCRIPT"
+  ],
+  "warnings": [],
+  "info": [],
+  "layout": "canonical",
+  "files": 9,
+  "contentHash": "sha256:5c19b168b0917bbb295d9253c2c5675c672080b3f8fc144bae9c98c28e068668",
+  "archiveSha256": "sha256:baf5bda588008801e3e792d0bbb6e71cc91d2c3712b665859725696472909173",
+  "atoms": []
+}

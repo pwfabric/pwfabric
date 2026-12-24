@@ -1,0 +1,26 @@
+{
+  "case": "mixed-layout-duplicate-atom",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "Both layouts at once; the same block from two directories; an unknown atom family; a stray top-level file.",
+  "valid": false,
+  "errors": [
+    "LAYOUT_MIXED"
+  ],
+  "warnings": [
+    "UNKNOWN_ATOM_FAMILY"
+  ],
+  "info": [
+    "UNKNOWN_TOP_LEVEL"
+  ],
+  "layout": "mixed",
+  "files": 5,
+  "contentHash": "sha256:9a6bd33da59c7d27ec5375c71c45c86bcfb044a4c4d951fa7ca5a4354b932c3f",
+  "archiveSha256": "sha256:2b5678a19d394870ebc15b37c10447f28b3eb7f969c9f43f4d2868750a723e75",
+  "atoms": [
+    {
+      "kind": "block",
+      "id": "text.note"
+    }
+  ]
+}

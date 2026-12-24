@@ -1,0 +1,24 @@
+{
+  "case": "json-invalid",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "A receipt under app/ that is not JSON (error) and an atom JSON file that is not JSON (warning).",
+  "valid": false,
+  "errors": [
+    "JSON_INVALID"
+  ],
+  "warnings": [
+    "JSON_INVALID"
+  ],
+  "info": [],
+  "layout": "canonical",
+  "files": 3,
+  "contentHash": "sha256:563eb46b94d4de687091898123d59d389369a7efce7abc5f414496acde1c53c3",
+  "archiveSha256": "sha256:d506ea7095d10af4e969184e85c0958655f6085ff96126d99a97a11088723ee2",
+  "atoms": [
+    {
+      "kind": "pattern",
+      "id": "hero"
+    }
+  ]
+}

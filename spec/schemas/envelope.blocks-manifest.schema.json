@@ -1,0 +1,87 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "https://pwfabric.com/spec/schemas/envelope.blocks-manifest.schema.json",
+  "title": "blocks/manifest.json",
+  "description": "The block bundles a delivered app may load: block type to module and SHA-256. Hand-written; see envelope.md.",
+  "type": "array",
+  "items": {
+    "type": "object",
+    "properties": {
+      "blockType": {
+        "type": "string",
+        "minLength": 1
+      },
+      "moduleUrl": {
+        "type": "string",
+        "minLength": 1
+      },
+      "integrity": {
+        "type": "string",
+        "anyOf": [
+          {
+            "pattern": "^[0-9a-f]{64}$"
+          },
+          {
+            "pattern": "^sha256-[A-Za-z0-9+/]+={0,2}$"
+          }
+        ]
+      },
+      "publisher": {
+        "type": "string"
+      },
+      "publisherVerified": {
+        "type": "boolean"
+      },
+      "definition": {
+        "type": "object",
+        "properties": {
+          "name": {
+            "type": "string",
+            "minLength": 1
+          },
+          "props": {
+            "type": "array",
+            "items": {
+              "type": "object",
+              "properties": {
+                "name": {
+                  "type": "string",
+                  "minLength": 1
+                },
+                "bindable": {
+                  "type": "boolean"
+                },
+                "bindableFrom": {
+                  "type": "array",
+                  "items": {
+                    "type": "string"
+                  },
+                  "description": "The roots a binding in the prop may read (block-manifest, \"Prop descriptor\"); a binding that reads another is not resolved."
+                },
+                "required": {
+                  "type": "boolean"
+                },
+                "default": {},
+                "jsonSchema": {
+                  "type": "object",
+                  "description": "The prop shape (block-manifest, \"Prop shape\"), applied before the block renders."
+                }
+              },
+              "required": [
+                "name"
+              ]
+            }
+          }
+        },
+        "required": [
+          "name"
+        ]
+      }
+    },
+    "required": [
+      "blockType",
+      "moduleUrl",
+      "integrity"
+    ]
+  }
+}

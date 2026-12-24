@@ -1,0 +1,1 @@
+{ "connections": [{ "name": "shop", "connector": "rest", "resource": 7 }] }

@@ -1,0 +1,17 @@
+{
+  "case": "app-layout-slot-invalid",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "A layout with two page slots, one of them inside a repeat.",
+  "valid": false,
+  "errors": [
+    "APP_LAYOUT_SLOT"
+  ],
+  "warnings": [],
+  "info": [],
+  "layout": "canonical",
+  "files": 4,
+  "contentHash": "sha256:a3a11667e8902795babbc6390a19b316f37bd242487b00aa76f573d19700733e",
+  "archiveSha256": "sha256:d67d3f3a2baf8582f81dbf8855bca30429d2742336d428e23ed2b7c7a1392d67",
+  "atoms": []
+}

@@ -1,0 +1,55 @@
+{
+  "id": "content.news-panel",
+  "kind": "block",
+  "version": "1.0.0",
+  "category": "content",
+  "name": "news-panel",
+  "state": "stable",
+  "knowledge": {
+    "purpose": "A panel of the latest news items",
+    "useCases": [
+      "The home page"
+    ],
+    "composesWith": [],
+    "antiPatterns": [
+      "A second panel on a page that has one"
+    ]
+  },
+  "definition": {
+    "props": [
+      {
+        "name": "title",
+        "type": "string",
+        "copy": true,
+        "siteEditable": true
+      },
+      {
+        "name": "limit",
+        "type": "number",
+        "default": 4,
+        "jsonSchema": {
+          "type": "number",
+          "minimum": 1,
+          "maximum": 12
+        },
+        "siteEditable": {
+          "maximum": 8
+        }
+      },
+      {
+        "name": "source",
+        "type": "string"
+      }
+    ],
+    "defaultProps": {},
+    "canHaveChildren": false,
+    "tokens": [
+      {
+        "name": "titleFont",
+        "type": "fontFamily",
+        "default": "var(--pw-font-heading, system-ui, sans-serif)",
+        "description": "Font stack of the panel's title."
+      }
+    ]
+  }
+}

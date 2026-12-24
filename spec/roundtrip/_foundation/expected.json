@@ -1,0 +1,32 @@
+{
+  "case": "_foundation",
+  "format": "pwpack-format",
+  "formatVersion": "1.0",
+  "description": "The fixture foundation pack the round-trip apps pin: three blocks and one theme.",
+  "valid": true,
+  "errors": [],
+  "warnings": [],
+  "info": [],
+  "layout": "canonical",
+  "files": 8,
+  "contentHash": "sha256:6d61cf9f765fb80322d4fe897e6f3ab7d5828040e15b0fb7447640050052de3c",
+  "archiveSha256": "sha256:873b979937293b96c1596662c6b89668d3914e414e00e69b3975ccb7ff8dd1ba",
+  "atoms": [
+    {
+      "kind": "block",
+      "id": "data.repeater"
+    },
+    {
+      "kind": "block",
+      "id": "layout.section"
+    },
+    {
+      "kind": "block",
+      "id": "text.text"
+    },
+    {
+      "kind": "ui-appearance",
+      "id": "theme-zinc"
+    }
+  ]
+}
