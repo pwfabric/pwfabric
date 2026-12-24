@@ -12,7 +12,7 @@ No case has been run on the full rig described below, so none is recorded as PAS
 | **Partial** | Tests assert some of it. The row names what is missing. | 21: A01, A02, A04, A05, A06, B01, B03, B05, C01 to C06, D01, D03, D04, E01, E02, E03, F01 |
 | **Fail** | The engine does not behave as the case requires. | 1: B02 |
 | **Not tested** | The parts exist, but no test or measurement addresses the case. | 4: D02, D05, F02, F03 |
-| **Not implemented** | The engine lacks the feature. | 2: B04, E04 |
+| **Out of scope** | The feature the case tests was dropped on 2026-12-24 ([README](README.md#what-did-not-ship)). | 2: B04, E04 |
 
 "Tool" means the Node adapters in `tools/isolated-block`, which are private and not part of the engine. A case covered only there says nothing about a page.
 
@@ -25,7 +25,7 @@ No case has been run on the full rig described below, so none is recorded as PAS
 | A01 | Different bytes under one name and version: source, dependency and produced module, each in turn. | Lock mismatch every time. The module body never runs. | **Partial** | A changed pack is `PACK_PIN_MISMATCH` (T1). An unknown artifact digest is blocked (T2). A module with another hash is refused before evaluation (T8, T9). Missing: a separate dependency digest, a refused manifest lock, a count of module runs. |
 | A02 | A declaration with trust, a wildcard grant, an unknown kind or an unsupported version. | Refused. No run, mount or discovery. | **Partial** | A wildcard grant, an unavailable profile and a request without a host pin are blocked (T2). Missing: a request that declares its own trust, an unknown kind, an unsupported request version. |
 | A03 | A trusted pack imports an isolated helper directly. | The compile stops. The helper is not in the main bundle. | **Covered** | Each pack compiles from its own files. A bare import outside the host list and a relative import past the pack's root are errors (T10). |
-| A04 | New version, rollback, removal and policy revocation. | The old channel is closed. No reload without a verified new plan. | **Partial** | Tool: a policy change and `revoke` end open handles (T5). The engine reads policy at build time only and has no revocation in a running page. |
+| A04 | New version, rollback, removal and policy revocation. | The old channel is closed. No reload without a verified new plan. | **Partial** | Tool: a policy change and `revoke` end open handles (T5). The engine reads policy at build time only. Revocation in a running page was dropped. |
 | A05 | Dev, watch, migration, preview and two clean builds with an unapproved component. | No code evaluated. Valid outputs have equal plan and file digests. | **Partial** | Two builds give the same HTML and the same theme file (T11). Missing: a strict build with an unapproved pack in dev, watch, migration and preview; a comparison of every output file. |
 | A06 | The same blocked item, required and optional. | Required: the release or mount stops. Optional: the host explains, and the sibling works. | **Partial** | Admission refuses an unapproved pack (T1). In a page a blocked block is left out, its siblings stay, and the console says so (T3). Missing: a required/optional choice and an explanation the visitor can see. |
 
@@ -36,7 +36,7 @@ No case has been run on the full rig described below, so none is recorded as PAS
 | B01 | A blocked module with a static first page, hydration and preload. | The first HTML, import map and browser requests hold no guest code. | **Partial** | Nothing is fetched ahead before the decision, and a blocked type never is (T3). Missing: a test that reads the output and the browser's requests of a strict build. |
 | B02 | One name loaded statically, dynamically, from an embedded registry and from cache. | No decision or executable passes from app A to app B. | **Fail** | `BlockModuleLoader` keeps modules by block type for the whole page. When two apps in one page use the same block type, the second gets the first one's module, and its own integrity is not checked. Checked by hand; no test covers it. |
 | B03 | Text that looks like HTML; an unsupported style and control. | Text stays text. The rest is refused. No unexpected DOM or request. | **Partial** | HTML-like text is carried as character codes, and an unknown node refuses the pack (T1). Missing: style and control nodes, and the resulting DOM. |
-| B04 | The view profile draws a card, a list and an option control from data alone. | Same value and accessible name on two hosts. Keyboard, touch and focus work. | **Not implemented** | The shipped `view/1` has text and vertical groups only. The tool validates control references but draws nothing. |
+| B04 | The view profile draws a card, a list and an option control from data alone. | Same value and accessible name on two hosts. Keyboard, touch and focus work. | **Out of scope** | `view/1` controls were dropped. The shipped `view/1` has text and vertical groups only. The tool validates control references but draws nothing. |
 | B05 | Raw React, Vue, Svelte, Angular, custom element, JS, WASM and a new format. | No unsupported one runs. Only the approved profile does. | **Partial** | A pack without `view/1` is refused under a strict build (T1). Isolated profiles without an adapter are blocked in the page (T3). The tool refuses `dom/1` and unknown profiles (T4). Missing: a sample per framework with a run count. |
 
 ### C · Boundaries
@@ -67,7 +67,7 @@ No case has been run on the full rig described below, so none is recorded as PAS
 | E01 | A fault at each step of start-up, and a double close. | Each resource is released once. Late results are ignored. | **Partial** | `ResourceScope` cleans up once, in reverse, past a cleanup that throws (T7). Closing the paint sandbox twice is safe (T6). Missing: a fault at each step of mounting. |
 | E02 | Exceed CPU, memory, request rate and pending work, each in turn. | The guest ends or the load is refused. Host and siblings go on. | **Partial** | First paint: time and memory limits (T6). Tool: time, output size, 4 running jobs and 32 placements (T4, T5). Missing: the tool's memory and per-second limits, and any limit in a page. |
 | E03 | No adapter, an adapter that does not answer, a verifier that does not run. | No direct import into the host. A failed termination is reported. | **Partial** | A missing adapter blocks (T2, T3). Without `isolated-vm` the first paint is skipped, or fails the build if required (T6). Tool: a provider that never answers is abandoned on close (T5). Missing: a failed termination. |
-| E04 | No network while fresh revocation is required and a signature cannot be checked. | Operations that need permission are closed. A permitted offline view is tested separately. | **Not implemented** | There are no signatures and no revocation data. |
+| E04 | No network while fresh revocation is required and a signature cannot be checked. | Operations that need permission are closed. A permitted offline view is tested separately. | **Out of scope** | Signatures and revocation were dropped. The engine has neither. |
 
 ### F · Resources and hosts
 
@@ -107,4 +107,4 @@ Each case measures host resources at the start and after closing. Markers set in
 - Proposed first gate for F01 and F02: 5 independent runs on one machine, 100 warm-up cycles, 3 s to settle. The median guest heap may grow by at most 2 MiB between the first and last 100 cycles. Open resources of a closed scope are zero in every run. A heap that cannot be measured is not a success.
 - Proposed added cost at p95: 16 ms for a view change without code, 250 ms in total for a warm headless computation. Report the cold start separately. Compare with a control without a VM, on the same example, device and data. These are proposals, not measurements of a release.
 - Each run's row holds the case, build digest, environment, precondition, expected and actual result, PASS / FAIL / BLOCKED / NOT IMPLEMENTED, evidence file, fix and repeat run. No payload or personal identifier is kept.
-- For the closed DOM and WASM profiles, only the refusal is tested. Real support needs its own release decision and positive tests.
+- For the closed DOM and WASM profiles, only the refusal is tested. Both were dropped; real support would need a new decision and positive tests.

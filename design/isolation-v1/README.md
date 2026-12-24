@@ -38,20 +38,20 @@ Nobody can yet run the code of a pack they have not reviewed and stay safe.
 
 ## What did not ship
 
-The repository does not record whether these are deferred or dropped, except where the last column says so.
+Decided on 2026-12-24: `compute-js/1` and `broker/1`, with what they need, are **deferred**, with no date. A **dropped** part is not planned, and taking it up again needs a new decision. The decision did not cover the two parts marked open.
 
 | Part of the design | State in 5.3.0 | Deferred or dropped |
 |---|---|---|
-| Running `compute-js/1` in the engine | The name is in the contract; the page blocks it. | Decision open |
-| Running `broker/1` in the engine; a host catalog of operations | The name is in the contract. Connectors and providers run natively. | Decision open |
-| Running `compute-wasm/1` in the engine | The name is in the contract; the page blocks it. | The design reserves it until its limits are proven. Decision open |
-| `dom/1` for React, Vue, Svelte, Angular and custom elements | Not in the contract. | The design reserves it for a later version. Decision open |
-| `view/1` controls | A `control` node makes `view.json` invalid in a build. | Decision open |
-| Package `request` and host `policy` documents | No tool reads them. The build creates its own pins, with no grants and epoch 1. | Decision open |
-| A separate dependency closure digest | The build uses the pack digest for both source and closure. | Decision open |
-| One signed execution plan; revocation; offline rules | Hashes are locked in the boot script. Nothing is signed or revoked. | Decision open |
-| Per-placement scope, quotas and policy epoch in a running page | The placement in every decision is `app`. Policy is read at build time only. | Decision open |
-| Optional blocks with a visible explanation (`essential`) | A refused pack always fails the build. In the page a blocked block is left out, with a console warning. | Decision open |
+| Running `compute-js/1` in the engine | The name is in the contract; the page blocks it. | **Deferred** |
+| Running `broker/1` in the engine; a host catalog of operations | The name is in the contract. Connectors and providers run natively. | **Deferred** |
+| Running `compute-wasm/1` in the engine | The name is in the contract; the page blocks it. | **Dropped** |
+| `dom/1` for React, Vue, Svelte, Angular and custom elements | Not in the contract. | **Dropped** |
+| `view/1` controls | A `control` node makes `view.json` invalid in a build. | **Dropped** |
+| Package `request` and host `policy` documents | No tool reads them. The build creates its own pins, with no grants and epoch 1. | **Deferred**, with the two profiles |
+| A separate dependency closure digest | The build uses the pack digest for both source and closure. | Open |
+| One signed execution plan; revocation; offline rules | Hashes are locked in the boot script. Nothing is signed or revoked. | **Dropped** |
+| Per-placement scope, quotas and policy epoch in a running page | The placement in every decision is `app`. Policy is read at build time only. | **Deferred**, with the two profiles |
+| Optional blocks with a visible explanation (`essential`) | A refused pack always fails the build. In the page a blocked block is left out, with a console warning. | Open |
 
 ## The engine changes the design asked for
 
