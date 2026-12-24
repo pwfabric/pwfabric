@@ -2,7 +2,7 @@
 
 [Design (Turkish)](DESIGN.tr.md) · [Diagram](architecture.svg) · [Implementer's annex (Turkish)](INTEGRATION.tr.md) · [Acceptance plan and status](ACCEPTANCE.md)
 
-**Status: partly shipped.** Checked against engine 5.3.0 (`c14f146`). The code is the source of truth; where this folder and the code disagree, the code is right. The normative text for what shipped is the specification, `hosting-security.md` section 7.
+**Status: partly shipped.** Checked against engine 5.3.0 and the B02 fix that followed it (`b82fc74`). The code is the source of truth; where this folder and the code disagree, the code is right. The normative text for what shipped is the specification, `hosting-security.md` section 7.
 
 5.0 shipped the trust decision at build time: exact pack pins, an operator's list of trusted packs, and `view/1`, a data-only rendering of a pack that is not on the list. It did not ship a place to run untrusted code. In a page, every module that loads runs with the page's full authority.
 
@@ -63,7 +63,7 @@ This follows the table "Motorda değişecek noktalar" in `DESIGN.tr.md`.
 | `cli/src/dev/assemble.ts`, `compile.ts` | Mostly done. Admission comes before compilation and the decision names the module digest. There is no separate plan document. |
 | `cli/src/dev/static-paint.ts` | Done. The code of an unlisted pack is left out before evaluation, and `node:vm` is no longer used. |
 | `runner/src/block-registry.ts`, `embed/load-blocks.ts` | Done for fetched blocks, early loading included. Blocks a host carries itself (`staticBlocks`) are trusted by default. |
-| `runtime/src/render/dynamic-block-loader.ts` | **Not done.** Modules are still kept by block type for the whole page. See B02 in the acceptance plan. |
+| `runtime/src/render/dynamic-block-loader.ts` | Done after 5.3.0 (#174). A module is kept by block type and content hash, so two apps in one page do not share one by name. See B02 in the acceptance plan. |
 | `runtime/src/connectors/module-loader.ts` | Partly done. The integrity is checked and a host can refuse an engine. There is no operation catalog. |
 | `runner/src/interaction/surface.ts` | Done for trusted blocks: `pw:publish` needs the host's `allowBlock`. There are no isolated placements to register. |
 | `runner/src/interaction/controller.ts` | Partly done. `allowBlock` filters which blocks publish. A write whose handler throws is still `failed`, not `outcome_unknown`. |

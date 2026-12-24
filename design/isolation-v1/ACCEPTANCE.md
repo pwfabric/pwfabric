@@ -1,6 +1,6 @@
 # Isolation acceptance plan and status
 
-Status checked against engine 5.3.0 (`c14f146`). The cases are the original plan. The status says how far the repository's automated tests cover each one today.
+Status checked against engine 5.3.0 and the B02 fix that followed it (`b82fc74`). The cases are the original plan. The status says how far the repository's automated tests cover each one today.
 
 No case has been run on the full rig described below, so none is recorded as PASS. A status here is not a security approval.
 
@@ -9,8 +9,7 @@ No case has been run on the full rig described below, so none is recorded as PAS
 | Status | Meaning | Cases |
 |---|---|---|
 | **Covered** | Automated tests assert the behaviour the case asks for. | 1: A03 |
-| **Partial** | Tests assert some of it. The row names what is missing. | 21: A01, A02, A04, A05, A06, B01, B03, B05, C01 to C06, D01, D03, D04, E01, E02, E03, F01 |
-| **Fail** | The engine does not behave as the case requires. | 1: B02 |
+| **Partial** | Tests assert some of it. The row names what is missing. | 22: A01, A02, A04, A05, A06, B01, B02, B03, B05, C01 to C06, D01, D03, D04, E01, E02, E03, F01 |
 | **Not tested** | The parts exist, but no test or measurement addresses the case. | 4: D02, D05, F02, F03 |
 | **Out of scope** | The feature the case tests was dropped on 2026-12-24 ([README](README.md#what-did-not-ship)). | 2: B04, E04 |
 
@@ -34,7 +33,7 @@ No case has been run on the full rig described below, so none is recorded as PAS
 | No | Test | Accepted when | Status | Evidence and gap |
 |---|---|---|---|---|
 | B01 | A blocked module with a static first page, hydration and preload. | The first HTML, import map and browser requests hold no guest code. | **Partial** | Nothing is fetched ahead before the decision, and a blocked type never is (T3). Missing: a test that reads the output and the browser's requests of a strict build. |
-| B02 | One name loaded statically, dynamically, from an embedded registry and from cache. | No decision or executable passes from app A to app B. | **Fail** | `BlockModuleLoader` keeps modules by block type for the whole page. When two apps in one page use the same block type, the second gets the first one's module, and its own integrity is not checked. Checked by hand; no test covers it. |
+| B02 | One name loaded statically, dynamically, from an embedded registry and from cache. | No decision or executable passes from app A to app B. | **Partial** | Failed in 5.3.0; fixed after it (#174). Two apps in one page with the same block type each load, check, cache and draw their own module (T15), also when a host carries the blocks (T3). Missing: a statically painted page beside another app. From the code: connector engines (by atom id) and capabilities (by namespace) are still kept by name for the whole page. |
 | B03 | Text that looks like HTML; an unsupported style and control. | Text stays text. The rest is refused. No unexpected DOM or request. | **Partial** | HTML-like text is carried as character codes, and an unknown node refuses the pack (T1). Missing: style and control nodes, and the resulting DOM. |
 | B04 | The view profile draws a card, a list and an option control from data alone. | Same value and accessible name on two hosts. Keyboard, touch and focus work. | **Out of scope** | `view/1` controls were dropped. The shipped `view/1` has text and vertical groups only. The tool validates control references but draws nothing. |
 | B05 | Raw React, Vue, Svelte, Angular, custom element, JS, WASM and a new format. | No unsupported one runs. Only the approved profile does. | **Partial** | A pack without `view/1` is refused under a strict build (T1). Isolated profiles without an adapter are blocked in the page (T3). The tool refuses `dom/1` and unknown profiles (T4). Missing: a sample per framework with a run count. |
@@ -95,6 +94,7 @@ No case has been run on the full rig described below, so none is recorded as PAS
 | T12 | `packages/runner/src/mount-app.behaviour.dom.test.ts` |
 | T13 | `packages/runtime/src/entity/__tests__/http-connector.no-write-retry.test.ts` |
 | T14 | `packages/runner/src/mount-app.leaks.dom.test.ts` |
+| T15 | `packages/runtime/src/render/__tests__/two-apps-one-block-type.dom.test.tsx` |
 
 ## The full rig
 
