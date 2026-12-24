@@ -1,5 +1,7 @@
 # Uygulayıcı eki · Isolation 1.0 taslağı
 
+> **Status (engine 5.3.0).** This is the original proposal, kept as written. Part of it shipped in 5.0; see [README.md](README.md) for what shipped and what did not, and [ACCEPTANCE.md](ACCEPTANCE.md) for each acceptance case. Statements below about the "current" engine describe the 5.0.0 candidate `7d6dd5b`.
+
 Bu ek teknik bağlama kararlarını açıklar. Burada isimlendirilen yeni işlemler öneridir. Bugünkü PWFabric export listesine eklenmiş API'ler değildir.
 
 ## 1. Paket sahibi ile host arasındaki sınır
