@@ -136,7 +136,7 @@ skipped or have nothing to read.
 
 ## Trust and isolation
 
-The [third-party code isolation design](./design/isolation-v1/README.md) (Turkish) describes the trust boundary and its acceptance tests. A build compiles a pinned pack only when its content matches its pin; a build operator narrows what runs natively with `PWF_TRUSTED_PACKS` or `PWF_TRUSTED_PACKS_FILE` (reviewed pack digests), and an unlisted pack is drawn from its `view/1` data only, or refused. The app's own source and the trusted packs run as trusted code. The generated boot script locks the block and engine manifests; `mountApp` and `runApp` load a module only with an integrity the renderer verifies, and a host may decide per module with `authorizeBlock`. See [isolated placements](tools/isolated-block/README.md) for the restricted Node profiles and their limits.
+The [third-party code isolation design](./design/isolation-v1/README.md) says which part of the trust boundary has shipped and gives the status of each acceptance case. A build compiles a pinned pack only when its content matches its pin; a build operator narrows what runs natively with `PWF_TRUSTED_PACKS` or `PWF_TRUSTED_PACKS_FILE` (reviewed pack digests), and an unlisted pack is drawn from its `view/1` data only, or refused. The app's own source and the trusted packs run as trusted code. The generated boot script locks the block and engine manifests; `mountApp` and `runApp` load a module only with an integrity the renderer verifies, and a host may decide per module with `authorizeBlock`. See [isolated placements](tools/isolated-block/README.md) for the restricted Node profiles and their limits.
 
 ## Contributing
 

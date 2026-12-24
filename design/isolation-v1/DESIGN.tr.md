@@ -1,5 +1,7 @@
 # Üçüncü taraf kod izolasyonu
 
+> **Status (engine 5.3.0).** This is the original proposal, kept as written. Part of it shipped in 5.0; see [README.md](README.md) for what shipped and what did not, and [ACCEPTANCE.md](ACCEPTANCE.md) for each acceptance case. Statements below about the "current" engine describe the 5.0.0 candidate `7d6dd5b`.
+
 **PWFabric 5.0 · Mimari karar taslağı 01 · Isolation 1.0**
 
 Bir paketi yüklemek, paketin koduna host yetkisi vermez. Her çalıştırılabilir birim, kullandığı framework ve giriş yolu ne olursa olsun, ilk çalıştırmadan önce aynı karardan geçer. İyi tanınan bir yayıncı, geçerli bir imza veya başarılı bir derleme bu kararı tek başına veremez.
@@ -287,4 +289,4 @@ Bu matris uygulanacak testleri tanımlar. **Şema kontrolünün geçmesi, güven
 
 Tek bir yetki aşımı, beklenmeyen kod çalışması, sır sızıntısı, host kontrolünün kaybı veya onaysız yan etki sürümü durdurur. Engelli vakalar onay sayılmaz. Electron, Capacitor, Teams ve SPFx için ayrı çalışma gerekir.
 
-> **Teslimat** — Ayrıntılı vaka listesi `ACCEPTANCE.tr.md`, önerilen veri sözleşmeleri `schemas/`, örnekler `examples/` ve tasarım doğrulayıcısı `check.py` içinde. Bu taslak bağımsız spec deposuna henüz alınmadı.
+> **Teslimat** — Ayrıntılı vaka listesi `ACCEPTANCE.md`, önerilen veri sözleşmeleri `schemas/`, örnekler `examples/` ve tasarım doğrulayıcısı `check.py` içinde. Bu taslak bağımsız spec deposuna henüz alınmadı.
