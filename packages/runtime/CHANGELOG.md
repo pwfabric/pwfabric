@@ -1,5 +1,9 @@
 # @pwfabric/runtime
 
+## Unreleased
+
+- **Security: when the person `identity` names changes on an open page, or nobody is signed in any more, the page starts anew for whoever is here.** The rows read as the person before stayed on screen: until the next poll for a source with `refreshInterval`, for good for one without, unless its request read `me` or needed a session. An answer still on its way for them was drawn too. Now their rows, those answers, the page's state and what was typed go in the same commit, and every source is asked again. The same person (a renewed session, a new name), a sign-in on a page nobody was signed in to, and a host that learns who is here (`pending`) keep the page as it is. Two people without an id are told apart by `sub` or `email`.
+
 ## 5.3.0
 
 - A surface drawn without an id writes its dark palette for surfaces without an id only (`[data-pw-surface=""]`). The bare `[data-pw-surface]` matched every surface in the document, with `!important`, so an app embedded in a host page and the host repainted each other in dark mode.

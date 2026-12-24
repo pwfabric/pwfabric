@@ -1095,6 +1095,42 @@ describe('signing in and out from the page', () => {
     await vi.waitFor(() => expect(draws.length).toBeGreaterThan(1))
   })
 
+  it('a person who leaves an app open to everyone takes what is drawn of them along, before the next page has come', async () => {
+    for (const leave of [
+      { type: 'auth:signOut' },
+      // Another person signs in from the page, over the one who is here.
+      { type: 'auth:signIn', method: 'password' },
+    ]) {
+      draws = []
+      sessionStorage.clear()
+      writeAppSession(sessionStorage, 'demo', { ...tokenAnswer.data, token: 'tok-1', principal: { id: 'u1', displayName: 'Bora' } })
+      vi.stubGlobal('fetch', vi.fn(async () => ({ ok: true, status: 200, json: async () => tokenAnswer })))
+      const read = source(open(false)).read
+      const next: { page?: Promise<void> } = {}
+      let arrive = (): void => undefined
+      const { inst } = await boot(open(false), {
+        source: {
+          read: async <T,>(path: string): Promise<T> => {
+            if (path.startsWith('surfaces/')) await next.page
+            return read<T>(path)
+          },
+        },
+      })
+      await vi.waitFor(() => expect(draws.length).toBe(1))
+      const gone = unmounts
+      next.page = new Promise((r) => (arrive = r))
+      target().querySelector('#pw-root')?.append('Bora: 3 orders')
+      ;(draws[0]?.options['identity'] as Identity).onAction(leave, { values: { email: 'a@example.com', password: 'right' } })
+      await vi.waitFor(() => expect(target().textContent).toBe(''))
+      await vi.waitFor(() => expect(unmounts - gone).toBe(1))
+      expect(draws.length).toBe(1)
+      arrive()
+      await vi.waitFor(() => expect(draws.at(-1)?.kind).toBe('render'))
+      await vi.waitFor(() => expect(draws.length).toBeGreaterThan(1))
+      inst.unmount()
+    }
+  })
+
   it('a sign-in asked for with nothing to send opens the runner\'s dialog, which can be closed again', async () => {
     await boot(open(false), { page: { document } })
     await vi.waitFor(() => expect(draws.length).toBe(1))
