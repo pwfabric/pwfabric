@@ -437,7 +437,7 @@
         "dist/not-found.d.ts": "292d52c081216bf8c770db4afaf932d15d6c4b2de26268c456bcc67135454db0",
         "dist/own-records.d.ts": "6df3a365e5c32c7c550db28caf4cac21e6466d0a989576bb3cc27081679b05c9",
         "dist/page-arrival.d.ts": "357400f2e2c2e3cbee9ed0947d198d2242fdeb66278aee54d0f315cec26c4e12",
-        "dist/pkce.d.ts": "b1c38dd5070786923316057a23660d49e3c3827cef536e649fd0a4ed622c800a",
+        "dist/pkce.d.ts": "715358344980c93803d51a5d1babdda7fb3ae6739db7d03d5cc4af0dd89daf60",
         "dist/preview-bridge.d.ts": "e190369333e321151f79930e60d191cf506d45685c334ff30139ea86055346b2",
         "dist/preview-session.d.ts": "5e41388f6ebca91ab932319a3030aa8f097f5339ce19ccad948e7df1decf6632",
         "dist/renderer.d.ts": "40ccc9e1ff48a092e03fd80ec5e28b1505e9561bf4acd79507b0b873612091f2",

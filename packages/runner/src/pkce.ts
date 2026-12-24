@@ -128,15 +128,18 @@ export function clearDiscoveryCache(): void {
 
 const fetchDiscovery = (issuer: string): Promise<OAuthEndpoints> => askIssuer((signal) => readDiscovery(issuer, signal))
 
+/** What the issuer says of itself, in the members the runner reads. */
+async function issuerDocument(
+  address: string,
+  init: RequestInit
+): Promise<{ authorization_endpoint?: string; token_endpoint?: string; end_session_endpoint?: string }> {
+  const res = await fetch(address, init)
+  if (!res.ok) throw new Error(`[pwapp] issuer discovery ${res.status} at ${address}`)
+  return await res.json()
+}
+
 async function readDiscovery(issuer: string, signal: AbortSignal): Promise<OAuthEndpoints> {
-  const res = await fetch(discoveryUrlOf(issuer), { signal })
-  if (!res.ok) {
-    throw new Error(`[pwapp] issuer discovery ${res.status} at ${discoveryUrlOf(issuer)}`)
-  }
-  const doc = (await res.json()) as {
-    authorization_endpoint?: string
-    token_endpoint?: string
-  }
+  const doc = await issuerDocument(discoveryUrlOf(issuer), { signal })
   if (!doc.authorization_endpoint || !doc.token_endpoint) {
     throw new Error(`[pwapp] issuer ${issuer} published no authorize/token endpoint`)
   }
@@ -181,8 +184,8 @@ export const endsAtIssuer = (auth: Pick<PwappAuth, 'endSession'>): boolean => Bo
  * now would leave the person on the browser's error page.
  */
 export async function resolveEndSession(auth: PwappAuth): Promise<string> {
-  if (globalThis.navigator?.onLine === false) throw new Error('offline')
-  const page = globalThis.location?.href
+  if (navigator.onLine === false) throw new Error('offline')
+  const page = location.href
   const safe = (value: string): string => {
     const refusal = insecureTokenUrlReason(value, 'the address', page)
     if (refusal) throw new Error(refusal)
@@ -190,10 +193,7 @@ export async function resolveEndSession(auth: PwappAuth): Promise<string> {
   }
   if (typeof auth.endSession === 'string') return safe(auth.endSession)
   const document = safe(discoveryUrlOf(auth.issuer))
-  const found = await askIssuer(async (signal) => {
-    const res = await fetch(document, { signal, cache: 'no-store' })
-    return res.ok ? ((await res.json()) as { end_session_endpoint?: string } | null)?.end_session_endpoint : undefined
-  }, SIGN_OUT_ASKS_WITHIN_MS)
+  const { end_session_endpoint: found } = await askIssuer((signal) => issuerDocument(document, { signal, cache: 'no-store' }), SIGN_OUT_ASKS_WITHIN_MS)
   if (!found) throw new Error('no end_session_endpoint')
   return safe(found)
 }
@@ -213,8 +213,8 @@ export function buildEndSessionUrl(
 ): string {
   const url = new URL(endSessionUrl)
   for (const [name, value] of Object.entries(params)) {
-    // What the endpoint's own address says is kept.
-    if (value && !url.searchParams.has(name)) url.searchParams.set(name, value)
+    // An endpoint that names `ui_locales` itself is the author's choice, and kept.
+    if (value && !(name === 'ui_locales' && url.searchParams.has(name))) url.searchParams.set(name, value)
   }
   return url.toString()
 }
