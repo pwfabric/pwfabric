@@ -51,6 +51,8 @@ export interface AuthDeclaration {
     /** Stated endpoints win over discovery at `{issuer}/.well-known/openid-configuration`. */
     readonly authorizeUrl?: string
     readonly tokenUrl?: string
+    /** Signing out also ends the session at the issuer: `true` (its discovered `end_session_endpoint`) or that endpoint's address. */
+    readonly endSession?: true | string
     /** The token claim that holds the caller's stable id (default `sub`). */
     readonly subjectClaim?: string
     /** The token claim that holds the caller's e-mail (default `email`, believed only when `email_verified`). */
@@ -236,6 +238,7 @@ export function authDeclarationOf(raw: unknown): AuthDeclaration | undefined {
             ...(iss.refresh === false ? { refresh: false } : {}),
             ...(typeof iss.authorizeUrl === 'string' && iss.authorizeUrl ? { authorizeUrl: iss.authorizeUrl } : {}),
             ...(typeof iss.tokenUrl === 'string' && iss.tokenUrl ? { tokenUrl: iss.tokenUrl } : {}),
+            ...(iss.endSession === true || (typeof iss.endSession === 'string' && iss.endSession) ? { endSession: iss.endSession } : {}),
             ...(typeof iss.subjectClaim === 'string' && iss.subjectClaim ? { subjectClaim: iss.subjectClaim } : {}),
             ...(typeof iss.emailClaim === 'string' && iss.emailClaim ? { emailClaim: iss.emailClaim } : {}),
             ...(typeof iss.jwksUri === 'string' && iss.jwksUri ? { jwksUri: iss.jwksUri } : {}),
@@ -416,6 +419,8 @@ export function externalAuthEnvelope(
     scopes,
     ...(i.authorizeUrl && override.issuer === undefined ? { authorizeUrl: i.authorizeUrl } : {}),
     ...(i.tokenUrl && override.issuer === undefined ? { tokenUrl: i.tokenUrl } : {}),
+    // Asked of another issuer, it is that one's own endpoint.
+    ...(i.endSession ? { endSession: override.issuer === undefined ? i.endSession : true } : {}),
     ...(i.audience ? { audience: i.audience } : {}),
     ...(i.doorScope ? { doorScope: i.doorScope } : {}),
     ...(i.resource ? { resource: i.resource } : {}),

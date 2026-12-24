@@ -93,6 +93,14 @@ describe('content security policy', () => {
     ])
   })
 
+  it("signing out at the issuer opens nothing: the browser goes to that address, the page asks only the issuer's document", () => {
+    const issuer = { issuer: 'https://id.example.com', clientId: 'x', authorizeUrl: 'https://id.example.com/a', tokenUrl: 'https://id.example.com/t' }
+    const policy = (more: object): string => deriveCsp({ ...base, envelopeAuth: { provider: 'oauth2-pkce', ...issuer, ...more }, authDefinition: { topology: 'external', issuer: { ...issuer, ...more } } }).header
+    expect(policy({ endSession: true })).toBe(policy({}))
+    expect(policy({ endSession: 'https://out.example.com/logout' })).toBe(policy({}))
+    expect(policy({})).toContain("connect-src 'self' https://id.example.com;")
+  })
+
   it("a connection's origins open the directive each names, and only that one", () => {
     const csp = deriveCsp({
       ...base,

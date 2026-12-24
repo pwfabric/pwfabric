@@ -3,6 +3,7 @@
 ## 5.3.1
 
 - An app icon's `transform` is judged in linear time. The same values are kept as before.
+- `INSECURE_TOKEN_URL` checks `issuer.endSession` when it is not `true` or `false`: the address receives an ID token.
 
 ## 5.3.0
 

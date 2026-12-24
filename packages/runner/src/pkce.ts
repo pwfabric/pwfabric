@@ -44,6 +44,7 @@ export function authScopeKey(auth: Pick<PwappAuth, 'issuer' | 'clientId' | 'scop
 }
 
 export const pendingKeyFor = (scopeKey: string): string => `pwapp_pkce_pending:${scopeKey}`
+export const signOutKeyFor = (scopeKey: string): string => `pwapp_pkce_signout:${scopeKey}`
 export const refreshTokenKeyFor = (scopeKey: string): string => `pwapp_pkce_rt:${scopeKey}`
 
 // ============================================================
@@ -92,11 +93,13 @@ export interface OAuthEndpoints {
  * (auth.ts `DRAWN_WITHIN_MS`). Not for ever: the other tabs wait their turn.
  */
 const ISSUER_ANSWERS_WITHIN_MS = 30_000
+/** The same for the question where to sign out (ms). Short: the person reads the page meanwhile, and it must not be taken away late. */
+const SIGN_OUT_ASKS_WITHIN_MS = 5_000
 
 /** Runs a request to the issuer, its answer's body included, within that time; aborted, it rejects. (`AbortSignal.timeout` is missing in older Safari.) */
-export async function askIssuer<T>(run: (signal: AbortSignal) => Promise<T>): Promise<T> {
+export async function askIssuer<T>(run: (signal: AbortSignal) => Promise<T>, within = ISSUER_ANSWERS_WITHIN_MS): Promise<T> {
   const limit = new AbortController()
-  const timer = setTimeout(() => limit.abort(), ISSUER_ANSWERS_WITHIN_MS)
+  const timer = setTimeout(() => limit.abort(), within)
   try {
     return await run(limit.signal)
   } finally {
@@ -125,15 +128,18 @@ export function clearDiscoveryCache(): void {
 
 const fetchDiscovery = (issuer: string): Promise<OAuthEndpoints> => askIssuer((signal) => readDiscovery(issuer, signal))
 
+/** What the issuer says of itself, in the members the runner reads. */
+async function issuerDocument(
+  address: string,
+  init: RequestInit
+): Promise<{ authorization_endpoint?: string; token_endpoint?: string; end_session_endpoint?: string }> {
+  const res = await fetch(address, init)
+  if (!res.ok) throw new Error(`[pwapp] issuer discovery ${res.status} at ${address}`)
+  return await res.json()
+}
+
 async function readDiscovery(issuer: string, signal: AbortSignal): Promise<OAuthEndpoints> {
-  const res = await fetch(discoveryUrlOf(issuer), { signal })
-  if (!res.ok) {
-    throw new Error(`[pwapp] issuer discovery ${res.status} at ${discoveryUrlOf(issuer)}`)
-  }
-  const doc = (await res.json()) as {
-    authorization_endpoint?: string
-    token_endpoint?: string
-  }
+  const doc = await issuerDocument(discoveryUrlOf(issuer), { signal })
   if (!doc.authorization_endpoint || !doc.token_endpoint) {
     throw new Error(`[pwapp] issuer ${issuer} published no authorize/token endpoint`)
   }
@@ -159,6 +165,77 @@ export async function resolveEndpoints(auth: PwappAuth): Promise<OAuthEndpoints>
     if (refusal) throw new Error(`[pwapp] sign-in refused: ${refusal}`)
   }
   return endpoints
+}
+
+// ============================================================
+// SIGNING OUT AT THE ISSUER (OpenID Connect RP-Initiated Logout 1.0)
+// ============================================================
+
+/** Whether the app asks for its sign-out to end the issuer's session too. */
+export const endsAtIssuer = (auth: Pick<PwappAuth, 'endSession'>): boolean => Boolean(auth.endSession)
+
+/**
+ * Where the issuer ends a session: the address the app states, else the
+ * `end_session_endpoint` of the issuer's discovery document. Rejects when there
+ * is none, it is not one an ID token may be sent to, or the issuer does not answer.
+ *
+ * The document is asked for anew, not taken from {@link resolveEndpoints}: the
+ * browser is about to leave the app for the issuer, and one that does not answer
+ * now would leave the person on the browser's error page.
+ */
+export async function resolveEndSession(auth: PwappAuth): Promise<string> {
+  if (navigator.onLine === false) throw new Error('offline')
+  const page = location.href
+  const safe = (value: string): string => {
+    const refusal = insecureTokenUrlReason(value, 'the address', page)
+    if (refusal) throw new Error(refusal)
+    return absoluteUrl(value, page)
+  }
+  if (typeof auth.endSession === 'string') return safe(auth.endSession)
+  const document = safe(discoveryUrlOf(auth.issuer))
+  const { end_session_endpoint: found } = await askIssuer((signal) => issuerDocument(document, { signal, cache: 'no-store' }), SIGN_OUT_ASKS_WITHIN_MS)
+  if (!found) throw new Error('no end_session_endpoint')
+  return safe(found)
+}
+
+/** The address that ends the issuer's session and brings the person back. Query parameters the endpoint has of its own are kept. */
+export function buildEndSessionUrl(
+  endSessionUrl: string,
+  params: {
+    readonly client_id: string
+    /** Matched exactly by the issuer, so always the one address the app registers: its base, as for the sign-in. */
+    readonly post_logout_redirect_uri: string
+    readonly state: string | undefined
+    /** May be missing (it is in memory only); `client_id` then says alone whose registered addresses count. */
+    readonly id_token_hint: string | undefined
+    readonly ui_locales: string | undefined
+  }
+): string {
+  const url = new URL(endSessionUrl)
+  for (const [name, value] of Object.entries(params)) {
+    // An endpoint that names `ui_locales` itself is the author's choice, and kept.
+    if (value && !(name === 'ui_locales' && url.searchParams.has(name))) url.searchParams.set(name, value)
+  }
+  return url.toString()
+}
+
+/**
+ * A sign-out the issuer has not confirmed yet, in this tab's `sessionStorage`:
+ * the `state` it sends back, and the page the person was on. No token, nobody's
+ * name. While it is there, the next sign-in asks who it is ({@link buildAuthorizeUrl} `anew`).
+ */
+export interface PendingSignOut {
+  readonly state: string
+  readonly returnTo: string
+}
+
+export function readPendingSignOut(storage: KeyValueStorage, key: string): PendingSignOut | undefined {
+  try {
+    const pending = JSON.parse(storage.getItem(key) ?? 'null') as PendingSignOut | null
+    return pending?.state && pending.returnTo ? pending : undefined
+  } catch {
+    return undefined
+  }
 }
 
 /** `value` read against `base`; as written when it is no address, for the check to refuse. */
@@ -218,6 +295,8 @@ export function buildAuthorizeUrl(
     readonly uiLocales?: string
     /** A silent sign-in: the issuer answers at once, or says it cannot. Only for an address that {@link asksOfThePerson} nothing. */
     readonly silent?: boolean
+    /** The person signed out and the issuer may not know: it asks who signs in now, unless the app's address has its own say. */
+    readonly anew?: boolean
   }
 ): string {
   const url = new URL(params.authorizeUrl)
@@ -240,7 +319,7 @@ export function buildAuthorizeUrl(
   // The issuer's pages in the language the visitor reads. An authorize address
   // that names `ui_locales` itself is the author's choice, and kept.
   if (params.uiLocales && !url.searchParams.has('ui_locales')) url.searchParams.set('ui_locales', params.uiLocales)
-  if (params.silent && !asksOfThePerson(params.authorizeUrl)) url.searchParams.set('prompt', 'none')
+  if ((params.silent || params.anew) && !asksOfThePerson(params.authorizeUrl)) url.searchParams.set('prompt', params.silent ? 'none' : 'login')
   return url.toString()
 }
 

@@ -812,7 +812,7 @@ export function validatePack(pack: PackFolder): PackValidation {
   if (authDoc?.ok && isRecord(authDoc.value)) {
     const issuerDoc = authDoc.value['issuer']
     if (isRecord(issuerDoc)) {
-      for (const k of ['issuer', 'authorizeUrl', 'tokenUrl', 'jwksUri', 'apiBase']) checkTokenUrl(issuerDoc[k], `issuer.${k}`, AUTH_FILE)
+      for (const k of ['issuer', 'authorizeUrl', 'tokenUrl', 'jwksUri', 'apiBase', 'endSession']) checkTokenUrl(issuerDoc[k], `issuer.${k}`, AUTH_FILE)
       checkTokenUrl(issuerDoc['resource'], 'issuer.resource', AUTH_FILE, true)
     }
     const providerList = authDoc.value['providers']

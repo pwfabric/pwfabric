@@ -64,6 +64,7 @@ Newest first.
 Ships with engine 5.3.1.
 
 - A long label in the bottom bar ("Programme") stays on one line in Georgia bold too, which a serif theme draws until its web font arrives.
+- `input`: a text box written with only `stateKey` keeps the focus and every letter while the visitor types.
 
 ### 4.4.0
 

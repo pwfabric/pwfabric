@@ -4,6 +4,7 @@
 
 - **Security: a font stack is judged in linear time.** The check of a `font` rule in an edit policy (`checkEditValue`, `checkEditedFile`) and of a `fontFamily` block token (`blockTokenValueProblem`) could take exponential time on a value that does not match, so a file edited in a library could stop the page that reads it. The same values are accepted and refused as before.
 - `checkEditedFile` and `diffJson` compare a long list of items with ids in linear time.
+- Added: `ProjectIdentityIssuer.endSession`, `true` or an https address: signing out also ends the session at the issuer. An edit policy can never open it.
 
 ## 5.3.0
 

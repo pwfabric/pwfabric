@@ -35,6 +35,7 @@ export const ProjectIdentityIssuerSchema = z
     authorizeUrl: secureUrl('authorizeUrl').optional(),
     tokenUrl: secureUrl('tokenUrl').optional(),
     jwksUri: secureUrl('jwksUri').optional(),
+    endSession: z.union([z.boolean(), secureUrl('endSession')]).optional(),
   })
   .strict()
 

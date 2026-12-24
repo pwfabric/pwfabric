@@ -33,7 +33,7 @@ type ResolveContext = ExpressionContext & {
   readonly boundFrom?: BoundFrom
   /** Boolean props: one that reads an unanswered source is `false`, as a `visibleWhen` is. */
   readonly booleanProps?: BooleanProps
-  readonly stateSeeds?: ReadonlySet<string>
+  readonly stateSeeds?: StateSeeds
   /** Inside a `repeat`: the innermost row and its index (see rowScopeOf). */
   readonly row?: RowScope
   /**
@@ -134,17 +134,23 @@ export function booleanPropsOf(descriptors: Iterable<DynamicBlockDescriptor>): M
   return out
 }
 
+/** The block types a `stateKey` seeds, with the prop each is seeded through (stateSeedsOf). */
+export type StateSeeds = ReadonlyMap<string, 'value' | 'defaultValue'>
+
 /**
  * The block types a `stateKey` seeds: those whose manifest takes
- * `defaultValue` and `stateKey` (a select, a textarea, an input). A block
- * written with `value` or `defaultValue` is not seeded (stateSeedOf): it
- * follows what it was given.
+ * `defaultValue` and `stateKey` (a select, a textarea, an input), and the
+ * prop the seed goes to: `value` where the manifest takes it, because that is
+ * the prop that follows state. A new `defaultValue` means another record, and
+ * a text box draws its field anew for it: seeded there, each letter typed
+ * replaced the field and the focus was lost. A block written with `value` or
+ * `defaultValue` is not seeded (stateSeedOf): it follows what it was given.
  */
-export function stateSeedsOf(descriptors: Iterable<DynamicBlockDescriptor>): Set<string> {
-  const out = new Set<string>()
+export function stateSeedsOf(descriptors: Iterable<DynamicBlockDescriptor>): Map<string, 'value' | 'defaultValue'> {
+  const out = new Map<string, 'value' | 'defaultValue'>()
   for (const d of descriptors) {
     const names = new Set((d.definition.props ?? []).map((p) => p.name))
-    if (names.has('stateKey') && names.has('defaultValue')) out.add(d.blockType)
+    if (names.has('stateKey') && names.has('defaultValue')) out.set(d.blockType, names.has('value') ? 'value' : 'defaultValue')
   }
   return out
 }
@@ -410,7 +416,7 @@ export function resolveBlockExpressions(
   blocks: readonly Block[],
   data: Record<string, unknown>,
   helpers?: Record<string, (...args: unknown[]) => unknown>,
-  options: { readonly linkHref?: LinkHref; readonly literalProps?: LiteralProps; readonly boundFrom?: BoundFrom; readonly booleanProps?: BooleanProps; readonly stateSeeds?: ReadonlySet<string>; readonly locale?: string; readonly capabilityScope?: CapabilityScope } = {}
+  options: { readonly linkHref?: LinkHref; readonly literalProps?: LiteralProps; readonly boundFrom?: BoundFrom; readonly booleanProps?: BooleanProps; readonly stateSeeds?: StateSeeds; readonly locale?: string; readonly capabilityScope?: CapabilityScope } = {}
 ): Block[] {
   const context: ResolveContext = {
     ...createExpressionContext(data, helpers, options.locale, options.capabilityScope),
@@ -797,12 +803,13 @@ export function rowScopeOf(block: Block | undefined): RowScope | undefined {
 function resolveProps(block: Block, given: Record<string, unknown>, context: ResolveContext): Record<string, unknown> {
   const resolved = withUnansweredFalse(block, given, resolveAuthorProps(block, given, context), context)
   // A control with only `stateKey` shows what state already holds (a select's
-  // choice seeded from the address): its `defaultValue` is the key's value,
+  // choice seeded from the address): its `value` (`defaultValue` for a block
+  // that takes no `value`) is the key's value,
   // an own key of state only, when the author wrote neither value nor default.
   // Put on the RESULT, never resolved: state is the visitor's data, and a
   // `{{…}}` in it (an address `?q={{me.email}}`) is text, not an expression.
   const seeded = stateSeedOf(block, given, context)
-  return seeded !== undefined ? { ...resolved, defaultValue: seeded } : resolved
+  return seeded !== undefined ? { ...resolved, [context.stateSeeds!.get(block.type)!]: seeded } : resolved
 }
 
 /**

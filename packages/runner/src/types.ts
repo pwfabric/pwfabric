@@ -251,6 +251,13 @@ export interface PwappAuth {
   readonly authorizeUrl?: string
   readonly tokenUrl?: string
   /**
+   * Signing out also ends the session at the issuer (OpenID Connect
+   * RP-Initiated Logout): `true`, at the `end_session_endpoint` of its
+   * discovery document; an address, at that one. Absent or `false`: signing
+   * out ends the app's session only.
+   */
+  readonly endSession?: boolean | string
+  /**
    * THE APP'S OWN API AT ITS ISSUER — its Application ID URI.
    *
    * An external-topology app signs its visitor in at the owner's issuer and

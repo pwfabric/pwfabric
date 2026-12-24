@@ -45,6 +45,11 @@ import { jwtPartJson } from './helpers.js'
 import {
   askIssuer,
   asksOfThePerson,
+  buildEndSessionUrl,
+  endsAtIssuer,
+  readPendingSignOut,
+  resolveEndSession,
+  signOutKeyFor,
   authScopeKey,
   buildAuthorizeUrl,
   generateCodeChallenge,
@@ -209,6 +214,14 @@ export interface AuthBridge {
   init(): Promise<void>
   /** Start the PKCE flow — full-page redirect to the issuer's authorize URL. */
   loginWithPkce(): void
+  /**
+   * Signs out: here at once, and in every tab of the sign-in. In an app whose
+   * `auth.json` says `endSession` the page then leaves for the issuer, which
+   * ends its own session and sends the person back to the page they were on. An
+   * issuer that has no such endpoint or does not answer changes nothing about
+   * the sign-out here; the next sign-in in this tab then asks it for `prompt=login`.
+   * Not from inside a frame, nor where a host brokers the tokens: those pages stay.
+   */
   logout(): void
   /**
    * Fresh access token (host token seam first, then session, then refresh).
@@ -273,12 +286,21 @@ export function authDeclarationNote(auth: PwappAuth): string | null {
 export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): AuthBridge {
   const scopeKey = authScopeKey(auth)
   const pendingKey = pendingKeyFor(scopeKey)
+  const signOutKey = signOutKeyFor(scopeKey)
   const rtKey = refreshTokenKeyFor(scopeKey)
   const say = options?.messages ?? NO_MESSAGES
 
   let session: AuthSession | undefined
   let lastError: string | undefined
   const listeners = new Set<() => void>()
+  /**
+   * The session's last ID token, for the issuer to know whose session a
+   * sign-out ends. IN MEMORY ONLY, like every token but the refresh token, and
+   * gone with the session. A renewal need not bring one, so it is kept beside it.
+   */
+  let idToken: string | undefined
+  /** The sign-out this page is about to take to the issuer; undefined when there is none, or it was overtaken. */
+  let takingOut: object | undefined
 
   /** The sign-in this page is in: its session's, or while it boots the one its stored token belongs to. */
   let record: SignInRecord | undefined
@@ -289,6 +311,7 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
 
   const setSession = (next: AuthSession | undefined): void => {
     session = next
+    idToken = next ? (next.token?.idToken ?? idToken) : undefined
     if (next) lastError = undefined // a live session supersedes any past failure
     notify()
   }
@@ -443,6 +466,8 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
       return
     }
     if (silent) record = { ...of, turn: Math.max(of.turn, tabs.turnOf(of.id)) + 1 }
+    // The issuer has let somebody in since the last sign-out: that one is done with.
+    sessionStorage.removeItem(signOutKey)
     persistRefreshToken(next)
     if (silent && next.token?.refreshToken) tabs.renewed(record as SignInRecord, next.token.refreshToken)
     setSession(next)
@@ -742,7 +767,7 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
   /** Leaves for the issuer with `prompt=none`, in place of the sign-in `of`; returns when that is not done (see {@link AuthBridge.init}). */
   async function silently(of: SignInRecord): Promise<void> {
     if (drawn || !of.who || !auth.scopes?.includes('openid') || !tabs.stayed(of)) return
-    if (isLoopbackHost(location.hostname) || (typeof window !== 'undefined' && window.top !== window.self)) return
+    if (isLoopbackHost(location.hostname) || isFramed()) return
     let authorizeUrl: string
     try {
       authorizeUrl = (await resolveEndpoints(auth)).authorizeUrl
@@ -779,7 +804,7 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
   }
 
   /** Writes the pending record of a sign-in and returns the address that starts it. */
-  async function authorizeRequest(authorizeUrl: string, silent?: PkcePending['silent'], uiLocales?: string): Promise<string> {
+  async function authorizeRequest(authorizeUrl: string, silent?: PkcePending['silent'], uiLocales?: string, anew = false): Promise<string> {
     const verifier = generateCodeVerifier()
     const state = generateCodeVerifier().slice(0, 32)
     const nonce = generateCodeVerifier().slice(0, 32)
@@ -789,10 +814,46 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
     // where every page has its own pathname. `returnTo` brings the user
     // back to the page they pressed "Sign in" on. Without options the
     // shell's own location is the target (hash-router-era behavior).
-    const redirectUri = options?.redirectUri ?? location.origin + location.pathname
-    const returnTo = location.pathname + location.search + location.hash
-    savePendingPkce(sessionStorage, pendingKey, { state, verifier, redirectUri, returnTo, nonce, ...(silent ? { silent } : {}) })
-    return buildAuthorizeUrl(auth, { challenge, state, redirectUri, authorizeUrl, nonce, ...(uiLocales ? { uiLocales } : {}), ...(silent ? { silent: true } : {}) })
+    const redirectUri = appBase()
+    savePendingPkce(sessionStorage, pendingKey, { state, verifier, redirectUri, returnTo: here(), nonce, ...(silent ? { silent } : {}) })
+    return buildAuthorizeUrl(auth, { challenge, state, redirectUri, authorizeUrl, nonce, ...(uiLocales ? { uiLocales } : {}), ...(silent ? { silent: true } : {}), anew })
+  }
+
+  /** The page the person is on, to bring them back to it. */
+  const here = (): string => location.pathname + location.search + location.hash
+
+  /** Whether this page is inside another one: an issuer does not let itself be shown there. */
+  const isFramed = (): boolean => window.top !== window.self
+
+  /** The sign-out the issuer has not confirmed yet, in an app that takes it there. */
+  const unconfirmed = () => (endsAtIssuer(auth) ? readPendingSignOut(sessionStorage, signOutKey) : undefined)
+
+  /** The app's one registered address at the issuer, for coming back from a sign-in and from a sign-out. */
+  const appBase = (): string => options?.redirectUri ?? location.origin + location.pathname
+
+  /**
+   * Leaves for the issuer to end its session too. The person is signed out here
+   * already. The note is written first and stays until the issuer sends them
+   * back with its `state`: whatever goes wrong, the next sign-in asks who it is.
+   */
+  async function endAtIssuer(hint: string | undefined): Promise<void> {
+    const mine = {}
+    takingOut = mine
+    let state: string | undefined = generateCodeVerifier().slice(0, 32)
+    try {
+      sessionStorage.setItem(signOutKey, JSON.stringify({ state, returnTo: here() }))
+    } catch {
+      state = undefined // nothing to know it by when it comes back: the person lands on the app's base
+    }
+    if (isFramed()) return
+    try {
+      const endSessionUrl = await resolveEndSession(auth)
+      // A sign-in began meanwhile, or the page was left: nothing takes the person away from that.
+      if (takingOut !== mine) return
+      location.assign(buildEndSessionUrl(endSessionUrl, { client_id: auth.clientId, post_logout_redirect_uri: appBase(), state, id_token_hint: hint, ui_locales: options?.locale?.() }))
+    } catch (err) {
+      console.error('[pwapp] signed out, but not at the issuer:', err)
+    }
   }
 
   /**
@@ -819,6 +880,7 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
   })
   // The next page finds the note, whatever the app did to the storage.
   globalThis.addEventListener?.('pagehide', () => {
+    takingOut = undefined
     if (session) tabs.keep()
   })
 
@@ -829,6 +891,12 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
     const params = new URLSearchParams(location.search)
     const code = params.get('code')
     const state = params.get('state')
+    // Back from signing out at the issuer. Only the `state` this tab sent is one, and the page comes from the tab's note, never from the address.
+    const signedOut = unconfirmed()
+    if (!code && state && signedOut?.state === state) {
+      sessionStorage.removeItem(signOutKey)
+      comeBackTo(signedOut.returnTo)
+    }
     // A silent sign-in that came back with anything but a code: signed out, with nothing to say about it.
     if (!code && state && pendingIsSilent(sessionStorage, pendingKey, state)) {
       const pending = takePendingPkce(sessionStorage, pendingKey, state)
@@ -895,6 +963,9 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
     loginWithPkce(): void {
       setError(undefined) // a fresh attempt clears the previous failure
       const uiLocales = options?.locale?.()
+      takingOut = undefined
+      // Signed out, and the issuer has not said that it knows: it might let the last person in again.
+      const anew = !!unconfirmed()
       void (async () => {
         // The issuer is asked BEFORE the pending record is written: a failed
         // lookup must not leave a verifier in storage that no redirect will
@@ -907,14 +978,18 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
           setError(say('bridge.issuerUnreachable'))
           return
         }
-        location.assign(await authorizeRequest(authorizeUrl, undefined, uiLocales))
+        location.assign(await authorizeRequest(authorizeUrl, undefined, uiLocales, anew))
       })()
     },
 
     logout(): void {
+      // Once per sign-out: with nobody signed in there is nothing to take to the issuer.
+      const atIssuer = endsAtIssuer(auth) && !hostBrokersTokens() && !!(session || heldToken())
+      const hint = idToken
       // Before anything is dropped: the other tabs of this sign-in end theirs, and none signs in again by itself.
       tabs.signedOut(record ?? tabs.stored())
       endSession()
+      if (atIssuer) void endAtIssuer(hint)
     },
     async getDoorToken(): Promise<string | undefined> {
       const scope = doorScopeOf(auth)

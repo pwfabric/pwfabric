@@ -79,6 +79,7 @@ Newest first.
 ### 0.1.4
 
 - A long label in the bottom bar stays on one line in Georgia bold too, as foundation's 4.4.1.
+- `input`: a text box written with only `stateKey` keeps every letter while the visitor types, as foundation's 4.4.1.
 
 ### 0.1.3
 
