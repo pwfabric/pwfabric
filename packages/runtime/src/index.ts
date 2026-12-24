@@ -260,3 +260,4 @@ export {
 
 // Capability modules (5.0): the helpers and actions a pack offers an app.
 export { registerCapability, loadCapabilities, capabilityHelper, capabilityAction, hasCapability, clearCapabilities } from './capability-modules.js'
+export type { CapabilityScope } from './capability-modules.js'

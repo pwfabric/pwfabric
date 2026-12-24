@@ -117,6 +117,29 @@ const settle = async (): Promise<void> => {
   await new Promise((r) => setTimeout(r, 30))
 }
 
+describe("the app's capability modules", () => {
+  const list = [{ namespace: 'tag', moduleUrl: 'https://app.example/tag.mjs', integrity: 'x' }] as never
+  const scope = { helper: () => undefined, action: () => undefined, has: () => true }
+
+  it('every page is drawn with the scope the renderer loaded for this app', async () => {
+    ;(win.PWFabric as PWFabricGlobal).loadCapabilities = async () => scope
+    const { address } = await boot(baseFiles(), { capabilities: async () => list })
+    await vi.waitFor(() => expect(draws.length).toBe(1))
+    address.write('/news', 'push')
+    await vi.waitFor(() => expect(draws.length).toBe(2))
+    expect(draws.map((d) => d.options['capabilityScope'])).toEqual([scope, scope])
+  })
+
+  it('a renderer that answers no scope, and an app without modules, draw without one', async () => {
+    ;(win.PWFabric as PWFabricGlobal).loadCapabilities = async () => undefined
+    await boot(baseFiles(), { capabilities: async () => list })
+    await vi.waitFor(() => expect(draws.length).toBe(1))
+    await boot(baseFiles())
+    await vi.waitFor(() => expect(draws.length).toBe(2))
+    expect(draws.some((d) => 'capabilityScope' in d.options)).toBe(false)
+  })
+})
+
 describe('pages and navigation', () => {
   it('draws the entry page, and the next page into the same mount when both are in the layout', async () => {
     const files = baseFiles()

@@ -45,6 +45,7 @@ const given = {
   consent: {},
   colorScheme: {},
   pageKey: 'home',
+  capabilityScope: {},
   messages: {},
   address: {},
   session: {},

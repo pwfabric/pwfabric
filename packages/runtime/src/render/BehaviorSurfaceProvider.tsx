@@ -27,7 +27,7 @@ import { SurfaceIdContext } from './surface-id-context.js'
 import { createSurfaceEventBus } from './surface-event-bus.js'
 import { useEntityFacade } from './entity-facade-context.js'
 import { useOptionalDataService } from '../data/DataCapabilityProvider.js'
-import { useSurfaceData, useSurfaceLinkHref } from './surface-data-context.js'
+import { useSurfaceCapabilityScope, useSurfaceData, useSurfaceLinkHref } from './surface-data-context.js'
 import { attachFormEntityBridge } from '../forms/form-entity-bridge.js'
 import type { FormWriter } from '../forms/form-entity-bridge.js'
 import { resolveFormWriteTarget } from '../forms/form-write-target.js'
@@ -184,10 +184,11 @@ export function BehaviorSurfaceProvider({
    * block's (resolve-expressions).
    */
   const linkHref = useSurfaceLinkHref()
+  const capabilityScope = useSurfaceCapabilityScope()
   const resolveRedirect = React.useCallback(
     (template: string, result: Record<string, unknown>): string | undefined =>
-      resolveLinkTemplate(template, { ...(surfaceDataRef.current ?? {}), result }, linkHref ?? undefined),
-    [linkHref]
+      resolveLinkTemplate(template, { ...(surfaceDataRef.current ?? {}), result }, linkHref ?? undefined, capabilityScope ?? undefined),
+    [linkHref, capabilityScope]
   )
   /**
    * A binding's `onSuccess` action, resolved the same way at the same moment:
@@ -203,9 +204,9 @@ export function BehaviorSurfaceProvider({
       // "once its statusKeys are set").
       const data = surfaceDataRef.current ?? {}
       const state = written ? { ...((data['state'] as Record<string, unknown> | undefined) ?? {}), ...written } : undefined
-      return resolveValueIn(action, { ...data, ...(state ? { state } : {}), ...(result ? { result } : {}) }, linkHref ? { linkHref } : {}) as A
+      return resolveValueIn(action, { ...data, ...(state ? { state } : {}), ...(result ? { result } : {}) }, { ...(linkHref ? { linkHref } : {}), ...(capabilityScope ? { capabilityScope } : {}) }) as A
     },
-    [linkHref]
+    [linkHref, capabilityScope]
   )
 
   // Read at submit time through a ref, like the bound data, so a re-render

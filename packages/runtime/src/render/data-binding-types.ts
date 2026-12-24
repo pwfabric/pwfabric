@@ -8,6 +8,7 @@
  * @module @pwfabric/runtime/render/data-binding-types
  */
 
+import type { CapabilityScope } from '../capability-modules.js'
 import type { SurfaceDataCache } from './data-cache.js'
 import type { LinkHref } from './links.js'
 import type { Block } from '@pwfabric/core'
@@ -468,6 +469,13 @@ export interface DataBoundSurfaceRendererProps extends Omit<SurfaceRendererProps
    * written back. Pairs naturally with `loadingStrategy: 'immediate'`.
    */
   readonly dataCache?: SurfaceDataCache
+  /**
+   * The capabilities this surface's app loaded (`loadCapabilities`): what its
+   * expressions (`<namespace>.<helper>(…)`) and `capability` actions read.
+   * Absent: the page's registry, where another app's module of the same
+   * namespace may stand.
+   */
+  readonly capabilityScope?: CapabilityScope
   /**
    * Ask for nothing yet: every fetched source stays as its first frame draws
    * it, until a later render of the same mount without this member. For a host

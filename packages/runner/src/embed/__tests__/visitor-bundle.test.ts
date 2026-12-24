@@ -207,6 +207,8 @@ describe('embed.js, the visitor bundle', () => {
     // event's own writes, expression pages on the data-bound path.
     // 5.3.0, last batch: 183,475 bytes — the first frame's clock, Back's
     // scroll, page-keyed blocks, template links, value-equal refreshes.
-    expect(gzipSync(code, { level: 9 }).length).toBeLessThan(185_000)
+    // After 5.3.0: 185,274 bytes — each app's own capabilities, read wherever
+    // its page resolves an expression, and engines told apart by content.
+    expect(gzipSync(code, { level: 9 }).length).toBeLessThan(186_000)
   })
 })

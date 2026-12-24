@@ -16,7 +16,7 @@ import { hasOwnData, ownName, ownProperty } from './own-property.js'
 import { applyEntityQuery, matchesEntityFilter, matchesSearch, searchWordsOf } from '../entity/apply-query.js'
 import type { EntityFilter } from '../entity/types.js'
 import { CALENDAR_HELPERS, namedDateHelpers } from './date-helpers.js'
-import { capabilityHelper, hasCapability } from '../capability-modules.js'
+import { PAGE_CAPABILITIES, type CapabilityScope } from '../capability-modules.js'
 
 // ============================================================
 // EXPRESSION CONTEXT
@@ -731,6 +731,8 @@ export interface NameResolver {
    * arguments writes in. Absent: the visitor's.
    */
   readonly locale?: string
+  /** The capabilities `<namespace>.<helper>(…)` names: the app's own. Absent: the page's registry. */
+  readonly capabilities?: CapabilityScope
 }
 
 /**
@@ -807,9 +809,10 @@ function evalNode(node: Node, scope: NameResolver): unknown {
       if (node.obj.k === 'name') {
         const own = scope.lookup(node.obj.name)
         if (own === undefined) {
-          const fn = capabilityHelper(node.obj.name, node.name)
+          const capabilities = scope.capabilities ?? PAGE_CAPABILITIES
+          const fn = capabilities.helper(node.obj.name, node.name)
           if (fn) return fn(...node.args.map((a) => evalNode(a, scope)))
-          if (hasCapability(node.obj.name)) throw new Error(`Unknown helper: ${node.obj.name}.${node.name}`)
+          if (capabilities.has(node.obj.name)) throw new Error(`Unknown helper: ${node.obj.name}.${node.name}`)
         }
         return callMethod(own, node.name, node.args.map((a) => evalNode(a, scope)), scope.locale)
       }
@@ -1134,7 +1137,7 @@ function readPath(value: unknown, path: string): unknown {
 function mapList(
   list: unknown,
   f: unknown,
-  page?: Pick<NameResolver, 'helper' | 'locale'>,
+  page?: Pick<NameResolver, 'helper' | 'locale' | 'capabilities'>,
   written = true,
   vars?: unknown
 ): unknown[] {
@@ -1162,6 +1165,7 @@ function mapList(
         page?.helper ??
         ((name) => (Object.prototype.hasOwnProperty.call(DEFAULT_BINDING_HELPERS, name) ? DEFAULT_BINDING_HELPERS[name] : undefined)),
       ...(page?.locale ? { locale: page.locale } : {}),
+      ...(page?.capabilities ? { capabilities: page.capabilities } : {}),
     })
   )
 }

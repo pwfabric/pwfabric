@@ -12,7 +12,7 @@
  * vendor, which is fetched, verified and evaluated once for all of them.
  *
  * Error isolation: a failed load never throws out of `tryLoad` — the
- * failure reason is recorded per atom id (`getFailure`) so the registry can
+ * failure reason is recorded per engine (`getFailure`) so the registry can
  * mark its entry failed and consumers degrade honestly. `load` (the raw
  * form) rejects for callers that want the exception.
  *
@@ -41,8 +41,17 @@ export type ConnectorModuleEvaluator = (
 ) => Promise<ConnectorEngineModule>
 
 interface CachedEngineModule {
+  readonly id: string
   readonly factory: ConnectorEngineFactory
   readonly loadedAt: number
+}
+
+/**
+ * Which engine a descriptor names: its id, the bytes that hold it and the
+ * export it is there. An id alone is a name inside one app.
+ */
+function engineKeyOf(d: ConnectorEngineDescriptor): string {
+  return [d.id, d.integrity.trim() || d.bundleUrl, d.export ?? ''].join('\u0000')
 }
 
 const LOAD_TIMEOUT_MS = 10_000
@@ -71,9 +80,11 @@ async function blobImportEvaluator(
 /**
  * Loader for connector-engine ESM bundles.
  *
- * - Caches loaded factories by atom id
- * - Deduplicates concurrent requests for the same atom
- * - Records the last failure reason per atom id (does NOT poison the cache
+ * - Caches loaded factories by atom id AND content (`engineKeyOf`): two apps
+ *   in one page may each have an engine of the same id with other code, and
+ *   an engine is handed its own app's access token
+ * - Deduplicates concurrent requests for the same engine
+ * - Records the last failure reason per engine (does NOT poison the cache
  *   — a later retry is allowed and clears the failure on success)
  */
 export class ConnectorModuleLoaderImpl {
@@ -81,7 +92,7 @@ export class ConnectorModuleLoaderImpl {
   private readonly pending = new Map<string, Promise<ConnectorEngineFactory>>()
   /** Evaluated modules by address and hash: the facets of one vendor module share it. */
   private readonly modules = new Map<string, Promise<ConnectorEngineModule>>()
-  private readonly failures = new Map<string, string>()
+  private readonly failures = new Map<string, { readonly id: string; readonly reason: string }>()
   private readonly evaluate: ConnectorModuleEvaluator
 
   constructor(options?: { readonly evaluate?: ConnectorModuleEvaluator }) {
@@ -94,31 +105,35 @@ export class ConnectorModuleLoaderImpl {
    * the reason — see `tryLoad` for the non-throwing form.
    */
   async load(descriptor: ConnectorEngineDescriptor): Promise<ConnectorEngineFactory> {
-    const cached = this.cache.get(descriptor.id)
+    const key = engineKeyOf(descriptor)
+    const cached = this.cache.get(key)
     if (cached) return cached.factory
 
-    const inflight = this.pending.get(descriptor.id)
+    // By address too: the same bytes asked of two addresses are two requests,
+    // and one that fails is not the other's.
+    const request = `${key}\u0000${descriptor.bundleUrl}`
+    const inflight = this.pending.get(request)
     if (inflight) return inflight
 
     const promise = this.doLoad(descriptor)
-    this.pending.set(descriptor.id, promise)
+    this.pending.set(request, promise)
 
     try {
       const factory = await promise
-      this.cache.set(descriptor.id, { factory, loadedAt: Date.now() })
-      this.failures.delete(descriptor.id)
+      this.cache.set(key, { id: descriptor.id, factory, loadedAt: Date.now() })
+      this.failures.delete(key)
       return factory
     } catch (err) {
-      this.failures.set(descriptor.id, err instanceof Error ? err.message : String(err))
+      this.failures.set(key, { id: descriptor.id, reason: err instanceof Error ? err.message : String(err) })
       throw err
     } finally {
-      this.pending.delete(descriptor.id)
+      this.pending.delete(request)
     }
   }
 
   /**
    * Non-throwing load: `null` on failure, with the reason retrievable via
-   * `getFailure(descriptor.id)`.
+   * `getFailure(descriptor)`.
    */
   async tryLoad(descriptor: ConnectorEngineDescriptor): Promise<ConnectorEngineFactory | null> {
     try {
@@ -128,21 +143,29 @@ export class ConnectorModuleLoaderImpl {
     }
   }
 
-  /** Whether the factory for an atom id is already cached. */
-  isLoaded(atomId: string): boolean {
-    return this.cache.has(atomId)
+  /**
+   * Whether an engine's factory is already cached. Ask with the descriptor:
+   * an atom id alone answers for any app's engine of that id.
+   */
+  isLoaded(engine: string | ConnectorEngineDescriptor): boolean {
+    if (typeof engine !== 'string') return this.cache.has(engineKeyOf(engine))
+    return [...this.cache.values()].some((m) => m.id === engine)
   }
 
-  /** Last recorded failure reason for an atom id, or null. */
-  getFailure(atomId: string): string | null {
-    return this.failures.get(atomId) ?? null
+  /** Last recorded failure reason of an engine (of an atom id: the last one under it), or null. */
+  getFailure(engine: string | ConnectorEngineDescriptor): string | null {
+    if (typeof engine !== 'string') return this.failures.get(engineKeyOf(engine))?.reason ?? null
+    return [...this.failures.values()].reverse().find((f) => f.id === engine)?.reason ?? null
   }
 
-  /** Invalidate cache (and failure record) for one atom id or all. */
-  invalidate(atomId?: string): void {
-    if (atomId) {
-      this.cache.delete(atomId)
-      this.failures.delete(atomId)
+  /** Invalidate cache (and failure record) for one engine, every engine of an atom id, or all. */
+  invalidate(engine?: string | ConnectorEngineDescriptor): void {
+    if (typeof engine === 'object') {
+      this.cache.delete(engineKeyOf(engine))
+      this.failures.delete(engineKeyOf(engine))
+    } else if (engine) {
+      for (const [key, m] of this.cache) if (m.id === engine) this.cache.delete(key)
+      for (const [key, f] of this.failures) if (f.id === engine) this.failures.delete(key)
     } else {
       this.cache.clear()
       this.failures.clear()

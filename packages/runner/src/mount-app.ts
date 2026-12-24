@@ -18,6 +18,7 @@
 // that seeds the runtime for the page (renderer.ts), so a value it needs is
 // imported once the renderer is in (see `engineConnections`).
 import type {
+  CapabilityScope,
   SurfaceAddress,
   EntityConnector,
   ConnectorConnectionBinding,
@@ -136,10 +137,12 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
 
   // Capability modules (5.0) load beside the envelope; the first page waits for both.
   // Through the renderer bundle (its PWFabric global), as blocks are: runner.js imports no runtime.
+  // They stay this app's own: another app in the page may have the same namespace with other code.
+  let capabilityScope: CapabilityScope | undefined
   const capabilitiesLoaded = (opts.capabilities ? opts.capabilities() : Promise.resolve(null)).then(async (list) => {
     if (!list || list.length === 0) return
     const fabric = await loadRenderer(rendererUrl)
-    await fabric.loadCapabilities?.(list)
+    capabilityScope = (await fabric.loadCapabilities?.(list)) ?? undefined
   })
   const { project, navigation, appearance, auth, connections, blockManifest, engineManifest, editPolicy } = await loadEnvelopeFrom(
     <T,>(file: string) => src.read<T>(file),
@@ -1435,6 +1438,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
       // the engine-bridge panels. embed's fat render threads it to
       // DataBoundSurfaceRenderer, which exposes it via SurfaceConnectionsContext.
       ...(connectionsValue ? { connections: connectionsValue } : {}),
+      ...(capabilityScope ? { capabilityScope } : {}),
     }
     let rendered: unknown
     if (staticRoot) rendered = hydrateFirstFrame(staticRoot, receipt, key, surface, renderOptions)

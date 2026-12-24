@@ -20,6 +20,7 @@ import { rootsOutside, type DynamicBlockDescriptor } from '@pwfabric/contracts'
 import { BREAKPOINT_ORDER } from '@pwfabric/core'
 import { evaluate, interpolate, createExpressionContext } from '../surface/expression.js'
 import type { ExpressionContext } from '../surface/expression.js'
+import type { CapabilityScope } from '../capability-modules.js'
 import { isExpressionLink, isLinkMember, linkPageIsExpression, safeDataLink, safeTemplateLink, type LinkHref } from './links.js'
 
 /**
@@ -322,10 +323,12 @@ export function resolveValueIn(
     readonly locale?: string
     /** More helpers: the app's words, `t(id, vars?)` (messageHelpers). */
     readonly helpers?: Record<string, (...args: unknown[]) => unknown>
+    /** The app's own capabilities (capability-modules.ts). */
+    readonly capabilityScope?: CapabilityScope
   } = {}
 ): unknown {
   const context: ResolveContext = {
-    ...createExpressionContext(data, options.helpers, options.locale),
+    ...createExpressionContext(data, options.helpers, options.locale, options.capabilityScope),
     ...(options.linkHref ? { linkHref: options.linkHref } : {}),
   }
   return resolveValue(value, context)
@@ -346,10 +349,12 @@ export function resolveAfterWrite<T>(
     readonly linkHref?: LinkHref
     readonly locale?: string
     readonly helpers?: Record<string, (...args: unknown[]) => unknown>
+    /** The app's own capabilities (capability-modules.ts). */
+    readonly capabilityScope?: CapabilityScope
   } = {}
 ): T {
   const context: ResolveContext = {
-    ...createExpressionContext(data, options.helpers, options.locale),
+    ...createExpressionContext(data, options.helpers, options.locale, options.capabilityScope),
     ...(options.linkHref ? { linkHref: options.linkHref } : {}),
     resultPass: 'after',
   }
@@ -365,9 +370,10 @@ export function resolveAfterWrite<T>(
 export function resolveLinkTemplate(
   template: string,
   data: Record<string, unknown>,
-  linkHref?: LinkHref
+  linkHref?: LinkHref,
+  capabilityScope?: CapabilityScope
 ): string | undefined {
-  const resolved = resolveValueIn({ successRedirect: template }, data, linkHref ? { linkHref } : {}) as {
+  const resolved = resolveValueIn({ successRedirect: template }, data, { ...(linkHref ? { linkHref } : {}), ...(capabilityScope ? { capabilityScope } : {}) }) as {
     successRedirect?: unknown
   }
   const out = resolved.successRedirect
@@ -396,16 +402,18 @@ export function resolveLinkTemplate(
  *   (`bindable: false`; see literalPropsOf)
  * @param options.locale - The app's locale (BCP 47) dates and numbers are
  *   written in; absent, the visitor's
+ * @param options.capabilityScope - The app's own capabilities; absent, the
+ *   page's registry
  * @returns New block array with resolved prop values
  */
 export function resolveBlockExpressions(
   blocks: readonly Block[],
   data: Record<string, unknown>,
   helpers?: Record<string, (...args: unknown[]) => unknown>,
-  options: { readonly linkHref?: LinkHref; readonly literalProps?: LiteralProps; readonly boundFrom?: BoundFrom; readonly booleanProps?: BooleanProps; readonly stateSeeds?: ReadonlySet<string>; readonly locale?: string } = {}
+  options: { readonly linkHref?: LinkHref; readonly literalProps?: LiteralProps; readonly boundFrom?: BoundFrom; readonly booleanProps?: BooleanProps; readonly stateSeeds?: ReadonlySet<string>; readonly locale?: string; readonly capabilityScope?: CapabilityScope } = {}
 ): Block[] {
   const context: ResolveContext = {
-    ...createExpressionContext(data, helpers, options.locale),
+    ...createExpressionContext(data, helpers, options.locale, options.capabilityScope),
     ...(options.linkHref ? { linkHref: options.linkHref } : {}),
     ...(options.literalProps && options.literalProps.size > 0 ? { literalProps: options.literalProps } : {}),
     ...(options.boundFrom && options.boundFrom.size > 0 ? { boundFrom: options.boundFrom } : {}),

@@ -23,6 +23,7 @@
  * NOTHING (queryAsksForNothing), never "no constraint": signed out, "your
  * team" must not list every team.
  */
+import type { CapabilityScope } from '../capability-modules.js'
 import { createExpressionContext, evaluate, interpolate } from '../surface/expression.js'
 import { readsName } from './source-deps.js'
 
@@ -36,8 +37,15 @@ const READS_ME = /(?:^|[^\w.$])me\b/
  * asks for the items the list above it shows and not for every like there is.
  * `state` and `me` always win over a source of the same id.
  */
-export function resolveQueryState<T>(query: T, state: Readonly<Record<string, unknown>>, me?: unknown, scope?: Readonly<Record<string, unknown>>): T {
-  const ctx = createExpressionContext({ ...(scope ?? {}), state, me: me ?? null })
+export function resolveQueryState<T>(
+  query: T,
+  state: Readonly<Record<string, unknown>>,
+  me?: unknown,
+  scope?: Readonly<Record<string, unknown>>,
+  /** The capabilities of the app this page is of (capability-modules.ts). */
+  caps?: CapabilityScope
+): T {
+  const ctx = createExpressionContext({ ...(scope ?? {}), state, me: me ?? null }, undefined, undefined, caps)
   const walk = (v: unknown): unknown => {
     if (typeof v === 'string') {
       if (!v.includes('{{')) return v
@@ -102,12 +110,14 @@ export function queryAsksForNothing(
   state: Readonly<Record<string, unknown>>,
   notFoundWhenEmpty = false,
   me?: unknown,
-  scope?: Readonly<Record<string, unknown>>
+  scope?: Readonly<Record<string, unknown>>,
+  /** The capabilities of the app this page is of (capability-modules.ts). */
+  caps?: CapabilityScope
 ): boolean {
   if (!query || typeof query !== 'object') return false
   const filter = (query as { filter?: unknown }).filter
   if (!filter || typeof filter !== 'object') return false
-  const ctx = createExpressionContext({ ...(scope ?? {}), state, me: me ?? null })
+  const ctx = createExpressionContext({ ...(scope ?? {}), state, me: me ?? null }, undefined, undefined, caps)
   const sources = Object.keys(scope ?? {})
   const onSource = (expression: string): boolean => sources.some((id) => readsName(expression, id))
   const emptyKey = (n: Record<string, unknown>): boolean => {

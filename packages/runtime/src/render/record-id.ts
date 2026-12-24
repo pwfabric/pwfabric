@@ -18,6 +18,7 @@
  * @module @pwfabric/runtime/render/record-id
  */
 import type { SurfaceDataSourceDefinition } from './data-binding-types.js'
+import type { CapabilityScope } from '../capability-modules.js'
 import { resolveQueryState } from './query-state.js'
 import { recordIdText } from '../data/manager.js'
 
@@ -34,10 +35,12 @@ export function recordIdOf(
   source: Pick<SurfaceDataSourceDefinition, 'kind' | 'recordId'>,
   state: Readonly<Record<string, unknown>>,
   me?: unknown,
-  scope?: Readonly<Record<string, unknown>>
+  scope?: Readonly<Record<string, unknown>>,
+  /** The capabilities of the app this page is of (capability-modules.ts). */
+  caps?: CapabilityScope
 ): string | null | undefined {
   if (!readsOneRecord(source)) return undefined
-  const value: unknown = resolveQueryState(source.recordId, state, me, scope)
+  const value: unknown = resolveQueryState(source.recordId, state, me, scope, caps)
   // The same condition the request uses (data/manager.ts recordIdText).
   return recordIdText(value)
 }
