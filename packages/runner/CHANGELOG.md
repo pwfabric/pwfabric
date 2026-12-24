@@ -1,5 +1,9 @@
 # @pwfabric/runner
 
+## Unreleased
+
+- **Security: signing out through the app's own door, or signing in over somebody else, takes the page off the screen at once.** In an app that does not require sign-in, the rows of the person who left stayed until the next page's receipt had come, and for good when it could not be had. A session ended by the issuer or the host already did this.
+
 ## 5.3.0
 
 - An app opened inside a host page (`mountApp`, `createAppLibrary().open`) draws its page as a surface of its own id (`pwapp-<instance>`), so its dark palette stays on it. In dark mode the host's own header took the colours of the app it had opened. A page-owning app (`runApp`) is unchanged.
