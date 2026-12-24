@@ -135,7 +135,7 @@ describe('a polled source keeps rows only through a failure that may pass, and o
     const { box, text, view } = await start(signedIn('ada'))
     box.reply = { status: 503, body: {} }
     view.rerender(<DataBoundSurfaceRenderer surface={surface} components={components} interactionMode="live" identity={signedIn('bora')} />)
-    await waitFor(() => expect(text()).toContain('code=503'))
-    expect(text()).toMatch(/^n=0\|first=\|/)
+    // A poll of the first person can fail before the change of person, and then keeps their rows: wait for the second person's own answer.
+    await waitFor(() => expect(text()).toMatch(/^n=0\|first=\|.*code=503$/))
   })
 })

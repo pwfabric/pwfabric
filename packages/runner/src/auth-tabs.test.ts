@@ -109,6 +109,18 @@ afterEach(() => {
 })
 
 const settle = (ms = 20): Promise<void> => new Promise((resolve) => setTimeout(resolve, ms))
+/**
+ * Waits for `is` while `setTimeout` is faked. The bridge awaits WebCrypto digests, which finish on another thread
+ * in real time: so the wait is measured in real time, not in turns of the event loop, which an idle main thread
+ * runs through before a busy machine has computed one digest. The fake clock stands still: only what is due now
+ * runs, and the seconds a test counts are the ones it advances itself.
+ */
+const until = async (is: () => boolean): Promise<void> => {
+  for (const end = performance.now() + 3000; !is() && performance.now() < end; ) {
+    await vi.advanceTimersByTimeAsync(0)
+    await new Promise((resolve) => realSetTimeout(resolve, 1))
+  }
+}
 const token = (auth: PwappAuth): string | null => (g.sessionStorage as Storage).getItem(refreshTokenKeyFor(authScopeKey(auth)))
 /** Comes back from the issuer with `query` beside the state the last request sent. */
 const comeBack = async (auth: PwappAuth, from: URL, query: string): Promise<AuthBridge> => {
@@ -237,10 +249,7 @@ describe('a page left while its renewal is under way', () => {
     const bridge = createAuthBridge(auth)
     let done = false
     void bridge.init().then(() => (done = true))
-    for (let i = 0; i < 200 && went.length === 0; i++) {
-      await vi.advanceTimersByTimeAsync(1)
-      await new Promise((r) => setImmediate(r))
-    }
+    await until(() => went.length > 0)
     expect([went.length, done]).toEqual([1, false])
     await vi.advanceTimersByTimeAsync(10_000)
     expect([done, bridge.session]).toEqual([true, undefined])
@@ -686,12 +695,6 @@ describe('a page that must not stay blank', () => {
     })
     return { asked: () => asked, answer: () => waiting.splice(0).forEach((run) => run()) }
   }
-  const until = async (is: () => boolean): Promise<void> => {
-    for (let i = 0; i < 300 && !is(); i++) {
-      await vi.advanceTimersByTimeAsync(1)
-      await new Promise((r) => setImmediate(r))
-    }
-  }
 
   it('a slow issuer: the page is drawn after ten seconds, its answer is taken when it comes', async () => {
     const auth = app()
@@ -816,9 +819,13 @@ describe('a page that must not stay blank', () => {
     const a = createAuthBridge(auth)
     void a.init()
     await until(() => hung === 1)
-    await vi.advanceTimersByTimeAsync(31_000)
-    await until(() => false)
-    expect([hung, token(auth)]).toEqual([1, 't1'])
+    let free = false
+    void navigator.locks.request('any', async () => void (free = true)) // runs once the bridge lets go of its turn
+    await vi.advanceTimersByTimeAsync(29_000)
+    expect(free).toBe(false)
+    await vi.advanceTimersByTimeAsync(2000)
+    await until(() => free)
+    expect([free, hung, token(auth)]).toEqual([true, 1, 't1'])
     vi.useRealTimers()
     g.fetch = vi.fn(issuer)
     expect((await load(auth)).bridge.session).toBeDefined()

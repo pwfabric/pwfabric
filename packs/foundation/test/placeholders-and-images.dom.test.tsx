@@ -64,7 +64,7 @@ describe('placeholderKey — the platform marker, read locally', () => {
     const pct = `data:image/svg+xml,${encodeURIComponent('<svg xmlns="http://www.w3.org/2000/svg" width="100%" height="100%" viewBox="0 0 1200 800"><desc>pw-placeholder:p</desc></svg>')}`
     expect(readPlaceholder(pct)).toEqual({ key: 'p', width: 1200, height: 800 })
     const { container } = render(el(ImageBlock, 'pc', 'image', { src: pct }))
-    expect((container.querySelector('[data-pw-placeholder="p"]') as HTMLElement).style.aspectRatio).toBe('1200/800')
+    expect((container.querySelector('[data-pw-placeholder="p"]') as HTMLElement).style.aspectRatio).toBe('1200 / 800')
   })
   it('survives a malformed encoding without throwing', () => {
     expect(placeholderKey('data:image/svg+xml,%E0%A4%A')).toBeNull()
@@ -77,7 +77,7 @@ describe('P-image-live — an empty src keeps its slot in the live app', () => {
     const slot = container.querySelector('[data-image-placeholder]') as HTMLElement
     expect(slot).not.toBeNull()
     expect(slot.getAttribute('data-block-type')).toBe('image')
-    expect(slot.style.aspectRatio).toBe('16/9')
+    expect(slot.style.aspectRatio).toBe('16 / 9')
     expect(slot.style.backgroundColor).toBe('var(--pw-color-card)')
     expect(container.textContent).toBe('')
     expect(container.querySelector('img')).toBeNull()
@@ -113,7 +113,7 @@ describe('P-image-live — an empty src keeps its slot in the live app', () => {
     expect(container.querySelector('img')).toBeNull()
     const slot = container.querySelector('[data-image-placeholder]') as HTMLElement
     expect(slot).not.toBeNull()
-    expect(slot.style.aspectRatio).toBe('4/3')
+    expect(slot.style.aspectRatio).toBe('4 / 3')
     expect(container.textContent).toBe('')
   })
 
@@ -170,13 +170,13 @@ describe('P-image-mark — a platform placeholder src is a slot, not a picture',
   it('with no declared ratio or height, the slot takes the placeholder SVG ratio', () => {
     const { container } = render(el(ImageBlock, 'r', 'image', { src: urlEncoded('r') }))
     const slot = container.querySelector('[data-pw-placeholder]') as HTMLElement
-    expect(slot.style.aspectRatio).toBe('1200/800')
+    expect(slot.style.aspectRatio).toBe('1200 / 800')
     expect(slot.style.height).toBe('auto')
   })
 
   it('a declared aspectRatio or height wins over the SVG ratio', () => {
     const a = render(el(ImageBlock, 'r1', 'image', { src: urlEncoded('r1'), aspectRatio: '1/1' }))
-    expect((a.container.querySelector('[data-pw-placeholder]') as HTMLElement).style.aspectRatio).toBe('1/1')
+    expect((a.container.querySelector('[data-pw-placeholder]') as HTMLElement).style.aspectRatio).toBe('1 / 1')
     a.unmount()
     const h = render(el(ImageBlock, 'r2', 'image', { src: urlEncoded('r2'), height: 300 }))
     const slot = h.container.querySelector('[data-pw-placeholder]') as HTMLElement

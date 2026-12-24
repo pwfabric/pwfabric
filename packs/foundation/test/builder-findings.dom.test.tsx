@@ -89,7 +89,7 @@ describe('F9 band rhythm', () => {
       </div>,
     )
     const [, second] = Array.from(container.querySelectorAll('section'))
-    expect(getComputedStyle(second!).paddingBlockStart || getComputedStyle(second!).getPropertyValue('padding-block-start')).toBe('0')
+    expect(getComputedStyle(second!).paddingBlockStart || getComputedStyle(second!).getPropertyValue('padding-block-start')).toBe('0px')
   })
 })
 

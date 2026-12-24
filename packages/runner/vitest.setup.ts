@@ -1,30 +1,21 @@
 /**
- * jsdom test setup (the renderer's tests, `src/embed`; it does nothing for the runner's own tests).
+ * jsdom test setup: the renderer's tests (`src/embed`) get what is below; the runner's own tests only lose `matchMedia`.
  *
  * The real runtime renderer auto-detects the viewport via
- * `window.matchMedia` (see runtime/src/render/responsive.ts). jsdom does not
- * implement it, so we provide a minimal stub that reports a desktop viewport.
+ * `window.matchMedia` (see runtime/src/render/responsive.ts), which jsdom
+ * answers for a 1024 × 768 screen.
  */
 import { createRequire } from 'node:module'
 import { dirname, join } from 'node:path'
 import { act } from 'react'
 import { afterEach, expect, vi } from 'vitest'
 
-/** The renderer's tests (src/embed). The runner's tests assume no matchMedia, so they get none of this. */
+/** The renderer's tests (src/embed). The runner's own tests assume no matchMedia (one that needs it stubs it), so it is taken away there. */
 const forEmbed = /[\\/]src[\\/]embed[\\/]/.test(expect.getState().testPath ?? '')
 
-if (forEmbed && typeof window !== 'undefined' && typeof window.matchMedia !== 'function') {
-  window.matchMedia = (query: string): MediaQueryList =>
-    ({
-      matches: false,
-      media: query,
-      onchange: null,
-      addListener: () => {},
-      removeListener: () => {},
-      addEventListener: () => {},
-      removeEventListener: () => {},
-      dispatchEvent: () => false,
-    }) as unknown as MediaQueryList
+if (!forEmbed && typeof window !== 'undefined') {
+  Reflect.deleteProperty(window, 'matchMedia')
+  Reflect.deleteProperty(globalThis, 'matchMedia')
 }
 
 /**

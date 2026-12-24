@@ -227,7 +227,7 @@ describe('columns as a breakpoint map', () => {
   it('xs names the phone count, the widest value the full tracks, md the tablet step', () => {
     const { container } = render(el(GridBlock, 'g', 'grid', { columns: { xs: 2, md: 3, lg: 4 } }))
     const grid = container.querySelector<HTMLElement>('[data-block-type="grid"]')!
-    expect(grid.style.gridTemplateColumns).toBe('repeat(4, minmax(0, 1fr))')
+    expect(grid.style.gridTemplateColumns).toBe('repeat(4, minmax(0px, 1fr))')
     expect(css(container)).toMatch(/@media \(max-width: 640px\)\{[^}]*grid-template-columns:repeat\(2,minmax\(0,1fr\)\)/)
     expect(css(container)).toMatch(/@media \(min-width: 641px\) and \(max-width: 1024px\)\{[^}]*repeat\(3,minmax\(0,1fr\)\)/)
   })

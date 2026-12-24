@@ -45,7 +45,7 @@ describe('wrapping, hiding, quoting', () => {
   it('text carries overflow-wrap: anywhere and keeps pre-line', () => {
     const s = (text({ content: 'https://example.com/a-very-long-unbroken-address' }).querySelector('[id="t"]') as HTMLElement).style
     expect(s.overflowWrap).toBe('anywhere')
-    expect(s.minWidth).toBe('0')
+    expect(s.minWidth).toBe('0px')
     expect(s.whiteSpace).toBe('pre-line')
   })
   it('text srOnly is in the DOM but visually hidden', () => {

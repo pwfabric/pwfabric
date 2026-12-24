@@ -27,7 +27,7 @@ const here = dirname(fileURLToPath(import.meta.url))
  * and `.files` as a real FileList (built through jsdom's own FileList impl).
  */
 const req = createRequire(import.meta.url)
-const idl = req('jsdom/lib/jsdom/living/generated/utils.js')
+const idl = req('jsdom/lib/generated/idl/webidl2js-api.js')
 function realFileList(files: File[]): FileList {
   const probe = document.createElement('input')
   probe.type = 'file'

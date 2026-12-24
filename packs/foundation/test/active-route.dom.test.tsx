@@ -17,6 +17,7 @@ import { AppRailBlock } from '../atoms/blocks/layout/app-rail/component.js'
 import { BottomBarBlock } from '../atoms/blocks/layout/bottom-bar/component.js'
 import { NavbarBlock } from '../atoms/blocks/layout/navbar/component.js'
 import { applied } from '../../test-support/applied-props.js'
+import { phoneViewport } from '../../test-support/viewport.js'
 
 afterEach(() => cleanup())
 
@@ -63,6 +64,7 @@ describe('the shells mark the active item after the hash rewrite', () => {
     expect(rail.getByRole('link', { name: 'Reports' }).getAttribute('aria-current')).toBeNull()
   })
   it('app-rail as a bottom bar on xs', () => {
+    phoneViewport()
     // Both shapes are in the markup; a media query shows one.
     const { container } = mount(AppRailBlock, 'app-rail', { items: HASH_ITEMS, activeHref: '#/reports' })
     const bar = within(container.querySelector('[data-pw-shape="bottom-bar"]') as HTMLElement)
