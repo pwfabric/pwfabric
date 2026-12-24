@@ -217,7 +217,7 @@ describe('10 phone bar labels fit their slot, never a silent ellipsis (e1i "Öğ
   ]
   it('the size steps down with the longest word, floored at 10px; then it hyphenates', () => {
     const s = barLabelStyle('Öğretmenler')
-    expect(s.fontSize).toBe('max(10px, min(var(--pw-font-size-xs, 12px), calc(100cqi / 6.61)))')
+    expect(s.fontSize).toBe('max(10px, min(var(--pw-font-size-xs, 12px), calc(100cqi / 6.68)))')
     expect(s.whiteSpace).toBe('normal')
     expect(s.hyphens).toBe('auto')
     expect(s.textOverflow).toBeUndefined()

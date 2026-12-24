@@ -1116,7 +1116,9 @@ export function searchFold(s: string): string {
  *
  * The word's length is counted per letter, with room for a wide font: m and w
  * are half as wide again as the others, so "Programme" took two lines in wide
- * fonts at 0.6em a letter. 0.6em stays the least, for monospaced fonts.
+ * fonts at 0.6em a letter. 0.6em stays the least, for monospaced fonts. The
+ * room also holds Georgia bold (6.15em for "Programme"), which a serif theme
+ * draws until its web font arrives.
  *
  * `slotStyle` goes on the slot (the link or button), `labelStyle(label)` on
  * the label's own element.
@@ -1130,7 +1132,7 @@ function wordEm(word: string): number {
     (n, c) => n + (/[mw]/i.test(c) ? 1.5 : /[fijlrtI1.,'’]/.test(c) ? 0.65 : /\p{Lu}/u.test(c) ? 1.15 : 1),
     0
   )
-  return Math.max(letters.length * 0.6, units * 0.645)
+  return Math.max(letters.length * 0.6, units * 0.652)
 }
 
 export function barLabelStyle(label: string): React.CSSProperties {

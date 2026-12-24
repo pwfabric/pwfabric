@@ -63,6 +63,12 @@ describe('bottom bar: labels fit in wide fonts and are never cut', () => {
     // …and leaves a 12px label at 12px in a fifth of a 390px screen (74px).
     expect(74 / em('Programme')).toBeGreaterThan(12)
   })
+  it('leaves the same room for the fallback a serif theme shows before its web font', () => {
+    // Georgia at weight 600, in em.
+    expect(em('Programme')).toBeGreaterThanOrEqual(6.15)
+    expect(em('Community')).toBeGreaterThanOrEqual(6.06)
+    expect(em('Öğretmenler')).toBeGreaterThanOrEqual(6.6)
+  })
   it('never counts a letter under 0.6em, for monospaced fonts', () => {
     expect(em('illicit')).toBeCloseTo(7 * 0.6)
   })
