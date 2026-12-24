@@ -36,6 +36,8 @@ describe('ownApiBaseOf', () => {
     // A gateway on the app's own origin: the base is not in the address.
     expect(ownApiBaseOf({ startUrl: '/_auth/start', gatewaySessionUrl: '/_auth/session' })).toBeNull()
     expect(ownApiBaseOf({ loginUrl: 'https://api.example/signin' })).toBeNull()
+    // The issuer's own sign-out address is not a door of the app's API.
+    expect(ownApiBaseOf({ provider: 'oauth2-pkce', endSession: 'https://id.example.test/logout' } as PwappAuth)).toBeNull()
   })
 })
 

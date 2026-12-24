@@ -54,6 +54,34 @@ leaves the session alone. A host that signs the visitor in itself answers
 app's own). A `rest` source needs no `authProviderRef` when its address is under
 the app's `apiBase` or a connection's `resource` address.
 
+### Signing out at the issuer too
+
+Signing out ends the app's session, in every tab of it. The issuer keeps its
+own, so the next "Sign in" may open the last person's account without a
+question. An app that wants both ended says so in `auth.json`:
+
+```json
+{ "topology": "external",
+  "issuer": { "issuer": "https://id.example.test", "clientId": "app-1", "endSession": true } }
+```
+
+- `endSession: true` uses the `end_session_endpoint` of the issuer's discovery
+  document (OpenID Connect RP-Initiated Logout 1.0); an address
+  (`"https://id.example.test/logout"`) is used as stated.
+- **Register the app's base as a post-logout redirect address at the issuer**:
+  the same address as the redirect URI, the slash at its end included. An issuer
+  matches it exactly, and shows a page of its own for one it does not know.
+- The person is signed out of the app first, whatever the issuer does. The page
+  then leaves for the issuer, which sends them back to the page they were on.
+- The ID token goes along as `id_token_hint` while the page has one. It is kept
+  in memory only: after a reload whose renewal brings none, the issuer may ask
+  the person whether to sign out.
+- An issuer without the endpoint, or one that does not answer within five
+  seconds, leaves the person on the page. Until it has confirmed a sign-out, the
+  next sign-in in that tab asks for `prompt=login`, unless `authorizeUrl` has a
+  `prompt` or `max_age` of its own.
+- A page inside a frame, and one whose host brokers the tokens, stays where it is.
+
 ## Mounting an app into a page that is not its own
 
 `runApp` owns the page: the document, the browser address, the title. A host
