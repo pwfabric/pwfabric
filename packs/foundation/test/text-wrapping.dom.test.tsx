@@ -88,7 +88,7 @@ describe('-4 — a long single word breaks instead of overflowing', () => {
       const root = mount(el(HeadingBlock, 'h', 'heading', { text: 'Neighbourhoods', level }))
       const s = byId(root, 'h').style
       expect(s.overflowWrap).toBe('anywhere')
-      expect(s.minWidth).toBe('0')
+      expect(s.minWidth).toBe('0px')
       cleanup()
     }
   })
@@ -102,13 +102,13 @@ describe('-4 — a long single word breaks instead of overflowing', () => {
     const root = mount(el(HeadingBlock, 'h', 'heading', { text: 'Neighbourhoods', level: 1, accentBar: true }))
     const h1 = root.querySelector('h1') as HTMLElement
     expect(h1.style.overflowWrap).toBe('anywhere')
-    expect(h1.style.minWidth).toBe('0')
+    expect(h1.style.minWidth).toBe('0px')
   })
   it('text carries overflow-wrap: anywhere and keeps pre-line', () => {
     const root = mount(el(TextBlock, 't', 'text', { content: 'https://example.com/a-very-long-unbroken-address' }))
     const s = byId(root, 't').style
     expect(s.overflowWrap).toBe('anywhere')
-    expect(s.minWidth).toBe('0')
+    expect(s.minWidth).toBe('0px')
     expect(s.whiteSpace).toBe('pre-line')
   })
   it('prose wraps its article in overflow-wrap: anywhere (inherited by its headings)', () => {

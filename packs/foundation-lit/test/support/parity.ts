@@ -56,11 +56,12 @@ export function cssVariables(root: Element): string[] {
   const read = (text: string): void => {
     for (const m of text.matchAll(/var\((--pw-[\w-]+)/g)) found.add(m[1] as string)
   }
-  // Read through the CSSOM (`style.cssText`) for both: React writes styles
-  // property by property, Lit writes the attribute; jsdom parses both the same way.
+  // Both through the CSSOM (`style.cssText`) and as written: React writes styles
+  // property by property, Lit writes the attribute, and the CSSOM drops a
+  // `gap: var(…)` from its text when a longhand (`row-gap`) follows it.
   for (const el of [root, ...Array.from(root.querySelectorAll('*'))]) {
-    const s = (el as HTMLElement).style?.cssText
-    if (s) read(s)
+    read((el as HTMLElement).style?.cssText ?? '')
+    read(el.getAttribute('style') ?? '')
   }
   return [...found].sort()
 }

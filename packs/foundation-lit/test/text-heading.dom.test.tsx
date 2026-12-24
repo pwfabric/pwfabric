@@ -28,7 +28,7 @@ describe('a long single word breaks instead of overflowing', () => {
     for (const level of [1, 2, 3, 4, 5, 6]) {
       const s = byId(heading({ text: 'Neighbourhoods', level }).container).style
       expect(s.overflowWrap).toBe('anywhere')
-      expect(s.minWidth).toBe('0')
+      expect(s.minWidth).toBe('0px')
       cleanup()
     }
   })
@@ -40,7 +40,7 @@ describe('a long single word breaks instead of overflowing', () => {
   it('the accent-bar heading (a flex child) carries the same rule', () => {
     const h1 = heading({ text: 'Neighbourhoods', level: 1, accentBar: true }).container.querySelector('h1') as HTMLElement
     expect(h1.style.overflowWrap).toBe('anywhere')
-    expect(h1.style.minWidth).toBe('0')
+    expect(h1.style.minWidth).toBe('0px')
   })
 })
 
