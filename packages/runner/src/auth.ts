@@ -823,7 +823,10 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
   const here = (): string => location.pathname + location.search + location.hash
 
   /** Whether this page is inside another one: an issuer does not let itself be shown there. */
-  const isFramed = (): boolean => typeof window !== 'undefined' && window.top !== window.self
+  const isFramed = (): boolean => window.top !== window.self
+
+  /** The sign-out the issuer has not confirmed yet, in an app that takes it there. */
+  const unconfirmed = () => (endsAtIssuer(auth) ? readPendingSignOut(sessionStorage, signOutKey) : undefined)
 
   /** The app's one registered address at the issuer, for coming back from a sign-in and from a sign-out. */
   const appBase = (): string => options?.redirectUri ?? location.origin + location.pathname
@@ -889,7 +892,7 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
     const code = params.get('code')
     const state = params.get('state')
     // Back from signing out at the issuer. Only the `state` this tab sent is one, and the page comes from the tab's note, never from the address.
-    const signedOut = endsAtIssuer(auth) ? readPendingSignOut(sessionStorage, signOutKey) : undefined
+    const signedOut = unconfirmed()
     if (!code && state && signedOut?.state === state) {
       sessionStorage.removeItem(signOutKey)
       comeBackTo(signedOut.returnTo)
@@ -962,7 +965,7 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
       const uiLocales = options?.locale?.()
       takingOut = undefined
       // Signed out, and the issuer has not said that it knows: it might let the last person in again.
-      const anew = endsAtIssuer(auth) && !!readPendingSignOut(sessionStorage, signOutKey)
+      const anew = !!unconfirmed()
       void (async () => {
         // The issuer is asked BEFORE the pending record is written: a failed
         // lookup must not leave a verifier in storage that no redirect will
@@ -981,7 +984,7 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
 
     logout(): void {
       // Once per sign-out: with nobody signed in there is nothing to take to the issuer.
-      const atIssuer = endsAtIssuer(auth) && !hostBrokersTokens() && (session !== undefined || heldToken() !== undefined)
+      const atIssuer = endsAtIssuer(auth) && !hostBrokersTokens() && !!(session || heldToken())
       const hint = idToken
       // Before anything is dropped: the other tabs of this sign-in end theirs, and none signs in again by itself.
       tabs.signedOut(record ?? tabs.stored())
