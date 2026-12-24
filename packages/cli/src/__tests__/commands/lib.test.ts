@@ -14,7 +14,7 @@ import {
 import { cacheRelDir } from '../../commands/lib/project.js'
 import { catalogOf, starterAppearance, starterBlocks, starterTheme, titleOf } from '../../commands/lib/starter.js'
 import { boolFlag } from '../../commands/lib/flags.js'
-import { schemaErrors, SPEC_SCHEMAS_MISSING, tempDir } from './helpers.js'
+import { schemaErrors, tempDir } from './helpers.js'
 
 describe('identity helpers', () => {
   it('orders members and keeps unknown ones after the known', () => {
@@ -97,12 +97,9 @@ describe('starter', () => {
     expect(starterTheme({ blocks: [], themes: [] })).toBeUndefined()
     expect(starterAppearance(undefined)).toBeDefined()
   })
-  it.skipIf(SPEC_SCHEMAS_MISSING !== undefined)(
-    `writes an appearance without a theme that the spec schema accepts${SPEC_SCHEMAS_MISSING ? ` (skipped: ${SPEC_SCHEMAS_MISSING})` : ''}`,
-    () => {
-      expect(schemaErrors('definitions.appearance', starterAppearance(undefined))).toEqual([])
-    }
-  )
+  it('writes an appearance without a theme that the spec schema accepts', () => {
+    expect(schemaErrors('definitions.appearance', starterAppearance(undefined))).toEqual([])
+  })
   it('titles names', () => {
     expect(titleOf('my-shop_v2')).toBe('My Shop V2')
   })

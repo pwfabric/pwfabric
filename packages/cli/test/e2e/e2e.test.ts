@@ -15,16 +15,13 @@ import { findChrome } from './cdp.mjs'
 
 const DRIVER = fileURLToPath(new URL('./run-e2e.mjs', import.meta.url))
 const BIN = fileURLToPath(new URL('../../dist/bin.js', import.meta.url))
-const ROUNDTRIP = fileURLToPath(new URL('../../../../spec/roundtrip', import.meta.url))
 
 const chrome = (findChrome as () => string | null)()
 const reason = !chrome
   ? 'no Chrome found (set CHROME_PATH)'
   : !existsSync(BIN)
     ? 'the CLI is not built (run pnpm build)'
-    : !existsSync(ROUNDTRIP)
-      ? 'the spec is not beside the engine (spec/roundtrip is a separate repository upstream)'
-      : undefined
+    : undefined
 
 interface ScenarioResult {
   readonly name: string

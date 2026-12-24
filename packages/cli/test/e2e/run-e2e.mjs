@@ -49,7 +49,6 @@ const finish = (summary, code = 0) => {
 const chromePath = findChrome()
 if (!chromePath) finish({ skipped: 'no Chrome found (set CHROME_PATH to run the browser end-to-end tests)' })
 if (!existsSync(BIN)) finish({ skipped: `the CLI is not built (${BIN} is missing; run pnpm build)` })
-if (!existsSync(ROUNDTRIP)) finish({ skipped: `the spec is not beside the engine (${ROUNDTRIP} is missing; it is a separate repository upstream)` })
 
 // ── the CLI ──────────────────────────────────────────────────────────
 

@@ -4,7 +4,7 @@ import { readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { main } from '../../index.js'
 import { addConnection } from '../../commands/lib/connection.js'
-import { capture, FIXTURE_FOUNDATION, schemaErrors, SPEC_SCHEMAS_MISSING, tempDir } from './helpers.js'
+import { capture, FIXTURE_FOUNDATION, schemaErrors, tempDir } from './helpers.js'
 
 async function app(): Promise<string> {
   const cwd = await tempDir()
@@ -30,7 +30,7 @@ describe('pwf add connection', () => {
         },
       ],
     })
-    if (!SPEC_SCHEMAS_MISSING) expect(schemaErrors('definitions.connections', doc)).toEqual([])
+    expect(schemaErrors('definitions.connections', doc)).toEqual([])
     expect(run.text()).toContain('Added connection shop')
     expect(run.text()).toContain('no secret is written')
     // The build carries it as declared: nothing in it looks like a credential.

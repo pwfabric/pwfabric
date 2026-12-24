@@ -2,7 +2,7 @@ import { mkdtemp, rm } from 'node:fs/promises'
 import { tmpdir } from 'node:os'
 import { dirname, join } from 'node:path'
 import { fileURLToPath } from 'node:url'
-import { existsSync, readFileSync, readdirSync } from 'node:fs'
+import { readFileSync, readdirSync } from 'node:fs'
 import Ajv2020 from 'ajv/dist/2020.js'
 import addFormatsModule from 'ajv-formats'
 import { afterEach, vi } from 'vitest'
@@ -48,17 +48,8 @@ afterEach(async () => {
   while (temps.length) await rm(temps.pop() as string, { recursive: true, force: true })
 })
 
-/**
- * The spec's JSON Schemas. They are read from a `spec/` folder beside the
- * engine when one is present; without it the schema assertions skip with
- * {@link SPEC_SCHEMAS_MISSING} as the reason and everything else still runs.
- */
+/** The JSON Schemas of the specification, `spec/schemas/` in this repository. */
 const SCHEMAS = join(HERE, '..', '..', '..', '..', '..', 'spec', 'schemas')
-
-/** Why the schema assertions are skipped, or undefined when the spec is here. */
-export const SPEC_SCHEMAS_MISSING: string | undefined = existsSync(SCHEMAS)
-  ? undefined
-  : `the spec is not beside the engine (${SCHEMAS} does not exist; it is a separate repository upstream)`
 
 type Validator = ((doc: unknown) => boolean) & { errors?: unknown }
 type AjvCtor = new (opts: object) => { addSchema(s: object): void; getSchema(id: string): Validator | undefined }
@@ -68,7 +59,6 @@ let ajv: InstanceType<AjvCtor> | null = null
 
 function schemas(): InstanceType<AjvCtor> {
   if (ajv) return ajv
-  if (SPEC_SCHEMAS_MISSING) throw new Error(SPEC_SCHEMAS_MISSING)
   const a = new AjvClass({ strict: false, allErrors: true })
   addFormats(a)
   for (const f of readdirSync(SCHEMAS).filter((f) => f.endsWith('.schema.json'))) {
@@ -78,7 +68,7 @@ function schemas(): InstanceType<AjvCtor> {
   return a
 }
 
-/** Validates `doc` against a spec schema by name; returns the errors (empty when valid). Guard callers with {@link SPEC_SCHEMAS_MISSING}. */
+/** Validates `doc` against a spec schema by name; returns the errors (empty when valid). */
 export function schemaErrors(name: string, doc: unknown): unknown[] {
   const validate = schemas().getSchema(`https://pwfabric.com/spec/schemas/${name}.schema.json`)
   if (!validate) throw new Error(`no schema ${name}`)

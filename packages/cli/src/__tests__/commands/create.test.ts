@@ -8,7 +8,7 @@ import { create, FOUNDATION_ENV, runCreate } from '../../commands/create.js'
 import { main } from '../../index.js'
 import { bundledFoundationPath } from '../../commands/lib/foundation-source.js'
 import { parseArgs } from '../../args.js'
-import { capture, FIXTURE_FOUNDATION, schemaErrors, SPEC_SCHEMAS_MISSING, tempDir } from './helpers.js'
+import { capture, FIXTURE_FOUNDATION, schemaErrors, tempDir } from './helpers.js'
 
 const readJson = async (path: string): Promise<any> => JSON.parse(await readFile(path, 'utf8'))
 
@@ -36,20 +36,17 @@ describe('pwf create', () => {
     expect(c.out.join('\n')).toContain('cd my-shop')
   })
 
-  it.skipIf(SPEC_SCHEMAS_MISSING !== undefined)(
-    `writes documents that satisfy the spec schemas${SPEC_SCHEMAS_MISSING ? ` (skipped: ${SPEC_SCHEMAS_MISSING})` : ''}`,
-    async () => {
-      const cwd = await tempDir()
-      expect(await runCreate({ positionals: ['demo'], flags: { foundation: FIXTURE_FOUNDATION } }, capture(cwd).io)).toBe(0)
-      const root = join(cwd, 'demo')
-      const app = join(root, 'app')
-      expect(schemaErrors('pwpack-format', await readJson(join(root, 'pwpack.json')))).toEqual([])
-      expect(schemaErrors('receipt', await readJson(join(app, 'surfaces', 'home.receipt.json')))).toEqual([])
-      expect(schemaErrors('plan', await readJson(join(app, 'plan.json')))).toEqual([])
-      expect(schemaErrors('definitions.appearance', await readJson(join(app, 'definitions', 'appearance.json')))).toEqual([])
-      expect(schemaErrors('definitions.navigation', await readJson(join(app, 'definitions', 'navigation.json')))).toEqual([])
-    }
-  )
+  it('writes documents that satisfy the spec schemas', async () => {
+    const cwd = await tempDir()
+    expect(await runCreate({ positionals: ['demo'], flags: { foundation: FIXTURE_FOUNDATION } }, capture(cwd).io)).toBe(0)
+    const root = join(cwd, 'demo')
+    const app = join(root, 'app')
+    expect(schemaErrors('pwpack-format', await readJson(join(root, 'pwpack.json')))).toEqual([])
+    expect(schemaErrors('receipt', await readJson(join(app, 'surfaces', 'home.receipt.json')))).toEqual([])
+    expect(schemaErrors('plan', await readJson(join(app, 'plan.json')))).toEqual([])
+    expect(schemaErrors('definitions.appearance', await readJson(join(app, 'definitions', 'appearance.json')))).toEqual([])
+    expect(schemaErrors('definitions.navigation', await readJson(join(app, 'definitions', 'navigation.json')))).toEqual([])
+  })
 
   it('writes a starter page that uses only foundation blocks', async () => {
     const cwd = await tempDir()
