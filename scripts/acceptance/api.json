@@ -135,6 +135,7 @@
         "dist/mcp/instructions.d.ts": "a5ff61d8206b82553b1409b2b97c2b95454cbc157d6018656045d55eb1352215",
         "dist/mcp/paths.d.ts": "a9f8b2056600bb004cd953b3dd6a9c07e218e6029c9587f607ef148e17477ff9",
         "dist/mcp/tools.d.ts": "35ae7ddf1be6d8c0b65db1a124c7abb5ac8df5d5b088b47a24d2f245404264f9",
+        "dist/output.d.ts": "314ff7e8fbaae1cf6cb545d4711a190b4a96bce60b69dee8813a01fe4f2f16df",
         "dist/phiwebs/config.d.ts": "7df8c368d5c79c5b8031de24efc047b1123717d4c434147458817ea385c60152",
         "dist/phiwebs/licence.d.ts": "3a837a21eb08bb2a08e9de9dde3293053c37f24ed2d8fb7e9d6b38d261ed3572",
         "dist/phiwebs/market.d.ts": "7b820aafc9f22f2fdd6f9f264010680e160924450da17285514a8c62c878586d",
