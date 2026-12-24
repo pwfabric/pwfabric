@@ -1,5 +1,9 @@
 # @pwfabric/pack
 
+## Unreleased
+
+- `INSECURE_TOKEN_URL` checks `issuer.endSession` when it is not `true` or `false`: the address receives an ID token.
+
 ## 5.3.0
 
 - Added: `BLOCK_PROP_BINDING_SOURCE`, an error: a placed block binds a prop that declares `bindableFrom` to a root the declaration does not name.

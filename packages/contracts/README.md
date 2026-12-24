@@ -62,7 +62,9 @@ names an API. Besides `host`, `path`, `auth` and `read`, a declaration may state
 - `ProjectIdentityIssuer` (an external OIDC issuer, `auth.json` `issuer`) states `issuer`, `clientId`,
   `scopes`, `audience`, `doorScope`, `resource` (an RFC 8707 resource indicator: sent on the
   authorize, code and refresh requests), `apiBase` (the app's API base: a `rest` source under it carries the
-  visitor's token) and `refresh` (`false`: no `offline_access`), with optional `authorizeUrl`, `tokenUrl`
+  visitor's token), `refresh` (`false`: no `offline_access`) and `endSession` (`true` or the endpoint's
+  address: signing out also ends the session at the issuer, which needs the app's base registered as a
+  post-logout redirect address), with optional `authorizeUrl`, `tokenUrl`
   and `jwksUri` (else found at `{issuer}/.well-known/openid-configuration`).
 - A connection in `connections.json` may name its `resource` (the indicator or audience its API verifies
   tokens for); the runner keeps one access token per resource.

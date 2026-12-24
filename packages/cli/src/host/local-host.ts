@@ -24,7 +24,7 @@
  *     POST <base>/_auth/logout             deletes the cookie (needs x-pwapp-request: 1)
  *   External issuer stand-in (session-protocol §3) — see ./oidc.ts
  *     GET  <base>/oidc/.well-known/openid-configuration, GET <base>/oidc/authorize,
- *     POST <base>/oidc/token
+ *     POST <base>/oidc/token, GET <base>/oidc/logout
  *   Records (data-protocol §5) — see ./records.ts
  *     GET|POST <base>/records/<T>, GET <base>/records/<T>/count, GET <base>/records/<T>/aggregate,
  *     GET|PATCH|DELETE <base>/records/<T>/<id>
@@ -386,6 +386,11 @@ export const createLocalHost: CreateLocalHost = (options: LocalHostOptions): Loc
     if (route === 'token') {
       if (req.method !== 'POST') methodNotAllowed()
       await issuer.token(req, res, iss, auth)
+      return
+    }
+    if (route === 'logout') {
+      if (req.method !== 'GET') methodNotAllowed()
+      issuer.endSession(req, res, url, auth)
       return
     }
     notFound()

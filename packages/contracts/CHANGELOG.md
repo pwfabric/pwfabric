@@ -1,5 +1,9 @@
 # @pwfabric/contracts
 
+## Unreleased
+
+- Added: `ProjectIdentityIssuer.endSession`, `true` or an https address: signing out also ends the session at the issuer. An edit policy can never open it.
+
 ## 5.3.0
 
 - A block colour a theme sets only in its light palette (`surfaceLow`, `heading`, any camelCase name beyond the named ones) has a dark value: its lightness is moved onto the dark ground, keeping its place between the ground and the text, with its hue. Under a `darkTheme` that states its own `background` it was written `initial`, so every block fell back to its own default in dark mode; without one, the light value was kept (a pale patch on the dark page). A value that is not a hex colour is kept as written; a colour the dark palette sets wins.
