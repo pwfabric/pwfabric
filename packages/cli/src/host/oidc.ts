@@ -13,6 +13,8 @@
  *   POST <prefix>/oidc/token                               authorization_code, refresh_token
  *                                                          (and refresh_token + the declared "doorScope"
  *                                                          for the door token)
+ *   GET  <prefix>/oidc/logout                              RP-initiated logout: straight back to
+ *                                                          post_logout_redirect_uri with the state
  *
  * The declared `clientId`, scopes and audience are kept; only the issuer
  * address changes. Tokens are opaque; the ID token is an UNSIGNED JWT
@@ -86,6 +88,7 @@ export class DevIssuer {
       issuer,
       authorization_endpoint: `${issuer}/authorize`,
       token_endpoint: `${issuer}/token`,
+      end_session_endpoint: `${issuer}/logout`,
       response_types_supported: ['code'],
       grant_types_supported: ['authorization_code', 'refresh_token'],
       code_challenge_methods_supported: ['S256'],
@@ -138,6 +141,26 @@ export class DevIssuer {
       expiresAt: Date.now() + CODE_TTL_MS,
     })
     back({ code })
+  }
+
+  /** Ends the session: there is none here to end, the development user is always signed in. */
+  endSession(req: IncomingMessage, res: ServerResponse, url: URL, auth: AuthDeclaration): void {
+    const q = url.searchParams
+    if (q.get('client_id') !== auth.issuer?.clientId) {
+      throw new HostError(400, 'UNKNOWN_CLIENT', 'client_id does not match the app declaration.')
+    }
+    let back: URL
+    try {
+      back = new URL(q.get('post_logout_redirect_uri') ?? '')
+    } catch {
+      throw new HostError(400, 'INVALID_REDIRECT_URI', 'post_logout_redirect_uri must be an absolute URL.')
+    }
+    if (!/^https?:$/.test(back.protocol) || back.host !== req.headers.host) {
+      throw new HostError(400, 'INVALID_REDIRECT_URI', 'post_logout_redirect_uri must be on this development server.')
+    }
+    const state = q.get('state')
+    if (state !== null) back.searchParams.set('state', state)
+    redirect(res, back.toString())
   }
 
   async token(req: IncomingMessage, res: ServerResponse, issuer: string, auth: AuthDeclaration): Promise<void> {

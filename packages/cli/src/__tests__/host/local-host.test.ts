@@ -836,6 +836,7 @@ describe('the issuer stand-in', () => {
       issuer: `${s.base}/oidc`,
       authorization_endpoint: `${s.base}/oidc/authorize`,
       token_endpoint: `${s.base}/oidc/token`,
+      end_session_endpoint: `${s.base}/oidc/logout`,
       code_challenge_methods_supported: ['S256'],
     })
   })
@@ -954,6 +955,23 @@ describe('the issuer stand-in', () => {
     const back = new URL(plain.headers.get('location')!)
     expect(back.searchParams.get('error')).toBe('invalid_request')
     expect(back.searchParams.has('state')).toBe(false)
+  })
+
+  it('ends a session by sending the person back to this server, with the state, and nowhere else', async () => {
+    const s = await start('l-issuer')
+    const out = (q: Record<string, string>): Promise<Response> => fetch(`${s.base}/oidc/logout?${new URLSearchParams(q)}`, { redirect: 'manual' })
+    const back = await out({ client_id: 'client-1', post_logout_redirect_uri: `${s.origin}/app/`, state: 'st-2' })
+    expect([back.status, back.headers.get('location')]).toEqual([302, `${s.origin}/app/?state=st-2`])
+    for (const q of [
+      { client_id: 'nope', post_logout_redirect_uri: `${s.origin}/app/` },
+      { client_id: 'client-1', post_logout_redirect_uri: 'https://elsewhere.example.test/' },
+      { client_id: 'client-1', post_logout_redirect_uri: 'javascript:alert(1)' },
+      { client_id: 'client-1' },
+    ]) {
+      const refused = await out(q as Record<string, string>)
+      expect([refused.status, refused.headers.get('location')]).toEqual([400, null])
+    }
+    expect((await fetch(`${s.base}/oidc/logout`, { method: 'POST' })).status).toBe(405)
   })
 
   it('exists only for an external-issuer app, on its own routes and methods', async () => {

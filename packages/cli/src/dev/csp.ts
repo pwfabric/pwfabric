@@ -275,6 +275,11 @@ function restAddressesOf(receipt: unknown): string[] {
   return out
 }
 
+/**
+ * The sign-in addresses the page sends requests to. Not `authorizeUrl` and an
+ * address in `endSession`: the browser goes there, nothing is fetched from
+ * them, so `connect-src` stays as narrow as it is.
+ */
 const AUTH_ADDRESS_KEYS = ['loginUrl', 'registerUrl', 'logoutUrl', 'sessionUrl', 'tokenUrl', 'issuer', 'startUrl', 'gatewaySessionUrl', 'gatewayLogoutUrl', 'apiBase']
 
 /** Writes the directives as a policy string. */

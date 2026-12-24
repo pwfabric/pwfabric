@@ -369,6 +369,12 @@ describe('assemblePwapp', () => {
     )
     const plain = await assembleRepinned(root, { cacheDir: null })
     expect(parse(plain.files.get('pwpack/auth.json'))).toMatchObject({ scopes: ['openid', 'email', 'api.read'], tokenUrl: 'https://id.example.com/token' })
+    // Signing out at the issuer is asked for, never assumed.
+    for (const [endSession, written] of [[true, true], ['https://id.example.com/logout', 'https://id.example.com/logout'], [false, undefined]] as const) {
+      await writeFile(join(root, 'app', 'definitions', 'auth.json'), JSON.stringify({ ...auth, issuer: { ...auth.issuer, endSession } }))
+      const out = await assembleRepinned(root, { cacheDir: null })
+      expect((parse(out.files.get('pwpack/auth.json')) as { endSession?: unknown }).endSession).toBe(written)
+    }
     // The host owns the file when it offers one.
     const hosted = await assembleRepinned(root, { cacheDir: null, envelopeEntries: { 'auth.json': { provider: 'oauth2-pkce', issuer: 'http://localhost/oidc', clientId: 'c' } } })
     expect(parse(hosted.files.get('pwpack/auth.json'))).toMatchObject({ issuer: 'http://localhost/oidc' })

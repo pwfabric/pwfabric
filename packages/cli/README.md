@@ -237,7 +237,8 @@ An app whose `auth.json` is `topology: "external"` gets its envelope
 `pwpack/auth.json` written from that declaration, so its sign-in button works on
 a static host: provider `oauth2-pkce`, `issuer`, `clientId`, `scopes`
 (`offline_access` is added unless `issuer.refresh` is `false`), stated
-`authorizeUrl` and `tokenUrl`, `audience`, `doorScope`, `resource` (RFC 8707) and
+`authorizeUrl` and `tokenUrl`, `endSession` (signing out ends the issuer's session
+too, see the runner's README), `audience`, `doorScope`, `resource` (RFC 8707) and
 `apiBase`. A host's `auth.json` (`pwf dev`, `pwf run`) or a publisher's replaces
 it. `pwf dev --issuer declared` signs in at that issuer, with the envelope as
 built. A connection in `connections.json` may name its `resource`; a name
