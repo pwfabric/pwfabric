@@ -76,6 +76,10 @@ equivalent yet, so the Lit blocks do the closest honest thing:
 
 Newest first.
 
+### 0.1.4
+
+- A long label in the bottom bar stays on one line in Georgia bold too, as foundation's 4.4.1.
+
 ### 0.1.3
 
 - `tabs`: the selected tab is a 3px line and a 600 label weight (tokens `indicatorWidth`, `activeWeight`), and the underlined strip no longer shows a vertical scrollbar, as foundation's 4.4.0 `tabs`.

@@ -153,3 +153,17 @@ describe('the host surface for blocks (io)', () => {
     expect(Object.isFrozen(io)).toBe(true)
   })
 })
+
+describe('a font stack in a library file', () => {
+  it('a long list that does not match is refused at once and the bundled copy is used', async () => {
+    const fontPolicy: EditPolicy = { ...policy, files: { 'appearance.json': { paths: { 'theme.font': { font: true } } } } }
+    const shipped = { theme: { font: 'Inter' } }
+    const body = JSON.stringify({ theme: { font: 'a ' + ', a '.repeat(27) + '.' } })
+    const warn = vi.fn()
+    const f = createAppFiles({ policy: fontPolicy, config: { storeHost: 'files.example.com', storePath: '/sites/P' }, getToken: async () => 'T', manifest: [], fonts: () => ['Inter'], fetchImpl: (async () => reply(200, body)) as unknown as typeof fetch, warn })
+    const t = performance.now()
+    expect(await f.resolve('appearance.json', async () => shipped)).toBe(shipped)
+    expect(performance.now() - t).toBeLessThan(1000)
+    expect(warn.mock.calls[0]![0]).toMatch(/not a font stack/)
+  })
+})

@@ -1,6 +1,6 @@
 # @pwfabric/runtime
 
-## Unreleased
+## 5.3.1
 
 - **Security: two apps in one page that each have a connector engine of the same atom id keep their own.** `ConnectorModuleLoader` kept engines by id alone, so the second app's connection was served by the first app's code, which was handed the second app's access token, and its own module was never fetched or checked against its integrity. Engines are now told apart by id, content hash and export. `isLoaded`, `getFailure` and `invalidate` also take a descriptor; with an id alone they answer for every engine of that id.
 - **Two apps in one page that each have a capability of the same namespace keep their own.** The page held one module per namespace, so the app loaded last answered for both, in expressions and in `capability` actions. `loadCapabilities` now answers with the app's own `CapabilityScope`, and the renderer reads the one it is given as `capabilityScope`. A surface drawn without one reads the page's registry, as before (`registerCapability`, `capabilityHelper`).

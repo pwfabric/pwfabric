@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { EDIT_LOCKED_SEGMENTS, checkEditedFile, editedValueProblem, diffJson, editPolicyProblems, isEditableAppFile, siteEditableShape } from '../../fabric/edit-policy.js'
+import { EDIT_LOCKED_SEGMENTS, checkEditValue, checkEditedFile, editedValueProblem, diffJson, editPolicyProblems, isEditableAppFile, siteEditableShape } from '../../fabric/edit-policy.js'
 import type { EditPolicy } from '../../fabric/edit-policy.js'
 
 const manifest = [
@@ -147,5 +147,36 @@ describe('an edited value is checked at every depth', () => {
     for (let i = 0; i < 12; i++) deep = [deep]
     expect(editedValueProblem(deep)).toMatch(/deeply/)
     expect(editedValueProblem(Array.from({ length: 2500 }, (_, i) => i))).toMatch(/large/)
+  })
+})
+
+describe('a font stack is judged in linear time', () => {
+  // Each space before a comma fits the name and the separator; the "." makes the stack invalid.
+  const long = 'a ' + ', a '.repeat(27) + '.'
+  const fontPolicy: EditPolicy = { version: 1, source: { url: 'https://example.test/{file}' }, files: { 'appearance.json': { paths: { 'theme.font': { font: true } } } } }
+
+  it('refuses a long list that does not match at once', () => {
+    const t = performance.now()
+    expect(checkEditValue({ font: true }, long, ['a'])).toBe('not a font stack')
+    const v = checkEditedFile({ file: 'appearance.json', bundled: { theme: { font: 'Inter' } }, edited: { theme: { font: long } }, policy: fontPolicy, manifest: [], fonts: ['Inter', 'a'] })
+    expect(v.ok).toBe(false)
+    expect(performance.now() - t).toBeLessThan(1000)
+  })
+  it('takes and refuses the same stacks as before', () => {
+    const forty = 'a'.repeat(40)
+    for (const ok of ['Inter', 'Inter ', 'Red Hat Mono , serif', '"Red Hat Mono" , Inter', 'Inter  ,  a', `${forty}  , serif`, `Inter, ${forty}`])
+      expect(checkEditValue({ font: true }, ok, ['Inter', 'Red Hat Mono', forty]), ok).toBeUndefined()
+    for (const bad of ['', ' Inter', 'Inter,', 'Inter,,a', 'Inter, 2a', 'Inter; a', `${forty}a, serif`, `Inter, ${forty}a`, "'Inter'", '"Inter'])
+      expect(checkEditValue({ font: true }, bad, ['Inter']), bad).toBe('not a font stack')
+  })
+})
+
+describe('a long list of ids is compared in linear time', () => {
+  it('judges 60,000 added items at once and lists each', () => {
+    const edited = { blocks: Array.from({ length: 60_000 }, (_, i) => ({ id: `k${i}` })) }
+    const t = performance.now()
+    const v = checkEditedFile({ file: 'appearance.json', bundled: { blocks: [{ id: 'hero' }] }, edited, policy, manifest: [], fonts: [] })
+    expect(performance.now() - t).toBeLessThan(2000)
+    expect(v.reasons).toHaveLength(60_001)
   })
 })

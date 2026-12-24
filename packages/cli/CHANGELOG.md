@@ -1,8 +1,10 @@
 # @pwfabric/cli
 
-## Unreleased
+## 5.3.1
 
 - A command whose reader leaves early (`pwf build --help | head`) no longer ends with an `EPIPE` stack trace. The rest of its output is dropped, the command finishes its work, and its exit code is the command's own.
+- Carries `@pwpack/foundation` 4.4.1.
+- `pwf validate --edited` judges a font stack in linear time (see the contracts' changelog).
 
 ## 5.3.0
 

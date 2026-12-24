@@ -1,5 +1,10 @@
 # @pwfabric/contracts
 
+## 5.3.1
+
+- **Security: a font stack is judged in linear time.** The check of a `font` rule in an edit policy (`checkEditValue`, `checkEditedFile`) and of a `fontFamily` block token (`blockTokenValueProblem`) could take exponential time on a value that does not match, so a file edited in a library could stop the page that reads it. The same values are accepted and refused as before.
+- `checkEditedFile` and `diffJson` compare a long list of items with ids in linear time.
+
 ## 5.3.0
 
 - A block colour a theme sets only in its light palette (`surfaceLow`, `heading`, any camelCase name beyond the named ones) has a dark value: its lightness is moved onto the dark ground, keeping its place between the ground and the text, with its hue. Under a `darkTheme` that states its own `background` it was written `initial`, so every block fell back to its own default in dark mode; without one, the light value was kept (a pale patch on the dark page). A value that is not a hex colour is kept as written; a colour the dark palette sets wins.

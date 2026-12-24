@@ -157,7 +157,9 @@ function httpsUrlOk(v: string): boolean {
   if (/^data:image\/(svg\+xml|png|jpeg|webp|gif)[;,]/i.test(v)) return v.length <= 60_000
   try { const u = new URL(v); return u.protocol === 'https:' && !u.username && !u.password } catch { return false }
 }
-const FONT_STACK = /^(?:"[A-Za-z0-9 _-]{1,40}"|[A-Za-z][A-Za-z0-9 _-]{0,39})(?:\s*,\s*(?:"[A-Za-z0-9 _-]{1,40}"|[A-Za-z][A-Za-z0-9 _-]{0,39}))*$/
+// A plain name may hold spaces, so the space before a comma fits both the name and the separator, and a stack that does
+// not match would be tried in every combination. `(?=(name))\N` takes the whole name once and never gives part of it back.
+const FONT_STACK = /^(?:"[A-Za-z0-9 _-]{1,40}"|(?=([A-Za-z][A-Za-z0-9 _-]{0,39}))\1)(?:\s*,\s*(?:"[A-Za-z0-9 _-]{1,40}"|(?=([A-Za-z][A-Za-z0-9 _-]{0,39}))\2))*$/
 
 /** Checks `value` against a rule; `undefined` = fine, else the reason. */
 export function checkEditValue(rule: EditRule, value: unknown, fonts: readonly string[]): string | undefined {
@@ -254,11 +256,13 @@ export function diffJson(bundled: unknown, edited: unknown, path = '', ctx: { bl
     // may have items removed or re-ordered by policy; any other id-array (data sources, rules, routes…) stays locked.
     const segs = path.split('.'), key = segs[segs.length - 1] ?? ''
     const blockTree = (key === 'blocks' || key === 'children') && [...bundled, ...edited].every((x) => typeof x['type'] === 'string') && !segs.some((sg) => EDIT_LOCKED_SEGMENTS.includes(sg))
-    for (const id of bids) if (!eids.includes(id)) out.push({ kind: 'remove', path: `${path}.id:${id}`, blockId: id, blockTree })
-    for (const id of eids) if (!bids.includes(id)) out.push({ kind: 'add', path: `${path}.id:${id}`, value: edited[eids.indexOf(id)] })
-    const common = bids.filter((id) => eids.includes(id))
-    if (!deepEqual(common, eids.filter((id) => bids.includes(id)))) out.push({ kind: 'reorder', path, blockTree, ...(ctx.container !== undefined ? { container: ctx.container } : { container: '' }) })
-    for (const id of common) diffJson(bundled[bids.indexOf(id)], edited[eids.indexOf(id)], `${path}.id:${id}`, ctx, out)
+    // Looked up by id: the edited list comes from the library and may be long.
+    const bundledById = new Map(bundled.map((x) => [x['id'] as string, x])), editedById = new Map(edited.map((x) => [x['id'] as string, x]))
+    for (const id of bids) if (!editedById.has(id)) out.push({ kind: 'remove', path: `${path}.id:${id}`, blockId: id, blockTree })
+    for (const id of eids) if (!bundledById.has(id)) out.push({ kind: 'add', path: `${path}.id:${id}`, value: editedById.get(id) })
+    const common = bids.filter((id) => editedById.has(id))
+    if (!deepEqual(common, eids.filter((id) => bundledById.has(id)))) out.push({ kind: 'reorder', path, blockTree, ...(ctx.container !== undefined ? { container: ctx.container } : { container: '' }) })
+    for (const id of common) diffJson(bundledById.get(id), editedById.get(id), `${path}.id:${id}`, ctx, out)
     return out
   }
   out.push({ kind: 'value', path, value: edited })

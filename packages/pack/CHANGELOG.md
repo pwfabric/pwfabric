@@ -1,5 +1,9 @@
 # @pwfabric/pack
 
+## 5.3.1
+
+- An app icon's `transform` is judged in linear time. The same values are kept as before.
+
 ## 5.3.0
 
 - Added: `BLOCK_PROP_BINDING_SOURCE`, an error: a placed block binds a prop that declares `bindableFrom` to a root the declaration does not name.
