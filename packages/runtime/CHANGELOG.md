@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- Two apps in one page that each have a block of the same type keep their own module. `BlockModuleLoader` kept modules by type alone, so the second app was drawn with the first one's code, and its own module was never run or checked against its integrity. Modules are now told apart by type and content hash. `isLoaded`, `getSync`, `getDefinitionSync` and `invalidate` also take a descriptor, and `register` takes one as a third argument; with a type alone they work as before.
 - **Security: when the person `identity` names changes on an open page, or nobody is signed in any more, the page starts anew for whoever is here.** The rows read as the person before stayed on screen: until the next poll for a source with `refreshInterval`, for good for one without, unless its request read `me` or needed a session. An answer still on its way for them was drawn too. Now their rows, those answers, the page's state and what was typed go in the same commit, and every source is asked again. The same person (a renewed session, a new name), a sign-in on a page nobody was signed in to, and a host that learns who is here (`pending`) keep the page as it is. Two people without an id are told apart by `sub` or `email`.
 
 ## 5.3.0

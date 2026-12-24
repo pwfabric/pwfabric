@@ -53,7 +53,7 @@ export async function loadBlocks(
   const byType = new Map(descriptors.map((d) => [d.blockType, d]))
   const loads = surfaceBlockTypes(blocks)
     .map((t) => byType.get(t))
-    .filter((d): d is DynamicBlockDescriptor => d !== undefined && !BlockModuleLoader.isLoaded(d.blockType))
+    .filter((d): d is DynamicBlockDescriptor => d !== undefined && !BlockModuleLoader.isLoaded(d))
     .map((d) => BlockModuleLoader.loadAtom(d).then(
       () => undefined,
       () => undefined
