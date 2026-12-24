@@ -169,7 +169,7 @@ export async function resolveEndpoints(auth: PwappAuth): Promise<OAuthEndpoints>
 // ============================================================
 
 /** Whether the app asks for its sign-out to end the issuer's session too. */
-export const endsAtIssuer = (auth: Pick<PwappAuth, 'endSession'>): boolean => auth.endSession === true || (typeof auth.endSession === 'string' && auth.endSession !== '')
+export const endsAtIssuer = (auth: Pick<PwappAuth, 'endSession'>): boolean => Boolean(auth.endSession)
 
 /**
  * Where the issuer ends a session: the address the app states, else the
@@ -181,43 +181,41 @@ export const endsAtIssuer = (auth: Pick<PwappAuth, 'endSession'>): boolean => au
  * now would leave the person on the browser's error page.
  */
 export async function resolveEndSession(auth: PwappAuth): Promise<string> {
-  if (typeof navigator !== 'undefined' && navigator.onLine === false) throw new Error('[pwapp] the browser is offline')
-  const page = typeof location === 'undefined' ? undefined : location.href
-  const safe = (value: string, what: string): string => {
-    const refusal = insecureTokenUrlReason(value, what, page)
-    if (refusal) throw new Error(`[pwapp] sign-out at the issuer refused: ${refusal}`)
+  if (globalThis.navigator?.onLine === false) throw new Error('offline')
+  const page = globalThis.location?.href
+  const safe = (value: string): string => {
+    const refusal = insecureTokenUrlReason(value, 'the address', page)
+    if (refusal) throw new Error(refusal)
     return absoluteUrl(value, page)
   }
-  if (typeof auth.endSession === 'string') return safe(auth.endSession, 'the end-session endpoint')
-  const document = safe(discoveryUrlOf(auth.issuer), 'the issuer')
+  if (typeof auth.endSession === 'string') return safe(auth.endSession)
+  const document = safe(discoveryUrlOf(auth.issuer))
   const found = await askIssuer(async (signal) => {
     const res = await fetch(document, { signal, cache: 'no-store' })
-    if (!res.ok) throw new Error(`[pwapp] issuer discovery ${res.status} at ${document}`)
-    return ((await res.json()) as { end_session_endpoint?: unknown } | null)?.end_session_endpoint
+    return res.ok ? ((await res.json()) as { end_session_endpoint?: string } | null)?.end_session_endpoint : undefined
   }, SIGN_OUT_ASKS_WITHIN_MS)
-  if (typeof found !== 'string' || !found) throw new Error(`[pwapp] issuer ${auth.issuer} published no end_session_endpoint`)
-  return safe(found, 'the end-session endpoint')
+  if (!found) throw new Error('no end_session_endpoint')
+  return safe(found)
 }
 
 /** The address that ends the issuer's session and brings the person back. Query parameters the endpoint has of its own are kept. */
 export function buildEndSessionUrl(
-  auth: Pick<PwappAuth, 'clientId'>,
+  endSessionUrl: string,
   params: {
-    readonly endSessionUrl: string
+    readonly client_id: string
     /** Matched exactly by the issuer, so always the one address the app registers: its base, as for the sign-in. */
-    readonly postLogoutRedirectUri: string
-    readonly state?: string | undefined
-    readonly idToken?: string | undefined
-    readonly uiLocales?: string | undefined
+    readonly post_logout_redirect_uri: string
+    readonly state: string | undefined
+    /** May be missing (it is in memory only); `client_id` then says alone whose registered addresses count. */
+    readonly id_token_hint: string | undefined
+    readonly ui_locales: string | undefined
   }
 ): string {
-  const url = new URL(params.endSessionUrl)
-  // Both: the hint may be missing (it is in memory only), and the client says whose registered addresses count.
-  if (params.idToken) url.searchParams.set('id_token_hint', params.idToken)
-  url.searchParams.set('client_id', auth.clientId)
-  url.searchParams.set('post_logout_redirect_uri', params.postLogoutRedirectUri)
-  if (params.state) url.searchParams.set('state', params.state)
-  if (params.uiLocales && !url.searchParams.has('ui_locales')) url.searchParams.set('ui_locales', params.uiLocales)
+  const url = new URL(endSessionUrl)
+  for (const [name, value] of Object.entries(params)) {
+    // What the endpoint's own address says is kept.
+    if (value && !url.searchParams.has(name)) url.searchParams.set(name, value)
+  }
   return url.toString()
 }
 
@@ -234,7 +232,7 @@ export interface PendingSignOut {
 export function readPendingSignOut(storage: KeyValueStorage, key: string): PendingSignOut | undefined {
   try {
     const pending = JSON.parse(storage.getItem(key) ?? 'null') as PendingSignOut | null
-    return typeof pending?.state === 'string' && typeof pending.returnTo === 'string' ? pending : undefined
+    return pending?.state && pending.returnTo ? pending : undefined
   } catch {
     return undefined
   }

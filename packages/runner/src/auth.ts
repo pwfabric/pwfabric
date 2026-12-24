@@ -815,10 +815,12 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
     // back to the page they pressed "Sign in" on. Without options the
     // shell's own location is the target (hash-router-era behavior).
     const redirectUri = appBase()
-    const returnTo = location.pathname + location.search + location.hash
-    savePendingPkce(sessionStorage, pendingKey, { state, verifier, redirectUri, returnTo, nonce, ...(silent ? { silent } : {}) })
+    savePendingPkce(sessionStorage, pendingKey, { state, verifier, redirectUri, returnTo: here(), nonce, ...(silent ? { silent } : {}) })
     return buildAuthorizeUrl(auth, { challenge, state, redirectUri, authorizeUrl, nonce, ...(uiLocales ? { uiLocales } : {}), ...(silent ? { silent: true } : {}), anew })
   }
+
+  /** The page the person is on, to bring them back to it. */
+  const here = (): string => location.pathname + location.search + location.hash
 
   /** Whether this page is inside another one: an issuer does not let itself be shown there. */
   const isFramed = (): boolean => typeof window !== 'undefined' && window.top !== window.self
@@ -834,10 +836,9 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
   async function endAtIssuer(hint: string | undefined): Promise<void> {
     const mine = {}
     takingOut = mine
-    const uiLocales = options?.locale?.()
     let state: string | undefined = generateCodeVerifier().slice(0, 32)
     try {
-      sessionStorage.setItem(signOutKey, JSON.stringify({ state, returnTo: location.pathname + location.search + location.hash }))
+      sessionStorage.setItem(signOutKey, JSON.stringify({ state, returnTo: here() }))
     } catch {
       state = undefined // nothing to know it by when it comes back: the person lands on the app's base
     }
@@ -846,9 +847,9 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
       const endSessionUrl = await resolveEndSession(auth)
       // A sign-in began meanwhile, or the page was left: nothing takes the person away from that.
       if (takingOut !== mine) return
-      location.assign(buildEndSessionUrl(auth, { endSessionUrl, postLogoutRedirectUri: appBase(), state, idToken: hint, uiLocales }))
+      location.assign(buildEndSessionUrl(endSessionUrl, { client_id: auth.clientId, post_logout_redirect_uri: appBase(), state, id_token_hint: hint, ui_locales: options?.locale?.() }))
     } catch (err) {
-      console.error('[pwapp] signed out of the app; the session at the issuer could not be ended:', err)
+      console.error('[pwapp] signed out, but not at the issuer:', err)
     }
   }
 
@@ -961,7 +962,7 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
       const uiLocales = options?.locale?.()
       takingOut = undefined
       // Signed out, and the issuer has not said that it knows: it might let the last person in again.
-      const anew = endsAtIssuer(auth) && readPendingSignOut(sessionStorage, signOutKey) !== undefined
+      const anew = endsAtIssuer(auth) && !!readPendingSignOut(sessionStorage, signOutKey)
       void (async () => {
         // The issuer is asked BEFORE the pending record is written: a failed
         // lookup must not leave a verifier in storage that no redirect will

@@ -382,7 +382,7 @@ describe('the endpoint', () => {
     expect(await resolveEndSession(app({ endSession: '/_host/oidc/logout' }))).toBe(`${APP}/_host/oidc/logout`)
   })
   it('is given what there is to give', () => {
-    expect(buildEndSessionUrl({ clientId: 'c' }, { endSessionUrl: `${ISSUER}/logout`, postLogoutRedirectUri: `${APP}/` })).toBe(
+    expect(buildEndSessionUrl(`${ISSUER}/logout`, { client_id: 'c', post_logout_redirect_uri: `${APP}/`, state: undefined, id_token_hint: undefined, ui_locales: undefined })).toBe(
       `${ISSUER}/logout?client_id=c&post_logout_redirect_uri=${encodeURIComponent(`${APP}/`)}`
     )
   })
