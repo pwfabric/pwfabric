@@ -452,19 +452,18 @@ describe('dev server', () => {
     const builds = (): number => lines.filter((l) => /^(built|build failed) in/.test(l)).length
 
     // A file the records do not come from: no reseed.
-    let before = builds()
+    const before = builds()
     await mkdir(join(root, 'shots'), { recursive: true })
     await writeFile(join(root, 'shots/x.png'), new Uint8Array([1]))
     await vi.waitFor(() => expect(builds()).toBeGreaterThan(before), { timeout: 30_000 })
     expect(reseeds).toBe(0)
 
     // Content: reseeded, and the open page reloads to read it.
-    before = builds()
     const reload = events.next('reload')
     await mkdir(join(root, 'app/content'), { recursive: true })
     await writeFile(join(root, 'app/content/Note.json'), JSON.stringify([{ id: 'n1', text: 'hi' }]))
-    await vi.waitFor(() => expect(builds()).toBeGreaterThan(before), { timeout: 30_000 })
-    expect(reseeds).toBeGreaterThan(0)
+    // Not the next build: that can still be one for the screenshot above.
+    await vi.waitFor(() => expect(reseeds).toBeGreaterThan(0), { timeout: 30_000 })
     await reload
 
     const after = reseeds

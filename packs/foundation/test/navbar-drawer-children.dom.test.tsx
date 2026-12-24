@@ -15,6 +15,7 @@ import { BehaviorSurfaceProvider } from '@pwfabric/runtime'
 import { NavbarBlock } from '../atoms/blocks/layout/navbar/component.js'
 import { ButtonBlock } from '../atoms/blocks/control/button/component.js'
 import { applied } from '../../test-support/applied-props.js'
+import { phoneViewport } from '../../test-support/viewport.js'
 import { readFileSync } from 'node:fs'
 import { join } from 'node:path'
 
@@ -65,6 +66,7 @@ describe('navbar: a call to action is a child button', () => {
   })
 
   it('drawerChildren (narrowCta "menu"): the wide right cluster, then the end of the open drawer, full width; drawn once', () => {
+    phoneViewport()
     const { container } = render(tree({ ...base, drawerChildren: ['cta'] }))
     expect(container.querySelector('[data-pw-nav-children]')).toBeNull()
     const wide = ctas(container)

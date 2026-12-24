@@ -15,6 +15,7 @@ import type { DynamicBlockDescriptor } from '@pwfabric/contracts'
 import type { BlockComponent } from './types.js'
 import { componentFromMount, isMountModule } from './mount-adapter.js'
 import { verifyIntegrity } from './integrity.js'
+import { moduleKeyOf } from './module-key.js'
 
 export { verifyIntegrity }
 
@@ -28,6 +29,7 @@ export interface LoadedAtom {
 }
 
 interface CachedModule {
+  readonly blockType: string
   readonly component: BlockComponent
   readonly definition: BlockDefinition | null
   readonly loadedAt: number
@@ -49,12 +51,15 @@ interface BlockModule {
 /**
  * Singleton loader for dynamic block ESM modules.
  *
- * - Caches loaded modules by blockType
+ * - Caches loaded modules by block type AND content (`moduleKeyOf`): two apps
+ *   in one page may each have a block of the same type with other code
  * - Deduplicates concurrent requests for the same module
  * - Provides preload for fire-and-forget pre-fetching
  */
 class BlockModuleLoaderImpl {
   private readonly cache = new Map<string, CachedModule>()
+  /** Modules registered for a type with no descriptor: they answer for each one that has no module of its own. */
+  private readonly byType = new Map<string, CachedModule>()
   private readonly pending = new Map<string, Promise<LoadedAtom>>()
   private readonly sizedListeners = new Set<() => void>()
 
@@ -72,19 +77,23 @@ class BlockModuleLoaderImpl {
    */
   async loadAtom(descriptor: DynamicBlockDescriptor): Promise<LoadedAtom> {
     // Check cache
-    const cached = this.cache.get(descriptor.blockType)
+    const key = moduleKeyOf(descriptor)
+    const cached = this.find(descriptor)
     if (cached) return { Component: cached.component, definition: cached.definition }
 
-    // Check pending (dedup concurrent requests)
-    const inflight = this.pending.get(descriptor.blockType)
+    // Check pending (dedup concurrent requests). By address too: the same bytes
+    // asked of two addresses are two requests, and one that fails is not the other's.
+    const request = `${key}\u0000${descriptor.moduleUrl}`
+    const inflight = this.pending.get(request)
     if (inflight) return inflight
 
     const promise = this.doLoad(descriptor)
-    this.pending.set(descriptor.blockType, promise)
+    this.pending.set(request, promise)
 
     try {
       const atom = await promise
-      this.cache.set(descriptor.blockType, {
+      this.cache.set(key, {
+        blockType: descriptor.blockType,
         component: atom.Component,
         definition: atom.definition,
         loadedAt: Date.now(),
@@ -95,7 +104,7 @@ class BlockModuleLoaderImpl {
       if (atom.Component.sizing !== undefined) for (const l of [...this.sizedListeners]) l()
       return atom
     } finally {
-      this.pending.delete(descriptor.blockType)
+      this.pending.delete(request)
     }
   }
 
@@ -105,9 +114,24 @@ class BlockModuleLoaderImpl {
    * browser, where nothing can be fetched or imported, and draws each block
    * from what it registered here. A browser never calls it — its modules come
    * through {@link loadAtom}, hash-checked.
+   *
+   * With a `descriptor` the module is that descriptor's only (a host that
+   * carries an app's blocks, `staticBlocks`). Without one it answers for the
+   * type, for every descriptor that has no module of its own.
    */
-  register(blockType: string, atom: LoadedAtom): void {
-    this.cache.set(blockType, { component: atom.Component, definition: atom.definition, loadedAt: Date.now() })
+  register(blockType: string, atom: LoadedAtom, descriptor?: DynamicBlockDescriptor): void {
+    const entry = { blockType, component: atom.Component, definition: atom.definition, loadedAt: Date.now() }
+    if (descriptor) this.cache.set(moduleKeyOf(descriptor), entry)
+    else this.byType.set(blockType, entry)
+  }
+
+  /**
+   * The module of a descriptor. Of a type alone: the one registered for the
+   * type, else the last one loaded under that name, by whichever app.
+   */
+  private find(block: string | DynamicBlockDescriptor): CachedModule | undefined {
+    if (typeof block !== 'string') return this.cache.get(moduleKeyOf(block)) ?? this.byType.get(block.blockType)
+    return this.byType.get(block) ?? [...this.cache.values()].reverse().find((m) => m.blockType === block)
   }
 
   /**
@@ -115,7 +139,7 @@ class BlockModuleLoaderImpl {
    */
   preload(descriptors: readonly DynamicBlockDescriptor[]): void {
     for (const descriptor of descriptors) {
-      if (!this.cache.has(descriptor.blockType) && !this.pending.has(descriptor.blockType)) {
+      if (!this.find(descriptor)) {
         this.loadAtom(descriptor).catch(() => {
           // Preload failure is non-fatal
         })
@@ -135,34 +159,40 @@ class BlockModuleLoaderImpl {
   }
 
   /**
-   * Check if a block module is already loaded.
+   * Check if a block module is already loaded. Ask with the descriptor: a type
+   * alone does not say which app's module is meant.
    */
-  isLoaded(blockType: string): boolean {
-    return this.cache.has(blockType)
+  isLoaded(block: string | DynamicBlockDescriptor): boolean {
+    return this.find(block) !== undefined
   }
 
   /**
    * Synchronously get a cached block component, or null if not yet loaded.
    */
-  getSync(blockType: string): BlockComponent | null {
-    return this.cache.get(blockType)?.component ?? null
+  getSync(block: string | DynamicBlockDescriptor): BlockComponent | null {
+    return this.find(block)?.component ?? null
   }
 
   /**
    * Synchronously get the cached block definition, or null if not yet loaded
    * (or the bundle did not export one).
    */
-  getDefinitionSync(blockType: string): BlockDefinition | null {
-    return this.cache.get(blockType)?.definition ?? null
+  getDefinitionSync(block: string | DynamicBlockDescriptor): BlockDefinition | null {
+    return this.find(block)?.definition ?? null
   }
 
   /**
-   * Invalidate cache for a specific block type or all blocks.
+   * Invalidate the cache for one descriptor's module, every module of a block
+   * type, or all blocks.
    */
-  invalidate(blockType?: string): void {
-    if (blockType) {
-      this.cache.delete(blockType)
+  invalidate(block?: string | DynamicBlockDescriptor): void {
+    if (typeof block === 'object') {
+      this.cache.delete(moduleKeyOf(block))
+    } else if (block) {
+      this.byType.delete(block)
+      for (const [key, m] of this.cache) if (m.blockType === block) this.cache.delete(key)
     } else {
+      this.byType.clear()
       this.cache.clear()
     }
   }

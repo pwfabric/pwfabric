@@ -137,7 +137,7 @@ describe('the selected pill is filled and announced', () => {
     expect(on!.style.background).toBe('var(--pw-color-primary, #18181b)')
     expect(on!.style.color).toBe('var(--pw-color-text-on-primary, #ffffff)')
     expect(on!.style.boxShadow).toContain('inset 0 0 0 2px var(--pw-color-primary-ink')
-    expect(off!.style.background).toBe('transparent')
+    expect(off!.style.backgroundColor).toBe('transparent')
     expect(off!.style.color).toBe('var(--pw-color-text-muted, #71717a)')
   })
   it('aria-checked is "true" on the lit pill and "false" on the rest, before and after a click', () => {

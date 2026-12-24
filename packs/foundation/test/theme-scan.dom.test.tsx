@@ -5,6 +5,7 @@
  */
 import { describe, it, expect, afterEach, vi } from 'vitest'
 import * as React from 'react'
+import { renderToStaticMarkup } from 'react-dom/server'
 import { render, cleanup, act } from '@testing-library/react'
 import { BehaviorSurfaceProvider } from '@pwfabric/runtime'
 import { AppRailBlock } from '../atoms/blocks/layout/app-rail/component.js'
@@ -26,13 +27,16 @@ afterEach(() => {
   vi.unstubAllGlobals()
 })
 
-function mount(C: unknown, type: string, props: Record<string, unknown>, style?: React.CSSProperties): HTMLElement {
+function element(C: unknown, type: string, props: Record<string, unknown>, style?: React.CSSProperties): React.ReactElement {
   const Comp = C as React.FC<Record<string, unknown>>
-  return render(
+  return (
     <BehaviorSurfaceProvider surfaceId="t" onEvent={() => {}}>
       <Comp props={applied(type, props)} block={{ id: 'b', type, props, layout: {}, ...(style ? { style } : {}) }} context={{ interactionMode: 'live' }} />
     </BehaviorSurfaceProvider>
-  ).container
+  )
+}
+function mount(C: unknown, type: string, props: Record<string, unknown>, style?: React.CSSProperties): HTMLElement {
+  return render(element(C, type, props, style)).container
 }
 const css = (c: HTMLElement): string => [...c.querySelectorAll('style')].map((s) => s.textContent).join('\n')
 const items = ['Dashboard', 'Programme', 'Reference'].map((label) => ({ label, href: `/${label}`, icon: 'home' }))
@@ -109,7 +113,7 @@ describe('segmented-control wrap: false scrolls its row', () => {
     const root = c.querySelector<HTMLElement>('#b')!
     expect(root.style.overflowX).toBe('')
     // The row asks for no width of its own, so it cannot widen the page.
-    expect(root.style.gridTemplateColumns).toBe('minmax(0, max-content)')
+    expect(root.style.gridTemplateColumns).toBe('minmax(0px, max-content)')
   })
   it('by default the pills still wrap', () => {
     const row = mount(SegmentedControlBlock, 'segmented-control', props).querySelector<HTMLElement>('[role=radiogroup]')!
@@ -131,7 +135,8 @@ describe('loading bars and tracks lie on a quiet ground, never the border colour
     ['progress', ProgressBlock, { value: 40 }],
     ['progress', ProgressBlock, { value: 40, shape: 'ring' }],
   ] as const)('%s %#', (type, C, props) => {
-    const html = mount(C, type, props).innerHTML
+    // The static markup, as written: the CSSOM has no text for a shorthand with var() once one of its longhands is set too.
+    const html = renderToStaticMarkup(element(C, type, props))
     expect(html).toContain(QUIET_GROUND)
     expect(html).not.toContain('--pw-color-border')
   })
@@ -171,9 +176,9 @@ describe('container: a rule has square ends, a box the theme corners', () => {
   const theme = 'var(--pw-border-radius)'
   const line = '1px solid red'
   it.each([
-    ['one edge', {}, { borderTop: line }, '0'],
-    ['two edges', {}, { borderTop: line, borderBottom: line }, '0'],
-    ['a logical edge', {}, { borderInlineStart: line }, '0'],
+    ['one edge', {}, { borderTop: line }, '0px'],
+    ['two edges', {}, { borderTop: line, borderBottom: line }, '0px'],
+    ['a logical edge', {}, { borderInlineStart: line }, '0px'],
     ['no edge', {}, undefined, theme],
     ['an edge that draws nothing', {}, { borderTop: 'none' }, theme],
     ['all four edges', {}, { borderTop: line, borderBottom: line, borderLeft: line, borderRight: line }, theme],

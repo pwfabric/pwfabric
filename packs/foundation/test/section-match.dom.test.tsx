@@ -14,6 +14,7 @@ import { AppRailBlock } from '../atoms/blocks/layout/app-rail/component.js'
 import { BottomBarBlock } from '../atoms/blocks/layout/bottom-bar/component.js'
 import { SidebarBlock } from '../atoms/blocks/layout/sidebar/component.js'
 import { applied } from '../../test-support/applied-props.js'
+import { phoneViewport } from '../../test-support/viewport.js'
 
 afterEach(() => cleanup())
 
@@ -46,6 +47,7 @@ const LINKS = [
 
 describe('navbar', () => {
   it('a prefix link marks its section, without aria-current, in the bar and the drawer', () => {
+    phoneViewport()
     mount(NavbarBlock, 'nav', 'navbar', { links: LINKS, activeHref: '/guides/records' })
     const marked = [...document.querySelectorAll('[data-pw-current]')]
     expect(marked.length).toBeGreaterThan(0)

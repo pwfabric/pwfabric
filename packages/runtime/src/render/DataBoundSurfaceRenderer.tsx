@@ -358,15 +358,44 @@ export function surfaceNeedsDataBinding(surface: {
 // ============================================================
 
 /**
- * Who the visitor is, as a key: their id (`me.id`, else `me.sub`), `''` signed
- * out. Rows a poll keeps after a failure belong to the person they were read
- * as; another person, or nobody, never sees them.
+ * Who the visitor is, as a key: their id (`me.id`, else `me.sub`, else
+ * `me.email`; an empty one names nobody), `''` signed out. Rows a poll keeps
+ * after a failure belong to the person they were read as; another person, or
+ * nobody, never sees them.
  */
 function whoOf(me: unknown): string {
   if (me === null || me === undefined || typeof me !== 'object') return ''
   const m = me as Record<string, unknown>
-  const id = m['id'] ?? m['sub'] ?? m['email']
-  return id === undefined || id === null ? JSON.stringify(m) : String(id)
+  const id = [m['id'], m['sub'], m['email']].find((v) => v !== undefined && v !== null && v !== '')
+  return id === undefined ? JSON.stringify(m) : String(id)
+}
+
+/**
+ * Who the host says is on the page: a person, `''` for nobody (no identity
+ * host included), `undefined` while its session probe has not answered.
+ */
+function personOn(auth: SurfaceAuthHost | undefined): string | undefined {
+  if (auth?.state.pending === true) return undefined
+  return auth?.state.signedIn ? `person:${whoOf(auth.state.user)}` : ''
+}
+
+/**
+ * A PAGE BELONGS TO THE PERSON IT WAS DRAWN FOR. A number that changes when
+ * that person leaves an open page, for another or for nobody; the data-bound
+ * tree is keyed by it, so it starts anew: rows, answers on their way, page
+ * state and what was typed all go in the same commit. Dropping the rows alone
+ * left what had been derived from them (a seed, a value an action wrote), and
+ * a source nothing else changed was never asked again. A sign-in keeps the
+ * page: what was on it was nobody's.
+ */
+function useVisit(auth: SurfaceAuthHost | undefined): number {
+  const person = personOn(auth)
+  const [seen, setSeen] = React.useState({ person, visit: 0 })
+  if (person === undefined || person === seen.person) return seen.visit
+  const next = { person, visit: seen.person ? seen.visit + 1 : seen.visit }
+  // During render: no frame of the next person is committed with the last one's rows.
+  setSeen(next)
+  return next.visit
 }
 
 /**
@@ -1721,6 +1750,7 @@ export function DataBoundSurfaceRenderer(props: DataBoundSurfaceRendererProps): 
     const hostIds = new Set(hostBehaviors.map((b) => b.id))
     return [...declaredBehaviors.filter((b) => !hostIds.has(b.id)), ...hostBehaviors]
   }, [declaredBehaviors, hostBehaviors])
+  const visit = useVisit(auth)
   const hasBehaviors = Boolean(behaviors && behaviors.length > 0)
   const dataBound = hasBehaviors || surfaceNeedsDataBinding(surface) || readsMessages(title) || readsMessages(description)
 
@@ -1774,7 +1804,7 @@ export function DataBoundSurfaceRenderer(props: DataBoundSurfaceRendererProps): 
 
   // Wrap with DataCapabilityProvider to provide DataService context
   return (
-    <DataCapabilityProvider {...(dataServiceConfig ? { config: dataServiceConfig } : {})}>
+    <DataCapabilityProvider key={visit} {...(dataServiceConfig ? { config: dataServiceConfig } : {})}>
       {onEvent ? (
         <DataBoundInner
           {...(surface.id !== undefined ? { surfaceId: surface.id } : {})}
