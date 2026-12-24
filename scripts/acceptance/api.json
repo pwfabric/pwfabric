@@ -623,7 +623,7 @@
         "dist/render/query-state.d.ts": "2e96908e3ee7084c6c9282b51bef51cff05a217b80400d1be4fcbbe5d5f7eef1",
         "dist/render/record-id.d.ts": "9c0443e31d1ad82468c8b25c0d4c0e2f0d0c3abec487b7ee7b248e498a94cf10",
         "dist/render/renderer.d.ts": "717e536d9fcda6039a0f26de8e8382fd6db2d53bb3987d5b999d8cb76c00992a",
-        "dist/render/resolve-expressions.d.ts": "4d1c20c18ae44b86d5bcb9e9aa5aa574375724f84ce3cd7582a563bc5733fef6",
+        "dist/render/resolve-expressions.d.ts": "3326e4b4485c3ed3a792795b550164564602bfd0c1a3510b49083f8d994a8d3e",
         "dist/render/responsive-props.d.ts": "4110c3e1f17f37f4fd4a180079c169077558ba0978d83c6c1449244ba40ac573",
         "dist/render/responsive-style-css.d.ts": "6bbcea8b623c8d2bd69627839b19179614613c07ae687baaed5e1b0a46d981c0",
         "dist/render/responsive.d.ts": "0400e80a53fb068734946b6ddac03b640b5e5e12f47595008642d2914f202ffc",
