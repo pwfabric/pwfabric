@@ -875,6 +875,14 @@ fragment, which never reaches the host, so a redirect from an old
 path-routed address (`/menu/`) to the page (`/#/menu`) is how such an app
 keeps its links.
 
+What is served is what the build writes (§1.1). The entry page is served at
+`/` only, so a redirect from its own key (`/home` to `/`) is allowed under
+either routing, and so is one from a page's key in a locale that gives the page
+another address. A validator that does not know the routing refuses only what
+is served under both, and MAY note a `from` that is a page's document under
+path routing (the reference CLI: a note of `pwf validate`; `pwf build` refuses
+it when it routes by path).
+
 ### 2.7 The resolved theme
 
 `pwpack/theme.resolved.json` is the app's theme resolved to a few colours and

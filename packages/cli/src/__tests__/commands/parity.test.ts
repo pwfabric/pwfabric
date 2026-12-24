@@ -102,6 +102,74 @@ describe('pwf validate and pwf build agree', () => {
     expect(text).toContain('nothing written')
   })
 
+  // Which addresses an app serves follows from the router, chosen at the build.
+  describe('a redirect from a page of the app', () => {
+    const LANGS = { locales: ['en', 'tr'], defaultLocale: 'en' }
+    const app = async (redirects: Doc[], plan: Doc = {}): Promise<string> => {
+      const root = await created()
+      await write(root, 'app/surfaces/menu.receipt.json', { title: 'Menu', path: { tr: 'yemekler' }, blocks: [{ id: 'm', type: 'text', props: { content: 'Menu' } }] })
+      await edit(IDENTITY, (p) => void p.app.surfaceOrder.push('menu'))(root)
+      // An app with locales keeps its words in one file per language.
+      const { messages } = await read(root, PLAN)
+      await edit(PLAN, (p) => {
+        delete p.surfaces
+        if (plan['locales']) {
+          delete p.locale
+          delete p.messages
+        }
+        Object.assign(p, plan, { redirects })
+      })(root)
+      if (plan['locales']) for (const lang of ['en', 'tr']) await write(root, `app/messages/${lang}.json`, messages)
+      return root
+    }
+    const judge = async (root: string, command: string[]): Promise<{ exit: number; said: string }> => {
+      const c = capture(root)
+      const exit = await main(command, c.io)
+      return { exit, said: [...c.err, ...c.out].filter((l) => l.includes('PLAN_REDIRECT_INVALID')).join('\n') }
+    }
+    const HASH = ['build', '--router', 'hash']
+    const BY_PATH = ['build', '--router', 'path']
+
+    it.each([
+      ['the entry page’s own key', { from: '/home', to: '/' }, {}],
+      ['the entry page’s own key in a locale', { from: '/tr/home', to: '/tr/' }, LANGS],
+      ['a page’s key where the locale has its own address', { from: '/tr/menu', to: '/tr/yemekler/' }, LANGS],
+    ])('from %s is taken by validate and by both routers', async (_what, redirect, plan) => {
+      const root = await app([redirect], plan)
+      for (const command of [['validate'], HASH, BY_PATH]) expect(await judge(root, command), command.join(' ')).toEqual({ exit: 0, said: '' })
+      expect(await readFile(join(root, '.pwf/out/_redirects'), 'utf8')).toBe(`${redirect.from} ${redirect.to} 301\n`)
+    })
+
+    it('from a page to its hash route is taken when the app routes by hash, and refused when it routes by path', async () => {
+      const root = await app([{ from: '/menu/', to: '/#/menu' }])
+      expect(await judge(root, ['validate'])).toEqual({ exit: 0, said: '' })
+      expect(await judge(root, HASH)).toEqual({ exit: 0, said: '' })
+      const refused = await judge(root, BY_PATH)
+      expect(refused.exit).toBe(1)
+      expect(refused.said).toContain('/menu/ is an address the app serves')
+    })
+
+    it.each([
+      ['/menu', {}],
+      ['/menu/index.html', {}],
+      ['/404.html', {}],
+      ['/tr/yemekler/', LANGS],
+      ['/tr', LANGS],
+    ])('from %s elsewhere is a note of validate, and refused by a build that routes by path', async (from, plan) => {
+      const root = await app([{ from, to: '/elsewhere' }], plan)
+      const noted = await judge(root, ['validate'])
+      expect(noted.exit).toBe(0)
+      expect(noted.said).toContain('--router path')
+      expect((await judge(root, HASH)).exit).toBe(0)
+      expect((await judge(root, BY_PATH)).exit).toBe(1)
+    })
+
+    it('from the entry’s address is refused by all three', async () => {
+      const root = await app([{ from: '/index.html', to: '/menu' }])
+      for (const command of [['validate'], HASH, BY_PATH]) expect((await judge(root, command)).exit, command.join(' ')).toBe(1)
+    })
+  })
+
   const WARNED: [string, Plant][] = [
     ['AUTH_NO_WAY_IN', (root) => write(root, 'app/definitions/auth.json', { required: true })],
     ['ENDPOINT_NAMES_SOURCE', sources({ id: 'user', kind: 'rest', endpoint: 'https://api.example.com/u' }, { id: 'posts', kind: 'rest', endpoint: 'https://api.example.com/{{user.id}}' })],

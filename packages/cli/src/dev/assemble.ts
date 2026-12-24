@@ -61,7 +61,7 @@ import { declaredRecordFields, withRecordFields } from '../host/record-fields.js
 import { withSessionSources } from '../host/session-sources.js'
 import { authDeclarationOf, entityDeclarationsOf, externalAuthEnvelope } from '../host/definitions.js'
 import { deriveCsp, engineCachePaths, headersFile } from './csp.js'
-import { documentHead, isRecordPage, pageDocuments, wordedText, robotsTxt, SERVED_FOLDERS, sitemapXml, sitemapXmlLocales, type PageDocument } from './documents.js'
+import { documentHead, isRecordPage, localeDocuments, localeHref, orderedLocales, pageDocuments, servesAddress, wordedText, robotsTxt, SERVED_FOLDERS, sitemapXml, sitemapXmlLocales, type PageDocument } from './documents.js'
 import { CHROME_TRAIT, chromeOf, llmsFullTxt, llmsFullTxtLocales, llmsTxt, llmsTxtLocales, type LlmsPage } from './llms.js'
 import { planHeadersOf, planRedirectsOf, planScriptOrigins, planScriptsOf, redirectsFile, titleTemplateOf } from './plan-site.js'
 import { PaintSession, firstPaintData, framePreloadsAgainstBase, onPageFragmentLinks, paintPages, shareFrameStyles, staticPageFile, staticPageFragment, staticRootHtml, type PaintedPage } from './static-paint.js'
@@ -399,24 +399,6 @@ const LITERAL_T = /\bt\(\s*(\\?['"])([^'"\\]+)\1/g
  * `t('x.' + s)` alike (a literal followed by anything but the closing paren).
  */
 const COMPUTED_T = /\{\{[^}]*\bt\((?!\s*\\?['"][^'"\\]*\\?['"]\s*\))/
-
-/** The locales in the order their sections are written: the default first, then `locales` order. */
-function orderedLocales(locales: LocaleDeclaration): string[] {
-  return [locales.defaultLocale, ...locales.locales.filter((l) => l !== locales.defaultLocale)]
-}
-
-/**
- * A page's address in a locale as the runner's router writes it (runner
- * router.ts): `<base><address>` under path routing, `#/<address>` under hash
- * routing; an address that is not a page's key in the table is written as given.
- */
-function localeHref(addresses: AddressTable, lang: string, key: string, byPath: boolean, base: string): string {
-  const own = addresses[lang]?.[key]
-  const address = (own ?? key).replace(/^\/+|\/+$/g, '')
-  if (!byPath) return `#/${address}`
-  const root = base.replace(/\/+$/, '')
-  return address === '' ? `${root}/` : `${root}/${address}/`
-}
 
 /**
  * The address table as the inline scripts read it (`{ <address>: <key> }`):
@@ -1139,25 +1121,8 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   // The rules every painted page writes the same, linked from every document (static-paint.ts shareFrameStyles).
   let frameAsset: string | undefined
   let firstPaintJson: Record<string, unknown> | undefined
-  const documentsIn = (href: (key: string) => string): PageDocument[] =>
-    pageDocuments({
-      byPath,
-      entry,
-      routes: routes.map((p) => p.key),
-      ...(notFoundPage ? { notFound: notFoundPage.key } : {}),
-      base,
-      toHref: href,
-    })
-  // An app with locales: one document per page per locale, `<prefix>404.html` for each other locale.
-  const documents: PageDocument[] = locales
-    ? drawnLocales.flatMap((lang) =>
-        documentsIn((key) => hrefIn(lang, key)).map((d) => ({
-          ...d,
-          locale: lang,
-          ...(d.notFound && lang !== locales.defaultLocale ? { file: `${localePrefix(lang)}404.html` } : {}),
-        }))
-      )
-    : documentsIn(toHref)
+  const documentInput = { byPath, entry, routes: routes.map((p) => p.key), ...(notFoundPage ? { notFound: notFoundPage.key } : {}), base }
+  const documents: PageDocument[] = locales ? localeDocuments(documentInput, drawnLocales, localed.addresses) : pageDocuments({ ...documentInput, toHref })
   // One document per page under path routing, the one shell under hash
   // routing: each with its page's head and its page's first frame.
   // The shared module shims (host import `kind: 'module'`, e.g. lit-html) no
@@ -1653,11 +1618,7 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   // The plan's redirects, in the static-host `_redirects` convention, under
   // the app's base: none from an address the app serves, which a host
   // answers first.
-  const servedPath = (from: string): boolean => {
-    const rel = from.replace(/^\/+/, '')
-    return rel === '' || files.has(rel) || files.has(`${rel.replace(/\/+$/, '')}/index.html`) || documents.some((d) => d.path === from)
-  }
-  const planRedirects = planRedirectsOf(plan, diagnostics, servedPath)
+  const planRedirects = planRedirectsOf(plan, diagnostics, (from) => servesAddress(files, from))
   if (planRedirects.length > 0) files.set('_redirects', enc.encode(redirectsFile(planRedirects, base)))
   files.set(
     'publish.json',
