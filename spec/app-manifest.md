@@ -266,7 +266,7 @@ and the edit policy itself. A path with `..` or a backslash is not a file.
 visitor is sent to, and who the app is: `tokenUrl`, `authorizeUrl`, `jwksUri`,
 `issuer`, `loginUrl`, `registerUrl`, `logoutUrl`, `sessionUrl`, `startUrl`,
 `gatewaySessionUrl`, `gatewayLogoutUrl`, `apiBase`, `resource`, `scopes`,
-`doorScope`, `host`, `engine`, `clientId`, `redirectUri`; and a sign-in
+`doorScope`, `host`, `engine`, `clientId`, `redirectUri`, `endSession`; and a sign-in
 provider's members: `providers`, `userinfoUrl`, `emailLookup`,
 `authorizeParams`, `clientType`, `clientAuth`, `scopeSeparator`, `pkce`,
 `trustEmail`. A

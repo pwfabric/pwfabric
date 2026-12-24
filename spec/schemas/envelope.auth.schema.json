@@ -52,6 +52,19 @@
       "type": "boolean",
       "description": "false: the publisher did not add offline_access to the scopes; absent or true: it did."
     },
+    "endSession": {
+      "description": "true, or the address of the issuer's end-session endpoint: signing out also ends the session at the issuer (session-protocol.md section 3.5). Absent or false: it does not.",
+      "anyOf": [
+        {
+          "type": "boolean"
+        },
+        {
+          "type": "string",
+          "format": "uri",
+          "maxLength": 500
+        }
+      ]
+    },
     "loginUrl": {
       "type": "string",
       "minLength": 1

@@ -46,6 +46,7 @@ only when the app has a way in.
 | `doorScope` | issuer | The scope the door token is asked for (§3.4). Absent: the app has no door token. |
 | `resource` | issuer | The app's own resource indicator ([RFC 8707](https://www.rfc-editor.org/rfc/rfc8707)): sent as `resource=` on the authorize, code and refresh requests (§3.2, §3.3), and the resource the session's access token is for. |
 | `refresh` | issuer | `false`: the runner does not add `offline_access` to the scopes (§3.3). Absent or `true`: it does. |
+| `endSession` | issuer | `true`, or the address of the issuer's end-session endpoint: signing out also ends the session at the issuer (§3.5; since engine 5.3.1). Absent or `false`: it does not. |
 | `loginUrl`, `registerUrl`, `logoutUrl`, `sessionUrl` | app door | The session server's addresses. `registerUrl` only when the door takes new accounts (`registration` `open` or `invite`). |
 | `registration` | app door | Who may make an account: `open`, `invite` or `closed` — the app's declaration, or its default, resolved by the publisher ([definitions](definitions.md#authjson)). A runner offers to sign up only when it is `open`; absent reads `closed`. |
 | `providers` | app door | `{ method, label?, labelKey? }[]` — the provider buttons, in the order the app declared them. `method` is the declared provider's `id` ([definitions](definitions.md#authjson)); `label` and `labelKey` word the button (`labelKey`, the app's own message, wins). Names only: no client id, address or secret reaches the envelope. A sign-in at a provider the app does not declare as one is an external issuer (§3), not a provider button. |
@@ -107,7 +108,8 @@ When the app's `auth.json` declares `topology: "external"`, a publisher writes
 this envelope `auth.json` from the declaration: `provider: "oauth2-pkce"`,
 `issuer`, `clientId` and `scopes` (with `offline_access` added unless
 `issuer.refresh` is `false`), and, when the declaration states them,
-`authorizeUrl`, `tokenUrl`, `audience`, `doorScope`, `resource` and `apiBase`.
+`authorizeUrl`, `tokenUrl`, `audience`, `doorScope`, `resource`, `endSession`
+and `apiBase`.
 An app of that topology never ships an envelope that says it has no door. The
 reference build (`pwf build`) does this, so the sign-in button works on a
 static host.
@@ -219,7 +221,8 @@ and every sign-out the page has heard of; one that cannot hear the other tabs
 MUST NOT. A renewal whose ID token is about
 another person than the session's is refused and ends the session.
 
-No token is ever written to `localStorage`. A browser without locks, a channel
+No token is ever written to `localStorage`. An ID token is kept in memory only,
+also when it is kept for §3.5. A browser without locks, a channel
 or `localStorage` only loses the knowledge they give.
 
 **One silent sign-in.** A page that is left while its refresh is under way loses
@@ -277,7 +280,39 @@ back/forward cache. A sign-in of its own in another window stays. Rows a page
 keeps of the person's data ([envelope §4](envelope.md#4-per-page)) go with the
 session: a runner MUST NOT show them to the next person, nor to nobody, also when
 it learns of the sign-out only at its next page, and an answer still on its way
-MUST NOT bring them back. It does not call the issuer's end-session endpoint.
+MUST NOT bring them back.
+
+Without `endSession` the runner does not call the issuer's end-session
+endpoint, and the issuer may let the next sign-in pass without a question.
+
+**At the issuer too** (since engine 5.3.1). When `auth.json` states
+`endSession`, the runner, after the sign-out above and once for it, navigates
+the tab the person signed out in to the issuer's end-session endpoint
+([OpenID Connect RP-Initiated Logout 1.0](https://openid.net/specs/openid-connect-rpinitiated-1_0.html)):
+the stated address, else `end_session_endpoint` of the discovery document
+(§3.1). It sends `client_id`, `post_logout_redirect_uri`, `state`,
+`id_token_hint` when it holds an ID token in memory, and `ui_locales` as in
+§3.2. Query parameters the endpoint already has are kept, its own `ui_locales`
+among them.
+
+- `post_logout_redirect_uri` is the app base, the same string as `redirect_uri`
+  (§3.2). The app's owner registers it at the issuer: one that does not know it
+  may keep the person on a page of its own.
+- The runner keeps `{ state, returnTo }` in
+  `sessionStorage["pwapp_pkce_signout:<k>"]`; it holds no token. A load with
+  that `state` and no `code` removes the record and restores `returnTo` on the
+  app's own origin. A runner MUST NOT take a return address from the URL.
+- The sign-out in the app MUST NOT wait for the issuer or depend on it. The page
+  stays where it is when there is no endpoint, §7 does not allow its address, or
+  the issuer does not answer (the reference waits five seconds). A runner MUST
+  NOT leave the page once a sign-in has begun, or the person has left it,
+  meanwhile.
+- While the record is there the issuer has not confirmed the sign-out: the next
+  sign-in in that tab carries `prompt=login`, unless `authorizeUrl` has a
+  `prompt`, a `max_age` or a request object of its own.
+- Other tabs end as above and do not navigate. Neither does a session the issuer
+  ended, a page inside a frame, nor a page whose host serves the tokens
+  (`window.__pwfabric_getToken`, §3.3).
 
 ### 3.6 Resources: one token per API
 
@@ -561,7 +596,7 @@ either header.
 a refresh token, an authorization code or a client credential to an `http:`
 address, except on a loopback host (`localhost`, `127.0.0.1`, `[::1]` or
 `*.localhost`), for local development. It applies to the issuer's endpoints
-(§3.1), the declared bases below, the library address of an edited app file
+(§3.1), its end-session endpoint (§3.5), the declared bases below, the library address of an edited app file
 ([hosting-security §6](hosting-security.md#6-app-files-edited-in-a-library)),
 and the token requests of a provider (§4.2). A request that would break it is
 not made, and the reason names the address.

@@ -462,7 +462,8 @@ bearer token, a refresh token, an authorization code or a client credential
 MUST be an `https:` address with no user information, with one exception: an
 `http:` address on a loopback host (`localhost`, `127.0.0.1`, `[::1]` or
 `*.localhost`), for local development. For `auth.json` this covers `issuer`,
-`authorizeUrl`, `tokenUrl`, `jwksUri` and `apiBase` of an external issuer, and
+`authorizeUrl`, `tokenUrl`, `jwksUri`, `apiBase` and an `endSession` that is an
+address of an external issuer, and
 `issuer`, `authorizeUrl`, `tokenUrl`, `userinfoUrl` and `emailLookup.url` of a
 provider; for `connections.json`, a connection's `resource` and
 `config.baseUrl`/`apiBase`/`base`. A reader MUST refuse a declaration that
@@ -487,6 +488,7 @@ issuer that serves several tenants carries the tenant **in its address**
 | `refresh` | `false`: the publisher does not add `offline_access` to the scopes, so no refresh token is asked for. Absent or `true`: it adds it. |
 | `authorizeUrl`, `tokenUrl` | The issuer's endpoints, stated; when both are present a runner skips discovery. |
 | `jwksUri` | Where the issuer's signing keys are, for a session server that verifies the token. Else found by discovery. |
+| `endSession` | `true`: signing out also ends the session at the issuer, at the endpoint its discovery document names; an address: at that one, at most 500 characters ([session-protocol §3.5](session-protocol.md#35-sign-out)). The app's base has to be registered at the issuer as a post-logout redirect address. Absent or `false`: signing out ends the app's session only. |
 
 A publisher turns the declaration into the envelope's `auth.json`
 ([session-protocol §2](session-protocol.md#2-authjson)); an `external` app

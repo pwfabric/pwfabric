@@ -282,6 +282,18 @@
           "type": "string",
           "maxLength": 500,
           "format": "uri"
+        },
+        "endSession": {
+          "anyOf": [
+            {
+              "type": "boolean"
+            },
+            {
+              "type": "string",
+              "maxLength": 500,
+              "format": "uri"
+            }
+          ]
         }
       },
       "required": [

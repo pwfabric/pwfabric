@@ -266,9 +266,9 @@ export const EDIT_LOCKED_SEGMENTS = [
   'addresses', 'access', 'rules', 'auth', 'identity', 'scripts', 'actions', 'url', 'endpoint', 'headers', 'token', 'secret', 'type',
   // Where a credential, a code or a visitor is sent, and who the app is.
   'tokenUrl', 'authorizeUrl', 'jwksUri', 'issuer', 'loginUrl', 'registerUrl', 'logoutUrl', 'sessionUrl', 'startUrl',
-  'gatewaySessionUrl', 'gatewayLogoutUrl', 'apiBase', 'resource', 'scopes', 'doorScope', 'host', 'engine', 'clientId', 'redirectUri',
+  'gatewaySessionUrl', 'gatewayLogoutUrl', 'apiBase', 'resource', 'scopes', 'doorScope', 'host', 'engine', 'clientId', 'redirectUri', 'endSession',
   // A generic sign-in provider: its addresses, its mapping of the profile and of the e-mail, its client.
-  'providers', 'userinfoUrl', 'emailLookup', 'authorizeParams', 'clientType', 'clientAuth', 'scopeSeparator', 'pkce',
+  'providers', 'userinfoUrl', 'emailLookup', 'authorizeParams', 'clientType', 'clientAuth', 'scopeSeparator', 'pkce', 'trustEmail',
 ]
 
 /**
@@ -334,6 +334,7 @@ export function authFindings(doc) {
   }
   if (isObject(doc.issuer)) {
     for (const key of ['issuer', 'authorizeUrl', 'tokenUrl', 'jwksUri', 'apiBase']) secure(`issuer.${key}`, doc.issuer[key])
+    secure('issuer.endSession', doc.issuer.endSession)
   }
   const seen = new Set()
   ;(Array.isArray(doc.providers) ? doc.providers : []).forEach((p, i) => {
