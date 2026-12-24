@@ -185,6 +185,17 @@ describe('registration — who may make an account', () => {
 describe('ProjectIdentityIssuerSchema — what an app declares for an external issuer', () => {
   const base = { issuer: 'https://id.example', clientId: 'spa' }
 
+  it('takes signing out at the issuer as a yes or as the endpoint, which receives an ID token and so is https', () => {
+    const base = { issuer: 'https://id.example.test', clientId: 'spa' }
+    for (const endSession of [true, false, 'https://id.example.test/logout?x=1', 'http://localhost:4000/logout']) {
+      expect(ProjectIdentityIssuerSchema.parse({ ...base, endSession }).endSession).toBe(endSession)
+    }
+    expect(ProjectIdentityIssuerSchema.parse(base)).not.toHaveProperty('endSession')
+    for (const endSession of ['http://id.example.test/logout', 'javascript:alert(1)', '/logout', 'true', '', 1]) {
+      expect(ProjectIdentityIssuerSchema.safeParse({ ...base, endSession }).success).toBe(false)
+    }
+  })
+
   it('keeps the door scope, the resource indicator, the API base and the refresh choice', () => {
     const parsed = ProjectIdentityIssuerSchema.parse({
       ...base,

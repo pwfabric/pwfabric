@@ -120,7 +120,7 @@ describe('edit policy — files that carry trust are never editable', () => {
     }
   })
 
-  it.each(['tokenUrl', 'authorizeUrl', 'jwksUri', 'issuer', 'loginUrl', 'registerUrl', 'logoutUrl', 'sessionUrl', 'startUrl', 'gatewaySessionUrl', 'gatewayLogoutUrl', 'apiBase', 'resource', 'scopes', 'doorScope', 'host', 'engine', 'clientId', 'redirectUri', 'providers', 'userinfoUrl', 'emailLookup', 'authorizeParams', 'clientType', 'clientAuth', 'scopeSeparator', 'pkce'])(
+  it.each(['tokenUrl', 'authorizeUrl', 'jwksUri', 'issuer', 'loginUrl', 'registerUrl', 'logoutUrl', 'sessionUrl', 'startUrl', 'gatewaySessionUrl', 'gatewayLogoutUrl', 'apiBase', 'resource', 'scopes', 'doorScope', 'host', 'engine', 'clientId', 'redirectUri', 'providers', 'userinfoUrl', 'emailLookup', 'authorizeParams', 'clientType', 'clientAuth', 'scopeSeparator', 'pkce', 'endSession'])(
     'locks the segment %s: a policy cannot open it and an edit under it is refused',
     (seg) => {
       expect(EDIT_LOCKED_SEGMENTS).toContain(seg)

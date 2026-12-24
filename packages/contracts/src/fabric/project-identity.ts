@@ -106,6 +106,18 @@ export interface ProjectIdentityIssuer {
   readonly authorizeUrl?: string | undefined
   readonly tokenUrl?: string | undefined
   readonly jwksUri?: string | undefined
+  /**
+   * Signing out of the app also ends the person's session at the issuer
+   * (OpenID Connect RP-Initiated Logout 1.0). `true`: at the
+   * `end_session_endpoint` of the issuer's discovery document. An address: at
+   * that one. Absent or `false`: signing out ends the app's session only, and
+   * the issuer may let the next sign-in pass without a question.
+   *
+   * The issuer sends the person back to the app's base, the address it knows as
+   * the redirect URI: register that as a post-logout address too, or it shows
+   * a page of its own. That is why this is asked for and not the default.
+   */
+  readonly endSession?: boolean | string | undefined
 }
 
 /**

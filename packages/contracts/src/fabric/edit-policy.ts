@@ -82,7 +82,7 @@ export const EDIT_LOCKED_SEGMENTS: readonly string[] = [
   'access', 'rules', 'auth', 'identity', 'scripts', 'actions', 'url', 'endpoint', 'headers', 'token', 'secret', 'type',
   // Where a credential, a code or a visitor is sent (a redirect or an address that receives a token), and who the app is.
   'tokenUrl', 'authorizeUrl', 'jwksUri', 'issuer', 'loginUrl', 'registerUrl', 'logoutUrl', 'sessionUrl', 'startUrl',
-  'gatewaySessionUrl', 'gatewayLogoutUrl', 'apiBase', 'resource', 'scopes', 'doorScope', 'host', 'engine', 'clientId', 'redirectUri',
+  'gatewaySessionUrl', 'gatewayLogoutUrl', 'apiBase', 'resource', 'scopes', 'doorScope', 'host', 'engine', 'clientId', 'redirectUri', 'endSession',
   // A generic sign-in provider: its addresses, its mapping of the profile and of the e-mail, its client.
   'providers', 'userinfoUrl', 'emailLookup', 'authorizeParams', 'clientType', 'clientAuth', 'scopeSeparator', 'pkce', 'trustEmail',
 ]

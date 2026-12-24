@@ -248,6 +248,10 @@ describe('validatePack — app', () => {
     expect(codes({ topology: 'external', issuer: { issuer: 'http://id.example', clientId: 'c', tokenUrl: 'http://id.example/t', apiBase: 'http://api.example' } })).toEqual([
       'error:app/definitions/auth.json issuer.issuer', 'error:app/definitions/auth.json issuer.tokenUrl', 'error:app/definitions/auth.json issuer.apiBase',
     ])
+    // The end-session address receives an ID token; `true` is no address, and a word is none either.
+    for (const [endSession, found] of [[true, 0], [false, 0], ['https://id.example/logout', 0], ['http://localhost:4600/logout', 0], ['http://id.example/logout', 1], ['true', 1]] as const) {
+      expect(codes({ topology: 'external', issuer: { issuer: 'https://id.example', clientId: 'c', endSession } })).toEqual(found ? ['error:app/definitions/auth.json issuer.endSession'] : [])
+    }
     // A resource (RFC 8707) may be any absolute URI: a URN is not an address a token is sent to.
     expect(codes({ topology: 'external', issuer: { issuer: 'https://id.example', clientId: 'c', resource: 'urn:example:platform', doorScope: 'urn:example:platform/.default' } })).toEqual([])
     expect(codes({ topology: 'external', issuer: { issuer: 'https://id.example', clientId: 'c', resource: 'api://example' } })).toEqual([])
