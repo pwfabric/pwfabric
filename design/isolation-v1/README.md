@@ -22,6 +22,16 @@
 
 The build performs the `view/1` rendering itself: it generates a display component from the checked text. The page then loads that component as an ordinary module.
 
+### Who it protects today
+
+| Who | What they get | Limit |
+|---|---|---|
+| The app's developer | The pin check, with nothing to set up: a cached pack that changed stops the build. | Adding a pack is trusting it. Without a trust list, every pack that matches its pin runs with full authority. |
+| Whoever runs the build: a CI, or a service that builds other people's apps | `PWF_TRUSTED_PACKS` decides which packs run natively. | It has no effect until it is set. |
+| The visitor | Indirectly: the code of an unlisted pack is not in the output. | Only when the build had a trust list. |
+
+Nobody can yet run the code of a pack they have not reviewed and stay safe.
+
 ### Available as a private tool, not in the engine
 
 [`tools/isolated-block`](../../tools/isolated-block/README.md) holds Node adapters for `view/1` (with controls), `compute-js/1` (QuickJS in a worker), `compute-wasm/1` (one numeric function) and `broker/1` (named reads). CI runs its tests. It is not published, and neither `pwf` nor the runner uses it.
