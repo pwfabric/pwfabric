@@ -22,7 +22,7 @@
 import * as React from 'react'
 import { SurfaceRenderer } from './renderer.js'
 import { executeSurfaceAction, runActionsInOrder, runBrowserAction } from './action-executor.js'
-import { capabilityAction, hasCapability } from '../capability-modules.js'
+import { PAGE_CAPABILITIES, type CapabilityScope } from '../capability-modules.js'
 import { isNamespacedEvent, warnLegacyEvent } from './event-names.js'
 import { booleanPropsOf, boundFromOf, literalPropsOf, resolveBlockExpressions, rowScopeOf, stateSeedsOf, type RowScope } from './resolve-expressions.js'
 import { useDynamicBlocks } from './dynamic-artifact-context.js'
@@ -57,7 +57,7 @@ import { createEntityDataSource } from '../entity/entity-datasource.js'
 import { entityKeyFor } from '../entity/entity-key.js'
 import { isFileDownloader, safeFileName, saveBlob } from '../connectors/file-download.js'
 import { aggregateThrough } from '../entity/aggregate.js'
-import { SurfaceDataContext, SurfaceLinkHrefContext } from './surface-data-context.js'
+import { SurfaceCapabilityScopeContext, SurfaceDataContext, SurfaceLinkHrefContext } from './surface-data-context.js'
 import { clockHelpers } from '../binding/expression.js'
 import { sameValue } from './same-value.js'
 import { isWhenTrueEvent, normalizeEventName, whenTrueActionAllowed } from '@pwfabric/contracts'
@@ -444,12 +444,13 @@ function restEndpointOf(
   source: SurfaceDataSourceDefinition,
   state: Readonly<Record<string, unknown>>,
   me?: unknown,
-  rows?: Readonly<Record<string, unknown>>
+  rows?: Readonly<Record<string, unknown>>,
+  caps?: CapabilityScope
 ): string {
-  const endpoint = resolveEndpoint(source.endpoint as string, state)
+  const endpoint = resolveEndpoint(source.endpoint as string, state, caps)
   const filter = source.aggregate?.filter
   if (filter === undefined) return endpoint
-  return withAggregateFilter(endpoint, resolveQueryState(filter, state, me, rows))
+  return withAggregateFilter(endpoint, resolveQueryState(filter, state, me, rows, caps))
 }
 
 /**
@@ -461,7 +462,8 @@ function mapSurfaceSourceToDefinition(
   currentState: Record<string, unknown>,
   me?: unknown,
   /** The rows of the sources it reads, by id (source-deps.ts). */
-  rows?: Readonly<Record<string, unknown>>
+  rows?: Readonly<Record<string, unknown>>,
+  caps?: CapabilityScope
 ): DataSourceDefinition | null {
   switch (source.kind) {
     case 'static':
@@ -472,7 +474,7 @@ function mapSurfaceSourceToDefinition(
         // A static source's query was dropped here, so its rows were bound
         // unsorted and unfiltered. Resolved like a rest source's.
         ...(source.query
-          ? { query: resolveQueryState(source.query, currentState, me, rows) as EntityQuery }
+          ? { query: resolveQueryState(source.query, currentState, me, rows, caps) as EntityQuery }
           : {}),
       }
     case 'state':
@@ -482,7 +484,7 @@ function mapSurfaceSourceToDefinition(
       if (!source.endpoint) return null
       // `{{state.x}}` placeholders resolve against current state, each value
       // URL-encoded in a mixed endpoint — see resolveEndpoint for why.
-      const endpoint = restEndpointOf(source, currentState, me, rows)
+      const endpoint = restEndpointOf(source, currentState, me, rows, caps)
       return {
         id: source.id,
         kind: 'rest' as const,
@@ -504,7 +506,7 @@ function mapSurfaceSourceToDefinition(
         // here. Resolved the same way, applied by the data service after the
         // fetch.
         ...(source.query
-          ? { query: resolveQueryState(source.query, currentState, me, rows) as EntityQuery }
+          ? { query: resolveQueryState(source.query, currentState, me, rows, caps) as EntityQuery }
           : {}),
       }
     }
@@ -619,9 +621,10 @@ function settledWithoutRequest(
   key: string,
   me: unknown,
   signedIn: SessionKnown,
-  scope?: QueryScope
+  scope?: QueryScope,
+  caps?: CapabilityScope
 ): SourceData | undefined {
-  if (isIdleSource(source, state, me, scope)) {
+  if (isIdleSource(source, state, me, scope, caps)) {
     return { data: null, loading: false, error: null, status: null, meta: null, idle: true, key }
   }
   if (isRefusedWithoutSession(source, signedIn)) {
@@ -642,20 +645,20 @@ function settledWithoutRequest(
  * Not fetched: a REST source whose required path value is empty, or a fetched
  * source whose query asks for no record (an empty record key, query-state.ts).
  */
-function isIdleSource(source: SurfaceDataSourceDefinition, state: Readonly<Record<string, unknown>>, me?: unknown, scope?: QueryScope): boolean {
+function isIdleSource(source: SurfaceDataSourceDefinition, state: Readonly<Record<string, unknown>>, me?: unknown, scope?: QueryScope, caps?: CapabilityScope): boolean {
   if (scope?.circular) return true
-  if (source.kind === 'rest' && Boolean(source.endpoint) && endpointMissingPathValue(source.endpoint as string, state)) {
+  if (source.kind === 'rest' && Boolean(source.endpoint) && endpointMissingPathValue(source.endpoint as string, state, caps)) {
     return true
   }
   // One record by id: idle when the id resolves to none (record-id.ts); its
   // `query` and `aggregate`, list members, are not read.
-  if (readsOneRecord(source)) return recordIdOf(source, state, me, scope?.data) === null
+  if (readsOneRecord(source)) return recordIdOf(source, state, me, scope?.data, caps) === null
   // A number over the rows another source showed: over none of them, there is nothing to ask.
-  if (scope && source.aggregate) return queryAsksForNothing(source.aggregate, state, false, me, scope.data)
+  if (scope && source.aggregate) return queryAsksForNothing(source.aggregate, state, false, me, scope.data, caps)
   return (
     (source.kind === 'rest' || source.kind === 'entity' || (source.kind === 'static' && scope !== undefined)) &&
     source.aggregate === undefined &&
-    queryAsksForNothing(source.query, state, source.notFoundWhenEmpty === true, me, scope?.data)
+    queryAsksForNothing(source.query, state, source.notFoundWhenEmpty === true, me, scope?.data, caps)
   )
 }
 
@@ -691,33 +694,34 @@ function requestKeyOf(
   state: Readonly<Record<string, unknown>>,
   me?: unknown,
   signedIn?: SessionKnown,
-  scope?: QueryScope
+  scope?: QueryScope,
+  caps?: CapabilityScope
 ): string {
   const def = definitionJson(source)
   if (scope && !scope.ready) return `${def}${AWAITING_SOURCES}`
-  if (isIdleSource(source, state, me, scope)) return `${def}|idle`
+  if (isIdleSource(source, state, me, scope, caps)) return `${def}|idle`
   if (isRefusedWithoutSession(source, signedIn)) return `${def}|unauthenticated`
   if (awaitsSession(source, signedIn)) return `${def}|awaiting-session`
   switch (source.kind) {
     case 'rest': {
       if (!source.endpoint) return def
-      if (readsOneRecord(source)) return `${def}|${restEndpointOf(source, state, me, scope?.data)}|#${recordIdOf(source, state, me, scope?.data)}`
-      const query = source.query ? safeJson(resolveQueryState(source.query, state, me, scope?.data)) : ''
-      return `${def}|${restEndpointOf(source, state, me, scope?.data)}|${query}`
+      if (readsOneRecord(source)) return `${def}|${restEndpointOf(source, state, me, scope?.data, caps)}|#${recordIdOf(source, state, me, scope?.data, caps)}`
+      const query = source.query ? safeJson(resolveQueryState(source.query, state, me, scope?.data, caps)) : ''
+      return `${def}|${restEndpointOf(source, state, me, scope?.data, caps)}|${query}`
     }
     case 'entity': {
-      if (readsOneRecord(source)) return `${def}|#${recordIdOf(source, state, me, scope?.data)}`
-      const query = source.query ? safeJson(resolveQueryState(source.query, state, me, scope?.data)) : ''
+      if (readsOneRecord(source)) return `${def}|#${recordIdOf(source, state, me, scope?.data, caps)}`
+      const query = source.query ? safeJson(resolveQueryState(source.query, state, me, scope?.data, caps)) : ''
       // The resolved aggregate too: a counter whose filter reads
       // `{{state.status}}` must ask again when the status changes.
-      const aggregate = source.aggregate ? safeJson(resolveQueryState(source.aggregate, state, me, scope?.data)) : ''
+      const aggregate = source.aggregate ? safeJson(resolveQueryState(source.aggregate, state, me, scope?.data, caps)) : ''
       return `${def}|${query}|${aggregate}`
     }
     case 'state':
       return `${def}|${safeJson(state[source.id])}`
     case 'static':
       // A query reading `{{state.x}}` re-applies when x changes.
-      return source.query ? `${def}|${safeJson(resolveQueryState(source.query, state, me, scope?.data))}` : def
+      return source.query ? `${def}|${safeJson(resolveQueryState(source.query, state, me, scope?.data, caps))}` : def
     default:
       return def
   }
@@ -750,7 +754,9 @@ function useSurfaceData(
   /** The page this surface is; a change resets the page's state (see below). */
   pageKey?: string,
   /** The host has not said yet what the page was opened with: nothing is asked (`holdData`). */
-  hold = false
+  hold = false,
+  /** The app's own capabilities, for the expressions its sources and seeds carry. */
+  caps?: CapabilityScope
 ): SurfaceDataResult {
   const meRef = React.useRef(me)
   meRef.current = me
@@ -822,23 +828,23 @@ function useSurfaceData(
         const rows = source.staticData
         const data =
           source.query && Array.isArray(rows)
-            ? applyEntityQuery(rows as Record<string, unknown>[], resolveQueryState(source.query, state, me) as EntityQuery).items
+            ? applyEntityQuery(rows as Record<string, unknown>[], resolveQueryState(source.query, state, me, undefined, caps) as EntityQuery).items
             : rows
-        seeded[source.id] = { data, loading: false, error: null, key: requestKeyOf(source, state, me, signedIn) }
+        seeded[source.id] = { data, loading: false, error: null, key: requestKeyOf(source, state, me, signedIn, undefined, caps) }
         continue
       }
       if (writeOnly?.has(source.id) === true) continue
-      const settled = settledWithoutRequest(source, state, requestKeyOf(source, state, me, signedIn, scope), me, signedIn, scope)
+      const settled = settledWithoutRequest(source, state, requestKeyOf(source, state, me, signedIn, scope, caps), me, signedIn, scope, caps)
       if (settled && !(settled.idle === true && source.notFoundWhenEmpty === true)) seeded[source.id] = settled
     }
     if (!dataCache) return seeded
     for (const source of dataSources) {
       if (seeded[source.id]) continue
-      const key = sourceDeps(source, dataSources).length > 0 ? undefined : dataSourceCacheKey(source, state, me)
+      const key = sourceDeps(source, dataSources).length > 0 ? undefined : dataSourceCacheKey(source, state, me, caps)
       if (!key) continue
       const hit = dataCache.get(key)
       if (hit !== undefined) {
-        seeded[source.id] = { data: hit, loading: true, error: null, key: requestKeyOf(source, state, me, signedIn) }
+        seeded[source.id] = { data: hit, loading: true, error: null, key: requestKeyOf(source, state, me, signedIn, undefined, caps) }
       }
     }
     return seeded
@@ -923,7 +929,7 @@ function useSurfaceData(
             continue
           }
           const srcDef = dataSources.find((s) => s.id === id)
-          if (!srcDef || isIdleSource(srcDef, approxNewState, me, scopeOfRef.current(srcDef))) {
+          if (!srcDef || isIdleSource(srcDef, approxNewState, me, scopeOfRef.current(srcDef), caps)) {
             result[id] = entry  // still idle under new state — keep
             continue
           }
@@ -945,8 +951,8 @@ function useSurfaceData(
   // wait for that the visitor has not already seen.
   const [initialLoaded, setInitialLoaded] = React.useState(() => {
     if (!dataCache || !dataSources) return false
-    const fetched = dataSources.filter((s) => dataSourceCacheKey(s, initialState ?? {}, me) !== undefined)
-    return fetched.length > 0 && fetched.every((s) => dataCache.get(dataSourceCacheKey(s, initialState ?? {}, me)!) !== undefined)
+    const fetched = dataSources.filter((s) => dataSourceCacheKey(s, initialState ?? {}, me, caps) !== undefined)
+    return fetched.length > 0 && fetched.every((s) => dataCache.get(dataSourceCacheKey(s, initialState ?? {}, me, caps)!) !== undefined)
   })
 
   // Stable ref to current state for use in fetch callbacks
@@ -999,10 +1005,10 @@ function useSurfaceData(
   const registerSource = React.useCallback(
     (source: SurfaceDataSourceDefinition, state: Record<string, unknown>) => {
       if (dataService.hasSource(source.id)) dataService.unregisterSource(source.id)
-      const definition = mapSurfaceSourceToDefinition(source, state, meRef.current, scopeOfRef.current(source)?.data)
+      const definition = mapSurfaceSourceToDefinition(source, state, meRef.current, scopeOfRef.current(source)?.data, caps)
       if (definition) dataService.registerSource(definition)
     },
-    [dataService]
+    [dataService, caps]
   )
 
   // ---- Fetch a single source ----
@@ -1040,7 +1046,7 @@ function useSurfaceData(
         // a pagination block writing `state.page` or a segmented-control
         // writing `state.severity` reaches `query.pagination` / `query.filter`.
         // Before this, only REST endpoints saw state; connector queries went raw.
-        const query = source.query ? (resolveQueryState(source.query, state, meRef.current, scopeOfRef.current(source)?.data) as EntityQuery) : undefined
+        const query = source.query ? (resolveQueryState(source.query, state, meRef.current, scopeOfRef.current(source)?.data, caps) as EntityQuery) : undefined
         // An AGGREGATE source asks for one number, never the rows. Its
         // filter resolves against state like `query` does, and the answer
         // binds `{ fn, field?, value, count }` (`{{<id>.value}}`), exempt
@@ -1048,7 +1054,7 @@ function useSurfaceData(
         // allowed what a list of it is not, and a public one no longer hands
         // every row to a stranger so the page can count them.
         const aggregate = source.aggregate
-          ? (resolveQueryState(source.aggregate, state, meRef.current, scopeOfRef.current(source)?.data) as unknown as EntityAggregate)
+          ? (resolveQueryState(source.aggregate, state, meRef.current, scopeOfRef.current(source)?.data, caps) as unknown as EntityAggregate)
           : undefined
         const entityType = source.entityType as EntityTypeId
         // The id the FACADE holds this source's records under: two connections
@@ -1172,7 +1178,7 @@ function useSurfaceData(
       // Everything else goes through the DataService, registered for THIS state.
       registerSource(source, state)
       // One record by id: `GET <endpoint>/<id>`, the id encoded by the data service, once.
-      const one = recordIdOf(source, state, meRef.current, scopeOfRef.current(source)?.data)
+      const one = recordIdOf(source, state, meRef.current, scopeOfRef.current(source)?.data, caps)
       const result = await dataService.fetchData(source.id, {
         signal,
         ...(source.headers ? { headers: source.headers } : {}),
@@ -1203,7 +1209,7 @@ function useSurfaceData(
         status: error.status ?? null,
       }
     },
-    [dataService, registerSource]
+    [dataService, registerSource, caps]
   )
 
   /**
@@ -1216,7 +1222,7 @@ function useSurfaceData(
   const fetchSource = React.useCallback(
     async (source: SurfaceDataSourceDefinition, state: Record<string, unknown>, signal: AbortSignal): Promise<FetchOutcome> => {
       if (source.kind !== 'entity' || !readsOneRecord(source)) return fetchListed(source, state, signal)
-      const id = recordIdOf(source, state, meRef.current, scopeOfRef.current(source)?.data)
+      const id = recordIdOf(source, state, meRef.current, scopeOfRef.current(source)?.data, caps)
       // Idle is decided before a fetch; asked anyway, it finds nothing.
       if (typeof id !== 'string') return { kind: 'ok', data: null, status: null, meta: null }
       const { recordId: _r, aggregate: _a, ...rest } = source
@@ -1231,7 +1237,7 @@ function useSurfaceData(
       }
       return { kind: 'ok', data: record, status: outcome.status, meta: null }
     },
-    [fetchListed]
+    [fetchListed, caps]
   )
 
   // ---- Fetch a set of sources for the current state ----
@@ -1252,7 +1258,7 @@ function useSurfaceData(
         // A source it reads is asked again in this same pass: its rows so far are not the ones to ask with.
         const scope = read?.ready && sourceDeps(source, sourcesRef.current).some((id) => asking.has(id)) ? { ...read, ready: false } : read
         if (scope?.circular) warnSourceCycle(sourceCycle(source, sourcesRef.current) ?? [source.id])
-        const key = requestKeyOf(source, state, meRef.current, signedInRef.current, scope)
+        const key = requestKeyOf(source, state, meRef.current, signedInRef.current, scope, caps)
         requestKeysRef.current[source.id] = key
         // Reads another source that has not settled: it asks once that has.
         if (scope && !scope.ready) {
@@ -1265,7 +1271,7 @@ function useSurfaceData(
           registerSource(source, state)
           continue
         }
-        const without = settledWithoutRequest(source, state, key, meRef.current, signedInRef.current, scope)
+        const without = settledWithoutRequest(source, state, key, meRef.current, signedInRef.current, scope, caps)
         if (without) {
           settled.push({ source, data: without })
           registerSource(source, state)
@@ -1394,7 +1400,7 @@ function useSurfaceData(
             return next
           })
           if (outcome.kind === 'ok') {
-            const cacheKey = sourceDeps(source, sourcesRef.current).length > 0 ? undefined : dataSourceCacheKey(source, state, meRef.current)
+            const cacheKey = sourceDeps(source, sourcesRef.current).length > 0 ? undefined : dataSourceCacheKey(source, state, meRef.current, caps)
             if (cacheKey) dataCacheRef.current?.set(cacheKey, outcome.data)
           }
         })
@@ -1407,7 +1413,7 @@ function useSurfaceData(
       if (Object.values(requestKeysRef.current).some((key) => key.endsWith(AWAITING_SOURCES))) return
       setInitialLoaded(true)
     },
-    [fetchSource, registerSource]
+    [fetchSource, registerSource, caps]
   )
 
   // ---- Fetch every source (refreshAll) ----
@@ -1448,13 +1454,13 @@ function useSurfaceData(
       setInitialLoaded(true)
       return
     }
-    const changed = sources.filter((s) => requestKeyOf(s, surfaceState, me, signedIn, scopeOfRef.current(s)) !== requestKeysRef.current[s.id])
+    const changed = sources.filter((s) => requestKeyOf(s, surfaceState, me, signedIn, scopeOfRef.current(s), caps) !== requestKeysRef.current[s.id])
     if (changed.length > 0) void fetchSources(changed)
     // Nothing new to ask (another page whose sources are all the layout's):
     // settled — unless a fetch is still in flight, as on a hydrated page whose
     // visitor becomes known before its rows arrive; that fetch settles it.
     else if (controllersRef.current.size === 0) setInitialLoaded(true)
-  }, [dataSources, surfaceState, me, signedIn, sourceData, fetchSources, dataService, hold])
+  }, [dataSources, surfaceState, me, signedIn, sourceData, fetchSources, dataService, hold, caps])
 
   // ---- Unmount: abort what is in flight, forget what was fetched ----
   // Forgetting matters under StrictMode's mount → unmount → mount: the second
@@ -1614,7 +1620,7 @@ function useSurfaceData(
     setSurfaceState(seededState)
     setLastAppliedInitialState(initialState)
     const asked = requestKeysRef.current
-    const same = (dataSources ?? []).filter((source) => requestKeyOf(source, seededState, me, signedIn, scopeOfRef.current(source)) === asked[source.id])
+    const same = (dataSources ?? []).filter((source) => requestKeyOf(source, seededState, me, signedIn, scopeOfRef.current(source), caps) === asked[source.id])
     const seeded = seedSourceData()
     setSourceData((prev) => {
       const next: Record<string, SourceData> = { ...seeded }
@@ -1634,10 +1640,10 @@ function useSurfaceData(
     for (const [key, template] of Object.entries(derivedSeeds)) {
       if (stateRef.current[key] !== undefined) continue
       // A seed that cannot be evaluated is no value — never its template.
-      const value = resolveValueIn(template, expressionData, locale ? { locale } : {})
+      const value = resolveValueIn(template, expressionData, { ...(locale ? { locale } : {}), ...(caps ? { capabilityScope: caps } : {}) })
       setStateValue(key, carriesExpression(value) ? undefined : value)
     }
-  }, [initialLoaded, derivedSeeds, expressionData, setStateValue, locale])
+  }, [initialLoaded, derivedSeeds, expressionData, setStateValue, locale, caps])
 
   return {
     expressionData,
@@ -1901,6 +1907,8 @@ function DataBoundInner({
   const dataCache = (rendererProps as { dataCache?: SurfaceDataCache }).dataCache
   const linkHref = (rendererProps as { linkHref?: LinkHref }).linkHref
   const locale = (rendererProps as { locale?: string }).locale
+  // The capabilities of THIS app: another app in the page may have the same namespace.
+  const capabilityScope = (rendererProps as { capabilityScope?: CapabilityScope }).capabilityScope
   // Keyed by the ids, so a re-render that changes nothing hands useSurfaceData
   // the same set (its expression context depends on it).
   const writeOnlyKey = React.useMemo(
@@ -1928,7 +1936,8 @@ function DataBoundInner({
       authState.user,
       auth ? (authState.pending === true ? 'pending' : authState.signedIn) : undefined,
       (rendererProps as { pageKey?: string }).pageKey,
-      (rendererProps as { holdData?: boolean }).holdData === true
+      (rendererProps as { holdData?: boolean }).holdData === true,
+      capabilityScope
     )
   const pageScope = React.useMemo<Record<string, unknown>>(
     () => ({ ...pageData, __auth: authState, me: authState.user }),
@@ -1959,7 +1968,7 @@ function DataBoundInner({
   )
   // How an action is resolved on this page, read when a write has finished.
   const resolveOptionsRef = React.useRef<Parameters<typeof resolveAfterWrite>[2]>({})
-  resolveOptionsRef.current = { ...(linkHref ? { linkHref } : {}), ...(locale ? { locale } : {}), helpers: wordHelpers }
+  resolveOptionsRef.current = { ...(linkHref ? { linkHref } : {}), ...(locale ? { locale } : {}), ...(capabilityScope ? { capabilityScope } : {}), helpers: wordHelpers }
 
   // THE TITLE OF THIS RECORD'S PAGE. `{{dish.0.name}}` is the dish once it
   // has loaded; until then (or when it resolves to nothing) the host shows
@@ -1968,12 +1977,12 @@ function DataBoundInner({
   const resolveText = React.useCallback(
     (template: string | undefined): string | undefined => {
       if (typeof template !== 'string' || !template.trim()) return undefined
-      const value = resolveValueIn(template, expressionData, { ...(locale ? { locale } : {}), helpers: wordHelpers })
+      const value = resolveValueIn(template, expressionData, { ...(locale ? { locale } : {}), ...(capabilityScope ? { capabilityScope } : {}), helpers: wordHelpers })
       if (value === undefined || value === null) return undefined
       const text = String(value).trim()
       return text === '' || text.includes('{{') ? undefined : text
     },
-    [expressionData, locale, wordHelpers]
+    [expressionData, locale, wordHelpers, capabilityScope]
   )
   const resolvedTitle = React.useMemo(() => resolveText(title), [resolveText, title])
   React.useEffect(() => {
@@ -2011,10 +2020,10 @@ function DataBoundInner({
       const held = data[sourceId] as { id?: unknown } | null | undefined
       const id = held && typeof held === 'object' ? held.id : undefined
       if (typeof id !== 'string' && typeof id !== 'number') return undefined
-      const asked = recordIdOf(source, (data['state'] as Record<string, unknown> | undefined) ?? {}, data['me'], data)
+      const asked = recordIdOf(source, (data['state'] as Record<string, unknown> | undefined) ?? {}, data['me'], data, capabilityScope)
       return asked !== null && asked !== undefined && asked === String(id) ? String(id) : undefined
     },
-    [dataSources]
+    [dataSources, capabilityScope]
   )
 
   /**
@@ -2177,8 +2186,9 @@ function DataBoundInner({
         console.warn(`[surface] capability action "${action.capability}.${action.action}" failed: ${reason}`)
       }
       try {
-        const fn = capabilityAction(action.capability, action.action)
-        if (!fn) return fail(hasCapability(action.capability) ? `the capability "${action.capability}" has no action "${action.action}"` : `no capability "${action.capability}" is on this page`)
+        const capabilities = capabilityScope ?? PAGE_CAPABILITIES
+        const fn = capabilities.action(action.capability, action.action)
+        if (!fn) return fail(capabilities.has(action.capability) ? `the capability "${action.capability}" has no action "${action.action}"` : `no capability "${action.capability}" is on this page`)
         const value = await fn({ ...(action.input ?? {}) }, { signal: capabilityAborts.current.signal, ...(locale ? { locale } : {}), interactive: true })
         // Only JSON reaches the page.
         const result = value === undefined ? null : (JSON.parse(JSON.stringify(value)) as unknown)
@@ -2200,7 +2210,7 @@ function DataBoundInner({
         if (action.loadingKey) setStateValue(action.loadingKey, false)
       }
     },
-    [setStateValue, interactionMode, locale]
+    [setStateValue, interactionMode, locale, capabilityScope]
   )
 
   // The page's address (render/address.ts): its declared `urlState` keys are
@@ -2278,10 +2288,11 @@ function DataBoundInner({
         stateSeeds,
         ...(linkHref ? { linkHref } : {}),
         ...(locale ? { locale } : {}),
+        ...(capabilityScope ? { capabilityScope } : {}),
       }),
     // minuteTick: the clock moved (readsClock)
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [blocks, expressionData, linkHref, literalProps, boundFrom, booleanProps, stateSeeds, locale, wordHelpers, minuteTick]
+    [blocks, expressionData, linkHref, literalProps, boundFrom, booleanProps, stateSeeds, locale, wordHelpers, capabilityScope, minuteTick]
   )
 
   // Shared action dispatcher. `values` are the fields of the form whose
@@ -2356,10 +2367,11 @@ function DataBoundInner({
         {
           ...(linkHref ? { linkHref } : {}),
           ...(locale ? { locale } : {}),
+          ...(capabilityScope ? { capabilityScope } : {}),
           helpers: wordHelpers,
         }
       ) as SurfaceAction,
-    [linkHref, locale, wordHelpers]
+    [linkHref, locale, wordHelpers, capabilityScope]
   )
 
   // A CONDITION THAT TURNS TRUE (`event: "when:true"`, 5.3): its actions run
@@ -2393,7 +2405,7 @@ function DataBoundInner({
     whenSeeds.current = { initialState, pageKey: pageKeyNow }
     if (reseeded) whenSeen.current.clear()
     for (const b of watched) {
-      const now = Boolean(resolveValueIn(b.when as string, expressionData, { ...(locale ? { locale } : {}), helpers: wordHelpers }))
+      const now = Boolean(resolveValueIn(b.when as string, expressionData, { ...(locale ? { locale } : {}), ...(capabilityScope ? { capabilityScope } : {}), helpers: wordHelpers }))
       const before = whenSeen.current.get(b.id)
       whenSeen.current.set(b.id, now)
       if (before === false && now) {
@@ -2401,7 +2413,7 @@ function DataBoundInner({
         void runActionsInOrder(allowed.map((action) => resolveBehaviorAction(action, undefined)), (a) => dispatchRef.current?.(a))
       }
     }
-  }, [behaviors, expressionData, settled, initialState, pageKeyNow, locale, wordHelpers, resolveBehaviorAction])
+  }, [behaviors, expressionData, settled, initialState, pageKeyNow, locale, wordHelpers, capabilityScope, resolveBehaviorAction])
 
   // Event interceptor
   const handleEvent = React.useCallback(
@@ -2541,10 +2553,12 @@ function DataBoundInner({
     // record a source has loaded, and could not see one before this.
     <SurfaceDataContext.Provider value={expressionData}>
       <SurfaceLinkHrefContext.Provider value={linkHref ?? null}>
+      <SurfaceCapabilityScopeContext.Provider value={capabilityScope ?? null}>
         {/* A split shell's selection is page state too (`state.<selectionKey>`). */}
         <SurfacePerformContext.Provider value={perform}>
           <SurfaceRenderer surface={resolvedSurface} onEvent={handleEvent} {...rendererProps} onSelection={setStateValue} />
         </SurfacePerformContext.Provider>
+      </SurfaceCapabilityScopeContext.Provider>
       </SurfaceLinkHrefContext.Provider>
     </SurfaceDataContext.Provider>
   )

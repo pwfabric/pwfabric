@@ -16,6 +16,7 @@
  * @module @pwfabric/runner/embed/fat
  */
 
+import type { CapabilityScope } from '@pwfabric/runtime'
 import { mountSurface, type SurfaceMountHandle } from './render-core.js'
 import { createOfflineEntityFacade, createOfflineNavigationProvider } from './capabilities-stub.js'
 import { isCapability } from '@pwfabric/runtime/capability'
@@ -105,6 +106,8 @@ export interface RenderFatOptions {
   /** The page this surface is: a change between renders of one mount resets the page's state, the blocks that stay stay mounted. */
   /** The instant (ms) `today()` and `now()` read instead of the visitor's clock: the build's, while its frame is hydrated. */
   readonly clock?: number
+  /** The capabilities this app loaded (`loadCapabilities`), which its expressions and `capability` actions read. Absent: the page's registry, where another app's module of the same namespace may stand. */
+  readonly capabilityScope?: CapabilityScope
   readonly pageKey?: string
   /** The app's words (`plan.json` `messages`) the blocks' own words read first. */
   readonly messages?: AppMessages
@@ -248,6 +251,7 @@ export function fatCoreOptions(opts: RenderFatOptions): RenderCoreOptions {
     ...(opts.colorScheme !== undefined ? { colorScheme: opts.colorScheme } : {}),
     ...(opts.pageKey !== undefined ? { pageKey: opts.pageKey } : {}),
     ...(opts.clock !== undefined ? { clock: opts.clock } : {}),
+    ...(opts.capabilityScope !== undefined ? { capabilityScope: opts.capabilityScope } : {}),
     ...(opts.messages !== undefined ? { messages: opts.messages } : {}),
     ...(opts.address !== undefined ? { address: opts.address } : {}),
     ...(opts.session !== undefined ? { session: opts.session } : {}),

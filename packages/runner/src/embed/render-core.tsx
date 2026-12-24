@@ -14,6 +14,7 @@
  * @module @pwfabric/runner/embed/render-core
  */
 
+import type { CapabilityScope } from '@pwfabric/runtime'
 import * as React from 'react'
 import * as ReactDOM from 'react-dom/client'
 import {
@@ -125,6 +126,8 @@ export interface RenderCoreOptions {
   /** The page this surface is: a change between renders of one mount resets the page's state, the blocks that stay stay mounted. */
   /** The instant (ms) `today()` and `now()` read instead of the visitor's clock: the build's, while its frame is hydrated. */
   readonly clock?: number
+  /** The capabilities this app loaded (`loadCapabilities`), which its expressions and `capability` actions read. Absent: the page's registry, where another app's module of the same namespace may stand. */
+  readonly capabilityScope?: CapabilityScope
   readonly pageKey?: string
   /**
    * The app's words (`plan.json` `messages`): what a block's own words
@@ -271,6 +274,7 @@ function buildRendererProps(opts: RenderCoreOptions): Record<string, unknown> {
   if (opts.colorScheme !== undefined) props.colorScheme = opts.colorScheme
   if (opts.pageKey !== undefined) props.pageKey = opts.pageKey
   if (opts.clock !== undefined) props.clock = opts.clock
+  if (opts.capabilityScope !== undefined) props.capabilityScope = opts.capabilityScope
   if (opts.address !== undefined) props.address = opts.address
   if (opts.session !== undefined) props.session = opts.session
   if (opts.identity !== undefined) props.identity = opts.identity

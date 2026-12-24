@@ -22,6 +22,7 @@
  * @module @pwfabric/runner/embed
  */
 
+import type { CapabilityScope } from '@pwfabric/runtime'
 import { mountSurface, type SurfaceMountHandle, type RenderCoreOptions } from './render-core.js'
 import { renderFat, type RenderFatOptions } from './fat.js'
 import { loadThin, type ThinAuth, type ThinSurfaceRef } from './thin.js'
@@ -143,6 +144,8 @@ export interface EmbedOptions {
   /** The page this surface is: a change between renders of one mount resets the page's state, the blocks that stay stay mounted. */
   /** The instant (ms) `today()` and `now()` read instead of the visitor's clock: the build's, while its frame is hydrated. */
   readonly clock?: number
+  /** The capabilities this app loaded (`loadCapabilities`), which its expressions and `capability` actions read. Absent: the page's registry, where another app's module of the same namespace may stand. */
+  readonly capabilityScope?: CapabilityScope
   readonly pageKey?: string
   /** The app's words (`plan.json` `messages`) the blocks' own words read first. */
   readonly messages?: AppMessages
@@ -232,6 +235,7 @@ function passthrough(options?: EmbedOptions): Partial<RenderCoreOptions> {
     ...(o.colorScheme !== undefined ? { colorScheme: o.colorScheme } : {}),
     ...(o.pageKey !== undefined ? { pageKey: o.pageKey } : {}),
     ...(o.clock !== undefined ? { clock: o.clock } : {}),
+    ...(o.capabilityScope !== undefined ? { capabilityScope: o.capabilityScope } : {}),
     ...(o.messages !== undefined ? { messages: o.messages } : {}),
     ...(o.address !== undefined ? { address: o.address } : {}),
     ...(o.session !== undefined ? { session: o.session } : {}),

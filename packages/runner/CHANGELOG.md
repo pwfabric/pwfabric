@@ -2,6 +2,7 @@
 
 ## Unreleased
 
+- `mountApp`: an app's expressions and actions run its own capability modules, also beside another app in the page with a capability of the same namespace; the module loaded last answered for both. `render`, `renderFat` and `mountSurface` take `capabilityScope`. Bundled connector engines of the same id are kept apart too (see the runtime's changelog).
 - `staticBlocks`: two apps in one page that each carry a block of the same type keep their own module; the one registered last was drawn in both. The descriptors' `moduleUrl`, which is never fetched, is `static:<type>#<n>`.
 - **Security: signing out through the app's own door, or signing in over somebody else, takes the page off the screen at once.** In an app that does not require sign-in, the rows of the person who left stayed until the next page's receipt had come, and for good when it could not be had. A session ended by the issuer or the host already did this.
 - A keyed write retried with the same input in another member order returns its first result; it was refused as `invalid_input`.

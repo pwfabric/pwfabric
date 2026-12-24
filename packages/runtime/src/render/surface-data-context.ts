@@ -15,6 +15,7 @@
  */
 
 import { createContext, useContext } from 'react'
+import type { CapabilityScope } from '../capability-modules.js'
 import type { LinkHref } from './links.js'
 
 export type SurfaceData = Readonly<Record<string, unknown>>
@@ -35,4 +36,15 @@ export const SurfaceLinkHrefContext = createContext<LinkHref | null>(null)
 
 export function useSurfaceLinkHref(): LinkHref | null {
   return useContext(SurfaceLinkHrefContext)
+}
+
+/**
+ * The capabilities of the app this page is of (`capabilityScope`), for the
+ * same providers: a form's `onSuccess` may call one. `null`: the page's
+ * registry.
+ */
+export const SurfaceCapabilityScopeContext = createContext<CapabilityScope | null>(null)
+
+export function useSurfaceCapabilityScope(): CapabilityScope | null {
+  return useContext(SurfaceCapabilityScopeContext)
 }

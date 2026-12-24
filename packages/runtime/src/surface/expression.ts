@@ -17,6 +17,7 @@
  * Expression result
  */
 import { DEFAULT_BINDING_HELPERS, evaluateWithScope, localeHelpers, readProperty } from '../binding/expression.js'
+import type { CapabilityScope } from '../capability-modules.js'
 import { ownName } from '../binding/own-property.js'
 
 export type ExpressionResult<T = unknown> =
@@ -31,6 +32,8 @@ export interface ExpressionContext {
   readonly helpers?: Record<string, (...args: unknown[]) => unknown>
   /** The app's locale (BCP 47) that dates and numbers are written in; absent: the visitor's. */
   readonly locale?: string
+  /** The app's own capabilities (`<namespace>.<helper>(…)`); absent: the page's registry. */
+  readonly capabilities?: CapabilityScope
   /**
    * Called with the top-level name of every read the evaluation makes (a
    * source id, `state`, `__loading` …) — the names actually reached, so a
@@ -127,6 +130,7 @@ export function evaluate(expression: string, context: ExpressionContext): Expres
         helper: (name) =>
           helpers && Object.prototype.hasOwnProperty.call(helpers, name) ? helpers[name] : undefined,
         ...(context.locale ? { locale: context.locale } : {}),
+        ...(context.capabilities ? { capabilities: context.capabilities } : {}),
       },
       { hyphenNames: true }
     )
@@ -227,11 +231,14 @@ export function createExpressionContext(
   data: Record<string, unknown>,
   additionalHelpers?: Record<string, (...args: unknown[]) => unknown>,
   /** The app's locale: `date()`, `currency()`, `number()` and `n.toLocaleString()` write in it. */
-  locale?: string
+  locale?: string,
+  /** The app's own capabilities; absent: the page's registry. */
+  capabilities?: CapabilityScope
 ): ExpressionContext {
   return {
     data,
     helpers: { ...DEFAULT_HELPERS, ...(locale ? localeHelpers(locale) : {}), ...additionalHelpers },
     ...(locale ? { locale } : {}),
+    ...(capabilities ? { capabilities } : {}),
   }
 }

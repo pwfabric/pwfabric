@@ -64,7 +64,7 @@ This follows the table "Motorda değişecek noktalar" in `DESIGN.tr.md`.
 | `cli/src/dev/static-paint.ts` | Done. The code of an unlisted pack is left out before evaluation, and `node:vm` is no longer used. |
 | `runner/src/block-registry.ts`, `embed/load-blocks.ts` | Done for fetched blocks, early loading included. Blocks a host carries itself (`staticBlocks`) are trusted by default. |
 | `runtime/src/render/dynamic-block-loader.ts` | Done after 5.3.0 (#174). A module is kept by block type and content hash, so two apps in one page do not share one by name. See B02 in the acceptance plan. |
-| `runtime/src/connectors/module-loader.ts` | Partly done. The integrity is checked and a host can refuse an engine. There is no operation catalog. |
+| `runtime/src/connectors/module-loader.ts` | Partly done. The integrity is checked, a host can refuse an engine, and an engine is kept by atom id, content hash and export, so two apps in one page do not share one by name. There is no operation catalog. |
 | `runner/src/interaction/surface.ts` | Done for trusted blocks: `pw:publish` needs the host's `allowBlock`. There are no isolated placements to register. |
 | `runner/src/interaction/controller.ts` | Partly done. `allowBlock` filters which blocks publish. A write whose handler throws is still `failed`, not `outcome_unknown`. |
 | `runner/src/mount-app.ts`, `interaction/resource-scope.ts` | Partly done. Closing is ordered and safe to repeat. There is no closing step a host can await. |

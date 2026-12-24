@@ -33,7 +33,7 @@ No case has been run on the full rig described below, so none is recorded as PAS
 | No | Test | Accepted when | Status | Evidence and gap |
 |---|---|---|---|---|
 | B01 | A blocked module with a static first page, hydration and preload. | The first HTML, import map and browser requests hold no guest code. | **Partial** | Nothing is fetched ahead before the decision, and a blocked type never is (T3). Missing: a test that reads the output and the browser's requests of a strict build. |
-| B02 | One name loaded statically, dynamically, from an embedded registry and from cache. | No decision or executable passes from app A to app B. | **Partial** | Failed in 5.3.0; fixed after it (#174). Two apps in one page with the same block type each load, check, cache and draw their own module (T15), also when a host carries the blocks (T3). Missing: a statically painted page beside another app. From the code: connector engines (by atom id) and capabilities (by namespace) are still kept by name for the whole page. |
+| B02 | One name loaded statically, dynamically, from an embedded registry and from cache. | No decision or executable passes from app A to app B. | **Partial** | Failed in 5.3.0; fixed after it (#174). Two apps in one page with the same block type each load, check, cache and draw their own module (T15), also when a host carries the blocks (T3). Connector engines of the same atom id and capabilities of the same namespace are each app's own too (T16). Missing: a statically painted page beside another app. |
 | B03 | Text that looks like HTML; an unsupported style and control. | Text stays text. The rest is refused. No unexpected DOM or request. | **Partial** | HTML-like text is carried as character codes, and an unknown node refuses the pack (T1). Missing: style and control nodes, and the resulting DOM. |
 | B04 | The view profile draws a card, a list and an option control from data alone. | Same value and accessible name on two hosts. Keyboard, touch and focus work. | **Out of scope** | `view/1` controls were dropped. The shipped `view/1` has text and vertical groups only. The tool validates control references but draws nothing. |
 | B05 | Raw React, Vue, Svelte, Angular, custom element, JS, WASM and a new format. | No unsupported one runs. Only the approved profile does. | **Partial** | A pack without `view/1` is refused under a strict build (T1). Isolated profiles without an adapter are blocked in the page (T3). The tool refuses `dom/1` and unknown profiles (T4). Missing: a sample per framework with a run count. |
@@ -95,6 +95,7 @@ No case has been run on the full rig described below, so none is recorded as PAS
 | T13 | `packages/runtime/src/entity/__tests__/http-connector.no-write-retry.test.ts` |
 | T14 | `packages/runner/src/mount-app.leaks.dom.test.ts` |
 | T15 | `packages/runtime/src/render/__tests__/two-apps-one-block-type.dom.test.tsx` |
+| T16 | `packages/runtime/src/connectors/__tests__/two-apps-one-engine.test.ts`, `packages/runtime/src/render/__tests__/two-apps-one-capability.dom.test.tsx` |
 
 ## The full rig
 

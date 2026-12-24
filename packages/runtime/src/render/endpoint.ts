@@ -26,6 +26,7 @@
  *
  * @module @pwfabric/runtime/render/endpoint
  */
+import type { CapabilityScope } from '../capability-modules.js'
 import { createExpressionContext, evaluate, interpolate, type ExpressionContext } from '../surface/expression.js'
 
 /** `"{{ expr }}"` and nothing else (surrounding whitespace allowed). */
@@ -53,9 +54,14 @@ export function encodeEndpointValue(value: unknown): string {
   return encodeURIComponent(s)
 }
 
-export function resolveEndpoint(endpoint: string, state: Readonly<Record<string, unknown>>): string {
+export function resolveEndpoint(
+  endpoint: string,
+  state: Readonly<Record<string, unknown>>,
+  /** The capabilities of the app this page is of (capability-modules.ts). */
+  caps?: CapabilityScope
+): string {
   if (!endpoint.includes('{{')) return endpoint
-  const ctx = createExpressionContext({ state: state as Record<string, unknown> })
+  const ctx = createExpressionContext({ state: state as Record<string, unknown> }, undefined, undefined, caps)
 
   // One expression: resolved as before, no encoding (see module note).
   if (WHOLE.test(endpoint)) {
@@ -93,10 +99,12 @@ export function resolveEndpoint(endpoint: string, state: Readonly<Record<string,
  */
 export function endpointMissingPathValue(
   endpoint: string,
-  state: Readonly<Record<string, unknown>>
+  state: Readonly<Record<string, unknown>>,
+  /** The capabilities of the app this page is of (capability-modules.ts). */
+  caps?: CapabilityScope
 ): boolean {
   if (!endpoint.includes('{{')) return false
-  const ctx = createExpressionContext({ state: state as Record<string, unknown> })
+  const ctx = createExpressionContext({ state: state as Record<string, unknown> }, undefined, undefined, caps)
   const empty = (expression: string): boolean => {
     const r = evaluate(expression.trim(), ctx)
     return !r.success || r.value === undefined || r.value === null || String(r.value).trim() === ''

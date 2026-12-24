@@ -446,8 +446,11 @@ export interface PWFabricGlobal {
    * settles when they are in (or a cap has passed); never rejects.
    */
   loadBlocks(blocks: unknown, descriptors: BlockManifest): Promise<void>
-  /** Loads, verifies and registers the app's capability modules (5.0). */
-  loadCapabilities?(list: readonly import('@pwfabric/contracts').CapabilityModuleDescriptor[]): Promise<void>
+  /**
+   * Loads and verifies the app's capability modules (5.0), and answers with the app's own scope of them, which
+   * `render` is given as `capabilityScope`. A renderer older than the scope answers nothing.
+   */
+  loadCapabilities?(list: readonly import('@pwfabric/contracts').CapabilityModuleDescriptor[]): Promise<import('@pwfabric/runtime').CapabilityScope | void>
 }
 
 declare global {
