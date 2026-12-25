@@ -7,6 +7,8 @@
  * 2. `readAppSession` — a session stored in this tab wins, with no request.
  * 3. `readGatewaySession` — nothing stored: the gateway may hold a cookie
  *    from a social sign-in that just came back, or from an earlier tab.
+ *    A session the person signed out of, which the gateway did not hear, is
+ *    refused and the gateway is asked again to end it.
  * 4. `writeAppSession` — what the gateway answered is stored, so page
  *    navigation and reload need no second round trip.
  *
@@ -20,6 +22,8 @@
  */
 
 import {
+  endGatewaySession,
+  isSignedOut,
   readAppSession,
   readAuthError,
   readGatewaySession,
@@ -62,6 +66,10 @@ export async function bootSession(input: BootSessionInput): Promise<BootSessionR
   if (!gatewayKeepsSession(input.project, input.auth)) return { session: null, authError }
 
   const fromGateway = await readGatewaySession(input.auth, input.fetchImpl ?? fetch)
+  if (fromGateway && isSignedOut(input.auth, fromGateway.token)) {
+    await endGatewaySession(input.auth, fromGateway.token, input.fetchImpl ?? fetch).catch(() => undefined)
+    return { session: null, authError }
+  }
   if (fromGateway) writeAppSession(input.storage, input.appId, fromGateway)
   return { session: fromGateway, authError }
 }

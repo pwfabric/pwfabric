@@ -34,7 +34,7 @@ import { authorizedBlocks, defaultBlockDecision } from './block-registry.js'
 import { APP_ATTR, nextInstanceId, registerHost } from './host-registry.js'
 import { createHostedRouter } from './hosted-router.js'
 import type { AddressAdapter } from './address-adapters.js'
-import { appSessionOwner, browserSessionState, sessionStateKey, tokenDigest } from './session-state.js'
+import { appSessionOwner, browserSessionState, sessionStateKey } from './session-state.js'
 import { loadRenderer } from './renderer.js'
 import { applyCanonical, applyDescription, applyNoindex, canonicalOf } from './description.js'
 import { type ToHref, canonicalQueryKeys, withFileLinks, composeTitle, doorHeaders, queryStateSeed, receiptFilesOf, rewriteHrefs, seedStateFromQuery } from './helpers.js'
@@ -177,27 +177,31 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
   // this tab's stored session, then the gateway's cookie — lives in
   // `boot-session.ts`. It runs before the router exists, so `?auth_error=` is
   // gone before anything reads the query string.
-  const appId = project.id ?? project.title ?? 'app'
+  // The name of the app's browser storage: the host's for an app it opens, since two folders may say the same id.
+  const appId = opts.storageScope ?? project.id ?? project.title ?? 'app'
   // The visitor's session for the pages' `sessionState` keys: this tab, this app.
   // Owned by the person who wrote it (session-state.ts): `personNow` is
   // defined below and read only when a page writes.
   const visitorSession = browserSessionState(sessionStateKey(appId), globalThis.sessionStorage, () => ownerNow())
   /**
-   * WHO OWNS THE TAB'S SESSION, from the raw parts (never a joined string an
-   * id with ":" could collide in): the app session's person, else the
-   * issuer's. A person whose id is not known yet (the profile is still on its
-   * way) is known by a digest of their own token, so two such people never
-   * share an owner; once the id is known the state moves to it (rebind).
+   * WHO IS HERE, from the raw parts (never a joined string an id with ":"
+   * could collide in); `''` for nobody: the app session's person, else the
+   * issuer's. A person whose id is not known (yet) is known by their session,
+   * so two such people never share an owner: at the app's own door by a digest
+   * of its token, which lasts as long as the session (once the id is known the
+   * state moves to it: rebind); at an issuer by the session's id, never by the
+   * token: a renewal brings a new one to the same person.
    */
   const sessionOwnerOf = appSessionOwner
-  function ownerNow(): string {
-    if (appSession) return sessionOwnerOf(appSession)
-    const user = authUserOf({ bridgeSession: bridge?.session })
+  const ownerNow = (): string => (appSession ? sessionOwnerOf(appSession) : issuerOwner())
+  function issuerOwner(): string {
+    const session = bridge?.session
+    const user = authUserOf({ bridgeSession: session })
     if (!user) return ''
-    if (user.id) return JSON.stringify(['issuer', user.id])
-    const token = (bridge?.session as { token?: { accessToken?: unknown } } | undefined)?.token?.accessToken
-    return JSON.stringify(['issuer-token', typeof token === 'string' ? tokenDigest(token) : `${Date.now()}-${Math.random()}`])
+    return user.id ? JSON.stringify(['issuer', user.id]) : JSON.stringify(['issuer-session', session?.id || noSession])
   }
+  /** Stands for the session a host gives without an id: nothing kept as it is read back by another page. */
+  const noSession = `${Date.now()}-${Math.random()}`
   // The app's words (envelope §2): every word the runner draws is read
   // here, and one the app does not set is drawn as nothing.
   // THE APP'S LANGUAGES (envelope §2.3): with `locales`, the words are one
@@ -254,9 +258,11 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     const own = await pageWordFile(file)
     return key !== undefined && project.pageMessagesDynamic?.includes(key) ? { ...(await full()), ...own } : own
   }
-  async function useLocale(lang: string | undefined, key: string | undefined): Promise<void> {
+  async function useLocale(lang: string | undefined, key: string | undefined, seq: number): Promise<void> {
     if (!localeDeclaration || lang === undefined) return
     const next = await wordsOf(lang, key)
+    // Another route is on its way, maybe for another person: its words count.
+    if (seq !== routeSeq) return
     drawnLocale = lang
     words = next
     sayNow = runnerMessages(words, lang)
@@ -423,6 +429,10 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
   // Per instance, found with `hostOf(el)`. Only a page-owning app also publishes the page-wide global the admin blocks read today.
   if (appFilesIo && page) (globalThis as { __pwfabric_appfiles_io?: unknown }).__pwfabric_appfiles_io = appFilesIo
   let appearanceFromLibrary = false
+  /** The theme the library gave, while the app wears it. */
+  let libraryAppearanceRef: typeof appearanceRef
+  /** Changes with the person: an answer read for the one before is not taken up. */
+  let reader = {}
 
   // WHO THE PLATFORM SESSION BELONGS TO, asked once.
   //
@@ -493,6 +503,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     appSession = session
     // Somebody else was here, and the page still shows it.
     if (before !== '' && before !== personNow()) personLeft()
+    else if (before === '') readAnew()
     // Another person's basket does not carry into this sign-in.
     visitorSession.claim(ownerNow())
     authError = null
@@ -693,9 +704,34 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     dataCache.clear()
     // What the visitor carried from page to page (`sessionState`) is theirs: the next person in this tab starts empty.
     visitorSession.clear()
-    dropConnections()
+    readAnew()
     releaseSurface()
-    container.replaceChildren()
+    if (!unmounted) container.replaceChildren()
+  }
+  /**
+   * SOMEBODY ELSE IS HERE FROM NOW ON, also after nobody: what the app read of
+   * its own files with the credential of before (pages, the layout, the words,
+   * the theme) is asked for again. A host or a library may answer each person
+   * differently. An answer still on its way is for the route of before.
+   */
+  function readAnew(): void {
+    reader = {}
+    appFiles.forget()
+    dropConnections()
+    receiptReads.clear()
+    warmedReads.clear()
+    warmed.clear()
+    catalogues.clear()
+    layoutLoad = undefined
+    layoutNow = null
+    appearanceFromLibrary = false
+    if (libraryAppearanceRef && appearanceRef === libraryAppearanceRef) wear(projectAppearanceRef(appearance))
+    libraryAppearanceRef = undefined
+  }
+  /** The app's theme from now on, and the shell's dark mode with it. */
+  function wear(ref: typeof appearanceRef): void {
+    appearanceRef = ref
+    if (doc) applyShellDarkMode(shellDarkThemeVars(ref), doc, shellModePolicy(ref))
   }
   function dropConnections(): void {
     connectorCache.clear()
@@ -705,18 +741,17 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
   }
 
   /** Who is signed in, for what must not pass from one person to the next; `''` for nobody. */
-  const personNow = (): string => {
-    if (appSession) return `app:${appSession.principal?.id ?? 'signed in'}`
-    return issuersPerson()
-  }
+  const personNow = (): string => (appSession ? ownerNow() : issuersPerson())
   /** With the roles: a right given or taken is another page and other rows. */
   const issuersPerson = (): string => {
-    const user = authUserOf({ bridgeSession: bridge?.session })
-    return user ? ['issuer', user.id || 'signed in', ...[...user.roles].sort()].join(':') : ''
+    const owner = issuerOwner()
+    return owner && JSON.stringify([owner, ...[...(authUserOf({ bridgeSession: bridge?.session })?.roles ?? [])].sort()])
   }
-  // Who is here now owns the tab's session: one another person wrote (a
-  // session that expired, a tab closed without signing out) is cleared.
+  // Who is here now owns the tab's session and the rows kept in it: what
+  // another person left (a session that expired, a tab closed without signing
+  // out) is cleared, also when it is nobody and the wall draws no page.
   visitorSession.claim(ownerNow())
+  dataCache.as(personNow())
 
   /** The ways in, for `__auth.methods` — decided once, like `door`. */
   const methods = authMethodsOf({ project, auth, bridge })
@@ -894,11 +929,16 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
   function appLayout(): Promise<SurfaceReceipt | null> {
     const file = project.layoutReceiptFile
     if (!file) return Promise.resolve(null)
-    layoutLoad ??= fetchReceipt(file).then(
-      (layout) => (layoutNow = layout),
+    if (layoutLoad) return layoutLoad
+    const asked = reader
+    layoutLoad = fetchReceipt(file).then(
+      (layout) => {
+        if (asked === reader) layoutNow = layout
+        return layout
+      },
       (err: unknown) => {
         console.warn('[pwapp] the app layout could not be fetched; this page is drawn without it', err)
-        layoutLoad = undefined
+        if (asked === reader) layoutLoad = undefined
         return null
       }
     )
@@ -1015,13 +1055,19 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
 
   async function routeInternal(change?: RouteChange): Promise<void> {
     if (unmounted) return
+    // The route's turn, taken before anything is waited for: a page still on its
+    // way is dropped now, also when this route draws none (the wall is up), and
+    // this one is when the visitor goes on, somebody else comes, or the app is
+    // unmounted, while its words load.
+    const seq = ++routeSeq
     // The locale the address names (envelope §3), and its words, before any
     // word is drawn — the gate's and the sign-in screen's included.
     if (localeDeclaration) {
       const shownKey = router.current()
       // The page's receipt (and its block modules) start now, beside its words: the two used to be asked one after the other.
       if (shownKey !== null) warmPage(shownKey)
-      await useLocale(router.locale(), shownKey ?? project.notFoundSurfaceId ?? entry)
+      await useLocale(router.locale(), shownKey ?? project.notFoundSurfaceId ?? entry, seq)
+      if (seq !== routeSeq) return
       // The session bar was drawn at boot, before these words: draw it again.
       pill?.refresh()
       // The runner's wall went up at boot, before any locale's words had
@@ -1037,14 +1083,16 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     // every page while an app that requires sign-in has no visitor, and while
     // the page's own ask (`auth:signIn` with nothing to send) is up.
     if (ownSignIn && (gated || (signInMode !== null && !appSession && !bridge?.session))) {
-      await showSignIn(++routeSeq)
+      await showSignIn(seq)
       return
     }
     // Nothing to fetch behind the wall. The session server would refuse
     // the receipt anyway; asking for it would print a 401 under a gate the
     // visitor can already see, and teach nobody anything.
-    if (gated) return
-    const seq = ++routeSeq
+    if (gated) {
+      container.removeAttribute(NAVIGATING_ATTR)
+      return
+    }
     const key = router.current()
     // The visitor set off for another page: say so at once (the old page stays, a pack may dim it), until the new one is drawn.
     if (setOff && !change?.queryOnly) container.setAttribute(NAVIGATING_ATTR, '')
@@ -1225,12 +1273,13 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     let appearanceStep: Promise<void> | undefined
     if (!appearanceFromLibrary && appFiles.covers('appearance.json')) {
       appearanceFromLibrary = true
+      const asked = reader
       appearanceStep = (async () => {
         const edited = await appFiles.resolve('appearance.json', async () => appearance)
         const ref = projectAppearanceRef(edited)
-        if (ref && edited !== appearance) {
-          appearanceRef = ref
-          if (doc) applyShellDarkMode(shellDarkThemeVars(ref), doc, shellModePolicy(ref))
+        if (ref && edited !== appearance && asked === reader) {
+          libraryAppearanceRef = ref
+          wear(ref)
         }
       })()
     }
@@ -1238,7 +1287,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
     // The words and the renderer are fetched together: neither waits for the other.
     // The renderer, the first time a page is drawn (renderer.ts) — never for
     // a visitor the gate holds — and the engine registry, which is its.
-    const [, fabric] = await Promise.all([localeDeclaration ? useLocale(router.locale(), key) : undefined, loadRenderer(rendererUrl)])
+    const [, fabric] = await Promise.all([localeDeclaration ? useLocale(router.locale(), key, seq) : undefined, loadRenderer(rendererUrl)])
     await engineConnections()
     if (seq !== routeSeq) return
     const address = pageAddress(seq, key, receipt, notFoundPage)
@@ -1606,8 +1655,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
       applyTheme: (theme: Record<string, unknown>) => {
         const ref = projectAppearanceRef(theme)
         if (!ref) return undefined
-        appearanceRef = ref
-        if (doc) applyShellDarkMode(shellDarkThemeVars(ref), doc, shellModePolicy(ref))
+        wear(ref)
         return ref
       },
       remount: (surface, renderOptions) => {
@@ -1688,7 +1736,7 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
           unmountGate()
           unmountGate = mountGate()
         }
-      } else dropConnections() // what was read as nobody
+      } else readAnew() // what was read as nobody
       person = now
       redraw() // re-run the current route under the new login state
     })

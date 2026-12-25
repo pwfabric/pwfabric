@@ -7,18 +7,22 @@
 import { findingLabel } from '@pwfabric/contracts/findings'
 import type { PackIssue } from '@pwfabric/pack'
 import type { CommandIO } from '../types.js'
+import { printableLine } from './printable.js'
 
 const SEVERITIES = ['error', 'warning', 'info'] as const
 const HEADINGS = { error: 'Errors', warning: 'Warnings', info: 'Notes' } as const
 
-/** Prints issues grouped by severity, errors first. Prints nothing for an empty list. */
+/**
+ * Prints issues grouped by severity, errors first. Prints nothing for an empty
+ * list. Paths and messages quote file names and values of a pack: data.
+ */
 export function printIssues(io: CommandIO, issues: readonly PackIssue[]): void {
   for (const severity of SEVERITIES) {
     const group = issues.filter((i) => i.severity === severity)
     if (group.length === 0) continue
     const write = severity === 'error' ? io.err.bind(io) : io.out.bind(io)
     write(`${HEADINGS[severity]} (${group.length}):`)
-    for (const issue of group) write(`  ${findingLabel(issue.code)}${issue.path ? ` ${issue.path}` : ''}: ${issue.message}`)
+    for (const issue of group) write(`  ${printableLine(`${findingLabel(issue.code)}${issue.path ? ` ${issue.path}` : ''}: ${issue.message}`)}`)
   }
 }
 

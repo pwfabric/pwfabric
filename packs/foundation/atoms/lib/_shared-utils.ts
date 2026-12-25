@@ -1162,6 +1162,12 @@ export const QUIET_GROUND = 'color-mix(in srgb, var(--pw-color-text, #18181b) 12
 const TR_VOWELS = new Set([...'aeıioöuüâîûAEIİOÖUÜÂÎÛ'])
 const LETTER = /\p{L}/u
 
+/** A block's id inside a quoted attribute selector of its own `<style>`: no id can end the string and start a rule. */
+export function cssId(id: string): string {
+  // eslint-disable-next-line no-control-regex
+  return String(id).replace(/["\\<\u0000-\u001f\u007f]/g, (c) => (c === '"' || c === '\\' ? `\\${c}` : `\\${c.charCodeAt(0).toString(16)} `))
+}
+
 /**
  * TURKISH SYLLABLE BREAKS, WRITTEN IN. `hyphens: auto` needs the browser's
  * hyphenation dictionary for the language, and desktop Chrome has none for

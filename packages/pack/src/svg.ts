@@ -31,6 +31,10 @@
  *   `javascript:`;
  * - an element inside `<style>` (a style holds text only; its text is
  *   checked whole);
+ * - an XML declaration naming an encoding other than UTF-8, ASCII or a
+ *   single-byte ISO-8859 / windows-125x one, and a control character: the
+ *   file is read here as UTF-8, and in another encoding (ISO-2022-JP, a
+ *   multi-byte one) a browser would find its tags in other places;
  * - anything that does not parse: an unclosed tag, a stray `<`, mismatched
  *   tags, a duplicate attribute, a root that is not `<svg>`.
  *
@@ -63,14 +67,23 @@ const PREFIXED_ATTRIBUTES = new Set(['xlink:href', 'xml:space', 'xml:lang'])
 const NAME = /^[A-Za-z_][A-Za-z0-9_.:-]*$/
 const PLAIN_ATTRIBUTE = /^[A-Za-z][A-Za-z0-9-]*$/
 
+/** Encodings in which every ASCII byte is that ASCII character, so the markup is where this parse finds it. */
+const SAFE_ENCODING = /\bencoding\s*=\s*(["'])(?:utf-?8|(?:us-)?ascii|iso-8859-\d{1,2}|windows-125\d)\1/i
+/** Characters XML does not allow, ESC (which switches character sets in ISO-2022-JP) among them. */
+// eslint-disable-next-line no-control-regex
+const CONTROL = /[\0-\x08\x0b\x0c\x0e-\x1f]/
+
+/** The five references XML names itself. */
+const NAMED = new Map([['amp', '&'], ['lt', '<'], ['gt', '>'], ['quot', '"'], ['apos', "'"]])
+
 class Unsafe extends Error {}
 
 /** The text with its references decoded; an unknown or malformed reference is refused. */
 function decode(text: string): string {
   return text.replace(/&([^;&\s]*);?/g, (whole, ref: string) => {
     if (!whole.endsWith(';')) throw new Unsafe('a "&" that is not a reference')
-    const named: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
-    if (named[ref] !== undefined) return named[ref] as string
+    const named = NAMED.get(ref)
+    if (named !== undefined) return named
     const num = /^#x([0-9a-f]{1,6})$/i.exec(ref) ?? /^#([0-9]{1,7})$/.exec(ref)
     if (num) {
       const code = parseInt(num[1] as string, ref[1] === 'x' || ref[1] === 'X' ? 16 : 10)
@@ -149,7 +162,11 @@ function screen(text: string): void {
   let styleText: string | null = null
   const n = text.length
   const leading = /^\s*<\?xml\s[^?<>]*\?>/.exec(text)
-  if (leading) i = leading[0].length
+  if (leading) {
+    if (/encoding/i.test(leading[0].replace(SAFE_ENCODING, ''))) throw new Unsafe('its XML declaration names an encoding other than UTF-8')
+    i = leading[0].length
+  }
+  if (CONTROL.test(text)) throw new Unsafe('a control character')
   while (i < n) {
     const lt = text.indexOf('<', i)
     const chunk = text.slice(i, lt < 0 ? n : lt)

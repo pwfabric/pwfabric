@@ -3,11 +3,11 @@
  * carries them in project.json `icons`, the shape of a pack's icon set, which
  * the runner hands every block as `context.icons`.
  */
-import { mkdir, writeFile } from 'node:fs/promises'
+import { mkdir, readFile, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { assemblePwapp } from '../../dev/assemble.js'
-import { makeApp, parse } from './helpers.js'
+import { assembleRepinned, makeApp, PACK_REL, parse } from './helpers.js'
 
 vi.setConfig({ testTimeout: 60_000 })
 
@@ -35,6 +35,22 @@ describe('app icons in the build', () => {
     })
     expect(JSON.stringify(project)).not.toMatch(/alert|onload|script|style/)
     expect(r.diagnostics.filter((d) => d.code === 'APP_ICON_INVALID').map((d) => d.path)).toEqual(['app/icons/evil.svg'])
+  })
+
+  it("carries a pinned pack's icons the app names, and warns about one that is too large to read", async () => {
+    const a = await makeApp()
+    cleanups.push(a.cleanup)
+    const dir = join(a.root, ...PACK_REL, 'atoms', 'icons')
+    await mkdir(dir, { recursive: true })
+    await writeFile(join(dir, 'icons.json'), JSON.stringify({ icons: { mark: ['<path d="M1 1"/>'], huge: [`<circle r="${'1'.repeat(40_000)}x"/>`], unnamed: ['<path d="M2 2"/>'] } }))
+    const receipt = join(a.root, 'app', 'surfaces', 'home.receipt.json')
+    const doc = JSON.parse(await readFile(receipt, 'utf8')) as Record<string, unknown>
+    await writeFile(receipt, JSON.stringify({ ...doc, description: 'x', data: ['mark', 'huge'] }))
+    const r = await assembleRepinned(a.root, { cacheDir: null })
+    expect((parse(r.files.get('pwpack/project.json')) as { icons?: unknown }).icons).toEqual({ mark: ['<path d="M1 1"/>'] })
+    const warned = r.diagnostics.filter((d) => d.code === 'APP_ICON_INVALID')
+    expect(warned).toHaveLength(1)
+    expect(warned[0]?.message).toMatch(/the icon "huge" of .* is not drawn: it is \d+ characters/)
   })
 
   it('writes no icons member for an app that draws none', async () => {

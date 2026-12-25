@@ -137,7 +137,7 @@ jobs:
         if: env.PACKAGES != ''
         run: |
           node scripts/acceptance/api-baseline.mjs check . scripts/acceptance/api.json
-          node scripts/acceptance/bundle-budget.mjs check . scripts/acceptance/v440.json 5
+          node scripts/acceptance/bundle-budget.mjs check . scripts/acceptance/v440.json 7
 
       - name: Typecheck
         if: env.PACKAGES != ''

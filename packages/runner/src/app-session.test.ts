@@ -163,6 +163,7 @@ describe('signOut', () => {
     method: 'POST',
     credentials: 'same-origin',
     headers: { 'x-pwapp-request': '1' },
+    keepalive: true,
   }
 
   it('revokes at the door AND clears the gateway cookie', async () => {

@@ -1,5 +1,13 @@
 # @pwfabric/contracts
 
+## 5.3.2
+
+- Added to `@pwfabric/contracts/secure-url`: `cssValueText`, `cssDeclaration`, `cssSelectors`, `cssBlockText`, `cssStringText`, `isCssPropertyName` and `cssTokenEnd`, which write text into a stylesheet so that it cannot end its declaration, its rule or the `<style>` element.
+- Added: the finding `THEME_VALUE_UNSAFE` (PWF5015).
+- Added: `isUnderBasePath(pathname, basePath)` (also in `./secure-url`), the check of whether an address that gets a token stays under a base. It refuses a path in which a server may read a dot segment (`/base/..%2fother`, `..;/`, `..%20/`, encoded once or more), and lets an encoded slash in an id through.
+- Added the finding `EXPRESSION_NAME_UNKNOWN` (6115): an expression reads a name nothing on the page provides.
+- A prop shape's keyword with the wrong JSON type (`properties` that is a list, `anyOf` that is an object) is not read by `checkPropValue` and `coercePropValue`, which threw or read into it, and `propShapeProblems` reports it. A member is looked up among an object's own (`constructor` found an inherited one).
+
 ## 5.3.1
 
 - **Security: a font stack is judged in linear time.** The check of a `font` rule in an edit policy (`checkEditValue`, `checkEditedFile`) and of a `fontFamily` block token (`blockTokenValueProblem`) could take exponential time on a value that does not match, so a file edited in a library could stop the page that reads it. The same values are accepted and refused as before.

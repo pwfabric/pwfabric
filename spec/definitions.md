@@ -104,7 +104,7 @@ appearance applies. A producer SHOULD write shape 1 or 2.
 |---|---|
 | `name` | The connection's name — what data sources and engines refer to. Unique. |
 | `connector` | The engine's `connection` name (see [connector-manifest](connector-manifest.md)). |
-| `config` | Where the source is, for the engine's templates. MUST NOT contain credentials; a producer MUST drop credential-like keys. |
+| `config` | Where the source is, for the engine's templates. MUST NOT contain credentials; a producer MUST drop credential-like keys (below). |
 | `config.pageSources` | The paths the app calls the connection on: `[{ "path": "orders", "methods": ["GET", "HEAD"] }]`, each `path` relative to `config.baseUrl` and a prefix on a segment boundary (it covers `orders`, `orders/<id>`, `orders/count`; not `orders-private`). Written by the producer on every build (below); an author MAY write it, and then it is kept, normalised: verbs upper-case, leading and trailing slashes trimmed. |
 | `engine` | An engine declaration, when the connection carries its own. |
 | `resource` | A text: the resource indicator or audience the connection's API verifies tokens for ([session-protocol §3.6](session-protocol.md#36-resources-one-token-per-api)). The runner keeps one access token per resource and hands the connection that resource's token. A connection that names none uses the app's own. When it is an absolute address, a `rest` source under it needs no `authProviderRef` and carries that resource's token. A value that is not a text is reported (`CONNECTION_INVALID`, a warning). |
@@ -116,6 +116,13 @@ twice (`CONNECTION_DUPLICATE`). Several connections MAY serve one entity type
 
 Readers SHOULD also accept a bare string entry as `{ name }`. Producer-specific
 members (`type`, `provider`, `description`) are carried.
+
+A connection holds no credential anywhere. A producer MUST drop credential-like
+keys from `config` and from members this table does not name, and every member
+of `engine.auth` other than `type`. It drops them from the envelope it builds
+and from the `.pwpack` it writes, whose content hash is then that of the
+document without them, and SHOULD report each one (the reference CLI:
+`CREDENTIAL_DROPPED`, a warning).
 
 ### The paths a connection may be called on
 

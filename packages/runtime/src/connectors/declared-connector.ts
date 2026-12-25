@@ -22,7 +22,7 @@
  * @module @pwfabric/runtime/connectors/declared-connector
  */
 
-import { ADDRESS_KEY, insecureTokenUrlReason, isSafeBoundSegment, wholeAddressProblem, type EngineDeclaration } from '@pwfabric/contracts'
+import { ADDRESS_KEY, insecureTokenUrlReason, isSafeBoundSegment, isUnderBasePath, wholeAddressProblem, type EngineDeclaration } from '@pwfabric/contracts'
 import { ownProperty } from '../binding/own-property.js'
 
 import { HttpEntityConnector } from '../entity/http-connector.js'
@@ -121,8 +121,8 @@ class BoundValueError extends Error {}
 /**
  * ONE value as ONE path segment: refused when it is empty, `.` or `..`, or holds a slash, a
  * backslash or a control character (`encodeURIComponent` leaves `.` alone, so `..` would climb
- * out of the path with the visitor's token); otherwise URL-encoded. A `%2e%2e` is encoded to
- * `%252e%252e`, one literal name. Throws `BoundValueError`: the request is not sent.
+ * out of the path with the visitor's token); otherwise URL-encoded. Throws `BoundValueError`:
+ * the request is not sent.
  */
 function pathSegment(value: unknown, what: string): string {
   const text = String(value)
@@ -377,9 +377,10 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
    * declared origin (scheme, host, port) and under the declared base path. Whatever was
    * bound into it, no request leaves for another host or outside the base. Throws
    * `BoundValueError`: nothing is sent.
+   * It is read as a server that decodes it would (`isUnderBasePath`): a `..%2f` leaves the
+   * base too, whether a row, a link or the answer of the resolve pre-flight brought it.
    */
   const home = new URL(origin)
-  const homePath = home.pathname.replace(/\/+$/, '')
   function guarded(address: string): string {
     let url: URL
     try {
@@ -387,7 +388,7 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
     } catch {
       throw new BoundValueError('SOURCE_FAILED: the request address is not valid')
     }
-    if (url.origin !== home.origin || url.username || url.password || (homePath !== '' && url.pathname !== homePath && !url.pathname.startsWith(homePath + '/'))) {
+    if (url.origin !== home.origin || url.username || url.password || !isUnderBasePath(url.pathname, home.pathname)) {
       throw new BoundValueError('SOURCE_FAILED: the request address leaves the declared host')
     }
     return address
@@ -734,8 +735,8 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
    * connection's token cannot be drawn by an `<img>`: the browser sends no
    * token. Each declared field's URL is fetched here, with the token, and
    * replaced by a `blob:` URL (a `data:` URL where the platform makes no
-   * blob URLs). The token goes to the declared host only: a URL elsewhere is
-   * reached through `via` on the declared host, or left as it is.
+   * blob URLs). The token goes under the declared host and its base path only:
+   * a URL elsewhere is reached through `via` on the declared host, or left as it is.
    * Memoised per URL for the engine's life. A failed fetch leaves the value —
    * except where `via` routes the picture through the connection: the stored
    * address is then one the page cannot draw (no token, often a stale host),
@@ -767,10 +768,11 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
       if (!ext || !extensions.some((e) => e.toLowerCase() === ext)) return undefined
     }
     if (url.protocol === 'blob:' || url.protocol === 'data:') return undefined
-    if (viaTemplate) {
-      return origin + fill(viaTemplate, { url: encodeURIComponent(url.toString()), urlBase64Url: base64Url(url.toString()) })
+    try {
+      return guarded(viaTemplate ? origin + fill(viaTemplate, { url: encodeURIComponent(url.toString()), urlBase64Url: base64Url(url.toString()) }) : url.toString())
+    } catch {
+      return undefined // the address is a row's to say: no token follows it out of the declared base
     }
-    return url.origin === new URL(origin).origin ? url.toString() : undefined
   }
   function fetchMedia(value: string, anyFile = false, derived = false): Promise<string> {
     // A derived picture is addressed by the declaration itself (declared host): no address check, and no stored value to fall back to.
@@ -1049,15 +1051,13 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
     const alts = (Array.isArray(imageAlts) ? imageAlts : []) as unknown[]
     for (const [index, { file, name: fileName }] of named.entries()) {
       const template = how.paths?.[String(entityType)] ?? how.path
-      let entityTypeSegment: string
-      let nameSegment: string
+      let url: string
       try {
-        entityTypeSegment = pathSegment(entityType, 'the entity type')
-        nameSegment = pathSegment(fileName, 'the file name')
+        const segments = { entityType: pathSegment(entityType, 'the entity type'), name: pathSegment(fileName, 'the file name') }
+        url = guarded(origin + fill(template, { ...bound, ...segments }) + (how.query ? (template.includes('?') ? '&' : '?') + how.query : ''))
       } catch {
         return { ok: false, error: `UPLOAD_FAILED: unsafe name ("${fileName}")` }
       }
-      const url = guarded(origin + fill(template, { ...bound, entityType: entityTypeSegment, name: nameSegment }) + (how.query ? (template.includes('?') ? '&' : '?') + how.query : ''))
       const res = await fetch(url, { method: 'PUT', headers: { ...(await authHeaders()), 'Content-Type': file.type || 'application/octet-stream' }, body: file })
       if (!res.ok) return { ok: false, error: `UPLOAD_FAILED: "${fileName}" (${res.status})` }
       const answer = (await res.json()) as Record<string, unknown>
@@ -1321,7 +1321,7 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
       try {
         const home = new URL(origin)
         const target = new URL(url)
-        if (target.origin !== home.origin || !target.pathname.startsWith(home.pathname.replace(/\/+$/, '') + '/')) {
+        if (target.origin !== home.origin || !isUnderBasePath(target.pathname, home.pathname)) {
           return { success: false, error: `the download path "${path}" is not under the connection's host` }
         }
       } catch {

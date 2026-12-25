@@ -8,6 +8,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { addressTable } from '@pwfabric/contracts/app-locales'
+import { linkHrefFor } from './helpers.js'
 import { createRouter } from './router.js'
 
 const PAGES = ['home', 'pricing']
@@ -121,6 +122,19 @@ describe('hash routing with locales', () => {
     router.current()
     router.writeQuery('x=1', 'replace')
     expect(location.hash).toBe('#/de/preise?x=1')
+  })
+})
+
+describe('a name every object answers to is no page', () => {
+  it.each(['constructor', 'toString', 'valueOf', '__proto__'])('/%s', (name) => {
+    for (const mode of ['path', 'hash'] as const) {
+      history.replaceState(null, '', mode === 'path' ? `/${name}` : `/#/${name}`)
+      const router = createRouter(mode, PAGES, 'home', { basePath: '/', locales })
+      expect(router.current()).toBeNull()
+      // A link to it, as a data row may hold one, is drawn like any unknown page's.
+      expect(linkHrefFor('home', router.toHref)(`/${name}`)).toBe(mode === 'path' ? `/${name}/` : `#/${name}`)
+      expect(router.hrefIn('de', name)).toBe(mode === 'path' ? `/${name}/` : `#/${name}`)
+    }
   })
 })
 

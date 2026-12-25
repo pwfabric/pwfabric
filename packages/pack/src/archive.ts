@@ -141,7 +141,9 @@ export async function readPwpack(bytes: Uint8Array, limits: Partial<PwpackLimits
       throw new PackError('UNSUPPORTED_ENTRY', `${name} is neither a file nor a directory`, name)
     }
     if (entry.type === 'dir') {
-      const dir = name.replace(/\/+$/, '')
+      let end = name.length
+      while (name[end - 1] === '/') end--
+      const dir = name.slice(0, end)
       const reason = dir === '' || dir === '.' ? null : unsafePathReason(dir)
       if (reason) throw new PackError('UNSAFE_PATH', `${name}: ${reason}`, name)
       if (dir !== '' && dir !== '.') dirs.push(dir)

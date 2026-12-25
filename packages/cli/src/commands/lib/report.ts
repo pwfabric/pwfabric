@@ -37,6 +37,7 @@ import { writeOnlySourceIds } from '@pwfabric/runtime/render/write-only-sources'
 import { IDENTITY_METHODS, localesOf, PAGE_SLOT_TYPE, RUNTIME_CONTRACT } from '@pwfabric/contracts'
 import { checkLook, servedPages } from './look.js'
 import { checkPageData } from './page-data.js'
+import { checkExpressionNames } from './unknown-names.js'
 import { checkRecordSources } from './record-sources.js'
 import { cacheDir, cacheRelDir, readCachedPack, readProject } from './project.js'
 import { unreadableFinding, unreadablePinFinding } from './unreadable.js'
@@ -47,7 +48,7 @@ import { checkHostSubpaths } from '../../dev/host-subpath.js'
 import { wornThemeFontIssues } from '../../dev/assemble.js'
 import { createCompileCache, type CompileCache } from '../../dev/compile.js'
 import { compileHostModule } from '../../dev/host-module.js'
-import { appearanceConfigOf, missingThemeMessage, mixedAppearanceShape, THEME_NOT_FOUND, themeAtomOf, type ThemeAtom } from '../../dev/theme.js'
+import { appearanceConfigOf, missingThemeMessage, mixedAppearanceShape, THEME_NOT_FOUND, themeAtomOf, unsafeThemeValueMessage, unsafeThemeValues, type ThemeAtom } from '../../dev/theme.js'
 import { bodyFontOf, fontAssetsOf, themeFontsOf, unreadableMetricsMessage } from '../../dev/fonts.js'
 import { engineRangeDiagnostics, isRecord, jsonOf, loadSources, type LoadedSources, type PackMemo } from '../../dev/sources.js'
 import { servedPageKeys } from '../../dev/envelope.js'
@@ -1028,6 +1029,14 @@ export function checkFontMetrics(root: string, pack: PackFolder): PackIssue[] {
   }))
 }
 
+/** The app's theme values the build leaves out of its stylesheet (`THEME_VALUE_UNSAFE`, a warning, as `pwf build` gives it). */
+export function checkThemeValues(root: string): PackIssue[] {
+  const path = 'app/definitions/appearance.json'
+  const doc = readJsonFile(join(root, ...path.split('/')))
+  if (!isObj(doc)) return []
+  return unsafeThemeValues(appearanceConfigOf(doc) as Record<string, unknown> | undefined).map((name) => ({ severity: 'warning', code: 'THEME_VALUE_UNSAFE', path, message: unsafeThemeValueMessage(name) }))
+}
+
 /**
  * The app's title template (`app/plan.json` `titleTemplate`, receipt §1.1),
  * read as `pwf build` reads it (`PLAN_TITLE_TEMPLATE_INVALID`): exactly one
@@ -1212,10 +1221,12 @@ function kitPerforms(loaded: LoadedSources): (type: string) => boolean {
 export function checkPages(loaded: LoadedSources): PackIssue[] {
   const { app, identity } = loaded
   if (!app || !identity?.app) return []
-  const { pages, layout, layoutPath, problems } = servedPages(loaded)
+  const served = servedPages(loaded)
+  const { pages, layout, layoutPath, problems } = served
   const issues: PackIssue[] = []
   for (const page of pages) issues.push(...checkBlockIds({ path: page.path, receipt: page.drawn }))
   issues.push(...checkPageData(pages, kitPerforms(loaded)))
+  issues.push(...checkExpressionNames(served, blockPropsCatalog(blockSourcesOf(loaded))))
   for (const problem of problems) {
     if (problem.kind === 'source') issues.push({ severity: 'error', code: 'SOURCE_ID_DUPLICATE', path: problem.page.path, message: `${problem.message} (${layoutPath})` })
   }
@@ -1293,7 +1304,7 @@ async function validateLoaded(root: string, pack: PackFolder, memo?: CheckMemo):
   ).map(asIssue)
   // The entry that is no route stops the build (ENTRY_NOT_A_PAGE): the pack format's own warning of it would say it twice.
   const own = appIssues.some((i) => i.code === 'ENTRY_NOT_A_PAGE') ? result.issues.filter((i) => i.code !== 'APP_ENTRY_NOT_IN_ORDER') : result.issues
-  const issues = [...own, ...appIssues, ...shapeIssues, ...pinIssues, ...checkRequiresAgainstPins(result.identity), ...checkCompanionImports(pack, result.atoms), ...subpathIssues, ...engineIssues, ...checkSeeds(root), ...checkEntities(root, receiptOf), ...checkAccess(root), ...checkAssignRights(root), ...checkSignIn(root), ...checkSignedOutSources(root, receiptOf), ...checkMessages(root, placedBlockWords(sources, injectedProps(root))), ...checkTitleTemplate(root), ...checkPlanScripts(root), ...checkFavicon(root, pack), ...checkFontMetrics(root, pack), ...checkReservedSources(root, receiptOf), ...checkSourceLimits(root, receiptOf), ...checkStaticData(root, receiptOf), ...checkRecordSources(root, receiptOf), ...checkStatusKeys(root, receiptOf), ...(loaded ? checkPages(loaded) : []), ...propIssues(sources), ...(loaded ? checkThemeBlocks(pack, sources, { judgeNames: themeNamesJudged }) : []), ...(loaded ? checkDarkPalette(pack, sources) : []), ...checkThemeReach(pack), ...(loaded ? checkConnectionPaths(pack, sources) : []), ...(loaded ? checkThemeNames(loaded) : []), ...(loaded ? wornThemeFontIssues(loaded).map(asIssue) : []), ...fieldIssues, ...patternIssues, ...hostIssues, ...(loaded ? checkLook(loaded) : [])]
+  const issues = [...own, ...appIssues, ...shapeIssues, ...pinIssues, ...checkRequiresAgainstPins(result.identity), ...checkCompanionImports(pack, result.atoms), ...subpathIssues, ...engineIssues, ...checkSeeds(root), ...checkEntities(root, receiptOf), ...checkAccess(root), ...checkAssignRights(root), ...checkSignIn(root), ...checkSignedOutSources(root, receiptOf), ...checkMessages(root, placedBlockWords(sources, injectedProps(root))), ...checkTitleTemplate(root), ...checkPlanScripts(root), ...checkFavicon(root, pack), ...checkFontMetrics(root, pack), ...checkThemeValues(root), ...checkReservedSources(root, receiptOf), ...checkSourceLimits(root, receiptOf), ...checkStaticData(root, receiptOf), ...checkRecordSources(root, receiptOf), ...checkStatusKeys(root, receiptOf), ...(loaded ? checkPages(loaded) : []), ...propIssues(sources), ...(loaded ? checkThemeBlocks(pack, sources, { judgeNames: themeNamesJudged }) : []), ...(loaded ? checkDarkPalette(pack, sources) : []), ...checkThemeReach(pack), ...(loaded ? checkConnectionPaths(pack, sources) : []), ...(loaded ? checkThemeNames(loaded) : []), ...(loaded ? wornThemeFontIssues(loaded).map(asIssue) : []), ...fieldIssues, ...patternIssues, ...hostIssues, ...(loaded ? checkLook(loaded) : [])]
   return { result: { ...result, issues, ok: !issues.some((i) => i.severity === 'error') }, loaded }
 }
 

@@ -148,8 +148,11 @@ size and the content hash. The archive holds the pack content only —
 (pwpack-format §1.2) — so `.pwf/`, `.gitignore`, earlier `.pwpack` files and
 the author's tooling are never included, and the folder and its archive hash
 the same. Markdown notes under `atoms/` (such as the `atoms/README.md` that
-`create` writes) are documentation and travel with the pack. The same folder
-always gives the same bytes.
+`create` writes) are documentation and travel with the pack. A key of a
+connection that looks like a credential (`apiKey`, `token`, `Authorization`),
+or a member of its `engine.auth` other than `type`, is left out of the archive and reported
+(`CREDENTIAL_DROPPED`); the folder keeps it. The same folder always gives the
+same bytes.
 
 ### `pwf add <path-to.pwpack|dir|@pwpack/<handle>/<name>[@<version>]> [--dir <project>]`
 

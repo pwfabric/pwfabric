@@ -13,8 +13,9 @@
  * animation available as `pw-kf-wiggle`, and a block references it via
  * `block.style.animation: 'pw-kf-wiggle 0.4s ease'`.
  *
- * The keyframe BODY passes through untouched (authors supply standard
- * `@keyframes` selector blocks, e.g. `0%{…}50%{…}100%{…}`). An empty/absent
+ * The keyframe BODY is written as it is (authors supply standard
+ * `@keyframes` selector blocks, e.g. `0%{…}50%{…}100%{…}`); one that would end
+ * the `@keyframes` rule, or a name that is no CSS name, is left out. An empty/absent
  * registry emits zero bytes. The existing `prefers-reduced-motion` gate in
  * `SURFACE_BASE_CSS` neutralises these animations for users who opt out (it
  * matches by animation, not by keyframe name), so no extra gating is needed
@@ -22,6 +23,9 @@
  *
  * @module @pwfabric/runtime/render/keyframes-css
  */
+
+import { cssBlockText } from '@pwfabric/contracts/secure-url'
+import { warnUnsafeCss } from './scoped-css.js'
 
 /** Prefix applied to every surface-declared keyframe name (collision guard). */
 const KEYFRAME_PREFIX = 'pw-kf-'
@@ -39,7 +43,9 @@ export function buildKeyframesCss(
   let css = ''
   for (const [name, body] of Object.entries(keyframes)) {
     if (!name || typeof body !== 'string' || body.trim().length === 0) continue
-    css += `@keyframes ${KEYFRAME_PREFIX}${name}{${body}}`
+    const text = /^[\w\u0080-\uffff-]+$/.test(name) ? cssBlockText(body) : undefined
+    if (text === undefined) warnUnsafeCss(`the keyframes "${name.slice(0, 40)}"`, body)
+    else css += `@keyframes ${KEYFRAME_PREFIX}${name}{${text}}`
   }
   return css
 }

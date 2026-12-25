@@ -54,7 +54,7 @@ import {
   type Page,
 } from './envelope.js'
 import { collectMedia, fillMediaSlots } from './media.js'
-import { appIconFindings } from './app-icons.js'
+import { APP_ICON_INVALID, appIconFindings } from './app-icons.js'
 import { faviconOf } from './favicon.js'
 import { bodyFontOf, familiesWithoutFiles, fontAssetsOf, fontsOf, servedFontFiles, unreadableMetricsMessage, withFontFallbacks } from './fonts.js'
 import { declaredRecordFields, withRecordFields } from '../host/record-fields.js'
@@ -91,6 +91,8 @@ import { licenceFiles, loadEngineLicences, withLicenceBanner, type EngineLicence
 import {
   appearanceConfigOf,
   buildThemeCss,
+  unsafeThemeValueMessage,
+  unsafeThemeValues,
   RESOLVED_THEME_FILE,
   resolvedThemeJson,
   resolvedThemeOf,
@@ -1004,7 +1006,8 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
       if (name in appIcons.icons || name in packIcons || !appText.includes(`"${name}"`)) continue
       if (!Array.isArray(drawing) || !drawing.every((d) => typeof d === 'string')) continue
       const clean = sanitizeIconSvg(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24">${(drawing as string[]).join('')}</svg>`)
-      if (!clean.unreadable && clean.paths.length > 0) packIcons[name] = clean.paths
+      if (clean.unreadable) diagnostics.push({ severity: 'warning', code: APP_ICON_INVALID, message: `the icon "${name}" of ${dependency.label} is not drawn: ${clean.unreadable}` })
+      else if (clean.paths.length > 0) packIcons[name] = clean.paths
     }
   }
   const allIcons = { ...packIcons, ...appIcons.icons }
@@ -1039,6 +1042,11 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
   const fontAssets = fontAssetsOf(fontsOf([config, ...pageThemes.map((p) => p.config)]), app.folder.files, bodyFontOf(config))
   for (const u of fontAssets.unreadable) {
     diagnostics.push({ severity: 'warning', code: 'FONT_METRICS_UNREADABLE', message: unreadableMetricsMessage(u), path: u.src ?? 'app/definitions/appearance.json' })
+  }
+  for (const [path, worn] of [['app/definitions/appearance.json', config], ...pageThemes.map((p) => [pages.find((page) => page.key === p.key)?.path, p.config])] as [string | undefined, Record<string, unknown> | undefined][]) {
+    for (const name of unsafeThemeValues(worn)) {
+      diagnostics.push({ severity: 'warning', code: 'THEME_VALUE_UNSAFE', message: unsafeThemeValueMessage(name), ...(path ? { path } : {}) })
+    }
   }
   const themeCss = enc.encode(buildThemeCss(config, pageThemes, fontAssets.css))
   const assets0 = {

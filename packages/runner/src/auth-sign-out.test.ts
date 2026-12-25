@@ -387,3 +387,34 @@ describe('the endpoint', () => {
     )
   })
 })
+
+describe('the refresh token at a sign-out', () => {
+  const posted = (): Array<[string, Record<string, string>]> =>
+    (g.fetch as ReturnType<typeof vi.fn>).mock.calls.filter(([url]) => String(url).endsWith('/revoke')).map(([url, init]) => [url as string, Object.fromEntries(init.body as URLSearchParams)])
+  const discovering = (more: object = {}) => {
+    discovery = () => answer(200, { authorization_endpoint: `${ISSUER}/authorize`, token_endpoint: `${ISSUER}/token`, ...more })
+    return app({ authorizeUrl: undefined, tokenUrl: undefined, endSession: undefined })
+  }
+
+  it('is revoked where the issuer\'s document names the endpoint, with no `endSession` and without leaving the page', async () => {
+    const auth = discovering({ revocation_endpoint: `${ISSUER}/revoke` })
+    const bridge = await signedIn(auth)
+    const token = store().getItem(refreshTokenKeyFor(authScopeKey(auth)))
+    bridge.logout()
+    signedOutHere(auth, bridge)
+    await settle()
+    expect(posted()).toEqual([[`${ISSUER}/revoke`, { token, token_type_hint: 'refresh_token', client_id: auth.clientId }]])
+    expect(assigned).toEqual([])
+  })
+
+  it('is sent nowhere when the document names no endpoint or a plain http one, or was never read', async () => {
+    for (const auth of [discovering(), discovering({ revocation_endpoint: 'http://id.example.test/revoke' }), app({ endSession: undefined })]) {
+      clearDiscoveryCache()
+      const bridge = await signedIn(auth)
+      bridge.logout()
+      await settle()
+      expect(posted()).toEqual([])
+      expect(asked).toEqual([])
+    }
+  })
+})

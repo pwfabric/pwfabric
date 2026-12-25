@@ -4,7 +4,7 @@
  * styles becomes CSS for that breakpoint's widths.
  */
 import { describe, expect, it } from 'vitest'
-import { parseFrame, parseStyle, staticLayoutOf, visibleText, WIDE_BREAKPOINTS } from '../../dev/static-layout.js'
+import { cssItems, parseFrame, parseStyle, staticLayoutOf, visibleText, WIDE_BREAKPOINTS } from '../../dev/static-layout.js'
 
 /** A frame whose two cells span `span` columns and whose row is `direction`. */
 const frame = (span: number, direction: string, extra = ''): string =>
@@ -102,5 +102,26 @@ describe('the frame’s markup', () => {
 
   it('reads the words a reader without scripts sees', () => {
     expect(visibleText('<style>.a{}</style><h1>Hi&nbsp;there</h1><template><p>no</p></template><p>you<!-- -->!</p>')).toBe('Hi there you !')
+  })
+})
+
+describe('the layout stylesheet and what a page writes into it', () => {
+  const page = (style: string, css = ''): string => `<div data-block-wrapper="b" style="${style}">${css ? `<style>${css}</style>` : ''}</div>`
+  const cssOf = (phone: string, wide: string): string => staticLayoutOf(phone, at({ '*': wide })).css
+
+  it('an inline value that could end its rule is left out; the others are written', () => {
+    expect(cssOf(page('width:1px'), page('width:2px;color:red}body{display:none'))).toBe('@media (min-width:640px){#pw-root [data-block-wrapper="b"]{width:2px!important}}')
+    expect(cssOf(page('width:1px'), page('width:2px;background:url(&quot;data:image/svg+xml;utf8,&lt;/style&gt;&quot;)'))).toContain('background:url("data:image/svg+xml;utf8,\\3c /style>")!important')
+  })
+
+  it('a comment mark inside a string is text, so the strings around it stay strings', () => {
+    const wide = page('', '.a{content:"/*"}.b{content:"*/;}body{display:none}x{"}')
+    expect(cssItems('.a{content:"/*"}.b{content:"*/"}/* c */')).toEqual([{ prelude: '.a', body: 'content:"/*"' }, { prelude: '.b', body: 'content:"*/"' }])
+    expect(cssOf(page('', '.a{content:""}'), wide)).toBe('@media (min-width:640px){#pw-root .a{content:"/*"!important}#pw-root .b{content:"*/;}body{display:none}x{"!important}}')
+  })
+
+  it('an id with a line break stays inside its selector', () => {
+    const el = (w: number): string => `<div data-block-wrapper="a\r]{}body{color:red}" style="width:${w}px"></div>`
+    expect(cssOf(el(1), el(2))).toContain('[data-block-wrapper="a\\d ]{}body{color:red}"]{width:2px!important}')
   })
 })

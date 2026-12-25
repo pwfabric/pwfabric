@@ -60,7 +60,10 @@ carries the visitor's value and is never evaluated.
 | `me` | `__auth.user`: `{ id, name?, email?, roles }` of the signed-in visitor, `null` while nobody is. |
 | `item`, `index` | Inside a `repeat`: the current element and its zero-based position (§5) — in a block's props, and in the actions of a behavior aimed at a block drawn for that element. |
 
-A name that is none of these is `undefined`; it is not an error. A source id
+A name that is none of these is `undefined`; it is not an error (the reference
+CLI warns where a prop or a title reads one with nothing in its place:
+`EXPRESSION_NAME_UNKNOWN`). Braces that are text are written as a string (§4.1):
+`Write {{'{{'}}Product}} here.` draws `Write {{Product}} here.` A source id
 SHOULD NOT be `state`, `item` or `index`, and MUST NOT be `me` or start with
 `__`: the identity names win over a source of the same name, which is then
 never read (the reference CLI: `SOURCE_ID_RESERVED`, an error).

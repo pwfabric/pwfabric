@@ -280,7 +280,16 @@ back/forward cache. A sign-in of its own in another window stays. Rows a page
 keeps of the person's data ([envelope §4](envelope.md#4-per-page)) go with the
 session: a runner MUST NOT show them to the next person, nor to nobody, also when
 it learns of the sign-out only at its next page, and an answer still on its way
-MUST NOT bring them back.
+MUST NOT bring them back. The same holds for what the runner read of the app's own
+files (pages, the layout, words, a library's copy) while that person was here: a
+host may answer each person differently, so the runner asks again. A renewed token
+is the same person: nothing is cleared and nothing is drawn anew. Two people whose
+tokens name nobody are told apart by their sign-in.
+
+A runner SHOULD revoke the refresh token ([RFC 7009](https://www.rfc-editor.org/rfc/rfc7009))
+when the discovery document it read for its endpoints (§3.1) names a
+`revocation_endpoint` that §7 allows: `token`, `token_type_hint=refresh_token` and
+`client_id`, posted without waiting for the answer. It ends no session at the issuer.
 
 Without `endSession` the runner does not call the issuer's end-session
 endpoint, and the issuer may let the next sign-in pass without a question.
@@ -466,6 +475,14 @@ The runner, in parallel and ignoring failures, posts
 `x-pwapp-request: 1` (deleting the cookie). Then it clears the stored session,
 forgets the PKCE session if any, clears its data caches, and re-evaluates the
 gate. A second sign-out while one is in flight is the same sign-out.
+
+The cookie is `HttpOnly`, so only the gateway can end that session. Until it has
+answered a sign-out with a `2xx`, a runner keeps a digest of the token in
+`localStorage["pwapp_signed_out:<gatewayLogoutUrl, absolute>"]` (the cookie is
+the gateway's, not the app's), beside those of the sign-outs before it
+(the reference keeps five): when the next page's session check (§4.2) answers one
+of these tokens, the runner MUST NOT sign the person in with it, and posts to
+`gatewayLogoutUrl` again. A session with another token is a new sign-in.
 
 ## 5. The gate
 

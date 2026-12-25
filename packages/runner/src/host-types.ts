@@ -68,6 +68,11 @@ export interface MountAppOptions {
   /** The renderer (`embed.js`) address. */
   readonly renderer: string
   readonly version?: string | number
+  /**
+   * What the app's browser storage is kept under, for a host that opens several apps on one origin: two of them may
+   * carry the same `project.id`. Give the same name for the same app each time. Absent: `project.id`.
+   */
+  readonly storageScope?: string
   /** The colour scheme the host chooses for this app (light, dark, system); the app's own choice is then ignored. */
   readonly appearance?: HostAppearance
   /** Opaque services the embedding environment gives the blocks of this instance (`hostOf(el).services`). */

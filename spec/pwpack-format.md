@@ -64,8 +64,9 @@ Rules:
    carries no compiled code. `atoms/` is read by an installer. Neither half
    reads the other's files by path.
 5. Paths use `/` as separator, are relative to the root, and MUST NOT contain
-   `..` segments, a leading `/`, a drive letter or a backslash. A reader MUST
-   refuse a folder or archive that contains such a path.
+   `..` segments, a leading `/`, a drive letter or a backslash, nor be longer
+   than 1 024 bytes (UTF-8) or 64 segments. A reader MUST refuse a folder or
+   archive that contains such a path.
 6. File names are case-sensitive: `Hero.json` and `hero.json` are two
    paths. A producer SHOULD NOT write two paths that differ only in case or
    in Unicode normalisation (compared as the lower case of their NFC form):
@@ -187,8 +188,9 @@ Rules:
    (`MEDIA_HASH_MISMATCH`, warning). A provenance record that does not parse
    or breaks its schema is an error (`MEDIA_PROVENANCE_INVALID`), and so is
    one naming a file the pack lacks (`MEDIA_PROVENANCE_PATH_MISSING`).
-3. A declaration that parses as JSON but breaks its schema is an error
-   (`MEDIA_DECLARATION_INVALID`) and is not read. Anything under `app/media/`
+3. A declaration that parses as JSON but breaks its schema, or names more
+   than 1 000 `slots`, is an error (`MEDIA_DECLARATION_INVALID`) and is not
+   read. Anything under `app/media/`
    that is not a `<key>.json` directly in it is a warning
    (`APP_UNEXPECTED_FILE`): bytes belong in `media/`.
 4. A pack MUST NOT carry `app/assets/` (§1 rule 8, `LEGACY_ASSETS_FOLDER`).
@@ -205,6 +207,10 @@ it parses as XML whose root is `<svg>`, and holds none of:
   the leading `<?xml …?>` declaration, or a reference other than `&amp;`,
   `&lt;`, `&gt;`, `&quot;`, `&apos;` and numeric ones (decoded before any
   check);
+- an XML declaration whose `encoding` is other than UTF-8, ASCII or a
+  single-byte ISO-8859 or windows-125x one, or a control character other than
+  tab, line feed and carriage return: the screen reads the file as UTF-8, and
+  in another encoding a browser finds its tags in other places;
 - an element outside the allowlist — `svg`, `g`, `defs`, `symbol`, `use`,
   `a`, `switch`, `title`, `desc`, `metadata`, `style`, the shapes (`path`,
   `rect`, `circle`, `ellipse`, `line`, `polyline`, `polygon`), text (`text`,
@@ -277,14 +283,20 @@ A public file is static, and these are an error (`APP_PUBLIC_SCRIPT`):
 
 - a file named `*.js`, `*.mjs`, `*.cjs` or `*.wasm` (compared in lower case);
 - a markup file — `*.html`, `*.htm`, `*.xhtml`, `*.xml` — that
-  holds a `<script` element, an attribute whose name starts with `on`
-  (`onload`, `onclick`) in any tag, or a `javascript:` URL in an attribute,
-  each compared in lower case;
+  holds a `script` element (with any namespace prefix), an attribute whose
+  name starts with `on` (`onload`, `onclick`) and has a value, a `srcdoc`
+  attribute, or a `javascript:` URL, each compared in lower case and an
+  attribute's value with its character references decoded. Every `<` that can
+  start a tag is read as one, inside a comment or an attribute too;
+- a markup file whose tags cannot be told from its text alone: UTF-16, a
+  control character other than white space, an `<!ENTITY` or `<!ATTLIST`
+  declaration, an `<?xml-stylesheet` instruction, or `<` nested inside tags
+  so often that reading them all is not linear in the file's size;
 - an SVG (`*.svg`) that fails the SVG screen (§1.3): reported here as
   `APP_PUBLIC_SCRIPT`, as the reference reader does.
 
 A static HTML file — a site-verification file, a plain document — is
-allowed. The check is over the file's text as written; a producer MAY be
+allowed. A producer MAY be
 stricter, and a host screens what it serves as it does block code
 ([hosting-security §4](hosting-security.md#4-screening-is-hygiene-not-a-boundary)).
 
@@ -563,7 +575,13 @@ A reader:
 **Limits.** The reference reader's defaults, which the limit fixtures assume,
 are: 64 MiB of archive as given, 128 MiB of tar after decompression (the
 decompression-bomb ceiling), 5 000 members (files, directories and links
-together), 20 MiB per file and 50 MiB of file data in total. A size field in
+together), 20 MiB per file and 50 MiB of file data in total. A PAX `path`
+record or GNU long name over 4 096 bytes is refused as it is read
+(`UNSAFE_PATH`), before §1 rule 5 is applied to the name. Validation also
+refuses a `pwpack.json` over 256 KiB (`IDENTITY_INVALID`), a
+`media/provenance.json` with more than 10 000 entries
+(`MEDIA_PROVENANCE_INVALID`) and a block with more than 1 000 origins for one
+directive (`BLOCK_ORIGIN_INVALID`). A size field in
 base-256 encoding is beyond every limit. A reader MUST open every archive
 within these limits; it MAY be configured with lower ones, and then its own
 limit fixtures differ.
@@ -657,7 +675,7 @@ an `error` makes the pack invalid.
 | `APP_LAYOUT_INVALID` | error | `app/layout.receipt.json` carries a member that belongs to a page: `title`, `titleTemplate`, `description`, `appearance`, `layout`, `path` or `noindex` ([receipt §4](receipt.md#4-the-layout)). |
 | `APP_LAYOUT_SLOT` | error | `app/layout.receipt.json` does not hold exactly one page slot (`{ "type": "pw:page" }`), or its slot carries more than `type` and `id`, or sits inside a repeat ([receipt §4](receipt.md#4-the-layout)). |
 | `APP_PUBLIC_RESERVED` | error | A file under `public/` lands on a path the build writes itself: a fixed file of the served folder, one of its runtime folders, a page's `<key>/index.html`, or (with `locales`) anything under a non-default locale's prefix (§1.4). |
-| `APP_PUBLIC_SCRIPT` | error | A file under `public/` is script: `*.js`, `*.mjs`, `*.cjs`, `*.wasm`, markup (`*.html`, `*.htm`, `*.xhtml`, `*.xml`) holding a `<script` element, an `on…` attribute or a `javascript:` URL, or an SVG that fails the SVG screen (§1.4, §1.3). |
+| `APP_PUBLIC_SCRIPT` | error | A file under `public/` is script: `*.js`, `*.mjs`, `*.cjs`, `*.wasm`, markup (`*.html`, `*.htm`, `*.xhtml`, `*.xml`) that holds script or cannot be read for it, or an SVG that fails the SVG screen (§1.4, §1.3). |
 | `APP_LOCALES_INVALID` | error | `app/plan.json` `locales` / `defaultLocale` are not coherent: `defaultLocale` missing or not one of `locales`, two locales with one address prefix, a flat `messages` beside `locales`, or a `locale` other than `defaultLocale` ([envelope §2.3](envelope.md#23-locales)). |
 | `APP_ADDRESS_CONFLICT` | error | In an app with `locales`, two pages share an address in one locale, a receipt's `path` equals another page's key or address, a key or segment path starts with a locale prefix, `path` names an undeclared locale or sits on the entry page, or a page key ends in `.<lang>` ([envelope §2.3](envelope.md#23-locales)). |
 | `FONT_FILE_INVALID` | error | A file a theme's `fonts` names is missing, is not WOFF2 (its name does not end in `.woff2` or its bytes do not start with `wOF2`), or is larger than 500 KB ([appearance §3.3](appearance.md#33-fonts)). |

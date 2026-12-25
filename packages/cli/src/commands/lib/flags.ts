@@ -1,6 +1,7 @@
 import type { CommandIO, ParsedArgs } from '../types.js'
 import { CommandFailure, failureText } from './failure.js'
 import { printIssues } from './issues.js'
+import { printableLine } from './printable.js'
 import { CorsOriginError, corsOriginsOf, type CorsOrigins } from '../../dev/cors.js'
 
 /** Thrown for a malformed invocation; commands turn it into exit code 2. */
@@ -32,25 +33,26 @@ export function boolFlag(args: ParsedArgs, name: string): boolean {
 /**
  * Runs a command body, turning usage errors into exit 2 and other failures into
  * exit 1, with its number and code when it is a finding's. A {@link CommandFailure} prints its own lines (or the message) and
- * its findings.
+ * its findings. What it prints may quote a pack (a member name of an archive
+ * that is refused), so it goes out without control characters.
  */
 export async function guard(name: string, io: CommandIO, body: () => Promise<number>): Promise<number> {
   try {
     return await body()
   } catch (e) {
     if (e instanceof UsageError) {
-      io.err(`pwf ${name}: ${e.message}`)
+      io.err(`pwf ${name}: ${printableLine(e.message)}`)
       io.err(`Run \`pwf ${name} --help\` for usage.`)
       return 2
     }
     if (e instanceof CommandFailure) {
       if (e.issuesFirst) printIssues(io, e.issues)
-      if (e.lines) for (const line of e.lines) io.err(line)
-      else io.err(`pwf ${name}: ${failureText(e)}`)
+      if (e.lines) for (const line of e.lines) io.err(printableLine(line))
+      else io.err(`pwf ${name}: ${printableLine(failureText(e))}`)
       if (!e.issuesFirst) printIssues(io, e.issues)
       return 1
     }
-    io.err(`pwf ${name}: ${failureText(e)}`)
+    io.err(`pwf ${name}: ${printableLine(failureText(e))}`)
     return 1
   }
 }

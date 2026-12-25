@@ -150,9 +150,9 @@ export function buildProjectJson(input: ProjectJsonInput): Record<string, unknow
   }
 }
 
-/** Config keys that smell of a credential. Such a key never reaches a published app. */
+/** Keys of a connection that smell of a credential. Such a key never reaches a published app or a `.pwpack`. */
 export const CREDENTIAL_KEY_RE =
-  /(auth|header|credential|secret|token|password|passwd|apikey|api_key|clientsecret|client_secret|bearer|cookie|signature)/i
+  /(auth|header|credential|secret|token|password|passwd|(?:api|access|private|subscription)[-_]?key|bearer|cookie|signature)/i
 
 function stripCredentials(value: unknown, path: string, dropped: string[]): unknown {
   if (Array.isArray(value)) return value.map((v, i) => stripCredentials(v, `${path}[${i}]`, dropped))
@@ -168,9 +168,47 @@ function stripCredentials(value: unknown, path: string, dropped: string[]): unkn
   return out
 }
 
+/** The members of a connection the format defines; what else an entry holds is judged by its key. */
+const CONNECTION_MEMBERS: ReadonlySet<string> = new Set(['name', 'connector', 'resource', 'origins', 'config', 'engine'])
+
+/**
+ * One connection without its credential-like keys, and the paths of those
+ * dropped: in `config`, and in any member the format does not define, the
+ * member itself included. An `engine` is a declaration whose `auth` names a
+ * KIND (`{ type }`): every other member of `auth` is dropped, the rest stays.
+ */
+function cleanConnection(entry: Record<string, unknown>): { readonly entry: Record<string, unknown>; readonly dropped: readonly string[] } {
+  const dropped: string[] = []
+  const out: Record<string, unknown> = {}
+  for (const [k, v] of Object.entries(entry)) {
+    if (k === 'engine' && isRecord(v) && v['auth'] !== undefined) {
+      const auth = isRecord(v['auth']) ? v['auth'] : undefined
+      if (auth) dropped.push(...Object.keys(auth).filter((m) => m !== 'type').map((m) => `engine.auth.${m}`))
+      else dropped.push('engine.auth')
+      out[k] = { ...v, auth: auth && 'type' in auth ? { type: auth['type'] } : {} }
+    } else if (k === 'config') out[k] = stripCredentials(v, k, dropped)
+    else if (CONNECTION_MEMBERS.has(k)) out[k] = v
+    else if (CREDENTIAL_KEY_RE.test(k)) dropped.push(k)
+    else out[k] = stripCredentials(v, k, dropped)
+  }
+  return dropped.length > 0 ? { entry: out, dropped } : { entry, dropped }
+}
+
+/**
+ * `app/definitions/connections.json` as the author wrote it, without the
+ * credential-like keys {@link buildConnections} drops and reports. Returns
+ * `doc` itself when it holds none.
+ */
+export function connectionsWithoutCredentials(doc: unknown): unknown {
+  if (!isRecord(doc) || !Array.isArray(doc['connections'])) return doc
+  const list: readonly unknown[] = doc['connections']
+  const connections = list.map((entry) => (isRecord(entry) ? cleanConnection(entry).entry : entry))
+  return connections.some((entry, i) => entry !== list[i]) ? { ...doc, connections } : doc
+}
+
 /**
  * `pwpack/connections.json`: the declaration with every credential-like
- * config key removed (each removal is reported). A bare string entry is read
+ * key removed (each removal is reported). A bare string entry is read
  * as `{ name }`.
  */
 export function buildConnections(
@@ -198,8 +236,8 @@ export function buildConnections(
       })
       continue
     }
-    const dropped: string[] = []
-    const out: Record<string, unknown> = { ...entry }
+    const { entry: clean, dropped } = cleanConnection(entry)
+    const out: Record<string, unknown> = { ...clean }
     // `resource`: the RFC 8707 resource indicator (or audience) its API verifies tokens for.
     if (entry['resource'] !== undefined && (typeof entry['resource'] !== 'string' || entry['resource'].trim() === '')) {
       diagnostics.push({
@@ -210,7 +248,6 @@ export function buildConnections(
       })
       delete out['resource']
     }
-    if (entry['config'] !== undefined) out['config'] = stripCredentials(entry['config'], 'config', dropped)
     // `origins`: where the addresses in the connection's data point — a
     // signed picture link, a video — known by origin, not by address.
     if (entry['origins'] !== undefined) {
@@ -231,7 +268,7 @@ export function buildConnections(
       diagnostics.push({
         severity: 'warning',
         code: 'CREDENTIAL_DROPPED',
-        message: `connection "${entry['name']}": ${d} looks like a credential and is not published`,
+        message: `connection "${entry['name']}": ${d} looks like a credential and is not published: it is left out of the build and of the .pwpack`,
         path,
       })
     }

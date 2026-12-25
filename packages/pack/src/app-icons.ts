@@ -41,8 +41,9 @@ const QUIET_ELEMENTS = new Set(['title', 'desc', 'metadata'])
 /** Attributes dropped without a word: harmless, and not part of the drawing. */
 const QUIET_ATTRIBUTE = /^(?:id|class|version|xmlns|xmlns:xlink|xml:space|xml:lang|role|focusable|data-[a-z0-9-]*|aria-[a-z-]+)$/i
 
-const NUMBER = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?(?:px)?$/i
-const LENGTH = /^[-+]?(?:\d+\.?\d*|\.\d+)(?:e[-+]?\d+)?(?:px|%)?$/i
+// One way to split a run of digits: `\d+\.?\d*` would try them all.
+const NUMBER = /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?(?:px)?$/i
+const LENGTH = /^[-+]?(?:\d+(?:\.\d*)?|\.\d+)(?:e[-+]?\d+)?(?:px|%)?$/i
 const PATH_DATA = /^[MmZzLlHhVvCcSsQqTtAa0-9eE.,+\-\s]*$/
 const POINTS = /^[0-9eE.,+\-\s]*$/
 const PAINT = /^(?:none|currentcolor|#[0-9a-f]{3,8}|[a-z]+)$/i
@@ -85,14 +86,17 @@ interface Element {
   readonly empty: boolean
 }
 
+/** The five references XML names itself. */
+const NAMED = new Map([['amp', '&'], ['lt', '<'], ['gt', '>'], ['quot', '"'], ['apos', "'"]])
+
 class Unreadable extends Error {}
 
 /** The text with the five XML references and numeric ones decoded; any other reference is unreadable. */
 function decode(text: string): string {
   return text.replace(/&([^;&\s]*);?/g, (whole, ref: string) => {
     if (!whole.endsWith(';')) throw new Unreadable('a "&" that is not a reference')
-    const named: Record<string, string> = { amp: '&', lt: '<', gt: '>', quot: '"', apos: "'" }
-    if (named[ref] !== undefined) return named[ref] as string
+    const named = NAMED.get(ref)
+    if (named !== undefined) return named
     const num = /^#x([0-9a-f]{1,6})$/i.exec(ref) ?? /^#([0-9]{1,7})$/.exec(ref)
     if (num) {
       const code = parseInt(num[1] as string, ref[1] === 'x' || ref[1] === 'X' ? 16 : 10)
@@ -148,11 +152,11 @@ function parse(text: string, removed: string[]): Element {
     }
     if (text.startsWith('<!', i)) {
       // A DOCTYPE, with its internal subset of ENTITY declarations.
-      const bracket = text.indexOf('[', i)
       const gt = text.indexOf('>', i)
       let end = gt
-      if (bracket >= 0 && bracket < gt) {
-        const close = text.indexOf(']>', bracket)
+      const bracket = text.slice(i, gt < 0 ? i : gt).indexOf('[')
+      if (bracket >= 0) {
+        const close = text.indexOf(']>', i + bracket)
         if (close < 0) throw new Unreadable('an unclosed DOCTYPE')
         end = close + 1
       }
@@ -183,6 +187,7 @@ function parse(text: string, removed: string[]): Element {
     const name = /^([^\s/>]+)/.exec(inner)?.[1] ?? ''
     if (!/^[A-Za-z_][A-Za-z0-9_.:-]*$/.test(name)) throw new Unreadable(`a tag that does not parse ("<${inner.slice(0, 20)}")`)
     const attrs: [string, string][] = []
+    const seen = new Set<string>()
     let rest = inner.slice(name.length)
     for (;;) {
       const space = /^\s*/.exec(rest)?.[0] ?? ''
@@ -191,8 +196,10 @@ function parse(text: string, removed: string[]): Element {
       if (!space) throw new Unreadable(`<${name}> has attributes that do not parse`)
       const a = /^([^\s=/>]+)\s*=\s*(?:"([^"<]*)"|'([^'<]*)')/.exec(rest)
       if (!a) throw new Unreadable(`<${name}> has attributes that do not parse`)
-      if (attrs.some(([k]) => k === a[1])) throw new Unreadable(`<${name}> has the attribute ${a[1]} twice`)
-      attrs.push([a[1] as string, decode(a[2] ?? a[3] ?? '')])
+      const attr = a[1] as string
+      if (seen.has(attr)) throw new Unreadable(`<${name}> has the attribute ${attr} twice`)
+      seen.add(attr)
+      attrs.push([attr, decode(a[2] ?? a[3] ?? '')])
       rest = rest.slice(a[0].length)
     }
     const element: Element = { name, attrs, children: [], empty: selfClosing }
@@ -215,9 +222,12 @@ function unsafeAttribute(element: string, name: string, value: string): string |
   return undefined
 }
 
+/** The pattern a table itself holds for `name`: never an inherited member (`constructor`). */
+const own = (table: Readonly<Record<string, RegExp>> | undefined, name: string): RegExp | undefined => (table && Object.hasOwn(table, name) ? table[name] : undefined)
+
 /** One kept attribute, or why it is not kept. */
 function keep(element: string, name: string, value: string): { kept: boolean; note?: string } {
-  const pattern = GEOMETRY[element]?.[name] ?? PAINT_ATTRIBUTES[name]
+  const pattern = own(GEOMETRY[element], name) ?? own(PAINT_ATTRIBUTES, name)
   const unsafe = unsafeAttribute(element, name, value)
   if (unsafe) return { kept: false, note: unsafe }
   if (pattern) return pattern.test(value.trim()) ? { kept: true } : { kept: false, note: `${name}="${value.trim().slice(0, 40)}" on <${element}>, which is not a value it takes` }
@@ -301,9 +311,11 @@ const ROOT_QUIET = new Set(['viewbox', 'width', 'height', 'stroke-width', 'strok
 
 /**
  * Sanitises the text of one icon file: the kept drawing, what was removed, and
- * where it leaves the set's style. See the module header.
+ * where it leaves the set's style. See the module header. A drawing over
+ * {@link APP_ICON_MAX_BYTES} characters is not read, whoever it comes from.
  */
 export function sanitizeIconSvg(text: string): SanitizedIcon {
+  if (text.length > APP_ICON_MAX_BYTES) return { paths: [], removed: [], style: [], unreadable: `it is ${text.length} characters, over the ${APP_ICON_MAX_BYTES} an icon may be` }
   const removed: string[] = []
   let svg: Element
   try {

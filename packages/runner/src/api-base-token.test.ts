@@ -32,6 +32,8 @@ describe('a ref carries the token only to a request under the base the runner kn
     g.location = { href: 'https://app.example/page', origin: 'https://app.example' }
     expect(await authHeaderFor('/_host', '/_host/records/x')).toBe('Bearer tok')
     expect(await authHeaderFor('https://billing.example/v2', 'https://billing.example/v2/inv')).toBe('Bearer tok')
+    expect(await authHeaderFor('https://billing.example/v2', 'https://billing.example/v2/items/a%2fb')).toBe('Bearer tok')
+    expect(await authHeaderFor('https://billing.example/v2', 'https://billing.example/v2/a..b')).toBe('Bearer tok')
   })
 
   it.each([
@@ -45,6 +47,11 @@ describe('a ref carries the token only to a request under the base the runner kn
     ['unregistered-name', 'https://evil.example/x'],
     ['/_host', 'https://evil.example/_host/x'],
     ['https://billing.example/v2', 'https://billing.example/v20/x'],
+    ['https://billing.example/v2', 'https://billing.example/v2/..%2fother/x'],
+    ['https://billing.example/v2', 'https://billing.example/v2/..%5cother/x'],
+    ['https://billing.example/v2', 'https://billing.example/v2/%2e%2e%2fother/x'],
+    ['https://billing.example/v2', 'https://billing.example/v2/..%252fother/x'],
+    ['/_host', '/_host/..%2fother'],
   ])('ref %j to %s gets no token', async (ref, endpoint) => {
     g.location = { href: 'https://app.example/page', origin: 'https://app.example' }
     expect(await authHeaderFor(ref, endpoint)).toBeUndefined()

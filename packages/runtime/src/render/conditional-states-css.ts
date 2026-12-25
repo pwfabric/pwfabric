@@ -26,14 +26,8 @@
  */
 
 import type { Block } from '@pwfabric/core'
-import { blockSelector, camelToKebab, collectScopedCss } from './scoped-css.js'
-
-/** Serialize a camelCase decl record to `prop:value !important;…` (values pass through). */
-function declsToCss(decls: Readonly<Record<string, string>>): string {
-  return Object.entries(decls)
-    .map(([prop, value]) => `${camelToKebab(prop)}:${value} !important`)
-    .join(';')
-}
+import { cssSelectors } from '@pwfabric/contracts/secure-url'
+import { blockSelector, collectScopedCss, declsToCss, warnUnsafeCss } from './scoped-css.js'
 
 /**
  * A conditional-state selector must be a SUFFIX that attaches directly to the
@@ -52,6 +46,19 @@ function isValidSuffixSelector(selector: string): boolean {
 }
 
 /**
+ * The suffixes of an entry's selector: one, or each of a list (`:hover, :checked`),
+ * so every selector of the list is attached to the block and none stands alone.
+ * Undefined when one of them is no suffix, or the text could end the selector.
+ */
+function suffixesOf(selector: string): string[] | undefined {
+  if (!isValidSuffixSelector(selector)) return undefined
+  // The space after a comma is layout; a leading space of the first is the descendant
+  // combinator. A space at the end stays: it may belong to an escape (`:is(.a\\ `).
+  const suffixes = cssSelectors(selector)?.map((s, i) => (i === 0 ? s : s.trimStart()))
+  return suffixes?.every(isValidSuffixSelector) ? suffixes : undefined
+}
+
+/**
  * Emit the scoped CSS rule(s) for a single block's conditional states. Targets
  * `[data-block-id="<id>"]<selector>` scoped under the surface root so it cannot
  * leak to the host page. Entries with a malformed `selector` (not a valid
@@ -63,15 +70,19 @@ export function blockConditionalStatesCss(
   conditionalStates: NonNullable<Block['conditionalStates']>,
   surfaceId?: string
 ): string {
-  const selector = blockSelector(blockId, surfaceId)
+  // Same wrapper-exclusion as states-css: the id matches two elements; the
+  // visual rule must land on the component root, not the square wrapper.
+  const root = `${blockSelector(blockId, surfaceId)}:not([data-block-wrapper])`
   let css = ''
   for (const entry of conditionalStates) {
-    if (!entry || !isValidSuffixSelector(entry.selector)) continue
-    const decls = entry.style
-    if (!decls || Object.keys(decls).length === 0) continue
-    // Same wrapper-exclusion as states-css: the id matches two elements; the
-    // visual rule must land on the component root, not the square wrapper.
-    css += `${selector}:not([data-block-wrapper])${entry.selector}{${declsToCss(decls)}}`
+    if (!entry) continue
+    const suffixes = suffixesOf(entry.selector)
+    if (!suffixes) {
+      warnUnsafeCss(`a conditional state of block "${blockId}"`, entry.selector)
+      continue
+    }
+    const body = entry.style ? declsToCss(blockId, entry.style, ' !important') : ''
+    if (body) css += `${suffixes.map((s) => root + s).join(',')}{${body}}`
   }
   return css
 }

@@ -34,10 +34,10 @@
 import type { RouterMode } from './types.js'
 import { announceLocation, SCROLL_KEY, writeHistory } from './location-event.js'
 import type { ToHref } from './helpers.js'
-import { strayPageKeyOf } from './helpers.js'
+import { strayPageKeyOf, trimBase } from './helpers.js'
 import { focusJumpTarget } from './page-arrival.js'
 // A subpath, so it is bundled: the runner imports no host specifier at load.
-import { addressedPage, isTableAddress, type AddressTable, type LocaleDeclaration } from '@pwfabric/contracts/app-locales'
+import { addressedPage, type AddressTable, type LocaleDeclaration } from '@pwfabric/contracts/app-locales'
 
 /** The languages of an app in several (envelope §2.3), as the router reads addresses with them. */
 export interface RouterLocales {
@@ -344,13 +344,11 @@ export function pageAddresses(pages: readonly string[], entry: string, locales: 
       return own === entry ? { ...found, key: entry } : found
     },
     addressOf: (key, locale) => {
+      // Own entries only: a link in a data row may be `/constructor`, a name every object answers to.
       const row = addresses[locale ?? declaration.defaultLocale] ?? {}
-      const own = row[key]
-      if (own !== undefined) return own.replace(/\/+$/, '')
-      // An address of the table (`de/preise/`, a language switch's link) is kept.
-      const trimmed = key.replace(/^\/+|\/+$/g, '')
-      if (isTableAddress(addresses, trimmed)) return trimmed
-      return trimmed
+      if (Object.hasOwn(row, key)) return (row[key] as string).replace(/\/+$/, '')
+      // An address of the table (`de/preise/`, a language switch's link) is kept, as is a page the app does not have.
+      return key.replace(/^\/+|\/+$/g, '')
     },
   }
 }
@@ -619,11 +617,6 @@ function writeLocation(url: string, how: 'push' | 'replace'): void {
 // ============================================================
 // PATH ROUTER
 // ============================================================
-
-/** `'/a/b/'` → `'/a/b'` ; `'/'` and `''` → `''`. */
-function trimBase(path: string): string {
-  return path.replace(/\/+$/, '')
-}
 
 /**
  * A page's address under path routing, for an app whose base path is `base`

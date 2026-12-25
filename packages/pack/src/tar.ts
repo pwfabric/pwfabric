@@ -12,6 +12,8 @@ import { PackError } from './types.js'
 import { compareBytes } from './paths.js'
 
 const BLOCK = 512
+/** The longest member name read from a PAX `path` record or a GNU long name: far above any pack path (paths.ts). */
+const MAX_NAME_BYTES = 4096
 const encoder = new TextEncoder()
 const decoder = new TextDecoder()
 
@@ -197,6 +199,10 @@ function verifyChecksum(h: Uint8Array): void {
   }
 }
 
+function refuseLongName(bytes: number): void {
+  if (bytes > MAX_NAME_BYTES) throw new PackError('UNSAFE_PATH', `a tar member's name is ${bytes} bytes (limit ${MAX_NAME_BYTES})`)
+}
+
 /** The `path` record of a PAX extended header, if it has one. Lengths count bytes. */
 function paxPath(data: Uint8Array): string | null {
   let at = 0
@@ -210,7 +216,10 @@ function paxPath(data: Uint8Array): string | null {
     }
     const body = decoder.decode(data.subarray(space + 1, at + len)).replace(/\n$/, '')
     const eq = body.indexOf('=')
-    if (eq > 0 && body.slice(0, eq) === 'path') path = body.slice(eq + 1)
+    if (eq > 0 && body.slice(0, eq) === 'path') {
+      refuseLongName(len)
+      path = body.slice(eq + 1)
+    }
     at += len
   }
   return path
@@ -270,6 +279,7 @@ export function readTar(tar: Uint8Array, limits: TarReadLimits): TarEntry[] {
       continue
     }
     if (kind === 'gnu-longname') {
+      refuseLongName(size)
       nextName = cString(data)
       continue
     }

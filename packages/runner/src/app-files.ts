@@ -16,6 +16,7 @@
 import { insecureTokenUrlReason } from '@pwfabric/contracts/secure-url'
 import { checkEditedFile } from '@pwfabric/contracts/edit-policy'
 import { jwtPartJson } from './helpers.js'
+import { tokenDigest } from './session-state.js'
 import type { EditManifestEntry, EditPolicy } from '@pwfabric/contracts/edit-policy'
 
 export interface AppFileReport {
@@ -104,6 +105,8 @@ export interface AppFiles {
   /** The file's content: the library's when it passes, else what `bundled` gives. */
   resolve<T>(file: string, bundled: () => Promise<T>): Promise<T>
   report(): readonly AppFileReport[]
+  /** Somebody else is here: what was read, or is on its way, for the person before is not handed out again. */
+  forget(): void
   /** The surface for blocks, or `null` when the app declares no app files in a library (no policy, no file, no source address, no bundled loader). */
   io(): AppFilesIo | null
 }
@@ -125,8 +128,7 @@ export function createAppFiles(opts: AppFilesOptions): AppFiles {
   }
   const covers = (file: string): boolean => !!policy && Object.prototype.hasOwnProperty.call(policy.files, file)
 
-  async function fromLibrary(file: string, bundledValue: unknown): Promise<{ value: unknown; used: boolean; remember: boolean }> {
-    const token = await opts.getToken()
+  async function fromLibrary(file: string, bundledValue: unknown, token: string | null): Promise<{ value: unknown; used: boolean; remember: boolean }> {
     if (!policy || !token) return { value: bundledValue, used: false, remember: false }
     const url = fillSourceUrl(policy.source.url, opts.config, file)
     if (/\{\w+\}/.test(url)) {
@@ -232,33 +234,43 @@ export function createAppFiles(opts: AppFilesOptions): AppFiles {
     io: () => (declared ? surface : null),
     covers,
     report: () => [...reports.values()],
+    forget: () => memo.clear(),
     async resolve<T>(file: string, bundled: () => Promise<T>): Promise<T> {
       if (!covers(file)) return bundled()
       // The remembered verdict belongs to one signed-in identity: key it by the token's subject so a sign-out or
       // another user never reuses a file read with someone else's access. A failed job is never remembered.
-      const key = `${identityOf(await opts.getToken())}|${file}`
+      const token = await opts.getToken()
+      const key = `${identityOf(token)}|${file}`
       const hit = memo.get(key)
       if (hit) return (await hit) as T
-      const job = (async (): Promise<T> => {
+      // Only its own entry: after `forget` the key may be the next person's.
+      const drop = (): void => void (memo.get(key) === job && memo.delete(key))
+      const job: Promise<T> = (async (): Promise<T> => {
         const base = await bundled()
-        const r = await fromLibrary(file, base)
-        if (!r.remember) memo.delete(key)
+        // With the token the key names: the person may change while the bundled copy is on its way.
+        const r = await fromLibrary(file, base, token)
+        if (!r.remember) drop()
         return r.value as T
       })()
       memo.set(key, job)
-      job.catch(() => memo.delete(key))
+      job.catch(drop)
       return job
     },
   }
   return api
 }
 
-/** The token's subject (oid, else sub) for cache keying only — not a security check; `anon` without a token. */
+/**
+ * The token's subject (oid, else sub) for cache keying only — not a security check; `anon` without a token.
+ * A token that names nobody (an opaque one) is known by a digest of its own: two people never share a key, and
+ * the same person's renewed token only asks the library again.
+ */
 export function identityOf(token: string | null): string {
   if (!token) return 'anon'
+  let subject: unknown
   try {
-    const part = token.split('.')[1] ?? ''
-    const json = jwtPartJson(part) as { oid?: unknown; sub?: unknown }
-    return String(json.oid ?? json.sub ?? 'unknown')
-  } catch { return 'unknown' }
+    const json = jwtPartJson(token.split('.')[1] ?? '') as { oid?: unknown; sub?: unknown }
+    subject = json.oid ?? json.sub
+  } catch { /* not a JWT */ }
+  return subject !== undefined && subject !== null && subject !== '' ? String(subject) : `token:${tokenDigest(token)}`
 }

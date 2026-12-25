@@ -155,3 +155,31 @@ describe('the root exports the prop contract', () => {
     expect(root.checkPropValue).toBe(checkPropValue)
   })
 })
+
+describe('a shape whose keywords have the wrong JSON type', () => {
+  const shape = (json: string): PropShape => JSON.parse(json) as PropShape
+
+  it('is not read: a list of properties is no map of members, an object no list of branches', () => {
+    expect(checkPropValue({ 0: 'aa!' }, shape('{"type":"object","properties":[{"type":"string","pattern":"^(a+)+$"}]}'), 'p')).toEqual([])
+    expect(checkPropValue(['aa!'], shape('{"type":"array","items":[{"type":"string","pattern":"^b$"}]}'), 'p')).toEqual([])
+    for (const json of ['{"anyOf":{"length":1}}', '{"oneOf":{"length":1}}', '{"enum":{"length":1}}', '{"required":{"length":1}}', '{"type":{}}', '{"pattern":["^b$"]}', '{"format":"__proto__"}', '{"properties":"x"}']) {
+      for (const value of ['a', { a: 1 }, ['a']]) {
+        expect(checkPropValue(value, shape(json), 'p'), json).toEqual([])
+        expect(coercePropValue(value, shape(json)), json).toBe(value)
+      }
+    }
+  })
+
+  it('is reported by propShapeProblems, by keyword', () => {
+    const problems = propShapeProblems(shape('{"items":[],"properties":[],"enum":{},"required":"a","anyOf":{},"oneOf":1,"pattern":[]}'), 'p')
+    expect(problems).toEqual(['p: items is not an object', 'p: properties is not an object', 'p: enum is not a list', 'p: required is not a list', 'p: anyOf is not a list', 'p: oneOf is not a list', 'p: pattern is not a string'])
+  })
+
+  it("reads an object's own members only", () => {
+    const closed = shape('{"type":"object","properties":{},"required":["constructor"],"additionalProperties":false}')
+    expect(checkPropValue({}, closed, 'p').map((i) => i.code)).toEqual(['required'])
+    expect(checkPropValue({ constructor: 1 }, closed, 'p').map((i) => i.code)).toEqual(['unknownMember'])
+    expect(coercePropValue({ constructor: '1' }, shape('{"additionalProperties":{"type":"number"}}'))).toEqual({ constructor: 1 })
+    expect(coercePropValue({}, shape('{"properties":{"constructor":{"default":1}}}'))).toEqual({ constructor: 1 })
+  })
+})

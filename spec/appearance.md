@@ -71,7 +71,10 @@ Unknown top-level members are allowed and carried.
 ## 3. Tokens
 
 A token set has ten groups; every group and every token is optional. Values
-are CSS values (strings), except `zIndex`, whose values are integers.
+are CSS values (strings), except `zIndex`, whose values are integers. A value
+that could end the rule it is written in (an unmatched quote or bracket, a `;`,
+a brace) is left out of the theme stylesheet, and is a warning
+(`THEME_VALUE_UNSAFE`); so is such a `styleVariables` entry.
 
 | Group | Tokens | Custom properties |
 |---|---|---|
@@ -381,7 +384,9 @@ write only the listed values.
 Each `keyframes` entry `name: body` is emitted as
 `@keyframes pw-kf-<name> { <body> }`; a block references it as
 `animation: pw-kf-<name> …`. The prefix keeps page keyframes from colliding
-with the host page. A renderer MUST honour `prefers-reduced-motion`.
+with the host page. A renderer MUST honour `prefers-reduced-motion`. An entry
+whose name is not a CSS name, or whose body could end the `@keyframes` rule
+(braces, brackets or quotes that do not match), is left out.
 
 ### 5.1 Built-in keyframes
 

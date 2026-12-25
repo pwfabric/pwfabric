@@ -35,7 +35,8 @@
  * warning of its own (BLOCK_PROP_WITH_CHILDREN), once per block.
  */
 import { blockNodeMembers } from '@pwfabric/contracts/schemas'
-import { checkPropValue, coercePropValue, rootsOutside, type AtomRef, type PropShape } from '@pwfabric/contracts'
+import { checkPropValue, coercePropValue, rootsOutside, type AtomRef, type PropIssue, type PropShape } from '@pwfabric/contracts'
+import { finishesWithin } from './bounded.js'
 import type { PackFolder, PackIssue } from './types.js'
 
 /** A prop is named that the block's manifest does not declare — or a member its schema does not name; the block ignores it. */
@@ -524,6 +525,57 @@ function valueIssue(
   }
 }
 
+/**
+ * How long, in milliseconds, one run may spend on matching patterns: on slow
+ * ones, and on all of them. Matching one value is slow when it takes more
+ * than `free`, which is far more than a real pattern needs. Not exported by
+ * the package: a test shortens them.
+ */
+export const PATTERN_LIMITS = { slow: 2000, all: 10_000, free: 1 }
+
+/** What a run has left of its two limits, and the first prop whose pattern was slow, or the one it ran out at. */
+interface PatternBudget {
+  slow: number
+  all: number
+  first?: string
+}
+/** One budget per catalogue: a run builds its own, and {@link checkBlockProps} starts a new one. */
+const budgets = new WeakMap<BlockPropsCatalog, PatternBudget>()
+
+/** The shape without any `pattern`, or the shape itself when it states none; read once per shape. */
+const patternless = new WeakMap<object, unknown>()
+function withoutPatterns<T>(shape: T): T {
+  if (!isRecord(shape)) return shape
+  const known = patternless.get(shape)
+  if (known) return known as T
+  const { pattern, ...plain }: Record<string, unknown> = shape
+  let changed = pattern !== undefined
+  const strip = (holder: Record<string, unknown> | unknown[], key: string | number): void => {
+    const table = holder as Record<string | number, unknown>
+    const next = withoutPatterns(table[key])
+    if (next === table[key]) return
+    table[key] = next
+    changed = true
+  }
+  for (const key of ['items', 'additionalProperties']) strip(plain, key)
+  if (isRecord(plain['properties'])) {
+    const members = (plain['properties'] = { ...plain['properties'] })
+    for (const name of Object.keys(members)) strip(members, name)
+  }
+  for (const key of ['anyOf', 'oneOf']) {
+    if (!Array.isArray(plain[key])) continue
+    const branches = (plain[key] = [...(plain[key] as unknown[])])
+    branches.forEach((_, i) => strip(branches, i))
+  }
+  const result = changed ? plain : shape
+  patternless.set(shape, result)
+  return result as T
+}
+
+/** How a value of a prop does not fit its shape, as the runtime reads it. */
+type JudgeShape = (value: unknown, shape: PropShape, prop: string, atomId: string) => PropIssue[]
+const judgeShape: JudgeShape = (value, shape, prop) => checkPropValue(coercePropValue(value, shape), shape, prop)
+
 const BREAKPOINT_NAMES = new Set(['xs', 'sm', 'md', 'lg', 'xl', '2xl'])
 
 /**
@@ -544,8 +596,57 @@ function breakpointValues(prop: string, value: unknown, schema: unknown): [strin
  * The prop findings for one receipt. `path` is the receipt's pack path, used
  * as each issue's `path`. Block types the catalogue does not know are skipped
  * (an unknown block type is a different finding).
+ *
+ * The patterns of a shape are the pack's own, so those of every receipt
+ * checked with one catalogue share one budget of time (build the catalogue
+ * per run). Once it is used up, which is said once, no pattern is
+ * matched any more; the rest of every shape still is.
  */
 export function checkReceiptBlockProps(receipt: unknown, catalog: BlockPropsCatalog, path: string): PackIssue[] {
+  let patterned = false
+  const plain = receiptIssues(receipt, catalog, path, (value, shape, prop, atomId) => {
+    const rest = withoutPatterns(shape)
+    if (rest !== shape) patterned = true
+    return judgeShape(value, rest, prop, atomId)
+  })
+  const budget: PatternBudget = budgets.get(catalog) ?? { slow: PATTERN_LIMITS.slow, all: PATTERN_LIMITS.all }
+  budgets.set(catalog, budget)
+  const left = (): number => Math.min(budget.slow, budget.all)
+  if (!patterned || left() <= 0) return plain
+
+  // Read again with the patterns: one deadline for the receipt, not one per value.
+  let issues = plain
+  let at = ''
+  const finished = finishesWithin(left(), () => {
+    issues = receiptIssues(receipt, catalog, path, (value, shape, prop, atomId) => {
+      if (withoutPatterns(shape) === shape) return judgeShape(value, shape, prop, atomId)
+      at = `${prop} of ${atomId}`
+      const start = performance.now()
+      const found = judgeShape(value, shape, prop, atomId)
+      const took = performance.now() - start
+      budget.all -= took
+      if (took > PATTERN_LIMITS.free) {
+        budget.first ??= at
+        budget.slow -= took
+      }
+      return found
+    })
+  })
+  if (!finished) budget.slow = 0
+  if (left() > 0) return issues
+  budget.first ??= at
+  return [
+    ...issues,
+    {
+      severity: 'warning',
+      code: BLOCK_PROP_SHAPE,
+      path,
+      message: `the values on this page and the ones after it were not all matched against the patterns their blocks declare: matching took longer than a check may spend on it, first at ${budget.first}. Write a pattern without a repetition inside a repetition, such as (a+)+`,
+    },
+  ]
+}
+
+function receiptIssues(receipt: unknown, catalog: BlockPropsCatalog, path: string, judge: JudgeShape): PackIssue[] {
   const issues: PackIssue[] = []
   const walk = (node: unknown, at: string): void => {
     if (!isRecord(node)) return
@@ -619,7 +720,7 @@ export function checkReceiptBlockProps(receipt: unknown, catalog: BlockPropsCata
             const judged = (path: string, code: string): boolean =>
               !bound.some((b) => path === b || path.startsWith(`${b}.`) || path.startsWith(`${b}[`) || ((code === 'type' || code === 'const' || code === 'enum') && (b.startsWith(`${path}.`) || b.startsWith(`${path}[`))))
             // A member the schema does not name is reported above, by name.
-            for (const issue of checkPropValue(coercePropValue(value, shape), shape, prop).filter((i) => i.code !== 'unknownMember' && judged(i.path, i.code))) {
+            for (const issue of judge(value, shape, prop, entry.atomId).filter((i) => i.code !== 'unknownMember' && judged(i.path, i.code))) {
               issues.push({
                 severity: 'warning',
                 code: BLOCK_PROP_SHAPE,
@@ -719,6 +820,7 @@ export function checkReceiptBlockProps(receipt: unknown, catalog: BlockPropsCata
  * A receipt that does not parse is skipped; `validatePack` reports it.
  */
 export function checkBlockProps(app: PackFolder, catalog: BlockPropsCatalog): PackIssue[] {
+  budgets.delete(catalog)
   const issues: PackIssue[] = []
   const paths = [...app.files.keys()].filter((p) => RECEIPT.test(p)).sort()
   for (const path of paths) issues.push(...checkReceiptBlockProps(jsonAt(app, path), catalog, path))

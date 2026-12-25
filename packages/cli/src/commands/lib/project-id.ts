@@ -34,8 +34,7 @@ export async function ensureProjectId(root: string, doc?: IdentityJson): Promise
 
 /**
  * The pack content without the project id: a project id belongs to the app
- * folder it was made for and a pack never ships one. `pwf pack` and `pwf add`
- * (whose pin hashes the content) both read content through this.
+ * folder it was made for and a pack never ships one.
  */
 export function withoutProjectId(content: PackFolder): PackFolder {
   const bytes = content.files.get('pwpack.json')

@@ -5,6 +5,7 @@
  */
 
 import { findingLabel } from '@pwfabric/contracts/findings'
+import { printableLine, printableText } from '../commands/lib/printable.js'
 
 export type AssembleSeverity = 'error' | 'warning' | 'info'
 
@@ -22,7 +23,9 @@ export interface AssembleDiagnostic {
 /** `error  app/surfaces/home.receipt.json:3:7  PWF6001 UNKNOWN_BLOCK_TYPE  …` */
 export function formatDiagnostic(d: AssembleDiagnostic): string {
   const where = d.path ? `${d.path}${d.line !== undefined ? `:${d.line}${d.column !== undefined ? `:${d.column}` : ''}` : ''}  ` : ''
-  return `${d.severity.padEnd(7)} ${where}${findingLabel(d.code)}  ${d.message}`
+  const text = `${where}${findingLabel(d.code)}  ${d.message}`
+  // INTERNAL may carry a stack (`pwf dev --debug`), which keeps its lines.
+  return `${d.severity.padEnd(7)} ${d.code === 'INTERNAL' ? printableText(text) : printableLine(text)}`
 }
 
 export function hasErrors(diagnostics: readonly AssembleDiagnostic[]): boolean {

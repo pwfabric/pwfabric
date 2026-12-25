@@ -209,6 +209,9 @@ describe('embed.js, the visitor bundle', () => {
     // scroll, page-keyed blocks, template links, value-equal refreshes.
     // After 5.3.0: 185,274 bytes — each app's own capabilities, read wherever
     // its page resolves an expression, and engines told apart by content.
-    expect(gzipSync(code, { level: 9 }).length).toBeLessThan(186_000)
+    // After 5.3.1: 187,491 bytes — every generated style kept inside its own rule
+    // (a CSS token reader), base paths read as a server that decodes them would,
+    // a prop shape read only in its own JSON types.
+    expect(gzipSync(code, { level: 9 }).length).toBeLessThan(188_500)
   })
 })

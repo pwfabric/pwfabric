@@ -96,6 +96,60 @@ describe('createAppLibrary', () => {
   })
 })
 
+describe('browser storage of apps on one origin', () => {
+  const twins = (scope?: string, projectId = 'portal'): LibrarySource => {
+    const base = fake({ a: man('a'), b: man('b') })
+    // Both folders say the same id: one was copied from the other.
+    const read = async <T,>(id: string, path: string): Promise<T> => {
+      const doc = await base.read<T>(id, path)
+      return path === 'pwpack/project.json' ? { ...doc, id: projectId, capabilities: [] } : doc
+    }
+    return { ...base, read, ...(scope ? { scope } : {}) }
+  }
+  interface Rows { get(key: string): unknown; set(key: string, entry: unknown): void }
+  const rowsOf = async (source: LibrarySource, id: string): Promise<{ rows: Rows; close: () => void }> => {
+    let rows: Rows | undefined
+    win.PWFabric = { render: (_t, _s, options) => ((rows = (options as { dataCache: Rows }).dataCache), { update: () => undefined, unmount: () => undefined }), loadBlocks: async () => undefined }
+    const inst = await lib(source).open(id, { target: document.getElementById('t') as HTMLElement })
+    await vi.waitFor(() => expect(rows).toBeDefined())
+    return { rows: rows as Rows, close: () => inst.unmount() }
+  }
+
+  it('two folders whose project says the same id keep their own, and a folder opened again finds its own', async () => {
+    sessionStorage.clear()
+    const a = await rowsOf(twins('https://lib.example'), 'a')
+    a.rows.set('orders', { data: ['of a'], at: Date.now() })
+    await new Promise((r) => setTimeout(r, 350))
+    globalThis.dispatchEvent(new Event('pagehide'))
+    a.close()
+    expect(Object.keys({ ...sessionStorage }).filter((k) => k.startsWith('pwapp_data')).every((k) => k.includes('library:https://lib.example#a'))).toBe(true)
+    const b = await rowsOf(twins('https://lib.example'), 'b')
+    expect(b.rows.get('orders')).toBeUndefined()
+    b.close()
+    const elsewhere = await rowsOf(twins('https://other.example'), 'a')
+    expect(elsewhere.rows.get('orders')).toBeUndefined()
+    elsewhere.close()
+    const again = await rowsOf(twins('https://lib.example'), 'a')
+    expect(again.rows.get('orders')).toMatchObject({ data: ['of a'] })
+    again.close()
+  })
+
+  it('two libraries without a name keep a folder of the same name apart by the project id, and each finds its own again', async () => {
+    sessionStorage.clear()
+    const a = await rowsOf(twins(undefined, 'shop'), 'a')
+    a.rows.set('orders', { data: ['of the shop'], at: Date.now() })
+    await new Promise((r) => setTimeout(r, 350))
+    globalThis.dispatchEvent(new Event('pagehide'))
+    a.close()
+    const other = await rowsOf(twins(undefined, 'clinic'), 'a')
+    expect(other.rows.get('orders')).toBeUndefined()
+    other.close()
+    const again = await rowsOf(twins(undefined, 'shop'), 'a')
+    expect(again.rows.get('orders')).toMatchObject({ data: ['of the shop'] })
+    again.close()
+  })
+})
+
 describe('host settings', () => {
   const appearance = { scheme: () => 'dark' as const, subscribe: () => () => undefined }
   const openWith = async (hostSettings?: object) => {

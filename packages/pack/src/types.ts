@@ -19,7 +19,7 @@ export interface PackFolder {
 
 /** Codes {@link PackError} carries. */
 export type PackErrorCode =
-  /** A path is empty, absolute, drive-qualified, has a `.`/`..`/empty segment, a backslash or a NUL. */
+  /** A path is empty, absolute, drive-qualified, too long or too deep, has a `.`/`..`/empty segment, a backslash or a NUL. */
   | 'UNSAFE_PATH'
   /** A folder walk met a symbolic link, or an archive carries a link entry. */
   | 'LINK_ENTRY'

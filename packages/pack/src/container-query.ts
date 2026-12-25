@@ -18,10 +18,13 @@ interface Block {
   prelude: string
   start: number
   declarations: string
-  readonly parent: Block | undefined
+  /** Whether it stands inside an `@container` block, at any depth. */
+  readonly queried: boolean
 }
 
-/** Every `prelude { … }` of the text, nested ones too, each knowing its parent. */
+const AT_CONTAINER = /@container\b/i
+
+/** Every `prelude { … }` of the text, nested ones too, in the order they start. */
 function blocksOf(text: string): Block[] {
   const out: Block[] = []
   const open: Block[] = []
@@ -37,7 +40,9 @@ function blocksOf(text: string): Block[] {
         from += quote + 1
         raw = raw.slice(quote + 1)
       }
-      const block: Block = { prelude: raw.trim(), start: from + (raw.length - raw.trimStart().length), declarations: '', parent: open[open.length - 1] }
+      const parent = open[open.length - 1]
+      const queried = parent !== undefined && (parent.queried || (parent.prelude.startsWith('@') && AT_CONTAINER.test(parent.prelude)))
+      const block: Block = { prelude: raw.trim(), start: from + (raw.length - raw.trimStart().length), declarations: '', queried }
       open.push(block)
       out.push(block)
       from = i + 1
@@ -54,11 +59,19 @@ function blocksOf(text: string): Block[] {
   return out
 }
 
+/**
+ * The text with its block comments blanked, every newline kept. An opener
+ * that nothing closes is matched to the end and left as it is, so the text
+ * after it is read once, not again from every later opener.
+ */
+export function blankComments(source: string): string {
+  return source.replace(/\/\*[\s\S]*?(\*\/|$)/g, (c, close: string) => (close ? c.replace(/[^\n]/g, ' ') : c))
+}
+
 /** Blanks comments and template interpolations so their braces and text do not count; keeps every newline. */
 function masked(source: string): string {
-  return source
-    .replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' '))
-    .replace(/\$\{[^}`]*\}/g, (c) => 'x'.padEnd(c.length, 'x'))
+  return blankComments(source)
+    .replace(/\$\{[^}`]*(\}?)/g, (c, close: string) => (close ? 'x'.repeat(c.length) : c))
 }
 
 const DECLARES_CONTAINER = /(?:^|[\s;])container(?:-type)?\s*:\s*(?!none\b)[^;]/i
@@ -66,9 +79,30 @@ const DECLARES_CONTAINER = /(?:^|[\s;])container(?:-type)?\s*:\s*(?!none\b)[^;]/
 /** Splits a selector list on its top-level commas. */
 const selectorsOf = (prelude: string): string[] => prelude.split(',').map((s) => s.trim()).filter(Boolean)
 
-/** Whether `part` is `selector` itself, with only a pseudo-class or an attribute added (the same element). */
-function sameElement(part: string, selector: string): boolean {
-  return part === selector || (part.startsWith(selector) && /^(?::(?!:)|\[)/.test(part.slice(selector.length)) && !/[\s>+~]/.test(part.slice(selector.length).replace(/\([^)]*\)|\[[^\]]*\]/g, '')))
+/** The longest selector read: more than anyone writes for one element. A longer one is left alone. */
+const MAX_SELECTOR = 256
+
+/** Whether a combinator stands in the selector from `from` on, outside every `(…)` and `[…]`; also when one of those is left open. */
+function combinesFrom(selector: string, from: number): boolean {
+  let depth = 0
+  for (let i = from; i < selector.length; i++) {
+    const c = selector[i] as string
+    if (c === '(' || c === '[') depth++
+    else if (c === ')' || c === ']') depth--
+    else if (depth === 0 && /[\s>+~]/.test(c)) return true
+  }
+  return depth !== 0
+}
+
+/** The declaring selector that names the same element as `part`: `part` itself, or `part` without a pseudo-class or an attribute it adds. */
+function containerNamed(part: string, containers: ReadonlySet<string>): string | undefined {
+  if (containers.has(part)) return part
+  for (let i = 1; i < part.length; i++) {
+    if (part[i] !== '[' && (part[i] !== ':' || part[i + 1] === ':')) continue
+    const base = part.slice(0, i)
+    if (containers.has(base) && !combinesFrom(part, i)) return base
+  }
+  return undefined
 }
 
 /**
@@ -77,25 +111,22 @@ function sameElement(part: string, selector: string): boolean {
  * there is none.
  */
 export function containerQueryOnSelf(source: string): { line: number; selector: string } | undefined {
+  if (!AT_CONTAINER.test(source)) return undefined
   const text = masked(source)
   const blocks = blocksOf(text)
   const containers = new Set<string>()
   for (const b of blocks) {
     if (b.prelude.startsWith('@') || !DECLARES_CONTAINER.test(b.declarations)) continue
-    for (const s of selectorsOf(b.prelude)) if (!/[\s>+~]/.test(s)) containers.add(s)
+    for (const s of selectorsOf(b.prelude)) if (s.length <= MAX_SELECTOR && !/[\s>+~]/.test(s)) containers.add(s)
   }
   if (containers.size === 0) return undefined
-  let found: { start: number; selector: string } | undefined
+  // The blocks are in the order they start in.
   for (const b of blocks) {
-    if (b.prelude.startsWith('@')) continue
-    let inside = false
-    for (let p = b.parent; p; p = p.parent) if (/^@container\b/i.test(p.prelude)) inside = true
-    if (!inside) continue
+    if (!b.queried || b.prelude.startsWith('@')) continue
     for (const part of selectorsOf(b.prelude)) {
-      for (const sel of containers) {
-        if (sameElement(part, sel) && (found === undefined || b.start < found.start)) found = { start: b.start, selector: sel }
-      }
+      const selector = part.length <= MAX_SELECTOR ? containerNamed(part, containers) : undefined
+      if (selector !== undefined) return { line: text.slice(0, b.start).split('\n').length, selector }
     }
   }
-  return found ? { line: text.slice(0, found.start).split('\n').length, selector: found.selector } : undefined
+  return undefined
 }

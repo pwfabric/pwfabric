@@ -3,7 +3,7 @@ import { describe, expect, it } from 'vitest'
 import { mkdir, writeFile } from 'node:fs/promises'
 import { dirname, join } from 'node:path'
 import { checkPageData } from '../../commands/lib/page-data.js'
-import { checkAccess, checkAssignRights, checkSignIn, checkSignedOutSources, checkEntities, checkMessages, checkReservedSources, checkSourceLimits, checkStaticData, checkSeeds, checkFontMetrics, checkPlanScripts, checkStatusKeys, checkTitleTemplate, injectedProps, reachableMessageIds } from '../../commands/lib/report.js'
+import { checkAccess, checkAssignRights, checkSignIn, checkSignedOutSources, checkEntities, checkMessages, checkReservedSources, checkSourceLimits, checkStaticData, checkSeeds, checkFontMetrics, checkThemeValues, checkPlanScripts, checkStatusKeys, checkTitleTemplate, injectedProps, reachableMessageIds } from '../../commands/lib/report.js'
 import { tempDir } from './helpers.js'
 
 async function project(files: Record<string, unknown>): Promise<string> {
@@ -612,6 +612,15 @@ describe('FONT_METRICS_UNREADABLE', () => {
     const bad = packFromRecord({ 'media/fonts/x.woff2': 'wOF2' + 'x'.repeat(60) })
     expect(codes(checkFontMetrics(root, bad))).toEqual(['FONT_METRICS_UNREADABLE'])
     expect(checkFontMetrics(root, packFromRecord({}))).toEqual([])
+  })
+})
+
+describe('THEME_VALUE_UNSAFE', () => {
+  it('warns for a theme value the build leaves out of its stylesheet', async () => {
+    const issues = checkThemeValues(await project({ 'app/definitions/appearance.json': { styleVariables: { gap: '1px}body{display:none', ok: 'calc(1px + 2px)' } } }))
+    expect(codes(issues)).toEqual(['THEME_VALUE_UNSAFE'])
+    expect(issues[0]?.message).toContain('--gap')
+    expect(checkThemeValues(await project({}))).toEqual([])
   })
 })
 

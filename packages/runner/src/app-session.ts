@@ -25,7 +25,7 @@
 import type { KeyValueStorage } from './pkce.js'
 import type { PwappAuth } from './types.js'
 import { NO_MESSAGES, type RunnerMessages } from './messages.js'
-import { forgetSessionState } from './session-state.js'
+import { forgetSessionState, tokenDigest } from './session-state.js'
 
 /** The gateway's sign-in addresses when the export names none. */
 export const DEFAULT_START_URL = '/_auth/start'
@@ -104,6 +104,66 @@ export function writeAppSession(
 
 export function clearAppSession(storage: KeyValueStorage, appId: string): void {
   storage.removeItem(appSessionKey(appId))
+}
+
+// ============================================================
+// A SIGN-OUT THE GATEWAY HAS NOT CONFIRMED
+// ============================================================
+
+/**
+ * The gateway's cookie is `HttpOnly`: only the gateway can delete it. When it
+ * was not reached, or refused, the next page would ask it who is here, be
+ * answered with the session the person just left, and sign them in again. So
+ * the sign-out is noted first, in `localStorage` (the cookie is the browser's,
+ * not the tab's), as digests of the last few tokens: a session with one of
+ * THOSE is not taken up again. Another one is a new sign-in.
+ */
+const MAX_SIGNED_OUT = 5
+type Gateway = Pick<PwappAuth, 'gatewayLogoutUrl'> | null | undefined
+const logoutUrlOf = (auth: Gateway): string => auth?.gatewayLogoutUrl ?? DEFAULT_GATEWAY_LOGOUT_URL
+/** Named by the gateway, whose cookie it is about: the same app opened alone and inside a host page has one cookie. */
+function signedOutKey(auth: Gateway): string {
+  const url = logoutUrlOf(auth)
+  const page = (globalThis as { location?: { href?: string } }).location?.href
+  return `pwapp_signed_out:${URL.canParse(url, page) ? new URL(url, page).href : url}`
+}
+const digestsIn = (storage: KeyValueStorage | undefined, key: string): string[] => storage?.getItem(key)?.split(' ') ?? []
+
+function notes(): KeyValueStorage | undefined {
+  try {
+    return globalThis.localStorage
+  } catch {
+    return undefined // a browser that forbids it throws on the read
+  }
+}
+
+/** Whether `token` is a session this browser signed out of, unconfirmed by the gateway. */
+export function isSignedOut(auth: Gateway, token: string): boolean {
+  try {
+    return digestsIn(notes(), signedOutKey(auth)).includes(tokenDigest(token))
+  } catch {
+    return false
+  }
+}
+
+/** Asks the gateway to delete its cookie, and keeps the note until it says it did: no cookie is left then, whosever it was. */
+export async function endGatewaySession(auth: Gateway, token: string, fetchImpl: typeof fetch = fetch): Promise<void> {
+  const storage = notes()
+  const key = signedOutKey(auth)
+  try {
+    const digest = tokenDigest(token)
+    storage?.setItem(key, [digest, ...digestsIn(storage, key).filter((d) => d !== digest)].slice(0, MAX_SIGNED_OUT).join(' '))
+  } catch {
+    /* no room, or forbidden: the gateway's answer alone decides */
+  }
+  const res = await fetchImpl(logoutUrlOf(auth), {
+    method: 'POST',
+    credentials: 'same-origin',
+    headers: { ...RUNNER_REQUEST_HEADER },
+    // Sent also when the person closes the tab at once.
+    keepalive: true,
+  })
+  if (res.ok) storage?.removeItem(key)
 }
 
 // ============================================================
@@ -193,7 +253,8 @@ export async function signIn(
  * deletes the HttpOnly cookie it wrote, which nothing in the page can touch.
  * Both are asked, in parallel, and neither failure is reported — refusing to
  * sign someone out because the network is down is the wrong side to err on.
- * The local clear is the caller's job and happens either way.
+ * The local clear is the caller's job and happens either way. A
+ * gateway that did not confirm is remembered ({@link endGatewaySession}).
  */
 export async function signOut(
   auth: Pick<PwappAuth, 'logoutUrl' | 'gatewayLogoutUrl'> | null | undefined,
@@ -204,13 +265,7 @@ export async function signOut(
   if (auth.logoutUrl) {
     calls.push(fetch(auth.logoutUrl, { method: 'POST', headers: { 'x-app-session': token } }))
   }
-  calls.push(
-    fetch(auth.gatewayLogoutUrl ?? DEFAULT_GATEWAY_LOGOUT_URL, {
-      method: 'POST',
-      credentials: 'same-origin',
-      headers: { ...RUNNER_REQUEST_HEADER },
-    })
-  )
+  calls.push(endGatewaySession(auth, token))
   await Promise.allSettled(calls)
 }
 
