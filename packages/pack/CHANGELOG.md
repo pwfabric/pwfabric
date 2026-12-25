@@ -1,5 +1,9 @@
 # @pwfabric/pack
 
+## 5.3.3
+
+No changes in this package; released with the rest of the engine.
+
 ## 5.3.2
 
 - **Security: a pack cannot stop the process that opens or validates it with its archive, its paths or its source text.** Member names, comments, import statements, public markup and access rules are read in linear time.
