@@ -517,8 +517,9 @@ export function withVersion(url: string, version: string | number | undefined): 
   return `${base}${base.includes('?') ? '&' : '?'}v=${encodeURIComponent(String(version))}${hash}`
 }
 
-export async function fetchJson<T>(url: string, headers?: Record<string, string> | undefined): Promise<T> {
-  const res = await fetch(url, headers && Object.keys(headers).length > 0 ? { headers } : undefined)
+export async function fetchJson<T>(url: string, headers?: Record<string, string> | undefined, cache?: RequestCache): Promise<T> {
+  const init: RequestInit = { ...(headers && Object.keys(headers).length > 0 ? { headers } : {}), ...(cache ? { cache } : {}) }
+  const res = await fetch(url, Object.keys(init).length > 0 ? init : undefined)
   if (!res.ok) throw new Error(`${url} → ${res.status}`)
   return (await res.json()) as T
 }

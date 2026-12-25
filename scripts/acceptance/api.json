@@ -423,7 +423,7 @@
         "dist/embed/thin.d.ts": "94a1ba7dfbc3f7321ac3574aac37dcb3c02bd4c344408918b009bbab8b3a57fc",
         "dist/entity-facade.d.ts": "f8ec47ebceb01e5f13e49042d94ddc08dbbd05ace1c9d5f1683cda786e65705f",
         "dist/first-frame.d.ts": "62d76df80e387d2eb9e2bdf570c8e318ddd39d8e1dba92fb7e6cec7564b2543f",
-        "dist/helpers.d.ts": "27c9415bd7a76a6304c417bd34b55f818d63906016091d2ca6ea2b1b4ca35a60",
+        "dist/helpers.d.ts": "5ed2099b6a0b18ba4f759401131d62524c18763940d3bd209e5d626ca1b7f502",
         "dist/host-registry.d.ts": "36ea413b2f44f6a496c629b7c9275a0f8048e9647e59a126e1438d35f2616d15",
         "dist/host-types.d.ts": "0afa78687497e7d2b180ce2ed4cc8bc9b8f74fe5a68d307e7309613f78b67ec0",
         "dist/hosted-router.d.ts": "1b5d241720aa824d2dbe5fb9b6e12c40a105e2f383d5694fcb357e9564fc2d85",

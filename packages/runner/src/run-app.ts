@@ -19,6 +19,12 @@ import type { CapabilityModuleDescriptor } from '@pwfabric/contracts'
 
 export { projectAppearanceRef } from './appearance-ref.js'
 
+/** The lower-case hex SHA-256 of a parsed manifest, as the build writes it into `manifestLocks`. */
+async function sha256Of(value: unknown): Promise<string> {
+  const hash = await crypto.subtle.digest('SHA-256', new TextEncoder().encode(JSON.stringify(value)))
+  return Array.from(new Uint8Array(hash), (b) => b.toString(16).padStart(2, '0')).join('')
+}
+
 export async function runApp(opts: RunAppOptions = {}): Promise<void> {
   const source = String(opts.source ?? './pwpack').replace(/\/+$/, '')
   const blocksBase = String(opts.blocks ?? './blocks/').replace(/\/+$/, '')
@@ -39,13 +45,12 @@ export async function runApp(opts: RunAppOptions = {}): Promise<void> {
   const locks = opts.manifestLocks && { ...opts.manifestLocks }
   async function checked<T>(url: string, key: 'blocks' | 'engines' | 'capabilities'): Promise<T> {
     const value = await fetchJson<T>(url)
-    if (locks) {
-      const bytes = new TextEncoder().encode(JSON.stringify(value))
-      const hash = await crypto.subtle.digest('SHA-256', bytes)
-      const actual = Array.from(new Uint8Array(hash), b => b.toString(16).padStart(2,'0')).join('')
-      if (actual !== locks[key]) throw Error('[pwapp] unapproved ' + key + ' manifest')
-    }
-    return value
+    if (!locks || (await sha256Of(value)) === locks[key]) return value
+    // The manifest keeps its name across builds, so the browser may have answered with the previous build's.
+    // Ask once more past the HTTP cache ('reload' also replaces the entry kept there), and verify that answer too.
+    const fresh = await fetchJson<T>(url, undefined, 'reload')
+    if ((await sha256Of(fresh)) !== locks[key]) throw Error('[pwapp] unapproved ' + key + ' manifest')
+    return fresh
   }
   // An optional missing manifest may degrade. A locked manifest must verify before mount.
   const verifiedEngines = locks ? await checked<PwappEngineManifest>(engineManifestAt, 'engines') : null

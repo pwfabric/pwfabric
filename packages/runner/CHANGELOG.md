@@ -1,5 +1,9 @@
 # @pwfabric/runner
 
+## Unreleased
+
+- **A manifest left in the browser's cache by the previous build no longer stops the app.** `blocks/manifest.json`, `engines/manifest.json` and `capabilities/manifest.json` keep their names across builds, so after a publish a browser could answer with the old one: it did not match `manifestLocks`, and the page stayed as its first frame with `[pwapp] unapproved blocks manifest` in the console. The runner now asks for it once more past the HTTP cache and verifies that answer. One that still does not match stops the app with the same error.
+
 ## 5.3.2
 
 - **Security: an entity in a `<style>` of the first frame stays as written.** The build turned `&quot;` in a block's stylesheet into a quote, so a string could end early, and the frame differed from what the browser draws.
