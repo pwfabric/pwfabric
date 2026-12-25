@@ -15,6 +15,7 @@ import {
   validatePack,
   zodImportLine,
   type PackFolder,
+  type PackIssue,
   type PackValidation,
 } from '../index.js'
 import { PATTERN_LIMITS } from '../block-props.js'
@@ -169,18 +170,24 @@ describe('a pattern a block declares', () => {
   it('has a ceiling for all patterns of a run, those that are not slow too', () => {
     const limits = { ...PATTERN_LIMITS }
     try {
-      // No match counts as slow, and all of them together may take 200 ms: some fifty of these.
+      // No match counts as slow, and all of them together may take 200 ms.
       Object.assign(PATTERN_LIMITS, { free: 1000, all: 200 })
       const pack = packFromRecord({ ...PACK, ...block('ok', { type: 'string', pattern: SLOW }) })
       const catalog = blockPropsCatalog([{ folder: pack, atoms: validatePack(pack).atoms }])
       const receipt = { blocks: [{ id: 'a', type: 'x.ok', props: { code: `${'a'.repeat(18)}!` } }] }
-      const found = Array.from({ length: 200 }, (_, i) => checkReceiptBlockProps(receipt, catalog, `page${i}`)).flat()
-      const said = found.filter((i) => i.message.includes('were not all matched'))
+      const check = (i: number): PackIssue[] => checkReceiptBlockProps(receipt, catalog, `page${i}`)
+      const ceiling = (i: PackIssue): boolean => i.message.includes('were not all matched')
+      // How many pages the 200 ms are enough for depends on the machine, so check pages until they are used up.
+      const found: PackIssue[] = []
+      let pages = 0
+      while (pages < 5_000 && !found.some(ceiling)) found.push(...check(pages++))
+      const said = found.filter(ceiling)
       expect(said).toHaveLength(1)
       expect(said[0]?.message).toContain('code of x.ok')
       // Said once the pages before it used the time up, not at the first.
       expect(said[0]?.path).not.toBe('page0')
-      expect(found.length).toBeLessThan(200)
+      // The pages after it are not matched, and it is not said again.
+      expect(Array.from({ length: 20 }, (_, i) => check(pages + i)).flat()).toEqual([])
     } finally {
       Object.assign(PATTERN_LIMITS, limits)
     }
