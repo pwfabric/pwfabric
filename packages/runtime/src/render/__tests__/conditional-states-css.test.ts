@@ -117,4 +117,9 @@ describe('conditional-states-css', () => {
     }
     expect(collectConditionalStatesCss([block])).toBe('')
   })
+
+  it('reads a number as a flat style does: pixels, or a plain number where the property takes one', () => {
+    const css = blockConditionalStatesCss('b', [{ selector: ':disabled', style: { borderRadius: 8, marginTop: -2.5, padding: 0, lineHeight: 1.5, opacity: 0.5, zIndex: 3, fontWeight: 600, flexGrow: 1, '--gap': 4, width: '50%' } }] as never)
+    expect(css).toContain('{border-radius:8px !important;margin-top:-2.5px !important;padding:0 !important;line-height:1.5 !important;opacity:0.5 !important;z-index:3 !important;font-weight:600 !important;flex-grow:1 !important;--gap:4 !important;width:50% !important}')
+  })
 })

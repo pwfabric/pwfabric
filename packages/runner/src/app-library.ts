@@ -27,7 +27,10 @@ export interface LibrarySource {
   readBundle?(appId: string): Promise<AppBundle | null>
   /** Makes a file taken from a bundle what `read` would have given: links to the app's own media resolved. Absent: the file is used as it is. */
   resolveFile?<T = unknown>(appId: string, path: string, doc: T): Promise<T>
-  /** Names this library (its address) for the browser-side bundle cache. Absent: bundles are kept in memory only. */
+  /**
+   * Names this library (its address) for the browser-side bundle cache, and for the browser storage of the apps opened
+   * from it. Absent: bundles are kept in memory only, and an app's storage is named by its folder and its `project.id`.
+   */
   readonly scope?: string
 }
 
@@ -252,6 +255,9 @@ export function createAppLibrary(o: AppLibraryOptions): AppLibrary {
     void bundle.then((b) => b && warmFirstPage(b))
     const read = appFiles(appId, bundle)
     const known = new Set(await idsOf())
+    // Two libraries without a name may hold a folder of the same name: the app's own id tells them apart.
+    const own = src.scope ? undefined : await read<{ id?: string; title?: string }>('pwpack/project.json').catch(() => undefined)
+    const ownId = own ? `:${own.id ?? own.title ?? ''}` : ''
     const join = (id: string, address: string): string => `/${id}${address === '/' ? '' : address.replace(/^\/(?=[?#])/, '')}`
     // Links to sibling apps (`app:<id>/<page>`): `/<id>/<page>` of the host's own address. Another app's id is never an own page.
     const appLinks: AppLinks = {
@@ -274,6 +280,8 @@ export function createAppLibrary(o: AppLibraryOptions): AppLibrary {
       address: prefixedAddress(o.address, `/${appId}`),
       ...(o.session ? { session: scopedSession(o.session, manifest.requires) } : {}),
       renderer: o.renderer,
+      // Not the id the app's own files say: two folders may say the same one, and would read each other's rows, state and choices.
+      storageScope: `library:${src.scope ?? ''}#${appId}${ownId}`,
       // The host's bell and account menu always replace the app's; theme and language only when the app asks to follow.
       // `hub.address` lets a block of the child app go back to the hub's card list (the bottom nav's "all apps" row); the library and the rest stay with the hub itself.
       services: { hub: { address: o.address }, ...o.services, embedded: { followTheme: manifest.host?.followTheme === true, followLanguage: manifest.host?.followLanguage === true } },

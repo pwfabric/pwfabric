@@ -27,7 +27,7 @@
 import type { Block } from '@pwfabric/core'
 import { BREAKPOINTS, BREAKPOINT_ORDER } from '@pwfabric/core'
 import type { BreakpointName } from '@pwfabric/core'
-import { blockSelector, camelToKebab, collectScopedCss, LAYOUT_HOIST_KEYS, styleValueCss, WRAPPER_ATTR } from './scoped-css.js'
+import { blockSelector, collectScopedCss, declToCss, LAYOUT_HOIST_KEYS, WRAPPER_ATTR } from './scoped-css.js'
 
 /** Breakpoint name → `minWidth` px (same thresholds the span/visibility systems use). */
 function minWidthFor(bp: BreakpointName): number {
@@ -95,12 +95,14 @@ export function blockResponsiveStyleCss(
       const hoisted = HOIST.has(prop)
       const bag = hoisted ? baseHoist : baseDecls
       const map = hoisted ? byBreakpointHoist : byBreakpoint
+      const decl = declToCss(blockId, prop, v, ' !important')
       if (!baseTaken) {
-        bag.push(`${camelToKebab(prop)}:${styleValueCss(prop, v)} !important`)
+        // A base that is left out stays the base: the next breakpoint's value keeps its media query.
+        if (decl !== undefined) bag.push(decl)
         baseTaken = true
-      } else {
+      } else if (decl !== undefined) {
         const decls = map.get(bp) ?? []
-        decls.push(`${camelToKebab(prop)}:${styleValueCss(prop, v)} !important`)
+        decls.push(decl)
         map.set(bp, decls)
       }
     }

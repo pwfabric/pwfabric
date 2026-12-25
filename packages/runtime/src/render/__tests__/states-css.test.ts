@@ -105,4 +105,9 @@ describe('states-css', () => {
     }
     expect(collectStatesCss([block])).toBe('')
   })
+
+  it('reads a number as a flat style does: pixels, or a plain number where the property takes one', () => {
+    const css = blockStatesCss('b', { hover: { borderRadius: 8, marginTop: -2.5, padding: 0, lineHeight: 1.5, opacity: 0.5, zIndex: 3, fontWeight: 600, flexGrow: 1, '--gap': 4, width: '50%' } } as never)
+    expect(css).toContain('{border-radius:8px;margin-top:-2.5px;padding:0;line-height:1.5;opacity:0.5;z-index:3;font-weight:600;flex-grow:1;--gap:4;width:50%}')
+  })
 })

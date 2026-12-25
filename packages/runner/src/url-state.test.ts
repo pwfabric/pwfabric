@@ -10,7 +10,7 @@
  */
 import { afterEach, describe, expect, it, vi } from 'vitest'
 import { createRouter, type RouteChange } from './router.js'
-import { queryStateSeed, rewriteHrefs, seedStateFromQuery, stateKeysRead, unseedableStateKeys } from './helpers.js'
+import { queryStateSeed, rewriteHrefs, seedStateFromQuery, stateKeysRead, unseedableStateKeys, withFileLinks } from './helpers.js'
 import type { SurfaceReceipt } from './types.js'
 
 // ============================================================
@@ -103,6 +103,63 @@ describe('the address seeds only what the page reads', () => {
     })
     expect([...unseedableStateKeys(r)].sort()).toEqual(['base', 'host', 'url'])
     expect(queryStateSeed(r, qs('url=https://evil&host=evil&base=//evil&id=1&q=ok'))).toEqual({ id: '1', q: 'ok' })
+  })
+
+  /** A page that reads each `key`, with these REST endpoints and persistence config. */
+  const asking = (endpoints: string[], keys: string[], config: Record<string, unknown> = {}, blocks: unknown[] = []): SurfaceReceipt =>
+    ({
+      blocks: [{ id: 't', type: 'text', props: { text: keys.map((k) => `{{state.${k}}}`).join(' ') } }, ...blocks],
+      capabilities: [{ capability: 'platform/persistence', config: { dataSources: endpoints.map((endpoint, i) => ({ id: `s${i}`, kind: 'rest', endpoint })), ...config } }],
+    }) as unknown as SurfaceReceipt
+  const seededOf = (r: SurfaceReceipt, keys: string[]): string[] => Object.keys(queryStateSeed(r, qs(keys.map((k) => `${k}=v`).join('&')))).sort()
+
+  it('a `/`, `?` or `#` inside an expression does not end the host part', () => {
+    const keys = ['mirror', 'host', 'id', 'alt']
+    expect(seededOf(asking(["https://{{state.mirror ? state.host : 'api.example.com'}}/v1/{{state.id}}"], keys), keys)).toEqual(['alt', 'id'])
+    expect(seededOf(asking(["https://{{concat('a/b', state.host)}}{{state.alt}}/v1/{{state.id}}"], keys), keys)).toEqual(['id', 'mirror'])
+    expect(seededOf(asking(['{{state.mirror}}://{{state.host}}/v1/{{state.id}}'], keys), keys)).toEqual(['alt', 'id'])
+    expect(seededOf(asking(['https:/{{state.host}}/v1/{{state.id}}'], keys), keys)).toEqual(['alt', 'id', 'mirror'])
+  })
+
+  it('a key read in brackets is a key read', () => {
+    const keys = ['feed', 'base', 'q']
+    expect(seededOf(asking(["{{state['feed']}}", 'https://{{ state [ "base" ] }}/x?q={{state.q}}'], keys, { urlState: ['feed'] }), keys)).toEqual(['q'])
+    expect(seededOf(asking(['{{ state . feed }}'], keys), keys)).toEqual(['base', 'q'])
+    // Inside a quoted text that is itself an expression.
+    expect(seededOf(asking(["{{first(map(state.base, 'state.feed'))}}"], keys), keys)).toEqual(['q'])
+  })
+
+  it('an address read by a computed key seeds nothing; the word "state" in a text is no read', () => {
+    const keys = ['feed', 'which', 'q']
+    expect(seededOf(asking(['{{state[state.which]}}'], keys), keys)).toEqual([])
+    expect(seededOf(asking(["{{concat('https://api.example.com/state/', state.feed)}}"], keys), keys)).toEqual(['q', 'which'])
+    // Not in the host part: every key is encoded there.
+    expect(seededOf(asking(['https://api.example.com/{{state[state.which]}}'], keys), keys)).toEqual(['feed', 'q', 'which'])
+  })
+
+  it('a key the address of a request is made from, at any distance, is never seeded', () => {
+    const keys = ['region', 'area', 'q', 'zone', 'pick']
+    const initialState = { region: 'eu', zone: 'a', url: 'https://{{state.region}}.api.example.com/{{state.path}}', path: 'x/{{state.area}}' }
+    expect(seededOf(asking(['{{state.url}}'], keys, { initialState }), keys)).toEqual(['pick', 'q', 'zone'])
+    // Written by a state action, in a behavior or in a block, also under a computed key.
+    const behaviors = [{ id: 'b', event: 'block:click', actions: [{ type: 'setState', key: 'url', value: 'https://{{state.zone}}.example.com' }] }]
+    expect(seededOf(asking(['{{state.url}}'], keys, { behaviors }), keys)).toEqual(['area', 'pick', 'q', 'region'])
+    const button = { id: 'go', type: 'button', props: { action: { type: 'setState', key: '{{state.pick}}', value: '{{state.area}}' } } }
+    expect(seededOf(asking(['{{state.url}}'], keys, {}, [button]), keys)).toEqual(['q', 'region', 'zone'])
+    // A control starts its key at its own value.
+    const select = { id: 'sel', type: 'select', props: { stateKey: 'url', defaultValue: '{{state.zone}}' } }
+    expect(seededOf(asking(['{{state.url}}'], keys, {}, [select]), keys)).toEqual(['area', 'pick', 'q', 'region'])
+    // A page whose endpoint reads none of them keeps every deep link.
+    expect(seededOf(asking(['https://api.example.com/{{state.area}}'], keys, { initialState, behaviors }), keys)).toEqual([...keys].sort())
+  })
+
+  it('the keys an action reports its outcome under are never seeded, unless the page lists them in urlState', () => {
+    const keys = ['removeFailed', 'why', 'busy', 'answer', 'saveError', 'copied', 'tab']
+    const remove = { type: 'write', sourceId: 's', op: 'delete', id: '1', statusKeys: { error: 'removeFailed', detail: 'why' }, onSuccess: [{ type: 'download', connection: 'c', path: '/x', errorKey: 'saveError' }] }
+    const button = { id: 'rm', type: 'button', props: { action: [remove, { type: 'copy', text: 'x', resultKey: 'copied' }] } }
+    const behaviors = [{ id: 'b', event: 'page:open', actions: [{ type: 'capability', capability: 'ask', action: 'go', loadingKey: 'busy', resultKey: 'answer' }, { type: 'setState', key: 'tab', value: 'all' }] }]
+    expect(seededOf(asking([], keys, { behaviors }, [button]), keys)).toEqual(['tab'])
+    expect(seededOf(asking([], keys, { behaviors, urlState: ['answer'] }, [button]), keys)).toEqual(['answer', 'tab'])
   })
 
   it('first value wins, values are cut at 512, and exactly . or .. becomes empty', () => {
@@ -282,6 +339,24 @@ describe('path mode: a query change on the same page re-renders', () => {
     router.start((c) => changes.push(c))
     b.fire('popstate', { state: null, type: 'popstate' })
     expect(changes).toEqual([undefined])
+  })
+})
+
+describe('the base read off the address never names another host', () => {
+  it('hash mode: a file link of `//host/..%2F/` stays on the origin', () => {
+    const b = stubBrowser('//evil.example/..%2F/', '', '#/products')
+    const router = createRouter('hash', PAGES, 'home')
+    const href = rewriteHrefs({ href: '/files/prices.pdf' }, 'home', withFileLinks(router.toHref, PAGES, router.base)).href
+    expect(new URL(href, b.loc.href).origin).toBe('https://app.example')
+    expect(href).toBe('/evil.example/..%2F/files/prices.pdf')
+  })
+
+  it('path mode without a declared base: the links of `//host/` stay on the origin', () => {
+    const b = stubBrowser('//evil.example/')
+    const router = createRouter('path', PAGES, 'home')
+    expect(router.current()).toBe('home')
+    for (const page of PAGES) expect(new URL(router.toHref(page), b.loc.href).origin).toBe('https://app.example')
+    expect(router.toHref('products')).toBe('/evil.example/products/')
   })
 })
 

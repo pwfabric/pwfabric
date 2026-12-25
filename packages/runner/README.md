@@ -54,6 +54,9 @@ leaves the session alone. A host that signs the visitor in itself answers
 app's own). A `rest` source needs no `authProviderRef` when its address is under
 the app's `apiBase` or a connection's `resource` address.
 
+Signing out revokes the refresh token when the issuer's discovery document names a
+`revocation_endpoint` (read only by an app that states no endpoints of its own).
+
 ### Signing out at the issuer too
 
 Signing out ends the app's session, in every tab of it. The issuer keeps its
@@ -161,6 +164,11 @@ resources. `createAppLibrary({ source: httpLibrarySource(url), blocks, session, 
 cards (`entries()`), checks (`check(appId)`), prefetches and opens an app
 (`open(appId, { target, … })`) with the hosted router, the host's session and
 the host's theme and language where the app asked to follow them.
+
+An app's browser storage (its kept rows, `sessionState`, the consent, colour and
+language choices) is named by `storageScope`, else by `project.id`.
+`createAppLibrary` gives each folder its own; a host that calls `mountApp` for
+several apps should too, since two of them may say the same id.
 
 ## Following the address from a block
 

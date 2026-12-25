@@ -24,14 +24,7 @@
  */
 
 import type { Block } from '@pwfabric/core'
-import { blockIdAttr, blockSelector, camelToKebab } from './scoped-css.js'
-
-/** Serialize a camelCase decl record to `prop:value !important;…` (values pass through). */
-function declsToCss(decls: Readonly<Record<string, string>>): string {
-  return Object.entries(decls)
-    .map(([prop, value]) => `${camelToKebab(prop)}:${value} !important`)
-    .join(';')
-}
+import { blockIdAttr, blockSelector, declsToCss } from './scoped-css.js'
 
 /**
  * Emit the scoped group-hover rule for a single descendant block, given the id
@@ -47,11 +40,12 @@ export function blockGroupStatesCss(
   surfaceId?: string
 ): string {
   const decls = groupStates.hover
-  if (!decls || Object.keys(decls).length === 0) return ''
+  const body = decls ? declsToCss(thisId, decls, ' !important') : ''
+  if (!body) return ''
   // `blockSelector(rootId)` already includes the `[data-pw-surface]` prefix; the
   // descendant half is just the bare `[data-block-id]` attribute selector (the
   // shared surface scope is carried by the root half).
-  return `${blockSelector(rootId, surfaceId)}:hover ${blockIdAttr(thisId)}{${declsToCss(decls)}}`
+  return `${blockSelector(rootId, surfaceId)}:hover ${blockIdAttr(thisId)}{${body}}`
 }
 
 /**

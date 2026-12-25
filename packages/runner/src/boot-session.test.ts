@@ -12,7 +12,7 @@
 
 import { describe, expect, it, vi } from 'vitest'
 import { bootSession } from './boot-session.js'
-import { appSessionKey, writeAppSession } from './app-session.js'
+import { appSessionKey, signOut, writeAppSession } from './app-session.js'
 import type { KeyValueStorage } from './pkce.js'
 import type { PwappAuth, PwappProject } from './types.js'
 
@@ -171,6 +171,35 @@ describe('bootSession', () => {
       const result = await bootSession({ project: PROJECT, auth: AUTH, storage: memory(), appId: APP })
       expect(result).toEqual({ session: null, authError: null })
       expect(spy).toHaveBeenCalledTimes(1)
+    } finally {
+      vi.unstubAllGlobals()
+    }
+  })
+
+  it('does not take up again a session the person signed out of while the gateway did not hear it, and asks it once more', async () => {
+    const notes = memory()
+    vi.stubGlobal('localStorage', notes)
+    const boot = (fetchImpl: unknown) => bootSession({ project: PROJECT, auth: AUTH, storage: memory(), appId: APP, fetchImpl: fetchImpl as typeof fetch, ...address() })
+    try {
+      vi.stubGlobal('fetch', vi.fn(async () => Promise.reject(new Error('offline'))))
+      await signOut(AUTH, 'left')
+      // Still not heard: the answer to the retry is a refusal.
+      // Somebody else came in by password meanwhile and left as well: the cookie is the first one's still.
+      await signOut(AUTH, 'second')
+      const deaf = vi.fn(async (_url: string, init?: RequestInit) => (init?.method === 'POST' ? { ok: false, status: 503 } : { ok: true, status: 200, json: async () => ({ token: 'left', expiresAt: future }) }))
+      expect((await boot(deaf)).session).toBeNull()
+      expect((await boot(deaf)).session).toBeNull()
+      expect(deaf.mock.calls.filter(([, init]) => init?.method === 'POST')).toHaveLength(2)
+      // Another sign-in, in this tab or another, is somebody who came in.
+      expect((await boot(gateway(200, { token: 'new', expiresAt: future }))).session?.token).toBe('new')
+      // Heard: the note is gone, and holds no token while it is there.
+      expect(Object.values(notes.dump()).join()).not.toContain('left')
+      const hears = vi.fn(async (_url: string, init?: RequestInit) => (init?.method === 'POST' ? { ok: true, status: 200 } : { ok: true, status: 200, json: async () => ({ token: 'left', expiresAt: future }) }))
+      expect((await boot(hears)).session).toBeNull()
+      expect(notes.dump()).toEqual({})
+      // A few are kept, not every one there ever was.
+      for (let i = 0; i < 20; i++) await signOut(AUTH, `left-${i}`)
+      expect(Object.values(notes.dump()).join().split(' ')).toHaveLength(5)
     } finally {
       vi.unstubAllGlobals()
     }

@@ -1,7 +1,7 @@
 import * as React from 'react'
 import type { BlockDefinition } from '@pwfabric/core'
 import type { BlockComponent } from '../../../lib/component-types.js'
-import { cssUnit, alignToCSS, type CSSUnit } from '../../../lib/_shared-utils.js'
+import { cssId, cssUnit, alignToCSS, type CSSUnit } from '../../../lib/_shared-utils.js'
 
 // ============================================================
 // PROPS — declared in manifest.json, applied by the runtime
@@ -185,7 +185,7 @@ export const GridBlock: BlockComponent = ({ props, children, block }) => {
   // larger); at 640px and below, to `columnsXs` or one.
   const tabletTracks = map?.tablet ?? Math.max(2, columnsXs ?? 1)
   const tabletStep = map?.tablet !== undefined ? !anyChildDeclaresSpan && !explicitMin && map.tablet !== columns : collapseOnMobile && columns > tabletTracks
-  const sel = `[data-block-id="${block.id}"][data-block-type="grid"]`
+  const sel = `[data-block-id="${cssId(block.id)}"][data-block-type="grid"]`
   // The tracks each range draws (a column span is capped by them). An
   // auto-fill grid (minChildWidth) has no fixed count: its spans are capped at
   // its `columns` ceiling, or 1 without one.

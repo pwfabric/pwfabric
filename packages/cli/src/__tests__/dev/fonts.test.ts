@@ -8,6 +8,7 @@ import { readFile, mkdir, writeFile } from 'node:fs/promises'
 import { join } from 'node:path'
 import { fileURLToPath } from 'node:url'
 import { afterEach, describe, expect, it, vi } from 'vitest'
+import { fontAssetsOf } from '../../dev/fonts.js'
 import { assemblePwapp } from '../../dev/assemble.js'
 import { main } from '../../index.js'
 import { capture } from '../commands/helpers.js'
@@ -22,6 +23,16 @@ let cleanups: (() => Promise<void>)[] = []
 afterEach(async () => {
   await Promise.all(cleanups.map((c) => c()))
   cleanups = []
+})
+
+describe('a font description from a theme', () => {
+  it('cannot end its @font-face rule', () => {
+    const file = { src: 'media/fonts/x.woff2', weight: '400;}body{display:none', style: 'italic', unicodeRange: 'U+0000-00FF, U+0131' }
+    const { css } = fontAssetsOf([{ family: 'X\n}body{display:none}', files: [file] }], new Map([[file.src, new Uint8Array(4)]]), {})
+    expect(css).toContain('font-family: "X\\a }body{display:none}";')
+    expect(css).not.toContain('font-weight')
+    expect(css).toContain('  font-style: italic;\n  unicode-range: U+0000-00FF, U+0131;')
+  })
 })
 
 describe('a WOFF2 file’s metrics', () => {

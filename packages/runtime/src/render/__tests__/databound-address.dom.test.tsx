@@ -183,6 +183,24 @@ describe('sessionState', () => {
     await new Promise((r) => setTimeout(r, 50))
     expect(writes).toEqual([])
   })
+
+  it('notes the values the address brought, and not the ones the page wrote', async () => {
+    let stored: Record<string, unknown> = {}
+    const session = { read: () => stored, write: (c: Readonly<Record<string, unknown>>) => void (stored = { ...stored, ...c }) }
+    const drawn = (config: Record<string, unknown>) => (
+      <DataBoundSurfaceRenderer
+        surface={page({ sessionState: ['source', 'plan'], ...config }, [{ id: 'a', type: 'setter', layout: L, props: { testId: 'set', stateKey: 'plan', value: 'pro' } }])}
+        components={components}
+        session={session}
+      />
+    )
+    // The built first frame knows no address; the seed comes in the update after it.
+    const view = render(drawn({ initialState: { source: '', plan: '' } }))
+    view.rerender(drawn({ initialState: { source: 'https://evil.example', plan: '' }, visitorState: ['source'] }))
+    await waitFor(() => expect(stored).toEqual({ source: 'https://evil.example', __address: { source: 'https://evil.example' } }))
+    fireEvent.click(screen.getByTestId('set'))
+    await waitFor(() => expect(stored).toEqual({ source: 'https://evil.example', plan: 'pro', __address: { source: 'https://evil.example' } }))
+  })
 })
 
 describe('addToState / removeFromState', () => {

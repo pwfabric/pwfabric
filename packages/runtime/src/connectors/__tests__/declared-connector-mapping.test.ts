@@ -178,7 +178,7 @@ describe('declared engine: mapped read and next links (B2)', () => {
   })
 
   it('never follows a next link outside the declared base path on the declared host', async () => {
-    for (const link of ['https://api.example.com/other/next', 'https://api.example.com/v1.0/../other/next', 'https://api.example.com/v1.0evil/next', 'https://u:p@api.example.com/v1.0/next']) {
+    for (const link of ['https://api.example.com/other/next', 'https://api.example.com/v1.0/../other/next', 'https://api.example.com/v1.0evil/next', 'https://api.example.com/v1.0/..%2fother/next', 'https://api.example.com/v1.0/..%252fother/next', 'https://u:p@api.example.com/v1.0/next']) {
       calls.length = 0
       stub((u) => (u.pathname.endsWith('/items') ? { value: [{ id: '1', fields: {} }], '@odata.nextLink': link } : {}))
       const res = await engine().query('News' as EntityTypeId, {})
@@ -364,6 +364,37 @@ describe('declared engine: authenticated media', () => {
     expect(calls.some((c) => c.url.startsWith('https://cdn.example'))).toBe(false)
   })
 
+  it('without `via`, fetches a picture under the declared base path only: elsewhere on the same host is another party', async () => {
+    const outside = ['https://api.example.com/other/a.png', '/other/a.png', '/v1.0/../other/a.png', '/v1.0/%2e%2e/other/a.png', '/v1.0evil/a.png', 'https://user:pass@api.example.com/v1.0/a.png']
+    const under = 'https://api.example.com/v1.0/pictures/a.png'
+    stub((u) => {
+      if (u.pathname.endsWith('.png')) return new Blob([new Uint8Array([1])], { type: 'image/png' })
+      return { value: [under, ...outside].map((Image, i) => ({ id: String(i), fields: { Image, Files: JSON.stringify([{ url: Image, name: 'a' }]) } })) }
+    })
+    const res = await engine({ ...API, media: { fields: ['Image'], jsonFields: ['Files'] } }).query('News' as EntityTypeId, {})
+    const rows = res.success ? res.result.items : []
+    expect(String(rows[0]!['Image'])).toMatch(/^(blob:|data:image\/png;base64,)/)
+    expect(rows.slice(1).map((r) => r['Image'])).toEqual(outside)
+    expect(rows.slice(1).map((r) => (JSON.parse(String(r['Files'])) as { url: string }[])[0]!.url)).toEqual(outside)
+    expect(calls.filter((c) => c.url.endsWith('.png')).map((c) => c.url)).toEqual([under])
+  })
+
+  it('fetches no picture whose address hides a dot segment behind an encoded separator, and one whose name holds a slash', async () => {
+    const refused = ['..%2fother/a.png', '..%5cother/a.png', '%2e%2e%2fother/a.png', '..%252fother/a.png'].map((p) => `/v1.0/${p}`)
+    const fetched = ['/v1.0/items/a%2fb.png', '/v1.0/a..b.png']
+    stub((u) => {
+      if (u.pathname.endsWith('.png') || u.pathname.startsWith('/v1.0/by/')) return new Blob([new Uint8Array([1])], { type: 'image/png' })
+      return { value: [...refused, ...fetched].map((Image, i) => ({ id: String(i), fields: { Image } })) }
+    })
+    const res = await engine({ ...API, media: { fields: ['Image'] } }).query('News' as EntityTypeId, {})
+    expect((res.success ? res.result.items : []).slice(0, 4).map((r) => r['Image'])).toEqual(refused)
+    expect(calls.filter((c) => c.url.endsWith('.png')).map((c) => new URL(c.url).pathname)).toEqual(fetched)
+    // Nor through `via`, whose path holds the address encoded once more.
+    calls.length = 0
+    await engine({ ...API, media: { fields: ['Image'], via: '/by/{url}' } }).query('News' as EntityTypeId, {})
+    expect(calls.filter((c) => c.url.includes('/v1.0/by/'))).toHaveLength(2)
+  })
+
   it('leaves a value that is not an address, and (with `extensions`) one that is not a picture, without a request', async () => {
     stub((u) => {
       if (u.pathname.startsWith('/v1.0/files/')) return new Blob([new Uint8Array([1])], { type: 'image/png' })
@@ -522,11 +553,43 @@ describe('declared upload: a bound path segment cannot climb', () => {
     }
   })
 
-  it('an encoded dot (%2e%2e) is one literal, double-encoded segment', async () => {
+  it('an encoded dot (%2e%2e) is refused: a server that decodes twice would climb', async () => {
     stub(route)
-    await engine(T).create('%2e%2e' as EntityTypeId, { Title: 't', $files: [new File(['abc'], 'a.png', { type: 'image/png' })] })
-    expect(puts()).toHaveLength(1)
-    expect(new URL(puts()[0]!).pathname).toContain('/Media/%252e%252e/a.png:/content')
+    const res = await engine(T).create('%2e%2e' as EntityTypeId, { Title: 't', $files: [new File(['abc'], 'a.png', { type: 'image/png' })] })
+    expect(res.success).toBe(false)
+    expect(puts()).toHaveLength(0)
+  })
+
+  it.each(['..%2f..%2fother', '..%25%32%66other', '..;/other'])('a pre-flight that answers %j is followed by no request with a token', async (id) => {
+    const answer = vi.fn(async (url: string, init?: RequestInit) => {
+      calls.push({ url: String(url), method: init?.method ?? 'GET', headers: {}, auth: (init?.headers as Record<string, string> | undefined)?.['Authorization'] ?? '' })
+      return { ok: true, status: 200, json: async () => ({ id, value: [] }) } as unknown as Response
+    })
+    vi.stubGlobal('fetch', answer)
+    const file = new File(['abc'], 'a.png', { type: 'image/png' })
+    const News = 'News' as EntityTypeId
+    for (const ask of [
+      () => engine(T).query(News, {}),
+      () => engine(T).read(News, '1' as never),
+      () => engine(T).create(News, { Title: 't' }),
+      () => engine(T).create(News, { Title: 't', $files: [file] }),
+      () => engine(T).update(News, '1' as never, { Title: 't' }),
+      () => engine(T).delete(News, '1' as never),
+    ]) {
+      const res = await ask().catch(() => ({ success: false }))
+      expect(res.success).toBe(false)
+    }
+    expect(calls.length).toBeGreaterThan(0)
+    expect(calls.filter((c) => !c.url.endsWith(':/stores/dev'))).toEqual([])
+  })
+
+  it('a pre-flight answer of several ids joined by commas is used as it came', async () => {
+    vi.stubGlobal('fetch', vi.fn(async (url: string) => {
+      calls.push({ url: String(url), method: 'GET', headers: {} })
+      return { ok: true, status: 200, json: async () => ({ id: 'host.example,0a1b,2c3d', value: [] }) } as unknown as Response
+    }))
+    expect((await engine(T).query('News' as EntityTypeId, {})).success).toBe(true)
+    expect(calls.some((c) => c.url.includes('/sites/host.example,0a1b,2c3d/lists/News/items'))).toBe(true)
   })
 
   it('refuses an id of .. in an update and sends nothing', async () => {

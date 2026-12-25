@@ -2220,7 +2220,9 @@ function DataBoundInner({
   useUrlStateSync(urlState, surfaceState, ownAddress, interactionMode)
   const sessionKeys = React.useMemo(() => extractPersistenceSeeds({ capabilities }).sessionState, [capabilities])
   const session = (rendererProps as { session?: SurfaceSessionState }).session
-  useSessionStateSync(sessionKeys, surfaceState, session, interactionMode)
+  useSessionStateSync(sessionKeys, surfaceState, session, interactionMode, (key) =>
+    initialState && VISITOR_KEYS.get(initialState)?.has(key) ? initialState[key] : undefined
+  )
   // A state action on a session key is ALSO written to the session at once,
   // not only after the next render: an action list that empties the basket
   // and then leaves the page (`navigate`, a form's redirect) unmounts the

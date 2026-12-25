@@ -6,7 +6,7 @@
  */
 import { existsSync } from 'node:fs'
 import { resolve } from 'node:path'
-import { hashPack, packContent, validatePack, type PackFolder } from '@pwfabric/pack'
+import { hashPack, validatePack, type PackFolder } from '@pwfabric/pack'
 import type { Command, CommandIO, ParsedArgs } from './types.js'
 import { guard, stringFlag, UsageError } from './lib/flags.js'
 import { cacheDir, cacheRelDir, readPackSource, resolveFrom, writePackFolder } from './lib/project.js'
@@ -18,7 +18,8 @@ import { apiUrl, authUrl, readTokens, type StoreOptions } from '../phiwebs/confi
 import type { Fetch } from '../phiwebs/oauth.js'
 import { chooseVersion, downloadVersion, marketFailure, openDownloaded, packVersions, parsePackRef, type MarketOptions, type PackRef } from '../phiwebs/market.js'
 import { readSession, refreshSession } from '../phiwebs/session.js'
-import { ensureProjectId, withoutProjectId } from './lib/project-id.js'
+import { ensureProjectId } from './lib/project-id.js'
+import { shippedContent } from './lib/shipped-content.js'
 import { URL_HELP } from './login.js'
 
 /** The word that turns `pwf add` into `pwf add block`. A pack folder named so is given as `./block`. */
@@ -117,7 +118,7 @@ async function installPack(root: string, doc: IdentityJson, incoming: PackFolder
   }
   if (id === doc.id) throw new CommandFailure('PACK_IS_PROJECT', `${id} is this project itself`)
   // Only the pack content is installed; the pin is the hash of exactly that.
-  const content = withoutProjectId(packContent(incoming))
+  const content = shippedContent(incoming)
   const hash = hashPack(content)
   await writePackFolder(cacheDir(root, id, version), content)
   upsertPin(doc, { id, version, hash })

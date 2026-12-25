@@ -14,6 +14,7 @@ import {
   extraColorVars,
   type SurfaceTheme,
 } from '@pwfabric/contracts'
+import { cssStringText, cssValueText, isCssPropertyName } from '@pwfabric/contracts/secure-url'
 import { fallbackFamilyName, themeFontsOf, withFontFallbacks } from './fonts.js'
 import type { AssembleDiagnostic } from './diagnostics.js'
 import { isRecord } from './sources.js'
@@ -294,10 +295,25 @@ export function resolvePageAppearance(
   return canonicalJson(resolved) === canonicalJson(appConfig) ? { wears: 'app' } : { wears: 'own', config: resolved }
 }
 
+/** `--name: value;` per line. One that could end its declaration or rule is left out ({@link unsafeThemeValues} names it). */
 function declList(vars: Record<string, string>): string {
   return Object.entries(vars)
-    .map(([name, value]) => `  ${name}: ${value};`)
+    .map(([name, value]) => [name, isCssPropertyName(name) ? cssValueText(value) : undefined])
+    .filter(([, text]) => text !== undefined)
+    .map(([name, text]) => `  ${name}: ${text};`)
     .join('\n')
+}
+
+/** The custom properties of a configuration that {@link buildThemeCss} leaves out: their name or value could end the rule they are written in. */
+export function unsafeThemeValues(config: Record<string, unknown> | undefined): string[] {
+  const { light, dark } = paletteVarsOf(config)
+  const unsafe = [...Object.entries(light), ...Object.entries(dark)].filter(([name, value]) => !isCssPropertyName(name) || cssValueText(value) === undefined)
+  return [...new Set(unsafe.map(([name]) => name))]
+}
+
+/** The THEME_VALUE_UNSAFE finding's words. */
+export function unsafeThemeValueMessage(name: string): string {
+  return `the value of ${name} is left out of the theme stylesheet: it could end the rule it is written in (an unmatched quote or bracket, a ";", a brace or a "<")`
 }
 
 /** The selectors one palette is written under: its light rule, and that rule refined by a mode (`[data-pw-theme="dark"]`, `:not(…)`). */
@@ -318,7 +334,7 @@ const APP_SCOPE: PaletteScope = {
  * what one attribute does.
  */
 function pageScope(keys: readonly string[]): PaletteScope {
-  const pages = keys.map((key) => `[data-pw-page="${key.replace(/["\\]/g, (c) => `\\${c}`)}"]`)
+  const pages = keys.map((key) => `[data-pw-page="${cssStringText(key)}"]`)
   const root = `:root${pages.length === 1 ? pages[0] : `:is(${pages.join(',')})`}`
   // On its surfaces too: the app's palette is written on [data-pw-surface] itself,
   // which a rule on the document alone does not reach.

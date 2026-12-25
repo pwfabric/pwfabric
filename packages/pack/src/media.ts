@@ -16,6 +16,7 @@ import { safeParseMediaDeclaration, safeParseMediaProvenance } from '@pwfabric/c
 import type { PackFolder, PackIssue } from './types.js'
 import { sortedPaths } from './paths.js'
 import { stripBom } from './manifest.js'
+import { firstProblems, listOver } from './bounded.js'
 
 /** The provenance record of the media a pack carries. */
 export const MEDIA_PROVENANCE_FILE = 'media/provenance.json'
@@ -25,6 +26,13 @@ export const MEDIA_DIR = 'media/'
 export const MEDIA_DECLARATIONS_DIR = 'app/media/'
 /** A folder no pack may carry: declarations and bytes live in `app/media/` and `media/`. */
 export const LEGACY_ASSETS_DIR = 'app/assets/'
+
+/** The most slots one declaration may name. */
+const MAX_SLOTS = 1000
+/** The most entries `media/provenance.json` may hold: twice the files an archive may. */
+const MAX_PROVENANCE_ITEMS = 10_000
+/** How many invalid declarations are reported before the rest are left unread. */
+const MAX_INVALID = 100
 
 /** One declaration, with the bytes it names when the pack carries them. */
 export interface PackMediaDeclaration {
@@ -65,8 +73,9 @@ export function readMediaProvenance(pack: PackFolder): ProvenanceRead {
   } catch (e) {
     return { state: 'invalid', issues: [`is not JSON: ${(e as Error).message}`] }
   }
+  if (listOver(value, 'items', MAX_PROVENANCE_ITEMS)) return { state: 'invalid', issues: [`items: more than ${MAX_PROVENANCE_ITEMS} entries`] }
   const result = safeParseMediaProvenance(value)
-  return result.ok ? { state: 'valid', value: result.value } : { state: 'invalid', issues: result.issues }
+  return result.ok ? { state: 'valid', value: result.value } : { state: 'invalid', issues: firstProblems(result.issues) }
 }
 
 /** Files directly in `dir` ending in `.json`, as `[key, path]`. */
@@ -90,7 +99,8 @@ function declarationFiles(paths: readonly string[], dir: string): [string, strin
  * - `LEGACY_ASSETS_FOLDER` — a file under `app/assets/`. Nothing there is
  *   read: declarations belong in `app/media/`, bytes in `media/`.
  * - `MEDIA_DECLARATION_INVALID` — a declaration that parses as JSON but
- *   breaks its schema; it is left out. (Not JSON at all is `JSON_INVALID`,
+ *   breaks its schema, or names more than 1000 slots; it is left out. After
+ *   100 of them the rest are not read. (Not JSON at all is `JSON_INVALID`,
  *   reported by `validatePack`.)
  * - `MEDIA_FILE_MISSING` — `file` names bytes the pack does not carry.
  * - `MEDIA_FILE_UNRECORDED` — `file`'s bytes have no entry in
@@ -126,6 +136,7 @@ export function mediaDeclarations(pack: PackFolder): PackMedia {
   const provenanceByPath = new Map((provenance?.items ?? []).map((item) => [item.path, item]))
 
   const declarations: PackMediaDeclaration[] = []
+  let invalid = 0
   for (const [key, path] of decls) {
     let raw: unknown
     try {
@@ -133,9 +144,14 @@ export function mediaDeclarations(pack: PackFolder): PackMedia {
     } catch {
       continue // JSON_INVALID, reported by validatePack for every file under app/
     }
-    const parsed = safeParseMediaDeclaration(raw)
+    if (invalid >= MAX_INVALID) {
+      add('error', 'MEDIA_DECLARATION_INVALID', `${path} and the declarations after it were not read: ${MAX_INVALID} before it are invalid`, path)
+      break
+    }
+    const parsed = listOver(raw, 'slots', MAX_SLOTS) ? { ok: false as const, issues: [`slots: more than ${MAX_SLOTS} slots`] } : safeParseMediaDeclaration(raw)
     if (!parsed.ok) {
-      for (const issue of parsed.issues) add('error', 'MEDIA_DECLARATION_INVALID', `${path} ${issue}`, path)
+      invalid++
+      for (const issue of firstProblems(parsed.issues)) add('error', 'MEDIA_DECLARATION_INVALID', `${path} ${issue}`, path)
       continue
     }
     const declaration = parsed.value

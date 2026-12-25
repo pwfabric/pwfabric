@@ -188,6 +188,7 @@ describe('pwf validate and pwf build agree', () => {
         })
       ),
     ],
+    ['EXPRESSION_NAME_UNKNOWN', edit(HOME, (r) => r.blocks.push({ id: 'b', type: 'text', props: { content: 'Write {{Product}} here.' } }))],
     ['REQUIRES_EXCLUDES_PIN', edit(IDENTITY, (p) => void (p.requires[0].range = '^9.0.0'))],
     [
       'SOURCE_NEEDS_SIGN_IN',

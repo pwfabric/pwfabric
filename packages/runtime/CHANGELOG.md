@@ -1,8 +1,14 @@
 # @pwfabric/runtime
 
-## Unreleased
+## 5.3.2
 
+- Added to `@pwfabric/runtime/headless`: `createExpressionContext` and `evaluate`, so a tool reads an expression without React's renderer.
 - **A number in a responsive `style` value is pixels, as in a flat one.** `fontSize: { "xs": 20, "md": 24 }` and `padding: { "xs": 8, "md": 24 }` were written without a unit, which a browser drops: the size was the block's own and the padding 0. A property that takes a plain number (`lineHeight`, `opacity`, `zIndex`, `order` …) keeps it. An app that wrote such numbers is now drawn with them, so its look can change.
+- **Security: nothing written into a surface's stylesheets can leave its own rule.** A responsive `style` value, a `states`, `conditionalStates` or `groupStates` declaration, a keyframe or a block id that held a `}` or a line break could add rules for the whole document. What could end its rule is now left out, with a console word; valid CSS is written as before. Every selector of a comma list in `conditionalStates` (`:hover, :checked`) is attached to the block; the ones after the first matched anywhere in the document.
+- **A number in `states`, `conditionalStates` and `groupStates` is pixels, as in `style`.** `hover: { "borderRadius": 8 }` was written without a unit, which a browser drops. A property that takes a plain number (`opacity`, `lineHeight`, `zIndex` …) and a custom property keep it as it is.
+- A `sessionState` value that the page's address brought is noted in the session under `__address`, so a host can leave it out on a page where no link may choose that key.
+- **Security: a picture a declared connector fetches with the visitor's token has to be under the connection's base path.** Only the origin was checked, so the address in a record could send the token to another path of a shared host. A picture elsewhere is left as its stored address; `media.via` reaches one through the connection.
+- **Security: an address that a server may read with a `..` in it (`/base/..%2fother`, `..;/`, `..%20/`, also encoded twice) no longer counts as under a base.** The data service sends no token to it, and a declared connector sends no request: not for a picture's address, a next-page link, a download path, or a path the answer of its `resolve` pre-flight went into. An encoded slash in an id or a file name (`a%2fb`) is as before; a record type or a file named `%2e%2e` is now refused.
 
 ## 5.3.1
 

@@ -57,7 +57,9 @@ The reference runner keeps the app door's session token, and an external
 issuer's refresh token, in `sessionStorage`
 ([session-protocol](session-protocol.md)); in `localStorage` it keeps no token,
 only how often a sign-in's token was rotated and how often the person signed out
-([session-protocol §3.3](session-protocol.md#33-tokens-and-refresh)). Block code runs in the same page and
+([session-protocol §3.3](session-protocol.md#33-tokens-and-refresh)), and a digest of
+the session a gateway has not yet confirmed as ended
+([§4.4](session-protocol.md#44-sign-out)). Block code runs in the same page and
 can therefore read it. A host:
 
 - SHOULD prefer the HttpOnly session-cookie flow: the app origin's

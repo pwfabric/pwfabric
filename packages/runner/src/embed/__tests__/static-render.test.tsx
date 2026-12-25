@@ -197,3 +197,12 @@ describe('registering what the first frame needs', () => {
     }
   })
 })
+
+describe('a style text that holds an entity', () => {
+  it('is served as the browser will write it: the entity is not turned into a quote', () => {
+    const written = '.x{content:"&quot;}body{display:none}"}'
+    registerBlocks([{ blockType: 'styled', module: { Component: () => <style>{written}</style> } }])
+    const { html } = renderStatic({ blocks: [{ id: 'b', type: 'styled', props: {}, layout: { span: { xs: 4 } } }] } as unknown as RenderableSurface, { ...options, blocks: [descriptor('styled')] })
+    expect(html).toContain(written)
+  })
+})

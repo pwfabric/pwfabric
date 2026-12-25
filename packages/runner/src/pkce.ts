@@ -84,6 +84,8 @@ export async function generateCodeChallenge(verifier: string): Promise<string> {
 export interface OAuthEndpoints {
   readonly authorizeUrl: string
   readonly tokenUrl: string
+  /** Where a refresh token is revoked (RFC 7009), when the issuer's document names it. */
+  readonly revocationUrl?: string
 }
 
 /**
@@ -132,7 +134,7 @@ const fetchDiscovery = (issuer: string): Promise<OAuthEndpoints> => askIssuer((s
 async function issuerDocument(
   address: string,
   init: RequestInit
-): Promise<{ authorization_endpoint?: string; token_endpoint?: string; end_session_endpoint?: string }> {
+): Promise<{ authorization_endpoint?: string; token_endpoint?: string; end_session_endpoint?: string; revocation_endpoint?: string }> {
   const res = await fetch(address, init)
   if (!res.ok) throw new Error(`[pwapp] issuer discovery ${res.status} at ${address}`)
   return await res.json()
@@ -143,7 +145,11 @@ async function readDiscovery(issuer: string, signal: AbortSignal): Promise<OAuth
   if (!doc.authorization_endpoint || !doc.token_endpoint) {
     throw new Error(`[pwapp] issuer ${issuer} published no authorize/token endpoint`)
   }
-  return { authorizeUrl: doc.authorization_endpoint, tokenUrl: doc.token_endpoint }
+  return {
+    authorizeUrl: doc.authorization_endpoint,
+    tokenUrl: doc.token_endpoint,
+    ...(doc.revocation_endpoint ? { revocationUrl: doc.revocation_endpoint } : {}),
+  }
 }
 
 /**
@@ -165,6 +171,17 @@ export async function resolveEndpoints(auth: PwappAuth): Promise<OAuthEndpoints>
     if (refusal) throw new Error(`[pwapp] sign-in refused: ${refusal}`)
   }
   return endpoints
+}
+
+/**
+ * Where the issuer revokes a refresh token, from the document this page has
+ * already read for its endpoints. Undefined when it names none, or none a token
+ * may be sent to; and for an app that states both endpoints: the issuer is not
+ * asked for its document at a sign-out only to learn this.
+ */
+export async function revocationUrlOf(auth: Pick<PwappAuth, 'issuer'>): Promise<string | undefined> {
+  const url = (await discovered.get(auth.issuer)?.catch(() => undefined))?.revocationUrl
+  return url && insecureTokenUrlReason(url, 'the revocation endpoint') === undefined ? url : undefined
 }
 
 // ============================================================

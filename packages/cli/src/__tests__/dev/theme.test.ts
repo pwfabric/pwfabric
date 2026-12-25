@@ -3,6 +3,7 @@ import type { AssembleDiagnostic } from '../../dev/diagnostics.js'
 import {
   appearanceConfigOf,
   buildThemeCss,
+  unsafeThemeValues,
   findTheme,
   mergeGroups,
   resolveAppearance,
@@ -394,5 +395,20 @@ describe('the base font size is applied once', () => {
     expect(css).toMatch(/\nbody \{[^}]*font-size: 100%;/)
     // the body rule comes after the shared one, so it wins for body
     expect(css.indexOf('\nbody {')).toBeGreaterThan(css.indexOf('html, body {'))
+  })
+})
+
+describe('a theme value that could end its rule', () => {
+  const config = { theme: { colors: { primary: '#123456}body{display:none}x{' } }, styleVariables: { ok: 'url("data:image/png;base64,iV==")', bad: '1px;}html{display:none', 'a}b{c': '1px' } }
+
+  it('is left out of theme.css, and named', () => {
+    const css = buildThemeCss(config)
+    expect(css).toContain('--ok: url("data:image/png;base64,iV==");')
+    expect(css).not.toContain('display:none')
+    expect(css).not.toContain('--bad')
+    expect(css).not.toContain('a}b')
+    expect(unsafeThemeValues(config)).toEqual(expect.arrayContaining(['--pw-color-primary', '--bad', '--a}b{c']))
+    expect(unsafeThemeValues({ theme: { colors: { primary: '#123456' } } })).toEqual([])
+    expect(unsafeThemeValues(undefined)).toEqual([])
   })
 })

@@ -84,6 +84,10 @@ prop (BLOCK_PROP_UNKNOWN), a value outside the prop's enum (BLOCK_PROP_ENUM)
 or of the wrong JSON type (BLOCK_PROP_TYPE) is a warning; {{…}} bindings are
 not checked, except that a {{…}} in a prop the manifest declares
 bindable: false is a warning (BLOCK_PROP_NOT_BINDABLE): it renders as written.
+A {{…}} that reads a name nothing on the page provides is a warning
+(EXPRESSION_NAME_UNKNOWN): it is empty there. Braces meant as text are written
+{{'{{'}}Product}}, which draws {{Product}}. An expression that allows for a
+missing name (x ?? 'y', !x, a comparison) is not judged.
 A {{…}} in a block's style is an error (BLOCK_STYLE_EXPRESSION): style values
 are written as they stand, never resolved.
 A member a block node does not have (events, onClick …) is a warning

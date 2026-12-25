@@ -26,6 +26,15 @@ export type ToHref = ((key: string) => string) & {
 }
 
 /**
+ * `'/a/b/'` → `'/a/b'` ; `'/'` and `''` → `''`. The base may be read off the
+ * visitor's address, and links are written after it: `//host` in front would
+ * make each a link to another site, so leading slashes are one.
+ */
+export function trimBase(path: string): string {
+  return path.replace(/\/+$/, '').replace(/^\/+/, '/')
+}
+
+/**
  * A ToHref that tells the app's pages from FILES its server answers (5.3):
  * a root-relative path that names no page and whose last segment has a file
  * extension (`/feed.xml`, `/calendar.ics`) is written as given — no route, no
@@ -34,7 +43,7 @@ export type ToHref = ((key: string) => string) & {
  */
 export function withFileLinks(toHref: ToHref, pages: readonly string[], base: string): ToHref {
   const known = new Set(pages)
-  const root = base.replace(/\/+$/, '')
+  const root = trimBase(base)
   return Object.assign((key: string) => toHref(key), toHref, { isPage: (key: string) => known.has(key), file: (path: string) => `${root}${path}` })
 }
 
@@ -542,6 +551,15 @@ export const MAX_SEED_LENGTH = 512
 
 const STATE_READ = /state\.([A-Za-z_][\w-]*)/g
 const WHOLE_EXPRESSION = /^\s*\{\{\s*([^{}]+?)\s*\}\}\s*$/
+const EXPRESSION = /\{\{([\s\S]+?)\}\}/g
+
+/**
+ * In an expression: a quoted text (2), or a read of `state` with its key,
+ * after a dot (3) or quoted in brackets (5). Neither: the whole of `state`,
+ * or an index (6) that is computed or written with an escape.
+ */
+const STATE_IN_EXPRESSION =
+  /(['"])((?:\\[\s\S]|(?!\1)[^\\])*)\1|(?<![\w$.-])state(?![\w$-])\s*(?:\.\s*([\w$]+(?:-[\w$]+)*)|\[\s*(['"])((?:(?!\4)[^\\])*)\4\s*\]|(\[))?/g
 
 const isCapabilityNamed = (entry: { capability?: string } | undefined, short: string): boolean => {
   const c = typeof entry?.capability === 'string' ? entry.capability.trim() : ''
@@ -562,37 +580,90 @@ export function stateKeysRead(receipt: SurfaceReceipt): Set<string> {
   return new Set([...text.matchAll(STATE_READ)].map((m) => m[1] as string))
 }
 
-/** The scheme/host part of an endpoint: `https://{{…}}` in `https://{{…}}/x`, `{{…}}` in `{{…}}/x`. */
+/**
+ * The scheme/host part of an endpoint: `https://{{…}}` in `https://{{…}}/x`,
+ * `{{…}}` in `{{…}}/x`. A `/`, `?` or `#` inside `{{…}}` is the expression's
+ * and ends nothing.
+ */
 function authorityPart(endpoint: string): string {
-  const abs = /^([a-z][a-z0-9+.-]*:)?\/\/[^/?#]*/i.exec(endpoint)
-  if (abs) return abs[0]
-  const cut = endpoint.search(/[/?#]/)
-  return cut === -1 ? endpoint : endpoint.slice(0, cut)
+  const flat = endpoint.replace(EXPRESSION, (m) => 'x'.repeat(m.length))
+  return endpoint.slice(0, (/^\s*(?:[a-z][a-z0-9+.-]*:[/\\]*|[/\\]{2,})?[^/\\?#]*/i.exec(flat) as RegExpExecArray)[0].length)
 }
 
 /**
+ * Adds the state keys `expression` reads to `into`; false when it reads state
+ * by a key that is not written in it. A quoted text may be an expression too
+ * (`map(rows, 'state.x')`); the bare word `state` in one is only a word.
+ */
+function addStateReads(expression: string, into: Set<string>, quoted = false): boolean {
+  let named = true
+  for (const m of expression.matchAll(STATE_IN_EXPRESSION)) {
+    const key = m[3] ?? m[5]
+    if (m[2] !== undefined) named = addStateReads(m[2], into, true) && named
+    else if (key !== undefined) into.add(key)
+    else if (!quoted || m[6]) named = false
+  }
+  return named
+}
+
+/** Calls `see` with `node` and everything inside it. */
+function eachIn(node: unknown, see: (node: unknown) => void): void {
+  see(node)
+  if (node && typeof node === 'object') for (const v of Object.values(node)) eachIn(v, see)
+}
+
+/** The actions that report how they ended in page state (data-protocol §1.2). */
+const REPORTING_ACTIONS: readonly unknown[] = ['write', 'capability', 'download', 'copy', 'share']
+
+/**
  * Keys the page reads that the address must NOT seed (plan decision 3):
- *  - formBinding statusKeys — a success/error banner must not be faked by a link;
+ *  - the keys an operation reports its outcome under — a form binding's
+ *    statusKeys, an action's statusKeys, loadingKey, errorKey and resultKey:
+ *    a success/error banner must not be faked by a link. An action's key the
+ *    page itself lists in `urlState` is one it does take from the address;
  *  - keys read in a single-expression REST endpoint (`"{{state.url}}"`, placed
  *    unencoded) or in an endpoint's scheme/host part — encoding does not
- *    protect a host.
+ *    protect a host;
+ *  - keys such a key is made from, by an `initialState` template, a state
+ *    action or the control that writes it. When one is read by a computed
+ *    name (`state[state.which]`) any key may be, so none is seeded.
  */
 export function unseedableStateKeys(receipt: SurfaceReceipt): Set<string> {
   const out = new Set<string>()
   // A split view's selection key IS seeded: the selection lives in the
   // route's query and is page state (`state.<selectionKey>`), so the address
   // that names it is the one source of it (runtime render/shell-selection).
-  const entities = receipt.capabilities?.find((c) => isCapabilityNamed(c, 'entities'))?.config
-  for (const fb of (entities?.formBindings as { statusKeys?: Record<string, unknown> }[] | undefined) ?? []) {
-    for (const v of Object.values(fb?.statusKeys ?? {})) if (typeof v === 'string' && v) out.add(v)
+  const config = persistenceConfigOf(receipt)
+  let named = true
+  const addReads = (value: unknown): void =>
+    eachIn(value, (text) => {
+      if (typeof text === 'string') for (const m of text.matchAll(EXPRESSION)) named = addStateReads(m[1] as string, out) && named
+    })
+  for (const s of (config?.dataSources as { kind?: string; endpoint?: unknown }[] | undefined) ?? []) {
+    if (s?.kind !== 'rest' || typeof s.endpoint !== 'string') continue
+    addReads(WHOLE_EXPRESSION.test(s.endpoint) ? s.endpoint : authorityPart(s.endpoint))
   }
 
-  const sources = (persistenceConfigOf(receipt)?.dataSources as { kind?: string; endpoint?: unknown }[] | undefined) ?? []
-  for (const s of sources) {
-    if (s?.kind !== 'rest' || typeof s.endpoint !== 'string' || !s.endpoint.includes('{{')) continue
-    const risky = WHOLE_EXPRESSION.test(s.endpoint) ? s.endpoint : authorityPart(s.endpoint)
-    for (const m of risky.matchAll(STATE_READ)) out.add(m[1] as string)
-  }
+  // What each state key is written from, and the keys that report an outcome.
+  const writes: [unknown, unknown][] = Object.entries(config?.initialState ?? {})
+  const reports: unknown[] = []
+  const inAddress = urlStateKeys(receipt)
+  eachIn(receipt, (node) => {
+    if (!node || typeof node !== 'object') return
+    const n = node as Record<string, unknown>
+    if (n['stateKey']) writes.push([n['stateKey'], n])
+    if (n['type'] === 'setState' || n['type'] === 'addToState') writes.push([n['key'], n])
+    if (REPORTING_ACTIONS.includes(n['type'])) {
+      reports.push(...[...Object.values(n['statusKeys'] ?? {}), n['loadingKey'], n['errorKey'], n['resultKey']].filter((k) => !inAddress.includes(k as string)))
+    }
+  })
+  // A Set is walked with what is added on the way.
+  for (const key of out) for (const [k, from] of writes) if (k === key || (typeof k === 'string' && k.includes('{{'))) addReads(from)
+  if (!named) for (const key of [...stateKeysRead(receipt), ...inAddress, ...sessionStateKeys(receipt)]) out.add(key)
+
+  const entities = receipt.capabilities?.find((c) => isCapabilityNamed(c, 'entities'))?.config
+  for (const fb of (entities?.formBindings as { statusKeys?: Record<string, unknown> }[] | undefined) ?? []) reports.push(...Object.values(fb?.statusKeys ?? {}))
+  for (const v of reports) if (typeof v === 'string' && v) out.add(v)
   return out
 }
 
@@ -649,20 +720,20 @@ export function sessionStateKeys(receipt: SurfaceReceipt): string[] {
  * The receipt with the session's values for its declared `sessionState` keys
  * merged into its persistence `initialState`, the same seed path as the
  * address. Only declared keys: another page's session key is not this
- * page's state. Non-mutating; the receipt itself when nothing is stored.
+ * page's state. A value a link put there through another page (the renderer
+ * notes it in `__address`, runtime render/session-state) does not seed a key
+ * this page's own address may not. Non-mutating; the receipt itself when
+ * nothing is stored.
  */
 export function seedStateFromSession<T extends SurfaceReceipt>(receipt: T, stored: Readonly<Record<string, unknown>>): T {
   const seed: Record<string, unknown> = {}
-  for (const key of sessionStateKeys(receipt)) if (stored[key] !== undefined && stored[key] !== null) seed[key] = stored[key]
-  if (Object.keys(seed).length === 0) return receipt
-  const caps = [...(receipt.capabilities ?? [])]
-  const at = caps.findIndex((c) => isCapabilityNamed(c, 'persistence'))
-  if (at < 0) return receipt
-  const cap = caps[at]!
-  const cfg = cap.config ?? {}
-  const base = (cfg.initialState as Record<string, unknown> | undefined) ?? {}
-  caps[at] = { ...cap, config: { ...cfg, initialState: { ...base, ...seed }, visitorState: visitorKeys(cfg, seed) } }
-  return { ...receipt, capabilities: caps }
+  const linked = stored['__address'] as Record<string, unknown> | undefined
+  const blocked = linked && unseedableStateKeys(receipt)
+  for (const key of sessionStateKeys(receipt)) {
+    const value = stored[key]
+    if (value !== undefined && value !== null && !(linked?.[key] === value && blocked?.has(key))) seed[key] = value
+  }
+  return withSeed(receipt, seed)
 }
 
 /**
@@ -683,18 +754,18 @@ function visitorKeys(cfg: Record<string, unknown>, seed: Readonly<Record<string,
  * itself when there is nothing to seed.
  */
 export function seedStateFromQuery<T extends SurfaceReceipt>(receipt: T, params: URLSearchParams): T {
-  const seed = queryStateSeed(receipt, params)
+  return withSeed(receipt, queryStateSeed(receipt, params))
+}
+
+/** The receipt with `seed` over its persistence `initialState`, its keys named as the visitor's. */
+function withSeed<T extends SurfaceReceipt>(receipt: T, seed: Readonly<Record<string, unknown>>): T {
   if (Object.keys(seed).length === 0) return receipt
   const caps = [...(receipt.capabilities ?? [])]
   const at = caps.findIndex((c) => isCapabilityNamed(c, 'persistence'))
-  if (at >= 0) {
-    const cap = caps[at]!
-    const cfg = cap.config ?? {}
-    const base = (cfg.initialState as Record<string, unknown> | undefined) ?? {}
-    caps[at] = { ...cap, config: { ...cfg, initialState: { ...base, ...seed }, visitorState: visitorKeys(cfg, seed) } }
-  } else {
-    caps.push({ capability: 'platform/persistence', config: { initialState: seed, visitorState: Object.keys(seed) } })
-  }
+  const cap = caps[at] ?? { capability: 'platform/persistence' }
+  const cfg = cap.config ?? {}
+  const base = (cfg.initialState as Record<string, unknown> | undefined) ?? {}
+  caps[at < 0 ? caps.length : at] = { ...cap, config: { ...cfg, initialState: { ...base, ...seed }, visitorState: visitorKeys(cfg, seed) } }
   return { ...receipt, capabilities: caps }
 }
 

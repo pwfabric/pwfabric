@@ -167,8 +167,16 @@ export function jsonTypeOf(value: unknown): PropShapeType | 'undefined' {
   return 'object'
 }
 
+// A shape is a manifest's JSON, whatever its type says: a keyword of another
+// JSON type is not read (propShapeProblems reports it), and a member is only
+// ever an object's own.
+const listOf = <T>(v: readonly T[] | undefined): readonly T[] | undefined => (Array.isArray(v) ? v : undefined)
+const branchesOf = (shape: PropShape): readonly PropShape[] | undefined => listOf(shape.anyOf) ?? listOf(shape.oneOf)
+const membersOf = (shape: PropShape): Readonly<Record<string, PropShape>> => (isRecord(shape.properties) ? shape.properties : {})
+const own = <T>(record: Readonly<Record<string, T>>, key: string): T | undefined => (Object.hasOwn(record, key) ? record[key] : undefined)
+
 const typesOf = (shape: PropShape): readonly PropShapeType[] | undefined =>
-  shape.type === undefined ? undefined : typeof shape.type === 'string' ? [shape.type] : shape.type
+  typeof shape.type === 'string' ? [shape.type as PropShapeType] : listOf(shape.type as readonly PropShapeType[] | undefined)
 
 function fitsType(value: unknown, type: PropShapeType): boolean {
   const actual = jsonTypeOf(value)
@@ -210,7 +218,7 @@ export function checkPropValue(value: unknown, shape: PropShape | undefined, pat
     issues.push({ path, code, message: `${path}: ${message}` })
   }
 
-  const branches = shape.anyOf ?? shape.oneOf
+  const branches = branchesOf(shape)
   if (branches && branches.length > 0) {
     if (!branches.some((b) => checkPropValue(value, b, path).length === 0)) {
       add('type', `${show(value)} fits none of the ${branches.length} shapes it may take`)
@@ -226,8 +234,9 @@ export function checkPropValue(value: unknown, shape: PropShape | undefined, pat
   if (shape.const !== undefined && !sameValue(value, shape.const)) {
     add('const', `must be ${show(shape.const)}, got ${show(value)}`)
   }
-  if (shape.enum && !shape.enum.some((e) => sameValue(e, value))) {
-    add('enum', `${show(value)} is not one of ${shape.enum.map(show).join(', ')}`)
+  const allowed = listOf(shape.enum)
+  if (allowed && !allowed.some((e) => sameValue(e, value))) {
+    add('enum', `${show(value)} is not one of ${allowed.map(show).join(', ')}`)
   }
 
   if (typeof value === 'number') {
@@ -241,7 +250,7 @@ export function checkPropValue(value: unknown, shape: PropShape | undefined, pat
     const length = [...value].length
     if (shape.minLength !== undefined && length < shape.minLength) add('minLength', `is shorter than ${shape.minLength} characters`)
     if (shape.maxLength !== undefined && length > shape.maxLength) add('maxLength', `is longer than ${shape.maxLength} characters`)
-    if (shape.pattern !== undefined) {
+    if (typeof shape.pattern === 'string') {
       let re: RegExp | null = null
       try {
         re = new RegExp(shape.pattern, 'u')
@@ -250,21 +259,21 @@ export function checkPropValue(value: unknown, shape: PropShape | undefined, pat
       }
       if (re && !re.test(value)) add('pattern', `${show(value)} does not match ${shape.pattern}`)
     }
-    const test = shape.format !== undefined ? FORMAT_TESTS[shape.format] : undefined
+    const test = shape.format !== undefined ? own(FORMAT_TESTS, shape.format) : undefined
     if (test && !test(value)) add('format', `${show(value)} is not a valid ${shape.format}`)
   } else if (Array.isArray(value)) {
     if (shape.minItems !== undefined && value.length < shape.minItems) add('minItems', `has fewer than ${shape.minItems} items`)
     if (shape.maxItems !== undefined && value.length > shape.maxItems) add('maxItems', `has more than ${shape.maxItems} items`)
-    if (shape.items) value.forEach((item, i) => issues.push(...checkPropValue(item, shape.items, `${path}[${i}]`)))
+    if (isRecord(shape.items)) value.forEach((item, i) => issues.push(...checkPropValue(item, shape.items, `${path}[${i}]`)))
   } else if (isRecord(value)) {
-    const props = shape.properties ?? {}
-    for (const key of shape.required ?? []) {
-      if (value[key] === undefined && props[key]?.default === undefined) {
+    const props = membersOf(shape)
+    for (const key of listOf(shape.required) ?? []) {
+      if (own(value, key) === undefined && own(props, key)?.default === undefined) {
         issues.push({ path: `${path}.${key}`, code: 'required', message: `${path}.${key}: is required` })
       }
     }
     for (const [key, member] of Object.entries(value)) {
-      const declared = props[key]
+      const declared = own(props, key)
       if (declared) issues.push(...checkPropValue(member, declared, `${path}.${key}`))
       else if (shape.additionalProperties === false) {
         issues.push({ path: `${path}.${key}`, code: 'unknownMember', message: `${path}.${key}: is not a member this prop takes` })
@@ -303,7 +312,7 @@ function coerceTo(value: unknown, type: PropShapeType): unknown {
  */
 export function coercePropValue(value: unknown, shape: PropShape | undefined): unknown {
   if (!shape || value === undefined) return value
-  const branches = shape.anyOf ?? shape.oneOf
+  const branches = branchesOf(shape)
   if (branches && branches.length > 0) {
     if (branches.some((b) => checkPropValue(value, b, '').length === 0)) return value
     for (const b of branches) {
@@ -323,7 +332,7 @@ export function coercePropValue(value: unknown, shape: PropShape | undefined): u
       }
     }
   }
-  if (Array.isArray(out) && shape.items) {
+  if (Array.isArray(out) && isRecord(shape.items)) {
     const items = shape.items
     let changed = false
     const next = out.map((item: unknown) => {
@@ -332,16 +341,16 @@ export function coercePropValue(value: unknown, shape: PropShape | undefined): u
       return c
     })
     if (changed) out = next
-  } else if (isRecord(out) && (shape.properties || isRecord(shape.additionalProperties))) {
+  } else if (isRecord(out) && (isRecord(shape.properties) || isRecord(shape.additionalProperties))) {
     const record = out
-    const props = shape.properties ?? {}
+    const props = membersOf(shape)
     let next: Record<string, unknown> | null = null
     const set = (key: string, v: unknown): void => {
       next ??= { ...record }
       next[key] = v
     }
     for (const [key, member] of Object.entries(props)) {
-      const current = record[key]
+      const current = own(record, key)
       if (current === undefined) {
         if (member.default !== undefined) set(key, member.default)
         continue
@@ -352,7 +361,7 @@ export function coercePropValue(value: unknown, shape: PropShape | undefined): u
     if (isRecord(shape.additionalProperties)) {
       const rest = shape.additionalProperties
       for (const [key, current] of Object.entries(record)) {
-        if (key in props) continue
+        if (Object.hasOwn(props, key)) continue
         const c = coercePropValue(current, rest)
         if (c !== current) set(key, c)
       }
@@ -371,9 +380,9 @@ function acceptsNull(shape: PropShape | undefined): boolean {
   if (!shape) return true
   const types = typesOf(shape)
   if (types) return types.includes('null')
-  const branches = shape.anyOf ?? shape.oneOf
+  const branches = branchesOf(shape)
   if (branches) return branches.some(acceptsNull)
-  return shape.enum ? shape.enum.includes(null) : true
+  return listOf(shape.enum)?.includes(null) ?? true
 }
 
 /**
@@ -449,6 +458,12 @@ export function propShapeProblems(shape: unknown, path: string): string[] {
       out.push(`${path}: type ${show(t)} is not a JSON type`)
     }
   }
+  const wrong = (keys: readonly string[], fits: (v: unknown) => boolean, type: string): void => {
+    for (const key of keys) if (shape[key] !== undefined && !fits(shape[key])) out.push(`${path}: ${key} is not ${type}`)
+  }
+  wrong(['items', 'properties'], isRecord, 'an object')
+  wrong(['enum', 'required', 'anyOf', 'oneOf'], Array.isArray, 'a list')
+  wrong(['pattern'], (v) => typeof v === 'string', 'a string')
   if (typeof shape['pattern'] === 'string') {
     try {
       new RegExp(shape['pattern'], 'u')

@@ -57,6 +57,17 @@ describe('seedStateFromSession', () => {
     expect(stateOf(seedStateFromQuery(seeded, new URLSearchParams('tab=vazo')))).toEqual({ cart: [{ qty: 1 }], tab: 'vazo' })
   })
 
+  it('a value a link left in the session does not seed a key the address may not; the app\'s own value does', () => {
+    const asks = receipt({ sessionState: ['cart'], initialState: { cart: 'own' }, dataSources: [{ id: 's', kind: 'rest', endpoint: '{{state.cart}}' }] })
+    const plain = receipt({ sessionState: ['cart'], initialState: { cart: 'own' } })
+    const linked = { cart: 'https://evil.example/x', __address: { cart: 'https://evil.example/x' } }
+    expect(seedStateFromSession(asks, linked)).toBe(asks)
+    expect(stateOf(seedStateFromSession(plain, linked))).toEqual({ cart: linked.cart })
+    // Chosen on another page of the app, before or after such a link.
+    expect(stateOf(seedStateFromSession(asks, { cart: 'https://eu.example/x' }))).toEqual({ cart: 'https://eu.example/x' })
+    expect(stateOf(seedStateFromSession(asks, { ...linked, cart: 'https://eu.example/x' }))).toEqual({ cart: 'https://eu.example/x' })
+  })
+
   it('leaves a page that declares no session key as it is', () => {
     const r = receipt({ initialState: { cart: [] } })
     expect(seedStateFromSession(r, { cart: [{ qty: 1 }] })).toBe(r)

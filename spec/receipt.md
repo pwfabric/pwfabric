@@ -146,17 +146,23 @@ have, and the `FIELD_UNKNOWN` warning for a read of one they lack, are in
 block by state; a renderer emits them as CSS rules scoped to the block (its
 copies inside a repeat included). Keys are CSS properties in camelCase, values
 are CSS values (`var(--pw-…)` tokens or literals), taken as written — no
-expressions.
+expressions. A number is read as in `style`: pixels, unless the property takes a
+plain number.
 
 | Member | Shape | Applies |
 |---|---|---|
 | `states` | `{ hover?, active?, focus? }`, each a style record | while the block is hovered, pressed, or has keyboard focus (`:focus-visible`) |
-| `conditionalStates` | `{ selector, style }[]` | while the block matches `selector`, a CSS suffix appended to the block: it MUST start with `:`, `[`, `>`, `+`, `~` or a space (`:disabled`, `[aria-expanded="true"]`, `:has(> img)`); an entry with any other selector is ignored |
+| `conditionalStates` | `{ selector, style }[]` | while the block matches `selector`, a CSS suffix appended to the block: it MUST start with `:`, `[`, `>`, `+`, `~` or a space (`:disabled`, `[aria-expanded="true"]`, `:has(> img)`); an entry with any other selector is ignored. In a comma list every selector is a suffix of its own (`:hover, :checked`) |
 | `groupRoot` | boolean | marks the block as a hover source for its descendants |
 | `groupStates` | `{ hover? }` | while the nearest ancestor with `groupRoot: true` is hovered; without such an ancestor it has no effect |
 
 `conditionalStates` and `groupStates` win over a block component's own inline
 styles (the reference renderer emits them `!important`); `states` do not.
+
+A renderer MUST keep each of them, and each responsive `style` value, inside
+its own rule: a name, value or selector that could end it (an unmatched quote,
+bracket or brace, a top-level `;` in a value, a `<` outside a string or an
+address) is left out, and the reference renderer says so on the console.
 
 ### 2.4 Breakpoint-valued props
 

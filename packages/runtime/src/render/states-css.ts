@@ -11,28 +11,21 @@
  *   `[data-pw-surface] [data-block-id="<id>"]:active{ … }`
  *   `[data-pw-surface] [data-block-id="<id>"]:focus-visible{ … }`
  *
- * Keys are CSS camelCase property names (converted to kebab-case); values pass
- * through untouched, so `var(--pw-color-primary-subtle)` works. Blocks without
+ * Keys are CSS camelCase property names (converted to kebab-case); values are
+ * written as they are, so `var(--pw-color-primary-subtle)` works. Blocks without
  * `states` emit zero bytes so existing surfaces are byte-identical.
  *
  * @module @pwfabric/runtime/render/states-css
  */
 
 import type { Block } from '@pwfabric/core'
-import { blockSelector, camelToKebab, collectScopedCss } from './scoped-css.js'
+import { blockSelector, collectScopedCss, declsToCss } from './scoped-css.js'
 
 /** Pseudo-state → selector suffix. `focus` maps to `:focus-visible`. */
 const STATE_SELECTORS: Record<'hover' | 'active' | 'focus', string> = {
   hover: ':hover',
   active: ':active',
   focus: ':focus-visible',
-}
-
-/** Serialize a camelCase decl record to `prop:value;…` (values pass through). */
-function declsToCss(decls: Readonly<Record<string, string>>): string {
-  return Object.entries(decls)
-    .map(([prop, value]) => `${camelToKebab(prop)}:${value}`)
-    .join(';')
 }
 
 /**
@@ -49,14 +42,15 @@ export function blockStatesCss(
   let css = ''
   for (const key of ['hover', 'active', 'focus'] as const) {
     const decls = states[key]
-    if (!decls || Object.keys(decls).length === 0) continue
+    const body = decls ? declsToCss(blockId, decls) : ''
+    if (!body) continue
     // `data-block-id` lives on BOTH the renderer wrapper and the component root
     // (the wrapper keeps `data-block-wrapper`). A state rule keyed on the bare
     // id therefore fired twice: the square wrapper took the hover box-shadow
     // (square corners bleeding out from under a rounded card) and transforms
     // compounded. Exclude the wrapper — visual states belong to the styled
     // component root only.
-    css += `${selector}:not([data-block-wrapper])${STATE_SELECTORS[key]}{${declsToCss(decls)}}`
+    css += `${selector}:not([data-block-wrapper])${STATE_SELECTORS[key]}{${body}}`
   }
   return css
 }

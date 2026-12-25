@@ -1,5 +1,17 @@
 # @pwfabric/pack
 
+## 5.3.2
+
+- **Security: a pack cannot stop the process that opens or validates it with its archive, its paths or its source text.** Member names, comments, import statements, public markup and access rules are read in linear time.
+- A pack path is at most 1024 bytes and 64 segments (`UNSAFE_PATH`), and a PAX or GNU long name at most 4096 bytes.
+- **Security: a prop's `pattern` is matched under a deadline.** A pattern that takes exponential time on the declared default is an error (`BLOCK_PROP_DECLARATION`), and on placed values a warning (`BLOCK_PROP_SHAPE`), said once: slow patterns share 2 seconds of a run, and all patterns 10. Every other pattern works as before.
+- **Security: script in a public HTML, XHTML or XML file is found by reading its tags** (`APP_PUBLIC_SCRIPT`): `<svg/onload=…>`, `<img src="x"onerror=…>`, a `javascript:` URL written with character references, a `srcdoc` attribute and a prefixed `script` element passed before. A UTF-16 file, a control character, an entity or attribute declaration and an `<?xml-stylesheet` instruction are refused.
+- **Security: an SVG whose XML declaration names a multi-byte encoding, or that holds a control character, is refused** (`MEDIA_SVG_UNSAFE`, `APP_PUBLIC_SCRIPT`): a browser could read other markup in it than the screen did.
+- **Security: icons, style sheets and lists of a pack are read in linear time and within limits.** An icon drawing is at most 32 KB from a pack too (`sanitizeIconSvg`), `pwpack.json` 256 KB, a media declaration 1000 slots, `media/provenance.json` 10000 entries, and a block 1000 origins per directive.
+- `validatePack` reports the first 20 problems a schema finds in a file, and the first 1000 findings of one code about one file, with a count of the rest.
+- `CONTAINER_QUERY_ON_SELF` reads brackets inside brackets (`.a:not(.x :is(.y .z))`), and leaves a selector over 256 characters alone.
+- `BLOCK_IMPORTS_ZOD` finds an import of zod that follows an `export type` with no semicolon between them.
+
 ## 5.3.1
 
 - An app icon's `transform` is judged in linear time. The same values are kept as before.

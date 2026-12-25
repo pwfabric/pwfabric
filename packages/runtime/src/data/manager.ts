@@ -9,7 +9,7 @@
  * @module @pwfabric/runtime/data/manager
  */
 
-import { insecureTokenUrlReason } from '@pwfabric/contracts'
+import { insecureTokenUrlReason, isUnderBasePath } from '@pwfabric/contracts'
 import { ownProperty } from '../binding/own-property.js'
 import { applyEntityQuery, paginationOf } from '../entity/apply-query.js'
 import type { EntityQuery } from '../entity/types.js'
@@ -69,8 +69,7 @@ function urlUnder(base: string, url: string): boolean {
     const b = new URL(base, page)
     const t = new URL(url, page)
     if (b.protocol !== 'https:' && b.protocol !== 'http:') return false
-    const dir = b.pathname.replace(/\/+$/, '')
-    return t.origin === b.origin && (dir === '' || t.pathname === dir || t.pathname.startsWith(dir + '/'))
+    return t.origin === b.origin && isUnderBasePath(t.pathname, b.pathname)
   } catch {
     return false
   }

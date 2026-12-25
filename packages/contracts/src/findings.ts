@@ -192,6 +192,7 @@ export const FINDING_LIST: Readonly<Record<FindingRange, readonly FindingEntry[]
     [5012, 'THEME_BLOCK_TOKEN_NO_DARK'],
     [5013, 'THEME_CONTRAST_TEXT'],
     [5014, 'THEME_CONTRAST_CONTROL'],
+    [5015, 'THEME_VALUE_UNSAFE'],
     // Fonts
     [5101, 'FONT_FILE_INVALID'],
     [5102, 'FONT_FILES_MISSING'],
@@ -226,6 +227,7 @@ export const FINDING_LIST: Readonly<Record<FindingRange, readonly FindingEntry[]
     [6112, 'BLOCK_STYLE_USE_LAYOUT', '5.3.0'],
     [6113, 'MAP_EXPRESSION_COMPUTED'],
     [6114, 'BLOCK_KEY_NOT_READ'],
+    [6115, 'EXPRESSION_NAME_UNKNOWN'],
     // A block's own files
     [6201, 'BLOCK_ENTRY_MISSING'],
     [6202, 'BLOCK_EVENT_INVALID'],

@@ -11,6 +11,7 @@
  *
  * @module @pwfabric/contracts/fabric/secure-url
  */
+export * from './css-text.js'
 
 /** Whether `hostname` (as `URL.hostname`, so an IPv6 literal keeps its brackets) is this machine: `localhost`, `*.localhost`, `127.0.0.1`, `::1`. */
 export function isLoopbackHost(hostname: string): boolean {
@@ -34,6 +35,44 @@ export function isTokenSafeUrl(value: string, base?: string): boolean {
 export function insecureTokenUrlReason(value: string, what: string, base?: string): string | undefined {
   if (isTokenSafeUrl(value, base)) return undefined
   return `${what} must be an https address (http only for localhost, 127.0.0.1, [::1] or *.localhost): "${value.slice(0, 80)}" would carry a token in the clear`
+}
+
+// ============================================================
+// UNDER A BASE PATH
+// ============================================================
+
+/** How often a path may be encoded over: more is nobody's id. */
+const MAX_DECODINGS = 5
+
+/** `.` or `..` as a server may read a segment: white space and control characters around it, and path parameters (`;a=b`), dropped. */
+// eslint-disable-next-line no-control-regex
+const DOT_SEGMENT = /^[\s\x00-\x1f\x7f]*\.\.?[\s\x00-\x1f\x7f]*(?:;|$)/
+
+/**
+ * Whether a server or proxy that decodes `path`, once or more, could read a `.`
+ * or `..` segment in it: `..%2fx`, `..%5cx`, `%2e%2e%252fx`, `..;a=b/x`,
+ * `..%20/x`. A `%` that starts no escape is text (`100%25` is the id `100%`).
+ */
+function hidesDotSegment(path: string): boolean {
+  let read = path
+  for (let decoded = 0; decoded <= MAX_DECODINGS; decoded++) {
+    if (read.split(/[\\/]/).some((segment) => DOT_SEGMENT.test(segment))) return true
+    const next = read.replace(/%[0-7][0-9a-f]/gi, (escape) => String.fromCharCode(parseInt(escape.slice(1), 16)))
+    if (next === read) return false
+    read = next
+  }
+  return true
+}
+
+/**
+ * Whether `pathname` (as `URL.pathname`) is `basePath` or under it, for whoever
+ * reads it: the check of where a token may go. A `URL` resolves `..` and `%2e%2e`
+ * but keeps `/base/..%2fother`, which a server that decodes `%2f` reads outside
+ * the base. An encoded slash in an id or a file path (`/base/items/a%2fb`) passes.
+ */
+export function isUnderBasePath(pathname: string, basePath: string): boolean {
+  const base = basePath.replace(/\/+$/, '')
+  return (pathname === base || pathname.startsWith(`${base}/`)) && !hidesDotSegment(pathname.slice(base.length))
 }
 
 // ============================================================

@@ -566,9 +566,15 @@ For each route, a runner:
 `state.<key>` somewhere in its receipt, or declares `<key>` in `urlState`. Never seeded: the reserved keys
 `auth_error`, `code`, `state`, `error`, `error_description`, `error_uri`,
 `session_state`, `iss`, `returnTo`; keys starting with `__`; `constructor` and
-`prototype`; a form binding's status keys; and
+`prototype`; a form binding's status keys; the keys an action reports its
+outcome under (`statusKeys`, `loadingKey`, `errorKey`, `resultKey`), unless the
+page lists them in `urlState`; and
 keys read in a data source endpoint's scheme or host part, or in an endpoint
-that is a single expression. Values stay strings, the first of a repeated key
+that is a single expression, in any form of the read (`state.x`,
+`state['x']`), with the keys such a key is made from (an `initialState`
+template, a `setState` or `addToState` action, a control's `stateKey`). Where
+one is read by a computed key (`state[state.which]`), no key of the page is
+seeded. Values stay strings, the first of a repeated key
 wins, values are cut at 512 characters, and `.` or `..` become `''`. Seeds are
 merged into the `platform/persistence` `initialState` (the capability is added
 when the page has none). A change that only touches the query re-renders only
@@ -599,14 +605,18 @@ visitor across the app's pages. A runner keeps them in the tab's
 closing the tab ends it, and nothing is sent anywhere. When a page opens, the
 stored value of each key it declares is merged into its `initialState`, under
 the address's seed (a shared link wins); whenever one of those keys changes,
-it is written back. A runner keeps at most 64 000 characters of JSON per app
+it is written back. A value the address brought is noted beside the values, in
+the reserved member `__address` (`{ "<key>": "<value>" }`); while the stored
+value is the noted one, it does not seed a page whose own address may not seed
+that key (above). A runner keeps at most 64 000 characters of JSON per app
 and drops a write past that. Storage the browser refuses leaves the page
 working without it. The first frame a build draws (pwapp-format §2.5) is the
 same for every visitor and reads no session.
 
 **It belongs to the person who wrote it** (5.3). A runner records beside it
 who was signed in when it was written (their id, never a joined string; a
-person whose id is not known yet by a digest of their own session token). A
+person whose id is not known by a digest of their own session token at the app's
+door, and by their sign-in at an issuer, whose tokens are renewed). A
 sign-out clears it; so does a sign-in, or a page opening, by anyone else, and
 an expired session read back from the tab. What was written signed out
 carries into the first sign-in and is then that person's. The next person on
@@ -614,7 +624,10 @@ a shared computer never finds the last one's basket.
 
 **Per-app storage.** A runner keys browser storage by `appId` = `project.id`,
 else `project.title`, else `"app"`. Two apps on one origin SHOULD therefore
-carry distinct ids.
+carry distinct ids. A host that opens apps inside its own page names the storage
+of each itself (`storageScope` of the reference `mountApp`; `appId` is then that
+name): nothing keeps two folders from saying the same id. The reference library
+uses its address and the app's folder name.
 
 ## 5. `blocks/manifest.json`
 

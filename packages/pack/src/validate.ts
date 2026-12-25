@@ -4,7 +4,8 @@
  *
  * @module @pwfabric/pack/validate
  */
-import { containerQueryOnSelf } from './container-query.js'
+import { finishesWithin, firstProblems, listOver } from './bounded.js'
+import { blankComments, containerQueryOnSelf } from './container-query.js'
 import {
   isRuntimeCompatible,
   RUNTIME_CONTRACT,
@@ -27,10 +28,11 @@ import { classifyPackPath } from '@pwfabric/contracts/pack'
 import { isIdentityField } from '@pwfabric/contracts/record-write'
 import { safeParseBlockOrigins, safeParsePwpackIdentity } from '@pwfabric/contracts/schemas'
 import type { PackFolder, PackIssue } from './types.js'
-import { findCaseConflicts, findPathConflict, sortedPaths, unsafePathReason } from './paths.js'
+import { findCaseConflicts, findPathConflict, pathTooLongReason, sortedPaths, unsafePathReason } from './paths.js'
 import { PACK_DOC_FILES } from './content.js'
 import { atomOccurrences, deriveAtoms, IDENTITY_FILE, stripBom } from './manifest.js'
 import { sha256Hex } from './hash.js'
+import { markupScriptReason } from './markup.js'
 import { svgUnsafeReason } from './svg.js'
 import { blockPropDescriptors } from './block-props.js'
 import { MEDIA_PROVENANCE_FILE as MEDIA_PROVENANCE, mediaDeclarations, readMediaProvenance } from './media.js'
@@ -132,6 +134,13 @@ export interface PackValidation {
   /** The derived atoms (see `deriveAtoms`). */
   readonly atoms: readonly AtomRef[]
 }
+
+/** The largest `pwpack.json`: room for thousands of pages, where a large app's is a few kilobytes. */
+const IDENTITY_MAX_BYTES = 256 * 1024
+/** The most findings kept of one code about one file. */
+const MAX_SAME_ISSUES = 1000
+/** The most origins a block may declare for one directive. */
+const MAX_ORIGINS = 1000
 
 const APP_SURFACES = 'app/surfaces/'
 /** The app's layout, the receipt every page is drawn in (receipt §4). */
@@ -236,8 +245,7 @@ const MARKUP_FILE = /\.(?:html|htm|xhtml|svg|xml)$/
 
 /**
  * Why a public file is script, or `undefined`: a script or WebAssembly file,
- * or markup holding a `<script` element, an `on…` attribute or a
- * `javascript:` URL (compared in lower case, over the text as written).
+ * or markup that holds script or cannot be read for it (see ./markup.ts).
  */
 export function publicScriptReason(rel: string, bytes: Uint8Array): string | undefined {
   const name = rel.toLowerCase()
@@ -246,22 +254,21 @@ export function publicScriptReason(rel: string, bytes: Uint8Array): string | und
   // An SVG is screened by a parse and an allowlist (./svg.ts), the one screen
   // pwf media add, validation and installing a pack share.
   if (name.endsWith('.svg')) return svgUnsafeReason(bytes)
-  const text = new TextDecoder().decode(bytes).toLowerCase()
-  if (text.includes('<script')) return 'holds a <script> element'
-  if (/<[^>]*\son[a-z0-9_-]*\s*=/.test(text)) return 'holds an on… event attribute'
-  if (/javascript\s*:/.test(text)) return 'holds a javascript: URL'
-  return undefined
+  return markupScriptReason(bytes)
 }
 const RECEIPT_SUFFIX = '.receipt.json'
 const APP_CONTENT = 'app/content/'
 const ENTITIES_FILE = 'app/definitions/entities.json'
 const AUTH_FILE = 'app/definitions/auth.json'
 const CONNECTIONS_FILE = 'app/definitions/connections.json'
-/** The fields a `match` of a rule on `model` names: they hold the caller's id or e-mail. */
-function matchedFieldsOf(rules: unknown[], model: string): Set<string> {
-  const out = new Set<string>()
+/** The fields the `match` of the rules on each model (its normalised name) names: they hold the caller's id or e-mail. */
+function matchedFieldsOf(rules: unknown[]): Map<string, Set<string>> {
+  const out = new Map<string, Set<string>>()
   for (const r of rules) {
-    if (isRecord(r) && typeof r['model'] === 'string' && normName(r['model']) === normName(model) && isRecord(r['match']) && typeof r['match']['field'] === 'string') out.add(r['match']['field'])
+    if (!isRecord(r) || typeof r['model'] !== 'string' || !isRecord(r['match']) || typeof r['match']['field'] !== 'string') continue
+    const model = normName(r['model'])
+    const fields = out.get(model) ?? new Set<string>()
+    out.set(model, fields.add(r['match']['field']))
   }
   return out
 }
@@ -292,6 +299,9 @@ const SOURCE_FILE = /\.(?:tsx?|mts|cts|jsx?|mjs|cjs)$/
 /** A pack's own tests: they never ship, and may use what they like. */
 const TEST_FILE = /(?:^|\/)(?:__tests__|__fixtures__|test|tests)\/|\.(?:test|spec)\.[^/]+$/
 
+/** How long the check of all the props a pack's blocks declare may take; a large pack needs a few milliseconds. */
+const PROP_CHECK_MS = 2000
+
 /** What a block author does about a zod import (shared wording with the compiler's ZOD_IMPORT). */
 export const ZOD_REMEDY =
   "A block's props are declared in its manifest (definition.props: type, default, enum, bounds, shape) and the runtime applies them, so no visitor page carries zod. Run `pwf migrate blocks <folder>` to move the schema into the manifest, then delete the import."
@@ -303,13 +313,30 @@ export const ZOD_REMEDY =
  * Comments are not read.
  */
 export function zodImportLine(source: string): number | undefined {
-  const masked = source.replace(/\/\*[\s\S]*?\*\//g, (c) => c.replace(/[^\n]/g, ' ')).replace(/\/\/[^\n]*/g, '')
-  const re = /\b(import|export)\s+(type\s+)?(?:[^'"`;]*?\sfrom\s+)?['"](zod(?:\/[^'"]*)?)['"]|\bimport\s*\(\s*['"](zod(?:\/[^'"]*)?)['"]\s*\)/g
-  for (const m of masked.matchAll(re)) {
-    if (m[2]) continue
-    return masked.slice(0, m.index).split('\n').length
+  const masked = blankComments(source).replace(/\/\/[^\n]*/g, '')
+  // From each quoted `zod` back to its keyword, never past a quote or a `;`:
+  // no part of the text is read twice, however many keywords it holds.
+  for (const m of masked.matchAll(/['"]zod(?:\/[^'"]*)?['"]/g)) {
+    let from = m.index
+    while (from > 0 && !'\'"`;'.includes(masked[from - 1] as string)) from--
+    const before = masked.slice(from, m.index)
+    const called = /\bimport\s*\(\s*$/.exec(before)
+    let keyword = called
+    if (!called) for (const k of before.matchAll(/\b(?:import|export)\s+/g)) keyword = k
+    if (!keyword) continue
+    if (called ? !/^\s*\)/.test(masked.slice(m.index + m[0].length)) : !isValueImport(before.slice(keyword.index + keyword[0].length))) continue
+    return masked.slice(0, from + keyword.index).split('\n').length
   }
   return undefined
+}
+
+/** Whether what stands between `import`/`export` and the module's name imports a value: `{ z } from `, or nothing; not `type { Z } from `. */
+function isValueImport(clause: string): boolean {
+  if (clause === '') return true
+  const names = clause.trimEnd()
+  if (names === clause || !/\sfrom$/.test(names)) return false
+  // `import type from 'zod'` imports a default named "type".
+  return !/^type\s+(?!from$)\S/.test(names)
 }
 
 /**
@@ -352,7 +379,13 @@ export function zodImportLine(source: string): number | undefined {
  */
 export function validatePack(pack: PackFolder): PackValidation {
   const issues: PackIssue[] = []
+  // One list in one file can break a rule once per item: its findings are kept up to a limit, and counted.
+  const counts = new Map<string, { severity: PackIssue['severity']; code: string; path?: string; n: number }>()
   const add = (severity: PackIssue['severity'], code: string, message: string, path?: string): void => {
+    const key = `${severity} ${code} ${path ?? ''}`
+    const count = counts.get(key) ?? { severity, code, ...(path === undefined ? {} : { path }), n: 0 }
+    counts.set(key, count)
+    if (++count.n > MAX_SAME_ISSUES) return
     issues.push(path === undefined ? { severity, code, message } : { severity, code, message, path })
   }
   const paths = sortedPaths(pack.files.keys())
@@ -393,11 +426,13 @@ export function validatePack(pack: PackFolder): PackValidation {
   }
 
   // ---- collisions ----
-  const conflict = findPathConflict(paths)
+  // A path over the limits is refused below; these read every directory of every path.
+  const measured = paths.filter((p) => pathTooLongReason(p) === null)
+  const conflict = findPathConflict(measured)
   if (conflict) {
     add('error', 'PATH_CONFLICT', `${conflict.file} is a file and also the directory of ${conflict.inside}`, conflict.file)
   }
-  for (const group of findCaseConflicts(paths)) {
+  for (const group of findCaseConflicts(measured)) {
     add(
       'warning',
       'CASE_CONFLICT',
@@ -471,6 +506,8 @@ export function validatePack(pack: PackFolder): PackValidation {
   const identityBytes = pack.files.get(IDENTITY_FILE)
   if (!identityBytes) {
     add('error', 'IDENTITY_MISSING', 'the folder has no pwpack.json', IDENTITY_FILE)
+  } else if (identityBytes.byteLength > IDENTITY_MAX_BYTES) {
+    add('error', 'IDENTITY_INVALID', `pwpack.json is ${identityBytes.byteLength} bytes, over the ${IDENTITY_MAX_BYTES} it may be`, IDENTITY_FILE)
   } else {
     const parsed = parseJson(identityBytes)
     if (!parsed.ok) {
@@ -480,7 +517,7 @@ export function validatePack(pack: PackFolder): PackValidation {
       if (result.ok) {
         identity = result.value
       } else {
-        for (const issue of result.issues) add('error', 'IDENTITY_INVALID', `pwpack.json ${issue}`, IDENTITY_FILE)
+        for (const issue of firstProblems(result.issues)) add('error', 'IDENTITY_INVALID', `pwpack.json ${issue}`, IDENTITY_FILE)
       }
     }
   }
@@ -535,19 +572,19 @@ export function validatePack(pack: PackFolder): PackValidation {
       // The page addresses: the entry and app.surfaceOrder. The not-found and
       // sign-in screens are pages but never addresses, so the plan may list
       // them or not.
-      const served = [...new Set([entry, ...surfaceOrder])]
+      const served = new Set([entry, ...surfaceOrder])
       const screens = [...(notFound ? [notFound] : []), ...(signIn ? [signIn] : [])]
       const pages = Array.isArray(planned) ? planned.filter(isRecord) : []
       if (!Array.isArray(planned) || pages.length !== planned.length || pages.some((p) => typeof p['key'] !== 'string')) {
         mismatch(`${PLAN_FILE} surfaces must be a list of pages, each with a "key"`)
       } else {
-        const keys = pages.map((p) => p['key'] as string)
+        const keys = new Set(pages.map((p) => p['key'] as string))
         for (const key of served) {
-          if (!keys.includes(key)) mismatch(`pwpack.json app serves "${key}", which ${PLAN_FILE} surfaces does not list — add it there, or leave surfaces out`)
+          if (!keys.has(key)) mismatch(`pwpack.json app serves "${key}", which ${PLAN_FILE} surfaces does not list — add it there, or leave surfaces out`)
         }
         for (const page of pages) {
           const key = page['key'] as string
-          if (page['status'] === 'applied' && !served.includes(key) && !screens.includes(key)) {
+          if (page['status'] === 'applied' && !served.has(key) && !screens.includes(key)) {
             mismatch(`${PLAN_FILE} surfaces has "${key}" applied, but pwpack.json app does not serve it — add it to app.surfaceOrder, or mark it as not built yet`)
           }
           if (page['isEntry'] === true && key !== entry) mismatch(`${PLAN_FILE} surfaces marks "${key}" as the entry, but app.entry is "${entry}"`)
@@ -736,6 +773,7 @@ export function validatePack(pack: PackFolder): PackValidation {
   const authDoc = authFile ? parseJson(authFile) : undefined
   const access = authDoc?.ok && isRecord(authDoc.value) && isRecord(authDoc.value['access']) ? authDoc.value['access'] : undefined
   if (access && Array.isArray(access['rules'])) {
+    const matchedFields = matchedFieldsOf(access['rules'])
     const roles = new Set(Array.isArray(access['roles']) ? access['roles'].filter((r): r is string => typeof r === 'string') : [])
     access['rules'].forEach((r: unknown, i: number) => {
       if (!isRecord(r)) return
@@ -778,7 +816,7 @@ export function validatePack(pack: PackFolder): PackValidation {
         } else {
           for (const f of agg['fields'] as string[]) {
             if (shape && !shape.fields.has(f)) add('error', 'APP_ACCESS_AGGREGATE', `${at} aggregate.fields names "${f}", which is not a field of ${typeId}`, AUTH_FILE)
-            else if (shape?.identity.has(f) || matchedFieldsOf(access['rules'] as unknown[], model).has(f)) {
+            else if (shape?.identity.has(f) || matchedFields.get(normName(model))?.has(f)) {
               add('error', 'APP_ACCESS_AGGREGATE', `${at} aggregate.fields names "${f}", a field that says who a record is about or by; a count by it says who did what, so a server never allows it — grant list to whoever may see that`, AUTH_FILE)
             }
           }
@@ -943,9 +981,14 @@ export function validatePack(pack: PackFolder): PackValidation {
     if (!parsed?.ok || !isRecord(parsed.value) || !isRecord(parsed.value['definition'])) continue
     const origins = parsed.value['definition']['origins']
     if (origins === undefined) continue
+    const over = isRecord(origins) ? Object.keys(origins).find((directive) => listOver(origins, directive, MAX_ORIGINS)) : undefined
+    if (over !== undefined) {
+      add('error', 'BLOCK_ORIGIN_INVALID', `${path} definition.origins — ${over}: more than ${MAX_ORIGINS} origins`, path)
+      continue
+    }
     const result = safeParseBlockOrigins(origins)
     if (!result.ok) {
-      for (const issue of result.issues) add('error', 'BLOCK_ORIGIN_INVALID', `${path} definition.origins — ${issue}`, path)
+      for (const issue of firstProblems(result.issues)) add('error', 'BLOCK_ORIGIN_INVALID', `${path} definition.origins — ${issue}`, path)
     }
   }
 
@@ -961,7 +1004,7 @@ export function validatePack(pack: PackFolder): PackValidation {
       add('warning', 'CAPABILITY_NOT_CALLABLE', `${path} declares no namespace: no app can call it (5.0 capabilities export helpers and actions under a namespace)`, path)
       continue
     }
-    for (const problem of capabilityManifestProblems(m)) add('error', 'CAPABILITY_INVALID', `${path} — ${problem}`, path)
+    for (const problem of firstProblems(capabilityManifestProblems(m))) add('error', 'CAPABILITY_INVALID', `${path} — ${problem}`, path)
     const ns = m['namespace']
     if (typeof ns === 'string') {
       const other = namespaces.get(ns)
@@ -978,24 +1021,33 @@ export function validatePack(pack: PackFolder): PackValidation {
     if (!parsed?.ok || !isRecord(parsed.value) || !isRecord(parsed.value['definition'])) continue
     const events = parsed.value['definition']['events']
     if (events === undefined) continue
-    for (const problem of blockEventProblems(events)) add('error', 'BLOCK_EVENT_INVALID', `${path} definition.events — ${problem}`, path)
+    for (const problem of firstProblems(blockEventProblems(events))) add('error', 'BLOCK_EVENT_INVALID', `${path} definition.events — ${problem}`, path)
   }
 
   // ---- block props: the manifest is their only definition ----
-  for (const dir of blockDirs) {
-    const path = `${dir}manifest.json`
-    const bytes = pack.files.get(path)
-    const parsed = bytes ? parseJson(bytes) : undefined
-    if (!parsed?.ok) continue
-    for (const d of blockPropDescriptors(parsed.value) ?? []) {
-      const shape = (d as { jsonSchema?: unknown }).jsonSchema
-      const problems = shape === undefined ? [] : propShapeProblems(shape, d.name)
-      const fallback = d.default
-      if (problems.length === 0 && fallback !== undefined && isRecord(shape)) {
-        problems.push(...checkPropValue(fallback, shape as PropShape, `${d.name} default`).map((i) => i.message))
+  // A default is matched against the pattern beside it, both the pack's own:
+  // the whole check keeps one deadline, thousands of times what it needs.
+  let judged = { path: '', prop: '' }
+  const finished = finishesWithin(PROP_CHECK_MS, () => {
+    for (const dir of blockDirs) {
+      const path = `${dir}manifest.json`
+      const bytes = pack.files.get(path)
+      const parsed = bytes ? parseJson(bytes) : undefined
+      if (!parsed?.ok) continue
+      for (const d of blockPropDescriptors(parsed.value) ?? []) {
+        judged = { path, prop: d.name }
+        const shape = (d as { jsonSchema?: unknown }).jsonSchema
+        const problems = shape === undefined ? [] : propShapeProblems(shape, d.name)
+        const fallback = d.default
+        if (problems.length === 0 && fallback !== undefined && isRecord(shape)) {
+          for (const i of checkPropValue(fallback, shape as PropShape, `${d.name} default`)) problems.push(i.message)
+        }
+        for (const problem of firstProblems(problems)) add('warning', 'BLOCK_PROP_DECLARATION', `${path} definition.props — ${problem}`, path)
       }
-      for (const problem of problems) add('warning', 'BLOCK_PROP_DECLARATION', `${path} definition.props — ${problem}`, path)
     }
+  })
+  if (!finished) {
+    add('error', 'BLOCK_PROP_DECLARATION', `${judged.path} definition.props — ${judged.prop}: checking its default did not finish in ${PROP_CHECK_MS / 1000} seconds, so the props after it were not checked: write its pattern without a repetition inside a repetition, such as (a+)+`, judged.path)
   }
 
   // ---- sources: no zod (3.0) ----
@@ -1052,6 +1104,9 @@ export function validatePack(pack: PackFolder): PackValidation {
 
   // Declarations: which layout, and whether the bytes they name are there.
   issues.push(...mediaDeclarations(pack).issues)
+  for (const { n, ...issue } of counts.values()) {
+    if (n > MAX_SAME_ISSUES) issues.push({ ...issue, message: `${issue.path ?? 'the pack'} has ${n - MAX_SAME_ISSUES} more findings like the ${MAX_SAME_ISSUES} above` })
+  }
 
   return {
     ok: !issues.some((i) => i.severity === 'error'),

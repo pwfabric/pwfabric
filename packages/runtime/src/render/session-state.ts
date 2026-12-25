@@ -26,12 +26,21 @@ export interface SurfaceSessionState {
   write(changes: Readonly<Record<string, unknown>>): void
 }
 
-/** Writes the declared `sessionState` keys to the session whenever they change. */
+/**
+ * Writes the declared `sessionState` keys to the session whenever they change.
+ *
+ * A value the page's address brought (`seeded` answers it for its key) is
+ * written too, and noted beside the values as `__address: { <key>: <value> }`:
+ * the next page may use the key where no link may choose the value (a
+ * request's host, an outcome message), and its host then leaves it out. A
+ * note counts only while the stored value is still the noted one.
+ */
 export function useSessionStateSync(
   keys: readonly string[] | undefined,
   state: Readonly<Record<string, unknown>>,
   session: SurfaceSessionState | undefined,
-  interactionMode: BlockInteractionMode
+  interactionMode: BlockInteractionMode,
+  seeded: (key: string) => unknown = () => undefined
 ): void {
   const watched = keys && keys.length > 0 ? keys : undefined
   // The values as last seen, so only a CHANGE is written: the first render
@@ -50,7 +59,13 @@ export function useSessionStateSync(
     // A value the action already wrote at once (the renderer's eager write)
     // is not written again.
     const stored = session.read()
-    for (const k of watched) if (now[k] !== before[k] && jsonOf(stored[k]) !== now[k]) changed[k] = state[k]
+    const linked: Record<string, unknown> = {}
+    for (const k of watched) {
+      if (now[k] === before[k] || jsonOf(stored[k]) === now[k]) continue
+      changed[k] = state[k]
+      if (typeof state[k] === 'string' && state[k] === seeded(k)) linked[k] = state[k]
+    }
+    if (Object.keys(linked).length > 0) changed['__address'] = { ...(stored['__address'] as object | undefined), ...linked }
     if (Object.keys(changed).length > 0) session.write(changed)
     // `values` is captured through `signature`, the keys through their join.
   }, [signature, session, interactionMode, watched?.join('\n')])

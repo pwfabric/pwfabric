@@ -22,7 +22,7 @@
       "Brand logo — use the logo prop on layout.navbar",
       "Anything bigger than ~80px — use media.image instead"
     ],
-    "implementation": "Further use cases:\n- Inline mention chip\n\nAccessible name: alt, else name as it is written; with neither the avatar is decoration and a screen reader skips it.\n\nColour: with no colour set, each name gets the theme's primary or accent ground, so a row of avatars varies. Set a colour when avatars should look alike: backgroundColor (a theme token such as var(--pw-color-secondary)) colours the initials circle, whose initials then use the on-primary ink."
+    "implementation": "Further use cases:\n- Inline mention chip\n\nAccessible name: alt, else name as it is written; with neither the avatar is decoration and a screen reader skips it.\n\nColour: with no colour set, each name gets the theme's primary or accent ground, so a row of avatars varies. Set a colour when avatars should look alike: backgroundColor (a theme token such as var(--pw-color-secondary)) colours the initials circle, whose initials are then black or white, whichever reads on it. fallbackColor does the same and takes a binding, so each person's colour can come from their record: {{item.color}} inside a repeat. A value that is no colour is not used; that avatar keeps the theme's ground. backgroundColor wins when both are set."
   },
   "definition": {
     "props": [
@@ -85,9 +85,10 @@
         "name": "fallbackColor",
         "type": "string",
         "jsonSchema": {
-          "type": "string"
+          "type": "string",
+          "description": "Ground colour of the initials circle, which may come from a record ({{item.color}}): a hex, a CSS colour name or function, or a theme token (var(--pw-color-accent)). A value that is no colour is not used and the theme's colour is drawn."
         },
-        "bindable": false
+        "bindable": true
       },
       {
         "name": "showStatus",

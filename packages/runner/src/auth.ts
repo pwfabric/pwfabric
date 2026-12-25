@@ -38,6 +38,7 @@
 
 import type { AuthSession, AuthToken, UserIdentity } from '@pwfabric/runtime/auth'
 import { isLoopbackHost } from '@pwfabric/contracts/secure-url'
+import { tokenDigest } from './session-state.js'
 import { createAuthTabs, digestOf, newSignIn, type SignInRecord } from './auth-tabs.js'
 import type { PwappAuth } from './types.js'
 import { NO_MESSAGES, type RunnerMessages } from './messages.js'
@@ -61,6 +62,7 @@ import {
   savePendingPkce,
   takePendingPkce,
   resolveEndpoints,
+  revocationUrlOf,
   type PkcePending,
 } from './pkce.js'
 
@@ -93,7 +95,8 @@ function decodeUserFromToken(token: AuthToken): UserIdentity | undefined {
     }
     const email = payload.email ?? payload.preferred_username
     return {
-      id: payload.sub ?? 'unknown',
+      // A token that names nobody says so: a made-up name would be one name for everybody.
+      id: payload.sub ?? '',
       ...(payload.name !== undefined ? { name: payload.name } : {}),
       ...(email !== undefined ? { email } : {}),
       ...(payload.roles !== undefined ? { roles: payload.roles } : {}),
@@ -135,15 +138,19 @@ export function idTokenNonceMatches(idToken: string | undefined, nonce: string |
 /** Who an ID token is about. Only an ID token says it for the app: an access token's `sub` may be another for each API. */
 function subjectOf(token: AuthToken | undefined): string | undefined {
   if (!token?.idToken) return undefined
-  const id = decodeUserFromToken(token)?.id
-  return id === 'unknown' ? undefined : id
+  return decodeUserFromToken(token)?.id || undefined
 }
 
-function toSession(token: AuthToken, previous?: AuthSession): AuthSession {
+/**
+ * The session's id is its sign-in's (auth-tabs.ts), as a digest: the same after
+ * a renewal and a reload, another one for whoever signs in next. It tells two
+ * people apart whose tokens name nobody.
+ */
+function toSession(token: AuthToken, signIn: SignInRecord | undefined, previous?: AuthSession): AuthSession {
   // A renewal without an ID token says nothing new about the person.
   const user = !token.idToken && previous?.user ? previous.user : (decodeUserFromToken(token) ?? previous?.user)
   return {
-    id: previous?.id ?? `session_${Date.now()}`,
+    id: previous?.id ?? `session_${signIn ? tokenDigest(signIn.id) : Date.now()}`,
     state: 'authenticated',
     ...(user !== undefined ? { user } : {}),
     token,
@@ -221,6 +228,8 @@ export interface AuthBridge {
    * issuer that has no such endpoint or does not answer changes nothing about
    * the sign-out here; the next sign-in in this tab then asks it for `prompt=login`.
    * Not from inside a frame, nor where a host brokers the tokens: those pages stay.
+   * The refresh token is revoked at an issuer whose discovery document names a
+   * `revocation_endpoint` and that the page has asked for its endpoints.
    */
   logout(): void
   /**
@@ -456,7 +465,7 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
     // Without a storage that keeps it, the page's memory alone decides.
     const noted = tabs.stored()?.id === of.id
     const isCurrent = (): boolean => record?.id === of.id && (!noted || tabs.stored()?.id === of.id) && (silent ? tabs.stayed(of) : !tabs.ended(of))
-    const next = await askForCode(code, pending)
+    const next = await askForCode(code, pending, of)
     const samePerson = next !== undefined && (!silent || (await isSamePerson(silent, next.token)))
     const current = isCurrent()
     if (!next || !samePerson || !current) {
@@ -475,7 +484,7 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
   }
 
   /** The session the issuer gives for a code; undefined when it gives none, or one that is not for this request. */
-  async function askForCode(code: string, pending: PkcePending): Promise<AuthSession | undefined> {
+  async function askForCode(code: string, pending: PkcePending, of: SignInRecord): Promise<AuthSession | undefined> {
     const data = await postTokenEndpoint({
       grant_type: 'authorization_code',
       code,
@@ -489,7 +498,7 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
       console.error('[pwapp] the ID token does not carry the nonce this sign-in sent; refused')
       return undefined
     }
-    return toSession(toAuthToken(data, auth.scopes))
+    return toSession(toAuthToken(data, auth.scopes), of)
   }
 
   /** Whether a redemption's answer is the person's who is signed in: a token of somebody else's sign-in may have got in. True when it does not say. */
@@ -591,7 +600,7 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
       refusal = 'signed_out'
       return false
     }
-    const next = toSession(token, session)
+    const next = toSession(token, record, session)
     persistRefreshToken(next)
     setSession(next)
     await noteWho()
@@ -857,6 +866,21 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
   }
 
   /**
+   * Tells the issuer that a refresh token is done with (RFC 7009), so a copy of
+   * it is worth nothing after the sign-out. Best effort, and nothing waits for
+   * it: the person is signed out here already. It outlives the page.
+   */
+  async function revoke(token: string): Promise<void> {
+    try {
+      const address = await revocationUrlOf(auth)
+      if (!address) return
+      await fetch(address, { method: 'POST', keepalive: true, body: new URLSearchParams({ token, token_type_hint: 'refresh_token', client_id: auth.clientId }) })
+    } catch (err) {
+      console.error('[pwapp] signed out, but the refresh token was not revoked:', err)
+    }
+  }
+
+  /**
    * Puts the address back to the page a sign-in started from. With the origin:
    * a path of two slashes (`//x/`) is an address on another host by itself, and
    * the browser refuses it.
@@ -986,9 +1010,11 @@ export function createAuthBridge(auth: PwappAuth, options?: AuthBridgeOptions): 
       // Once per sign-out: with nobody signed in there is nothing to take to the issuer.
       const atIssuer = endsAtIssuer(auth) && !hostBrokersTokens() && !!(session || heldToken())
       const hint = idToken
+      const refreshToken = hostBrokersTokens() ? undefined : heldToken()
       // Before anything is dropped: the other tabs of this sign-in end theirs, and none signs in again by itself.
       tabs.signedOut(record ?? tabs.stored())
       endSession()
+      if (refreshToken) void revoke(refreshToken)
       if (atIssuer) void endAtIssuer(hint)
     },
     async getDoorToken(): Promise<string | undefined> {

@@ -1,8 +1,15 @@
 # @pwfabric/cli
 
-## Unreleased
+## 5.3.2
 
+- Carries `@pwpack/foundation` 4.4.2.
+- **`pwf validate` and `pwf build` warn when a `{{…}}` reads a name nothing on the page provides** (`EXPRESSION_NAME_UNKNOWN`, PWF6115). `Write {{Product}} here.` was drawn as "Write  here." without a word. The warning names the block, the prop and the way to write the braces as text: `{{'{{'}}Product}}`. It also finds a misspelled source id. An expression that allows for a missing name (`x ?? 'y'`, `!x`, a comparison) is not judged.
 - **A redirect is refused only from an address the build writes.** `pwf validate` and `pwf build` refused one from the entry page's own key (`/home` to `/`), which is served at `/` only, and in an app that routes by hash one from a page's old address to its route (`/menu/` to `/#/menu`), as pwapp-format §2.6 advises. `pwf validate` does not know the router, so it refuses what is served under every one and notes a redirect that only hash routing takes. `pwf build --router path` still refuses it, also at a locale's own address (`/tr/yemekler/`), which validate let pass without a word.
+- `pwf pack` and `pwf add` leave a credential-like key of a connection (`CREDENTIAL_DROPPED`) out of the archive and the cached copy, as the build already did; it was reported as not published and still packed. The file in the folder is not changed. A folder that holds such a key gets another content hash than before.
+- `CREDENTIAL_DROPPED` also covers, in the build and the archive, credential-like keys beside a connection's `config` (`token`, `headers`), members of `engine.auth` other than `type`, and the forms `api-key`, `access-key`, `private-key` and `subscription-key` (with `-`, `_` or neither).
+- File names and values of a pack or an app reach the terminal without control characters: findings and failures are printed as one line each (the stack of `pwf dev --debug` keeps its lines), and any other output is cleaned when it goes to a terminal. A pipe or a file still gets the exact text.
+- **Security: a theme value, an inline style or a font description that could end its rule is not written into `theme.css` or the first frame's layout stylesheet.** A theme value left out is a warning of `pwf validate` and `pwf build` (`THEME_VALUE_UNSAFE`); valid CSS is written as before.
+- A pinned pack's icon that cannot be read, or is over the 32 KB an icon may be, is a warning (`APP_ICON_INVALID`); it was left out without a word.
 
 ## 5.3.1
 

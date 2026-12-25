@@ -11,6 +11,7 @@
  */
 import { createHash } from 'node:crypto'
 import { FONT_FALLBACKS } from '@pwfabric/contracts'
+import { cssDeclaration, cssStringText } from '@pwfabric/contracts/secure-url'
 import { fallbackFaceOf, woff2Metrics, type FallbackKind } from './font-file.js'
 import { isRecord } from './sources.js'
 
@@ -172,7 +173,7 @@ export function servedFontFiles(config: Record<string, unknown> | undefined, pac
   return out
 }
 
-const cssString = (s: string): string => `"${s.replace(/["\\]/g, '')}"`
+const cssString = (s: string): string => `"${cssStringText(s.replace(/["\\]/g, ''))}"`
 
 /** What the build serves for the app's fonts. */
 export interface FontAssets {
@@ -215,10 +216,11 @@ export function fontAssetsOf(
         [
           '@font-face {',
           `  font-family: ${cssString(font.family)};`,
-          `  src: url("./${path.slice('assets/'.length)}") format("woff2");`,
-          `  font-weight: ${String(file.weight)};`,
-          `  font-style: ${file.style ?? 'normal'};`,
-          ...(file.unicodeRange ? [`  unicode-range: ${file.unicodeRange};`] : []),
+          `  src: url("./${cssStringText(path.slice('assets/'.length))}") format("woff2");`,
+          // From a theme's file, which may be a pack's: one that is not a value of its own is left out.
+          ...[cssDeclaration('font-weight', ` ${String(file.weight)}`), cssDeclaration('font-style', ` ${file.style ?? 'normal'}`), file.unicodeRange ? cssDeclaration('unicode-range', ` ${file.unicodeRange}`) : undefined]
+            .filter((decl) => decl !== undefined)
+            .map((decl) => `  ${decl};`),
           '  font-display: swap;',
           '}',
         ].join('\n')

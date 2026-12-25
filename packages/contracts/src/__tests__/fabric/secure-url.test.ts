@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest'
-import { isSafeCssValue, isSafeCssVarName, insecureTokenUrlReason, isLoopbackHost, isSafeBoundSegment, isTokenSafeUrl, wholeAddressProblem } from '../../fabric/secure-url.js'
+import { isSafeCssValue, isSafeCssVarName, insecureTokenUrlReason, isLoopbackHost, isSafeBoundSegment, isTokenSafeUrl, isUnderBasePath, wholeAddressProblem } from '../../fabric/secure-url.js'
 import { engineDeclarationSchema } from '../../fabric/atom.schema.js'
 import { ProjectIdentityIssuerSchema } from '../../fabric/project-identity.schema.js'
 import { IdentityProviderSchema } from '../../fabric/identity-provider.schema.js'
@@ -66,6 +66,30 @@ describe('values bound into an address', () => {
     expect(engineDeclarationSchema.safeParse(decl({ enrich: { path: '/u/{id}', fields: ['a'], batch: { path: '{b}' } } })).success).toBe(false)
     expect(engineDeclarationSchema.safeParse(decl({ media: { derived: [{ field: 'p', path: '{p}' }] } })).success).toBe(false)
     expect(engineDeclarationSchema.safeParse(decl({ enrich: { path: '/u/{id}', fields: ['a'] } })).success).toBe(true)
+  })
+})
+
+describe('under a base path', () => {
+  it('is at or under it, at a segment boundary', () => {
+    for (const ok of ['/base', '/base/', '/base/x']) {
+      expect(isUnderBasePath(ok, '/base'), ok).toBe(true)
+      expect(isUnderBasePath(ok, '/base/'), ok).toBe(true)
+    }
+    for (const no of ['/', '/other', '/baseevil/x']) expect(isUnderBasePath(no, '/base'), no).toBe(false)
+  })
+  it.each(['a%2fb', 'a%5Cb', 'x%252Fy', 'a..b', '..a', 'a%2f..b', '100%25', '100%', 'a%zz', 'items;v=1/a%20b', 'host,guid,guid', 'caf%C3%A9', '%E7'])('%s is an id or a name: under it', (path) => {
+    for (const base of ['/base', '/']) expect(isUnderBasePath(`${base === '/' ? '' : base}/${path}`, base)).toBe(true)
+  })
+  it.each([
+    '..%2fx', '..%2Fx', '..%5cx', '%2e%2e%2fx', '..%252fx', '%252e%252e%255cx', '..%25%32%66x', 'a%2f..%2f..%2fx', 'a%2f..', '.%2fx',
+    '..;/x', '..;a=b/x', '..%3b/x', '..%253b/x', '..%20/x', '..%09/x', '..%00/x', '%20../x', '..%20;a/x',
+  ])('%s holds a dot segment for a server that decodes it: not under it', (path) => {
+    for (const base of ['/base', '/']) expect(isUnderBasePath(`${base === '/' ? '' : base}/${path}`, base)).toBe(false)
+  })
+  it('decodes a few times only, and refuses what is still encoded then', () => {
+    const started = Date.now()
+    expect(isUnderBasePath(`/base/a%${'25'.repeat(200_000)}2fx`, '/base')).toBe(false)
+    expect(Date.now() - started).toBeLessThan(2_000)
   })
 })
 

@@ -7,6 +7,8 @@
 import { describe, it, expect, afterEach } from 'vitest'
 import * as React from 'react'
 import { render, cleanup } from '@testing-library/react'
+import { renderToStaticMarkup } from 'react-dom/server'
+import { resolveBlockExpressions } from '@pwfabric/runtime'
 import { AvatarBlock } from '../atoms/blocks/control/avatar/component.js'
 import { applied } from '../../test-support/applied-props.js'
 
@@ -19,6 +21,11 @@ function circle(props: Record<string, unknown>): HTMLElement {
     <Comp props={applied('avatar', props)} block={{ id: 'a', type: 'avatar', props, layout: {} }} context={{ interactionMode: 'live' }} />,
   ).container
   return c.querySelector('[data-block-type="avatar"] > div') as HTMLElement
+}
+
+const drawn = (props: Record<string, unknown>): string => {
+  const Comp = AvatarBlock as unknown as AnyBlock
+  return renderToStaticMarkup(<Comp props={applied('avatar', props)} block={{ id: 'a', type: 'avatar', props, layout: {} }} context={{ interactionMode: 'live' }} />)
 }
 
 describe('avatar colour', () => {
@@ -42,6 +49,31 @@ describe('avatar colour', () => {
   })
   it('fallbackColor still applies alone', () => {
     expect(circle({ name: 'Ada', fallbackColor: 'var(--pw-color-accent)' }).style.backgroundColor).toBe('var(--pw-color-accent)')
+  })
+  it('fallbackColor takes the colour of a record', async () => {
+    const m = (await import('../atoms/blocks/control/avatar/manifest.json', { with: { type: 'json' } })).default
+    expect(m.definition.props.find((p) => p.name === 'fallbackColor')?.bindable).toBe(true)
+    const row = { name: 'Ada', color: '#0a7d55' }
+    const [block] = resolveBlockExpressions([{ id: 'a', type: 'avatar', props: { name: '{{item.name}}', fallbackColor: '{{item.color}}' }, layout: {} }] as never, { item: row })
+    const html = drawn(block!.props as Record<string, unknown>)
+    expect(html).toContain('background-color:#0a7d55')
+    expect(html).toContain('color:color(from #0a7d55 srgb-linear')
+  })
+  it.each([
+    '#abc', '#AABBCC80', 'Tomato', 'transparent', 'currentColor', 'AccentColor', 'rgb(10, 20, 30)', 'rgba(10,20,30,.5)', 'rgb(10 20 30 / 50%)', 'hsl(210deg 40% 50%)',
+    'oklch(0.7 0.1 200)', 'color(display-p3 1 0.5 0)', 'var(--pw-color-accent)', 'var(--pw-color-accent, #fff)', 'var(--a, var(--b, rgb(1, 2, 3)))',
+    'color-mix(in srgb, var(--pw-color-primary) 20%, white)', 'light-dark(#fff, #000)', 'rgb(from var(--pw-color-primary) r g b / 50%)', 'hsl(var(--brand-hsl))',
+  ])('a colour is written: %s', (color) => {
+    expect(drawn({ name: 'Ada', fallbackColor: color })).toContain(`background-color:${color};`)
+  })
+  it.each([
+    'red; background: url(https://example.com/x)', 'red;', 'red}', 'red !important', 'url(https://example.com/x)', 'rgb(1,2,3) url(//example.com/x)', 'var(--a, url(//example.com/x))',
+    'var(--a); color: red', 'color-mix(in srgb, url(x), red)', 'rgb(from url(x) r g b)', 'rgb(1, 2)', 'rgb(1,2,3', '#12', '#12345', 'banana', 'inherit', 'linear-gradient(red, blue)',
+    'red/**/', 'r\\65 d', '', ' ', 'Sales', 12, true, null, { color: 'red' }, ['red'], `var(--${'a'.repeat(5000)})`,
+  ])('a value that is no colour is never written, and the theme draws: %j', (value) => {
+    // Drawn to text, as the build's first frame is: no browser there refuses a bad declaration.
+    expect(drawn({ name: 'Ada', fallbackColor: value })).toBe(drawn({ name: 'Ada' }))
+    expect(drawn({ fallbackColor: value })).toBe(drawn({}))
   })
   it('with neither, two names may differ (theme pair)', () => {
     const bg = circle({ name: 'Ada' }).style.backgroundColor

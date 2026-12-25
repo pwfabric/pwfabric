@@ -59,10 +59,14 @@ changes; consumers pin to it.
 
 Newest first.
 
-### Unreleased
+### 4.4.2
 
+Ships with engine 5.3.2.
+
+- `avatar`: `fallbackColor` takes a binding, so a list of people can draw each circle in the colour of its record (`{{item.color}}`). The initials are black or white, whichever reads on it. A value that is no CSS colour is not written, bound or not, and the theme's colour is drawn; a theme token (`var(--pw-color-accent)`) works as before.
 - `heading`: a `fontSize` written as a number is pixels in an h1–h3 with a word of eight letters or more too. The browser's own size was drawn (32px for an h1). A heading that has such a number changes to the size it states.
 - `navbar`: a page opened at `#section` stands below a sticky bar taller than 64px. The page scrolled before the bar was measured, and the heading stayed under it. The page is moved once, at the first measurement, and not when the visitor has scrolled.
+- `grid`, `split-view` and `prose`: a block id with a quote or a line break, or a `listWidth` that is no number, cannot add rules to the page's stylesheet.
 
 ### 4.4.1
 

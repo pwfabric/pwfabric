@@ -57,6 +57,24 @@ describe('app files in a library', () => {
     const noToken = files(vi.fn() as unknown as typeof fetch, null)
     expect(await noToken.f.resolve('appearance.json', async () => bundled)).toBe(bundled)
   })
+  it('after `forget`, a read on its way for one person is not handed to the next, and its end leaves the next one\'s alone', async () => {
+    const { f } = files(vi.fn() as unknown as typeof fetch, null)
+    let failFirst = (_: Error): void => undefined
+    let answerSecond = (_: unknown): void => undefined
+    const first = f.resolve('appearance.json', () => new Promise<unknown>((_, reject) => (failFirst = reject)))
+    await Promise.resolve()
+    f.forget()
+    const read = vi.fn(() => new Promise<unknown>((r) => (answerSecond = r)))
+    const second = f.resolve('appearance.json', read)
+    await vi.waitFor(() => expect(read).toHaveBeenCalledTimes(1))
+    failFirst(new Error('gone'))
+    await expect(first).rejects.toThrow('gone')
+    const shared = f.resolve('appearance.json', read)
+    await Promise.resolve()
+    answerSecond('of the second')
+    expect(await Promise.all([second, shared])).toEqual(['of the second', 'of the second'])
+    expect(read).toHaveBeenCalledTimes(1)
+  })
   it('accepts edited messages (plain text) and refuses markup', async () => {
     const b = { a: 'Hello' }
     const ok = files((async () => reply(200, '{"a":"Merhaba"}')) as unknown as typeof fetch)

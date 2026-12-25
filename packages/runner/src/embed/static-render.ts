@@ -131,6 +131,17 @@ export function rawStyleText(html: string): string {
   )
 }
 
+let escapesStyles: boolean | undefined
+
+/**
+ * Whether this renderer escapes a `<style>`'s text. React does not, and its text
+ * is left as it is: an entity in it (`content: "&quot;"`) is the author's own.
+ */
+function rendererEscapesStyles(): boolean {
+  escapesStyles ??= renderToString(React.createElement('style', null, '"')).includes('&')
+  return escapesStyles
+}
+
 /**
  * The page's first frame as HTML. `surface` and `options` are what the
  * browser's first render is handed (`PWFabric.render(target, { surface },
@@ -163,5 +174,5 @@ export function renderStatic(surface: RenderableSurface, options: EmbedOptions):
     console.error = error
     leftOut = new Set()
   }
-  return { html: rawStyleText(html), failed: [...failures].map(([blockType, message]) => ({ blockType, message })) }
+  return { html: rendererEscapesStyles() ? rawStyleText(html) : html, failed: [...failures].map(([blockType, message]) => ({ blockType, message })) }
 }

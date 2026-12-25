@@ -280,11 +280,3 @@ npm deprecate "@pwfabric/core@4.3.0" "Use 4.4.0 (security fixes)"
   (`persist-credentials: false`) and pnpm blocks dependency install scripts, but
   the better shape is a first job that builds and tests with read-only
   permissions and a second job that only publishes the packed tarballs.
-- **Media addresses.** Pagination links are checked against the declared base
-  path; media URLs are only checked for the declared origin, because a
-  picture may live outside the API's base path.
-- **`<style>` writers.** Block `states`, `conditionalStates`, `groupStates`,
-  responsive styles and `keyframes` write their values into a `<style>` text
-  without the CSS value check theme tokens go through; applying
-  `isSafeCssValue` there would also refuse legitimate `url(...)` values, so it
-  needs a narrower check of its own.

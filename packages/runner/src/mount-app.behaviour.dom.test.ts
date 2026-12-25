@@ -457,6 +457,39 @@ describe('the app\'s words and languages', () => {
     expect(fetched.filter((f) => f === 'surfaces/home.json')).toHaveLength(1)
   })
 
+  it('an app unmounted while its words load draws nothing more', async () => {
+    const files = localeFiles()
+    let arrive = (): void => undefined
+    const words = new Promise<void>((r) => (arrive = r))
+    const plain = source(files)
+    const { inst, address } = await boot(files, {
+      source: {
+        read: async <T,>(path: string): Promise<T> => {
+          if (path === 'messages/de.json') await words
+          return plain.read<T>(path)
+        },
+      },
+    })
+    await vi.waitFor(() => expect(draws.length).toBe(1))
+    address.write('/de/nachrichten', 'push')
+    await settle()
+    inst.unmount()
+    arrive()
+    await settle()
+    expect(draws.length).toBe(1)
+    expect(target().childNodes).toHaveLength(0)
+  })
+
+  it('a standalone app keeps its storage under its project id', async () => {
+    writeAppSession(sessionStorage, 'demo', { token: 'tok', expiresAt: new Date(Date.now() + 3_600_000).toISOString(), principal: { id: 'u', displayName: 'Ada' } })
+    const files = baseFiles()
+    ;(files['project.json'] as Record<string, unknown>)['identity'] = { required: true, topology: 'app' }
+    files['auth.json'] = { provider: 'password', issuer: '', clientId: '', scopes: [], loginUrl: 'https://api.example.com/login' }
+    await boot(files)
+    await vi.waitFor(() => expect(draws.length).toBe(1))
+    expect(texts(last())).toEqual(['Home'])
+  })
+
   it('draws in the language the address names, with its words, and every page in every language as alternates', async () => {
     const { address } = await boot(localeFiles())
     await vi.waitFor(() => expect(draws.length).toBe(1))

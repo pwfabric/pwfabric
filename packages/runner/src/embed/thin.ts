@@ -20,7 +20,7 @@
  */
 
 import { DEFAULT_BLOCK_LAYOUT } from '@pwfabric/core'
-import { isTokenSafeUrl } from '@pwfabric/contracts'
+import { insecureTokenUrlReason, isTokenSafeUrl, isUnderBasePath } from '@pwfabric/contracts'
 import type { Block } from '@pwfabric/core'
 import type {
   DynamicBlockDescriptor,
@@ -36,8 +36,9 @@ import { isCapability } from '@pwfabric/runtime/capability'
 // ============================================================
 
 export interface ThinAuth {
-  /** Bearer token; injected as `Authorization` on the surface fetch and on
-   *  any REST data sources (matching the host's `ms_access_token` behaviour). */
+  /** Bearer token; injected as `Authorization` on the surface fetch and on the
+   *  REST data sources that read (`GET`) from under `apiBaseUrl`. It needs an
+   *  `https` address (`http` on a loopback host only). */
   readonly accessToken?: string
   /** Send credentials (cookies) with the request. */
   readonly includeCredentials?: boolean
@@ -183,6 +184,9 @@ function unwrap(json: unknown): SurfaceFetchData {
   return json as SurfaceFetchData
 }
 
+/** The headers an authored source may not send beside the visitor's token: another credential, and the ones that change the method. */
+const NOT_WITH_TOKEN = /^(?:authorization|x-http-method(?:-override)?|x-method-override)$/i
+
 /**
  * Fetch + normalise a published surface and its render grants.
  */
@@ -195,7 +199,11 @@ export async function loadThin(
 
   const headers: Record<string, string> = { accept: 'application/json' }
   const token = options.auth?.accessToken
-  if (token) headers.authorization = `Bearer ${token}`
+  if (token) {
+    const refusal = insecureTokenUrlReason(url, 'apiBaseUrl', (globalThis as { location?: { href?: string } }).location?.href)
+    if (refusal) throw new Error(`[pwfabric-embed] ${refusal}`)
+    headers.authorization = `Bearer ${token}`
+  }
 
   const init: RequestInit = { method: 'GET', headers }
   if (options.auth?.includeCredentials) init.credentials = 'include'
@@ -223,26 +231,34 @@ export async function loadThin(
   }))
 
   // Inject Authorization into REST data sources, matching the host's authedSources,
-  // but ONLY for a source whose address is the API's own origin and may carry a token
+  // but ONLY for a source that reads from under the API's own base and may carry a token
   // (https, or loopback in development). The definition is authored data: a source that
-  // names any other host must never receive the visitor's token.
+  // names another host, or another path of a shared one, must never receive the visitor's
+  // token, and a source is asked for as the page loads: one that is not a `GET` would
+  // change something as a visitor who pressed nothing.
   if (token && Array.isArray(def.dataSources)) {
     const apiBase = options.apiBaseUrl.replace(/\/+$/, '') + '/'
     const tokenGoesTo = (endpoint: unknown): boolean => {
       if (typeof endpoint !== 'string' || endpoint.includes('{{')) return false
       try {
-        return new URL(endpoint, apiBase).origin === new URL(apiBase).origin && isTokenSafeUrl(endpoint, apiBase)
+        const [url, home] = [new URL(endpoint, apiBase), new URL(apiBase)]
+        return url.origin === home.origin && isUnderBasePath(url.pathname, home.pathname) && isTokenSafeUrl(endpoint, apiBase)
       } catch {
         return false
       }
     }
     const authed = def.dataSources.map((ds) => {
-      const d = ds as { kind?: string; endpoint?: string; headers?: Record<string, string> }
+      const d = ds as { id?: string; kind?: string; method?: string; endpoint?: string; headers?: Record<string, string> }
+      if (d.kind !== 'rest' || !tokenGoesTo(d.endpoint)) return d
+      if ((d.method ?? 'GET').toUpperCase() !== 'GET') {
+        console.warn(`[pwfabric-embed] data source "${d.id}" is a ${d.method}: it is sent without the visitor's token, which goes to GET sources only`)
+        return d
+      }
+      // Nor by a header that makes the server read the GET as another method.
+      const own = Object.fromEntries(Object.entries(d.headers ?? {}).filter(([name]) => !NOT_WITH_TOKEN.test(name)))
       // The address that was checked is the address that is fetched: a relative endpoint is
       // written out against the API base, not left for the page's own address to resolve.
-      return d.kind === 'rest' && tokenGoesTo(d.endpoint)
-        ? { ...d, endpoint: new URL(d.endpoint as string, apiBase).href, headers: { ...d.headers, Authorization: `Bearer ${token}` } }
-        : d
+      return { ...d, endpoint: new URL(d.endpoint as string, apiBase).href, headers: { ...own, Authorization: `Bearer ${token}` } }
     })
     // Thread data sources through the persistence capability config so the
     // DataBoundSurfaceRenderer picks them up (consolidated shape).

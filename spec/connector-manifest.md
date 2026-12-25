@@ -151,8 +151,12 @@ connection's configuration is trusted and unchanged.
 engine makes with the visitor's token (list, read one, expand, update, delete,
 upload, a resolve pre-flight, a batch) is checked once, on its final address:
 it MUST parse, stay on the declared **origin**, sit under the declared **base
-path**, and carry no user information. A request that fails the check is not
-sent. A `path` or `resolve.path` template MUST NOT begin with a placeholder.
+path**, and carry no user information. The check
+reads the path as a server that decodes it, once or more, and that drops path
+parameters and white space: with a `.` or `..` segment then (`..%2fx`,
+`..%252fx`, `..;/x`, `..%20/x`) it is not under the base path, whether a row, a
+link or the answer of the pre-flight brought it. An encoded separator alone
+(`a%2fb`) is. A request that fails the check is not sent. A `path` or `resolve.path` template MUST NOT begin with a placeholder.
 
 A **connection's host** is the origin and path prefix `host` gives once
 substituted. Every request a declared engine makes — reads, writes, uploads,
@@ -312,7 +316,7 @@ token and binds a `blob:` (or `data:`) address in the value's place.
 |---|---|
 | `fields` | The row fields that hold a picture's address. |
 | `derived` | `{ field, path, lazy? }[]`: pictures the row does not store but the API serves by the row's own key (a person's photo): the row's `field` becomes the `blob:` address of `path` on the connection's host, `{key}` filled from the row's text values; `""` when the API has none (a `404`). |
-| `via` | A path on the connection's host that names `{url}` or `{urlBase64Url}`: how an address on **another** host is reached through the connection's host. Without it, an address on another host is left as it is. |
+| `via` | A path on the connection's host that names `{url}` or `{urlBase64Url}`: how an address on **another** host is reached through the connection's host. Without it, an address on another host, or outside the connection's base path, is left as it is. |
 | `downloadUrl` | A signed address looked up in JSON, below. |
 | `hosts` | Hosts (templates like `host`) the picture's address may **redirect** to. A reader adds their origins to the page's `connect-src`; **the token is not sent there**. |
 | `extensions` | File extensions (no dot, any case) a value's path must end in to be fetched; a value of another kind is left as it is. Absent: every address is fetched. |
@@ -321,7 +325,9 @@ token and binds a `blob:` (or `data:`) address in the value's place.
 | `jsonFields` | Fields that hold a JSON list of `{ url, name, … }` (the files of a record, §3.6): each `url` is fetched like a media field's value (any file type) and replaced by a `blob:` address. |
 | `lazy` | Fields (of `fields` and `jsonFields`) fetched only when a block asks for them, near the viewport; the row carries a lazy token (`pwlazy:<n>`) in the value's place. |
 
-The token goes **only to the declared host**. A `derived` address stays under
+The token goes **only to the declared host, under its base path** (§3.1): an
+address a row stores elsewhere, on another path of the same host too, is left
+as it is, unless `via` reaches it. A `derived` address stays under
 the connection's origin and the template's fixed prefix, and a row value that
 is `.`, `..` or holds a `/` asks for nothing.
 

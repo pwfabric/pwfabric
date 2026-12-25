@@ -35,6 +35,7 @@
  * values double-quoted and escaped. Nothing here is a general HTML parser.
  */
 import { BREAKPOINTS } from '@pwfabric/core'
+import { cssBlockText, cssDeclaration, cssSelectors, cssStringText, cssTokenEnd, cssValueText } from '@pwfabric/contracts/secure-url'
 
 /** An element of a rendered frame. */
 export interface Element {
@@ -131,20 +132,23 @@ export function parseFrame(html: string): Element {
   return root
 }
 
+/** The start of the token after the one at `at`: a string, a comment or an address is one token, whatever it holds. */
+function nextToken(text: string, at: number): number {
+  const end = cssTokenEnd(text, at)
+  return end < 0 ? at + 1 : end
+}
+
 /** `display:flex;gap:16px` → its declarations, in order. */
 export function parseStyle(style: string | undefined): Map<string, string> {
   const out = new Map<string, string>()
   if (!style) return out
   let depth = 0
-  let quote = ''
   let start = 0
   const parts: string[] = []
-  for (let i = 0; i < style.length; i++) {
+  for (let i = 0, next = 0; i < style.length; i = next) {
+    next = nextToken(style, i)
     const c = style[i]
-    if (quote) {
-      if (c === quote) quote = ''
-    } else if (c === '"' || c === "'") quote = c as string
-    else if (c === '(') depth++
+    if (c === '(') depth++
     else if (c === ')') depth--
     else if (c === ';' && depth === 0) {
       parts.push(style.slice(start, i))
@@ -161,8 +165,6 @@ export function parseStyle(style: string | undefined): Map<string, string> {
   }
   return out
 }
-
-const cssString = (s: string): string => s.replace(/["\\]/g, '\\$&').replace(/\n/g, '\\a ')
 
 /** The attributes that name a node to a selector, in the order they are tried: a block's wrapper, then an id. */
 const ANCHORS = ['data-block-wrapper', 'id'] as const
@@ -185,7 +187,7 @@ function uniqueAnchors(root: Element): Set<string> {
 function anchorOf(el: Element, unique: ReadonlySet<string>): string | undefined {
   for (const attr of ANCHORS) {
     const value = el.attrs.get(attr)
-    if (value !== undefined && unique.has(`${attr}=${value}`)) return `[${attr}="${cssString(value)}"]`
+    if (value !== undefined && unique.has(`${attr}=${value}`)) return `[${attr}="${cssStringText(value)}"]`
   }
   return undefined
 }
@@ -256,6 +258,12 @@ interface LayoutRule {
   readonly decls: string
 }
 
+/** Adds `prop:value!important`, unless it could leave the rule it is written into (a value may come from the page's data). */
+function pushDecl(decls: string[], prop: string, value: string): void {
+  const decl = cssDeclaration(prop, value, '!important')
+  if (decl !== undefined) decls.push(decl)
+}
+
 /** The rules that turn the phone frame `base` into `wide`'s layout, and the blocks whose markup differs. */
 function diffFrames(base: Element, wide: Element, unique: ReadonlySet<string>): { rules: LayoutRule[]; reshaped: ReshapedBlock[] } {
   const rules: LayoutRule[] = []
@@ -265,10 +273,10 @@ function diffFrames(base: Element, wide: Element, unique: ReadonlySet<string>): 
       const sa = parseStyle(a.attrs.get('style'))
       const sb = parseStyle(b.attrs.get('style'))
       const decls: string[] = []
-      for (const [prop, value] of sb) if (sa.get(prop) !== value) decls.push(`${prop}:${value}!important`)
+      for (const [prop, value] of sb) if (sa.get(prop) !== value) pushDecl(decls, prop, value)
       // A declaration the wider layout does not make goes back to the
       // stylesheets' value.
-      for (const prop of sa.keys()) if (!sb.has(prop)) decls.push(`${prop}:revert!important`)
+      for (const prop of sa.keys()) if (!sb.has(prop)) pushDecl(decls, prop, 'revert')
       if (decls.length > 0) rules.push({ context: [], selector: selectorOf(a, unique), decls: decls.join(';') })
       // A class or data attribute is what a stylesheet chose the node's look
       // by, and CSS cannot change it.
@@ -296,25 +304,24 @@ interface CssItem {
   readonly body?: string
 }
 
-function skipString(text: string, at: number): number {
-  const quote = text[at]
-  let j = at + 1
-  while (j < text.length && text[j] !== quote) j += text[j] === '\\' ? 2 : 1
-  return j + 1
+/** `css` without its comments; one inside a string or an address is text and stays. */
+function withoutComments(css: string): string {
+  let out = ''
+  for (let i = 0, next = 0; i < css.length; i = next) {
+    next = nextToken(css, i)
+    if (!(css[i] === '/' && css[i + 1] === '*' && next > i + 1)) out += css.slice(i, next)
+  }
+  return out
 }
 
 /** The top-level items of `css` (comments dropped; strings and nested braces respected). */
 export function cssItems(css: string): CssItem[] {
   const items: CssItem[] = []
-  const text = css.replace(/\/\*[\s\S]*?\*\//g, '')
+  const text = withoutComments(css)
   let i = 0
   let start = 0
   while (i < text.length) {
     const c = text[i]
-    if (c === '"' || c === "'") {
-      i = skipString(text, i)
-      continue
-    }
     if (c === ';') {
       const prelude = text.slice(start, i).trim()
       if (prelude) items.push({ prelude })
@@ -326,20 +333,16 @@ export function cssItems(css: string): CssItem[] {
       let j = i + 1
       while (j < text.length && depth > 0) {
         const d = text[j]
-        if (d === '"' || d === "'") {
-          j = skipString(text, j)
-          continue
-        }
         if (d === '{') depth++
         else if (d === '}') depth--
-        j++
+        j = nextToken(text, j)
       }
       items.push({ prelude: text.slice(start, i).trim(), body: text.slice(i + 1, depth === 0 ? j - 1 : j) })
       i = j
       start = j
       continue
     }
-    i++
+    i = nextToken(text, i)
   }
   return items
 }
@@ -380,24 +383,13 @@ function cssRuleMap(css: string): { rules: Map<string, StyleRule>; opaque: Map<s
 /**
  * `selector` raised over the phone text's own rule: each selector of the list
  * under `#pw-root`, so it outweighs the same selector there. A selector of the
- * document itself (`:root`, `html`, `body`) stays as it is.
+ * document itself (`:root`, `html`, `body`) stays as it is. Undefined for text
+ * that could end the selector.
  */
-function underRoot(selector: string): string {
-  const parts: string[] = []
-  let depth = 0
-  let start = 0
-  for (let i = 0; i < selector.length; i++) {
-    const c = selector[i]
-    if (c === '(' || c === '[') depth++
-    else if (c === ')' || c === ']') depth--
-    else if (c === ',' && depth === 0) {
-      parts.push(selector.slice(start, i))
-      start = i + 1
-    }
-  }
-  parts.push(selector.slice(start))
-  return parts
-    .map((p) => p.trim())
+function underRoot(selector: string): string | undefined {
+  return cssSelectors(selector)
+    // Its start only: a space at the end may belong to an escape (`.a\\ `).
+    ?.map((p) => p.trimStart())
     .map((p) => (/^(:root|html|body|:host)\b/i.test(p) || p.startsWith('#pw-root') ? p : `#pw-root ${p}`))
     .join(',')
 }
@@ -407,22 +399,29 @@ function diffStyleText(phone: string, wide: string): LayoutRule[] {
   const a = cssRuleMap(phone)
   const b = cssRuleMap(wide)
   const out: LayoutRule[] = []
+  const push = (rule: StyleRule, decls: readonly string[]): void => {
+    const selector = underRoot(rule.selector)
+    if (decls.length > 0 && selector !== undefined) out.push({ context: rule.context, selector, decls: decls.join(';') })
+  }
   for (const [key, rule] of b.rules) {
     const before = a.rules.get(key)?.decls
     const decls: string[] = []
-    for (const [prop, value] of rule.decls) if (before?.get(prop) !== value) decls.push(`${prop}:${value}!important`)
-    if (decls.length > 0) out.push({ context: rule.context, selector: underRoot(rule.selector), decls: decls.join(';') })
+    for (const [prop, value] of rule.decls) if (before?.get(prop) !== value) pushDecl(decls, prop, value)
+    push(rule, decls)
   }
   for (const [key, rule] of a.rules) {
     if (rule.context.some((c) => CONDITIONAL.test(c))) continue
     const after = b.rules.get(key)?.decls
     const decls: string[] = []
-    for (const prop of rule.decls.keys()) if (!after?.has(prop)) decls.push(`${prop}:revert!important`)
-    if (decls.length > 0) out.push({ context: rule.context, selector: underRoot(rule.selector), decls: decls.join(';') })
+    for (const prop of rule.decls.keys()) if (!after?.has(prop)) pushDecl(decls, prop, 'revert')
+    push(rule, decls)
   }
   // A keyframes or font face only the wider text has: as it is written.
-  for (const [text, context] of b.opaque) if (!a.opaque.has(text)) out.push({ context, selector: '', decls: text })
-  return out
+  for (const [text, context] of b.opaque) {
+    const decls = a.opaque.has(text) ? undefined : cssBlockText(text)
+    if (decls !== undefined) out.push({ context, selector: '', decls })
+  }
+  return out.filter((rule) => rule.context.every((at) => cssValueText(at) !== undefined))
 }
 
 /** A breakpoint's rules as stylesheet text: rules that take the same declarations in the same context share one. */

@@ -1,7 +1,7 @@
 import * as React from 'react'
 import type { BlockDefinition } from '@pwfabric/core'
 import type { BlockComponent } from '../../../lib/component-types.js'
-import { safeRenderValue, PRESS_CSS } from '../../../lib/_shared-utils.js'
+import { cssId, safeRenderValue, PRESS_CSS } from '../../../lib/_shared-utils.js'
 import { useShellSelection } from '../../../lib/hooks.js'
 import { useAppMessage } from '@pwfabric/runtime'
 
@@ -361,9 +361,9 @@ export const SplitViewBlock: BlockComponent = ({ props, children, block, context
    * its first paint; `narrow` then agrees with it and drives the behaviour
    * (scrolling the detail into view, dropping an empty list).
    */
-  const sel = `[data-pw-split-root=${JSON.stringify(block.id)}]`
+  const sel = `[data-pw-split-root="${cssId(block.id)}"]`
   const stackCss =
-    `@container (max-width: ${listWidth + 279.98}px) {` +
+    `@container (max-width: ${(Number(listWidth) || 320) + 279.98}px) {` +
     `${sel}{flex-direction:column!important;height:auto!important}` +
     `${sel}>[data-pw-split-list]{flex:0 0 auto!important;width:100%!important;max-width:none!important;border-right:0!important;border-bottom:${border}!important;overflow-y:visible!important}` +
     `${sel}>[data-pw-split-list][data-pw-split-empty]{display:none!important}` +

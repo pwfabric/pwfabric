@@ -10,16 +10,35 @@ const encoder = new TextEncoder()
 /** Names Windows treats as a device, with or without an extension. */
 const WINDOWS_DEVICE = /^(?:con|prn|aux|nul|com[1-9]|lpt[1-9])(?:\..*)?$/i
 
+/** The longest pack path, in UTF-8 bytes. */
+export const MAX_PATH_BYTES = 1024
+/** The most segments (folders and the file name) of a pack path. */
+export const MAX_PATH_SEGMENTS = 64
+
+/**
+ * Why a path is too long to work with, or `null`. The collision checks look
+ * at every directory of every path, so both limits bound their work.
+ */
+export function pathTooLongReason(path: string): string | null {
+  // A UTF-16 unit is at least one byte: a very long path is refused before it is encoded.
+  if (path.length > MAX_PATH_BYTES || encoder.encode(path).length > MAX_PATH_BYTES) return `longer than ${MAX_PATH_BYTES} bytes`
+  if (path.split('/').length > MAX_PATH_SEGMENTS) return `more than ${MAX_PATH_SEGMENTS} segments`
+  return null
+}
+
 /**
  * Why a pack path is unsafe, or `null` when it is safe.
  *
  * Safe means: non-empty, relative, `/`-separated, no empty / `.` / `..`
  * segment, no backslash, no NUL, no drive letter, no colon, no segment ending in a
- * dot or a space, no Windows device name (`CON`, `NUL`, `COM1`…). Segment-based, so
+ * dot or a space, no Windows device name (`CON`, `NUL`, `COM1`…), and no more
+ * than {@link MAX_PATH_BYTES} bytes or {@link MAX_PATH_SEGMENTS} segments. Segment-based, so
  * `a/../b`, a bare `..` and `..\x` all fail alike.
  */
 export function unsafePathReason(path: string): string | null {
   if (path.length === 0) return 'empty path'
+  const tooLong = pathTooLongReason(path)
+  if (tooLong) return tooLong
   if (path.includes('\0')) return 'contains a NUL byte'
   if (path.includes('\\')) return 'contains a backslash'
   if (path.startsWith('/')) return 'absolute path'

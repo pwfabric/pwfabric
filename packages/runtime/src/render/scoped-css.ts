@@ -5,7 +5,8 @@
  * stable `data-block-id` (visibility / interaction-states / responsive-style /
  * conditional-states / group-states). They all share the SAME primitives:
  *
- *   - `cssEscapeId(id)`      — conservative attribute-value escaper for block ids.
+ *   - `cssEscapeId(id)`      — attribute-value escaper for block ids.
+ *   - `declsToCss(decls)`    — a camelCase style record → `prop:value;…`.
  *   - `camelToKebab(prop)`   — CSS camelCase property name → kebab-case.
  *   - `styleValueCss(p, v)`  — a style value as CSS text; a number is pixels.
  *   - `blockSelector(id)`    — `[data-pw-surface] [data-block-id="<escaped>"]`,
@@ -22,10 +23,11 @@
  */
 
 import type { Block } from '@pwfabric/core'
+import { cssDeclaration, cssStringText } from '@pwfabric/contracts/secure-url'
 
-/** Conservative CSS attribute-selector value escaper (block ids are slugs, but be safe). */
+/** CSS attribute-selector value escaper: no id can end the quoted string it stands in. */
 export function cssEscapeId(id: string): string {
-  return id.replace(/["\\]/g, '\\$&')
+  return cssStringText(id)
 }
 
 /** camelCase CSS property → kebab-case (e.g. `backgroundColor` → `background-color`). */
@@ -44,6 +46,31 @@ const UNITLESS =
  */
 export function styleValueCss(prop: string, value: unknown): string {
   return typeof value === 'number' && value !== 0 && !prop.startsWith('--') && !UNITLESS.test(prop) ? `${value}px` : String(value)
+}
+
+/** Says on the console what was left out of a generated stylesheet; the rest of the page is drawn. */
+export function warnUnsafeCss(what: string, text: unknown): void {
+  console.warn(`[surface] ${what} is left out of the page's stylesheet: "${String(text).slice(0, 80)}" is not CSS that stays inside its own rule`)
+}
+
+/**
+ * One declaration of a block's style, `prop` in camelCase and a number read as
+ * {@link styleValueCss} reads it; undefined (and a console word) when the name
+ * or the value could end the declaration or its rule.
+ */
+export function declToCss(blockId: string, prop: string, value: unknown, suffix = ''): string | undefined {
+  if (value === undefined || value === null) return undefined
+  const decl = cssDeclaration(camelToKebab(prop), typeof value === 'number' ? styleValueCss(prop, value) : value, suffix)
+  if (decl === undefined) warnUnsafeCss(`"${prop}" of block "${blockId}"`, value)
+  return decl
+}
+
+/** A camelCase style record as `prop:value;…`, each declaration ending in `suffix`; '' when none can be written. */
+export function declsToCss(blockId: string, decls: Readonly<Record<string, string>>, suffix = ''): string {
+  return Object.entries(decls)
+    .map(([prop, value]) => declToCss(blockId, prop, value, suffix))
+    .filter((decl) => decl !== undefined)
+    .join(';')
 }
 
 /** The bare `[data-block-id="<escaped-id>"]` attribute selector (no surface scope). */
