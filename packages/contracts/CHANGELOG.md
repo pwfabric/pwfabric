@@ -1,5 +1,9 @@
 # @pwfabric/contracts
 
+## 5.3.3
+
+No changes in this package; released with the rest of the engine.
+
 ## 5.3.2
 
 - Added to `@pwfabric/contracts/secure-url`: `cssValueText`, `cssDeclaration`, `cssSelectors`, `cssBlockText`, `cssStringText`, `isCssPropertyName` and `cssTokenEnd`, which write text into a stylesheet so that it cannot end its declaration, its rule or the `<style>` element.

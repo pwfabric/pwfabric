@@ -1,5 +1,9 @@
 # @pwfabric/cli
 
+## 5.3.3
+
+- Needs the core packages at 5.3.3 or later, so a built app carries the runner that asks past the browser's cache once when a manifest of the previous build is still there (see the runner's changelog). `@pwpack/foundation` stays 4.4.2.
+
 ## 5.3.2
 
 - Carries `@pwpack/foundation` 4.4.2.

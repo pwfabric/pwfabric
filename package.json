@@ -1,6 +1,6 @@
 {
   "name": "pwfabric",
-  "version": "5.3.2",
+  "version": "5.3.3",
   "private": true,
   "description": "PWFabric — the engine monorepo for the @pwfabric/* packages (contracts, core, runtime, runner, pack, compiler, cli; embed is a deprecated shim, authoring is frozen)",
   "type": "module",
