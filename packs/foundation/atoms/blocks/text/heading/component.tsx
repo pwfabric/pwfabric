@@ -295,7 +295,8 @@ export const HeadingBlock: BlockComponent = ({ props, block, context }) => {
     <div
       data-block-id={block.id}
       data-block-type="heading"
-      style={{ display: 'flex', alignItems: 'stretch', gap: '12px' }}
+      // In the heading's own type, so a `maxWidth` in `ch` counts its characters.
+      style={{ display: 'flex', alignItems: 'stretch', gap: '12px', fontFamily: style.fontFamily, fontSize: style.fontSize, fontWeight: style.fontWeight }}
     >
       <span
         aria-hidden="true"
@@ -309,7 +310,7 @@ export const HeadingBlock: BlockComponent = ({ props, block, context }) => {
         }}
       />
       {linkCss}
-      {React.cloneElement(headingEl, { id: undefined })}
+      {React.cloneElement(headingEl, { id: undefined, style: { ...style, fontSize: 'inherit' } })}
     </div>
   )
 }

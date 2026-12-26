@@ -519,10 +519,24 @@ describe('style order, display none and a font-relative maxWidth act on the wrap
     expect(wrapperStyle(html('xs'), 'gone')).toMatch(/display:\s*none/)
     expect(wrapperStyle(html('lg'), 'gone')).not.toMatch(/display:\s*none/)
   })
-  it('a ch max width is measured in the block font: the wrapper carries its fontSize', () => {
+  it('a ch max width is measured by the block root: the wrapper is as wide as the root (own-font-max-width.browser.test.tsx)', () => {
     const w = wrapperStyle(html('lg'), 'big')
-    expect(w).toMatch(/max-width:\s*20ch/)
-    expect(w).toMatch(/font-size:\s*48px/)
+    expect(w).toMatch(/--pw-own-measure:\s*20ch/)
+    expect(w).toMatch(/max-width:\s*max-content/)
+    expect(w).not.toMatch(/font-size/)
+    expect(html('lg')).toMatch(/<div[^>]*data-pw-own-measure=""[^>]*data-block-wrapper="big"/)
+    expect(html('xs')).toMatch(/<div[^>]*data-pw-own-measure=""[^>]*data-block-wrapper="big"/)
+  })
+  it.each([
+    ['with children', { children: [{ id: 'in', type: 'text', props: {} }] }, /max-width:\s*20ch.*font-size:\s*48px/],
+    ['of a stated width', { style: { maxWidth: '20ch', width: '300px' } }, /max-width:\s*20ch/],
+    ['in pixels', { style: { maxWidth: '640px' } }, /max-width:\s*640px/],
+    ['that also reads the space around it', { style: { maxWidth: 'min(20ch, 50%)' } }, /max-width:\s*min\(20ch, 50%\)/],
+  ])('a max width of a block %s stays the wrapper’s', (_name, more, expected) => {
+    const page = { blocks: [{ id: 'a', type: 'text', props: {}, style: { fontSize: '48px', maxWidth: '20ch' }, ...more }] }
+    const out = renderToStaticMarkup(<SurfaceRenderer surface={page as never} components={{ text: Text } as never} viewport="lg" />)
+    expect(wrapperStyle(out, 'a')).toMatch(expected)
+    expect(out).not.toContain('data-pw-own-measure=""')
   })
 })
 

@@ -62,6 +62,7 @@ Newest first.
 ### Unreleased
 
 - `card`: a click on a positioned, animated or transformed child of a card with `href` opens the card's link; the child took the click and nothing happened. A button, link, label, player, frame, open menu or dialog inside the card keeps its own click. Text in such a child can no longer be selected by dragging over it, as was already so for the rest of a linked card.
+- `heading` with `accentBar`: a `maxWidth` in `ch` counts the heading's characters, as without the bar.
 
 ### 4.4.2
 

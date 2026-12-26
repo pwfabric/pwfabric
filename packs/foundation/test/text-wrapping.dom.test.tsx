@@ -98,6 +98,14 @@ describe('-4 — a long single word breaks instead of overflowing', () => {
     // a word of 8+ letters also caps the size so it fits a phone
     expect(out).toContain('max(18px, calc((100vw - 2rem) / 8.68))')
   })
+  it('the accent-bar box is in the heading’s type, so a maxWidth in ch counts its characters', () => {
+    const out = renderToString(el(HeadingBlock, 'h', 'heading', { text: 'Neighbourhoods', level: 1, accentBar: true }))
+    const box = /<div[^>]*data-block-type="heading"[^>]*style="([^"]*)"/.exec(out)?.[1]
+    expect(box).toMatch(/font-family: ?var\(--pw-font-family-heading\)/)
+    expect(box).toContain('min(min(var(--pw-font-size-h1')
+    expect(box).toMatch(/font-weight: ?var\(--pw-font-weight-h1/)
+    expect(/<h1[^>]*style="([^"]*)"/.exec(out)?.[1]).toMatch(/font-size: ?inherit/)
+  })
   it('the accent-bar heading (a flex child) carries the same rule', () => {
     const root = mount(el(HeadingBlock, 'h', 'heading', { text: 'Neighbourhoods', level: 1, accentBar: true }))
     const h1 = root.querySelector('h1') as HTMLElement

@@ -106,9 +106,11 @@ function view(k: Kit, p: Props, ctx: BlockMountContext, st: State): unknown {
   const fitWord = longest >= 8 && (level === 'h1' || level === 'h2' || level === 'h3') ? `max(18px, calc((100vw - 2rem) / ${(longest * 0.62).toFixed(2)}))` : null
   const gradientStyle = gradientCSS(p['gradient'] as GradientConfig | undefined)
   const srOnly = p['srOnly'] === true
+  const accent = p['accentBar'] === true && !srOnly
   // Engine gap: no `block.style` in a mount block's ctx, so the word fit
   // wraps the level's own size.
-  const style = css(sized, base, gradientStyle, fitWord ? { fontSize: `min(${String(sized['fontSize'] ?? '1em')}, ${fitWord})` } : undefined, srOnly ? SR_ONLY : undefined)
+  const fontSize = fitWord ? `min(${String(sized['fontSize'] ?? '1em')}, ${fitWord})` : sized['fontSize']
+  const style = css(sized, base, gradientStyle, { fontSize: accent ? 'inherit' : fontSize }, srOnly ? SR_ONLY : undefined)
 
   const text = safeRenderValue(p['text'])
   const content = rich ? richText(k, text) : text
@@ -130,14 +132,15 @@ function view(k: Kit, p: Props, ctx: BlockMountContext, st: State): unknown {
     : k.nothing
   const lang = langOf(p['lang']) ?? k.nothing
   const tabindex = focusable ? '-1' : k.nothing
-  const accent = p['accentBar'] === true && !srOnly
   const linkCss = href ? k.style(HEADING_LINK_CSS) : k.nothing
 
   if (!accent) {
     return k.html`${linkCss}${headingEl(k, level, { id, blockId: id, style, lang, tabindex, ref, content: inner })}`
   }
   // The accent bar: the outer box carries the block id, the heading inside does not carry the anchor id.
-  return k.html`<div data-pwl="" data-block-id=${id} data-block-type="heading" style="display: flex; align-items: stretch; gap: 12px"><span aria-hidden="true" style="width: 3px; min-height: 1em; align-self: stretch; border-radius: var(--pw-border-radius-full, 9999px); background-color: var(--pw-color-secondary, #f4f4f5); flex-shrink: 0"></span>${linkCss}${headingEl(k, level, { id: k.nothing, blockId: id, style, lang, tabindex, ref, content: inner })}</div>`
+  // The box is in the heading's own type, so a `maxWidth` in `ch` counts its characters.
+  const box = css({ display: 'flex', alignItems: 'stretch', gap: '12px', fontFamily: base['fontFamily'], fontSize, fontWeight: sized['fontWeight'] })
+  return k.html`<div data-pwl="" data-block-id=${id} data-block-type="heading" style=${box}><span aria-hidden="true" style="width: 3px; min-height: 1em; align-self: stretch; border-radius: var(--pw-border-radius-full, 9999px); background-color: var(--pw-color-secondary, #f4f4f5); flex-shrink: 0"></span>${linkCss}${headingEl(k, level, { id: k.nothing, blockId: id, style, lang, tabindex, ref, content: inner })}</div>`
 }
 
 export function html(props: Props, ctx: BlockMountContext): string {
