@@ -125,6 +125,15 @@
         "additionalProperties": false
       }
     },
+    "frameAncestors": {
+      "description": "The sites that may show the app in a frame, each an exact https origin: a lower-case host or bracketed IPv6 address and an optional port; no path, no wildcard, no keyword. Written into frame-ancestors of the Content Security Policy (pwapp-format.md §2.1). Absent or empty: no site may.",
+      "type": "array",
+      "items": {
+        "type": "string",
+        "pattern": "^https://(?:[a-z0-9-]+(?:\\.[a-z0-9-]+)*|\\[[0-9a-f:.]+\\])(?::[0-9]{1,5})?$"
+      },
+      "uniqueItems": true
+    },
     "scripts": {
       "description": "Third-party scripts the app loads once the visitor consents to their category. Carried into project.json scripts (envelope.md §2.2).",
       "type": "array",

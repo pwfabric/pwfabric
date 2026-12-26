@@ -1,5 +1,9 @@
 # @pwfabric/cli
 
+## Unreleased
+
+- Added: **`frameAncestors` in `app/plan.json`, the sites that may show the app in a frame** (`["https://hub.example.com"]`). Every built app says `frame-ancestors 'none'`, so an app meant for an intranet page needed its `_headers` edited after each build. Each entry is an exact `https` origin: a wildcard, a keyword, `http`, a path or a repeated entry is an error of `pwf validate` and `pwf build` (`PLAN_FRAME_ANCESTORS_INVALID`), and the app then opens to no site. Without the list nothing changes: no site may frame the app. The app's own media can be framed by the listed sites too, so a PDF the app shows in place still opens while the app itself is in a frame.
+
 ## 5.3.3
 
 - Needs the core packages at 5.3.3 or later, so a built app carries the runner that asks past the browser's cache once when a manifest of the previous build is still there (see the runner's changelog). `@pwpack/foundation` stays 4.4.2.

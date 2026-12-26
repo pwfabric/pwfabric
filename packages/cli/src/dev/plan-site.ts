@@ -1,14 +1,15 @@
 /**
  * What `app/plan.json` asks of the served site beyond its pages: the
  * third-party scripts it loads once the visitor consents (`scripts`), the
- * response headers it adds (`headers`) and the addresses it sends elsewhere
- * (`redirects`).
+ * response headers it adds (`headers`), the addresses it sends elsewhere
+ * (`redirects`) and the sites that may show it in a frame (`frameAncestors`).
  *
  *   "scripts":   [{ "key": "visits", "src": "https://cdn.example.com/tag.js",
  *                   "origins": { "connect": ["https://collect.example.com"] },
  *                   "consent": "analytics" }]
  *   "headers":   [{ "path": "/*", "headers": { "Permissions-Policy": "camera=()" } }]
  *   "redirects": [{ "from": "/old", "to": "/new/", "status": 301 }]
+ *   "frameAncestors": ["https://hub.example.com"]
  *
  * Each is checked here, whatever wrote the plan, and refused with an error
  * naming the field: a script's origins go into the app's Content Security
@@ -186,7 +187,7 @@ export function planHeadersOf(
     for (const [name, value] of Object.entries(entry['headers'])) {
       if (!HEADER_NAME.test(name)) return fail(`${at}: "${name}" is not a header name (an HTTP token, not starting with !)`)
       if (name.toLowerCase() === 'content-security-policy') {
-        return fail(`${at}: Content-Security-Policy is the build's own, derived from what the app declares; the plan cannot set it`)
+        return fail(`${at}: Content-Security-Policy is the build's own, derived from what the app declares; the plan cannot set it (the sites that may frame the app go in frameAncestors)`)
       }
       if (typeof value !== 'string' || value.trim() === '' || !HEADER_VALUE.test(value)) {
         return fail(`${at}: ${name} must be a non-empty string of visible ASCII, spaces and tabs (no line break or control character)`)
@@ -200,6 +201,47 @@ export function planHeadersOf(
     if (headers.length > 0) out.push({ path, headers })
   })
   return out
+}
+
+/** An exact https origin: a lower-case host or a bracketed IPv6 address and an optional port, nothing after it. */
+const HTTPS_ORIGIN = /^https:\/\/(?:[a-z0-9-]+(?:\.[a-z0-9-]+)*|\[[0-9a-f:.]+\])(?::[0-9]{1,5})?$/
+
+/**
+ * `plan.json` `frameAncestors`, checked: the sites that may show the app in a
+ * frame, each an exact https origin. Whoever frames an app can lay its own
+ * page over it and have the visitor click what they do not see, so the list
+ * is spelled out: no wildcard, no keyword, no path. One entry that is not
+ * such an origin is an error (PLAN_FRAME_ANCESTORS_INVALID) and opens the app
+ * to nobody, the other entries included. No list, or an empty one: nobody.
+ */
+export function planFrameAncestorsOf(plan: unknown, diagnostics: AssembleDiagnostic[]): string[] {
+  const raw = memberOf(plan, 'frameAncestors')
+  if (raw === undefined) return []
+  const before = diagnostics.length
+  const fail = (message: string): void => {
+    diagnostics.push({ severity: 'error', code: 'PLAN_FRAME_ANCESTORS_INVALID', message, path: PLAN })
+  }
+  if (!Array.isArray(raw)) {
+    fail('frameAncestors must be an array of https origins (["https://hub.example.com"])')
+    return []
+  }
+  const out: string[] = []
+  raw.forEach((entry: unknown, i: number) => {
+    const at = `frameAncestors[${i}]`
+    const form = 'an exact https origin: a lower-case host and an optional port (https://hub.example.com); no path, no slash at the end, no wildcard'
+    if (typeof entry !== 'string' || !HTTPS_ORIGIN.test(entry)) return fail(`${at} must be ${form}`)
+    // What the URL parser makes of it is what a browser compares (an explicit :443, `https://1`).
+    let origin: string | undefined
+    try {
+      origin = new URL(entry).origin
+    } catch {
+      origin = undefined
+    }
+    if (origin !== entry) return fail(origin === undefined ? `${at} must be ${form}` : `${at} "${entry}": its origin is ${origin}; write it so`)
+    if (out.includes(entry)) return fail(`${at} "${entry}" is listed twice`)
+    out.push(entry)
+  })
+  return diagnostics.length > before ? [] : out
 }
 
 /** Whether two `_headers` patterns (`*` matching any run of characters) can match one path. */

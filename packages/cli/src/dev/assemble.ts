@@ -63,7 +63,7 @@ import { authDeclarationOf, entityDeclarationsOf, externalAuthEnvelope } from '.
 import { deriveCsp, engineCachePaths, headersFile } from './csp.js'
 import { documentHead, isRecordPage, localeDocuments, localeHref, orderedLocales, pageDocuments, servesAddress, wordedText, robotsTxt, SERVED_FOLDERS, sitemapXml, sitemapXmlLocales, type PageDocument } from './documents.js'
 import { CHROME_TRAIT, chromeOf, llmsFullTxt, llmsFullTxtLocales, llmsTxt, llmsTxtLocales, type LlmsPage } from './llms.js'
-import { planHeadersOf, planRedirectsOf, planScriptOrigins, planScriptsOf, redirectsFile, titleTemplateOf } from './plan-site.js'
+import { planFrameAncestorsOf, planHeadersOf, planRedirectsOf, planScriptOrigins, planScriptsOf, redirectsFile, titleTemplateOf } from './plan-site.js'
 import { PaintSession, firstPaintData, framePreloadsAgainstBase, onPageFragmentLinks, paintPages, shareFrameStyles, staticPageFile, staticPageFragment, staticRootHtml, type PaintedPage } from './static-paint.js'
 import { assemblePage, RENDERER_MESSAGE_IDS, RUNNER_MESSAGE_IDS, canonicalOf, colorSchemeScript, hashHref, pathHref, withFileLinks } from '@pwfabric/runner'
 import {
@@ -1495,6 +1495,7 @@ export async function assemblePwapp(root: string, options: AssembleOptions = {})
     media: media.records,
     blocks: placedBlocks,
     scripts: planScriptOrigins(planScripts),
+    frameAncestors: planFrameAncestorsOf(plan, diagnostics),
     ...(favicon !== undefined ? { favicon } : {}),
   })
   // Written last: the shell preloads only boot files the folder has.
