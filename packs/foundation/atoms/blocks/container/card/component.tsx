@@ -9,10 +9,19 @@ import { useSurfaceEvents, useSurfaceId } from '../../../lib/hooks.js'
  * A linked card is one link (the stretched-link pattern): a cover anchor fills
  * the card, so a click anywhere opens it and the keyboard stops on it once.
  * A control placed inside the card (a button, its own link) is lifted above
- * the cover and still works on its own.
+ * the cover and still works on its own; everything else in the card lets the
+ * pointer through to the cover.
  */
 const CARD_LINK_CSS =
   '[data-pw-card-link] :is(a, button, input, select, textarea, summary, [tabindex]):not([data-pw-card-cover]) { position: relative; z-index: 1; }' +
+  // A child that is positioned, animated or transformed is painted over the
+  // cover, so it lets the pointer through to it. What has a use of its own
+  // keeps the pointer: a control, a player, a frame, an open menu or dialog and
+  // the backdrop behind it. (Raising the cover instead would bury a control
+  // inside an animated child.) No specificity: a block's own value wins.
+  ':where([data-pw-card-link]) > :where(:not([data-pw-card-cover])) { pointer-events: none; }' +
+  ':where([data-pw-card-link]) :where(a, button, input, select, textarea, summary, label, [tabindex], [contenteditable], audio[controls], video[controls], iframe, embed, object,' +
+  ' dialog, [popover], [role=dialog], [role=alertdialog], [role=menu], [role=listbox], [style*=position\\:fixed], [style*=position\\:\\ fixed]) { pointer-events: auto; }' +
   '[data-pw-card-cover]:focus-visible { outline: 2px solid var(--pw-color-focus, var(--pw-color-primary)); outline-offset: 2px; }' +
   // A pointer over a linked card is seen to land: a faint wash of the card's
   // ink and a ring in the brand inside its edge (a shape, not only a colour).
