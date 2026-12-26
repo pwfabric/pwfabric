@@ -245,6 +245,55 @@ describe('applyScroll — hash mode', () => {
   })
 })
 
+describe('a reader who scrolled before the runner started (data-pw-scrolled, the first-paint script)', () => {
+  const html = document.documentElement
+  const scrolledAt = (at: string): void => html.setAttribute('data-pw-scrolled', at)
+  afterEach(() => html.removeAttribute('data-pw-scrolled'))
+
+  it.each([
+    ['hash', '/index.html#/people#team'],
+    ['path', '/people/#team'],
+  ] as const)('%s mode: is left where they are, also as the page fills in', async (mode, address) => {
+    section('team')
+    goTo(address)
+    scrolledAt(location.href)
+    createRouter(mode, PAGES, 'home', { basePath: '/' }).applyScroll()
+    document.body.prepend(document.createElement('div'))
+    await flush()
+    expect(scrolledInto).toHaveLength(0)
+    expect(scrollTo).not.toHaveBeenCalled()
+  })
+
+  it('is not taken to the top of a page without an anchor either', () => {
+    goTo('/people/')
+    scrolledAt(location.href)
+    createRouter('path', PAGES, 'home', { basePath: '/' }).applyScroll()
+    expect(scrollTo).not.toHaveBeenCalled()
+  })
+
+  it('counts once: the next page starts where its address says', () => {
+    const target = section('team')
+    goTo('/people/#team')
+    scrolledAt(location.href)
+    const router = createRouter('path', PAGES, 'home', { basePath: '/' })
+    router.applyScroll()
+    expect(html.hasAttribute('data-pw-scrolled')).toBe(false)
+    router.applyScroll()
+    expect(scrolledInto).toEqual([target])
+  })
+
+  it('does not count for another address, nor while nobody has scrolled', () => {
+    const target = section('team')
+    goTo('/people/#team')
+    for (const at of ['', 'http://localhost/product/']) {
+      scrolledAt(at)
+      createRouter('path', PAGES, 'home', { basePath: '/' }).applyScroll()
+      expect(html.hasAttribute('data-pw-scrolled')).toBe(false)
+    }
+    expect(scrolledInto).toEqual([target, target])
+  })
+})
+
 describe('anchored', () => {
   it('is the element the address anchors, in either mode, and null without an anchor', () => {
     const target = section('team')

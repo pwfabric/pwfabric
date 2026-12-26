@@ -117,6 +117,49 @@ describe('the first-paint script', () => {
   })
 })
 
+describe('a visitor who scrolls before the runner has started', () => {
+  const mark = (): string | null => document.documentElement.getAttribute('data-pw-scrolled')
+  const send = (type: string, from: EventTarget = window): boolean => from.dispatchEvent(new Event(type, { bubbles: true }))
+  afterEach(() => {
+    // What the runner does at its first draw; the next scroll ends the watch.
+    document.documentElement.removeAttribute('data-pw-scrolled')
+    send('scroll')
+  })
+
+  it.each(['wheel', 'touchmove', 'keydown'])('%s, then a scroll: the address is noted', async (type) => {
+    await open('/#/menu#lunch')
+    expect(mark()).toBe('')
+    send(type)
+    expect(mark()).toBe('')
+    send('scroll')
+    expect(mark()).toBe(location.href)
+  })
+
+  it('the scrollbar counts (pressed on the root element), a press on the page does not', async () => {
+    await open('/#/menu')
+    send('mousedown', document.body)
+    send('scroll')
+    expect(mark()).toBe('')
+    send('mousedown', document.documentElement)
+    send('scroll')
+    expect(mark()).toBe(location.href)
+  })
+
+  it('the browser’s own jump to an anchor is not the visitor’s', async () => {
+    await open('/#/menu#lunch')
+    send('scroll')
+    expect(mark()).toBe('')
+  })
+
+  it('nothing is noted once the runner has taken the mark', async () => {
+    await open('/#/menu')
+    document.documentElement.removeAttribute('data-pw-scrolled')
+    send('wheel')
+    send('scroll')
+    expect(mark()).toBeNull()
+  })
+})
+
 describe('the first-paint script under path routing (pwf build --router path|auto)', () => {
   const visit = {
     './pwpack/surfaces/visit.html': fragment('visit', 'visit'),

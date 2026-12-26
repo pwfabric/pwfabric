@@ -96,6 +96,9 @@ export interface RouterHandle {
    * top of the page. And because the surface paints before its data fills in,
    * the element may not exist on the frame the route resolves; this looks
    * again for a few frames before giving up.
+   *
+   * Leaves a reader who scrolled the first frame before the runner started
+   * where they are.
    */
   applyScroll(): void
   /**
@@ -280,6 +283,27 @@ function scrollToAnchor(anchor: string | null, behavior: ScrollBehavior = 'auto'
   // someone who is already scrolling away would fight them for three seconds.
   for (const ev of USER_SCROLL_EVENTS) window.addEventListener(ev, stop, { once: true, passive: true })
   window.setTimeout(stop, ANCHOR_WATCH_MS)
+}
+
+/**
+ * Puts a page just drawn where its address says: a kept position, the anchor, else the top.
+ *
+ * THE READER SCROLLED BEFORE THIS CODE WAS HERE. The build's first frame can be
+ * read, and scrolled, while the runner is still on its way; the first draw then
+ * took the reader back to the anchor (or the top). `window.scrollY` cannot tell:
+ * the browser goes to an anchor by itself. The shell's first-paint script can,
+ * as it runs before the first paint: it leaves `data-pw-scrolled` on `<html>`,
+ * empty while it watches and the page's address once the reader has scrolled.
+ * Taken once, which also ends the script's watch; an address that has changed
+ * since is another place, and is honoured. Without the script (a host's own
+ * shell) nothing is known, and the address is honoured.
+ */
+function arriveAt(anchor: string | null): void {
+  const html = document.documentElement
+  const scrolledAt = html.getAttribute('data-pw-scrolled')
+  html.removeAttribute('data-pw-scrolled')
+  if (scrolledAt === location.href) restoreY = null
+  else if (anchor || !restoreScroll()) scrollToAnchor(anchor)
 }
 
 /**
@@ -515,9 +539,7 @@ function createHashRouter(pages: readonly string[], entry: string, locales?: Rou
     },
     toHref: locales ? (key) => hrefIn(shownLocale, key) : hashHref,
     applyScroll() {
-      const anchor = hashAnchorOf(location.hash)
-      if ((anchor === null || anchor === '') && restoreScroll()) return
-      scrollToAnchor(anchor)
+      arriveAt(hashAnchorOf(location.hash))
     },
     anchored: () => anchoredBy(hashAnchorOf(location.hash)),
     follow: followAsLink,
@@ -693,11 +715,9 @@ function createPathRouter(
     },
     toHref: locales ? (key) => hrefIn(shownLocale, key) : pathHref(base, entry),
     applyScroll() {
-      const anchor = location.hash.startsWith('#') ? location.hash.slice(1) : null
-      if ((anchor === null || anchor === '') && restoreScroll()) return
-      scrollToAnchor(anchor)
+      arriveAt(location.hash.slice(1))
     },
-    anchored: () => anchoredBy(location.hash.startsWith('#') ? location.hash.slice(1) : null),
+    anchored: () => anchoredBy(location.hash.slice(1)),
     follow: followAsLink,
     stop() { detach?.(); detach = undefined },
     start(onChange) {

@@ -730,6 +730,15 @@ frame is right at every width.
     arrives, unless the runner has drawn into the root by then;
   - otherwise nothing; the runner draws the page as without a static paint.
 
+  The script also notes a visitor who scrolls the frame before the runner has
+  started: it sets `data-pw-scrolled` on `<html>`, empty, and writes the
+  page's address (`location.href`) into it once the visitor's own act (a
+  wheel, a touch, a key, the scrollbar) has scrolled the page. A runner
+  removes the attribute when it first puts a page where its address says; when
+  the attribute holds the address shown, it leaves the visitor where they are
+  instead of going to the anchor or the top. Where the browser itself goes to
+  the anchor after such a scroll, the script takes the visitor back.
+
 **Style text pages share.** The renderer's base and dark rules and a
 block's own `<style>` text are often the same on every page. A `<style>`
 text, as written, that appears in the first frames of two or more painted

@@ -1,5 +1,9 @@
 # @pwfabric/runner
 
+## Unreleased
+
+- **A visitor who scrolls before the app has started stays where they are.** On a slow connection the first frame can be read while the runner is still loading; when it started, a page opened at `#section` went back to the section, and any other page to its top. The page's first-paint script now notes the visitor's own scroll and the runner respects it. A visitor who has not scrolled lands on the section as before. Needs an app built with this version's `pwf`; an app mounted into a host's page (`mountApp`) is as before.
+
 ## 5.3.3
 
 - **A manifest left in the browser's cache by the previous build no longer stops the app.** `blocks/manifest.json`, `engines/manifest.json` and `capabilities/manifest.json` keep their names across builds, so after a publish a browser could answer with the old one: it did not match `manifestLocks`, and the page stayed as its first frame with `[pwapp] unapproved blocks manifest` in the console. The runner now asks for it once more past the HTTP cache and verifies that answer. One that still does not match stops the app with the same error.
