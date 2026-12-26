@@ -1,6 +1,6 @@
 # @pwfabric/contracts
 
-## Unreleased
+## 5.4.0
 
 - Added the finding `PLAN_FRAME_ANCESTORS_INVALID` (PWF1307).
 

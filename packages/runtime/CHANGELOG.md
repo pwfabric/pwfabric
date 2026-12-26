@@ -1,6 +1,6 @@
 # @pwfabric/runtime
 
-## Unreleased
+## 5.4.0
 
 - **A `maxWidth` in `ch` or `em` counts the block's own characters.** It was measured in the font around the block unless the block's `style` set a `fontSize`, so a heading in the theme's size got a third of the width asked for. The block's root now measures it, in the font it is drawn in, per breakpoint too; the wrapper is as wide as the root and stands in its parent as before. A heading narrowed with a corrected number (`60ch` for 20 characters) is now as wide as it says. A block with children, an intrinsic one or one with a `width` is as before.
 
