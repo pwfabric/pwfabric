@@ -76,6 +76,10 @@ equivalent yet, so the Lit blocks do the closest honest thing:
 
 Newest first.
 
+### Unreleased
+
+- `card`: a click on a positioned, animated or transformed child of a card with `href` opens the card's link, as foundation's `card`.
+
 ### 0.1.4
 
 - A long label in the bottom bar stays on one line in Georgia bold too, as foundation's 4.4.1.

@@ -10,6 +10,9 @@ import { childSlot, css, firstFrame, flagOf, frameState, mountView, STR, type Ki
 
 const CARD_LINK_CSS =
   '[data-pw-card-link] :is(a, button, input, select, textarea, summary, [tabindex]):not([data-pw-card-cover]) { position: relative; z-index: 1; }' +
+  ':where([data-pw-card-link]) > :where(:not([data-pw-card-cover])) { pointer-events: none; }' +
+  ':where([data-pw-card-link]) :where(a, button, input, select, textarea, summary, label, [tabindex], [contenteditable], audio[controls], video[controls], iframe, embed, object,' +
+  ' dialog, [popover], [role=dialog], [role=alertdialog], [role=menu], [role=listbox], [style*=position\\:fixed], [style*=position\\:\\ fixed]) { pointer-events: auto; }' +
   '[data-pw-card-cover]:focus-visible { outline: 2px solid var(--pw-color-focus, var(--pw-color-primary)); outline-offset: 2px; }' +
   ' @media (hover: hover) { [data-pw-card-cover]:hover { background-color: color-mix(in srgb, currentColor 5%, transparent);' +
   ' box-shadow: inset 0 0 0 2px color-mix(in srgb, var(--pw-color-primary) 50%, transparent); } }'
