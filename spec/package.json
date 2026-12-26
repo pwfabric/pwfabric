@@ -14,7 +14,7 @@
     "@pwfabric/contracts": "workspace:*",
     "ajv": "^8.17.1",
     "ajv-formats": "^3.0.1",
-    "vite": "^8.4.4",
+    "vite": "^8.4.5",
     "vitest": "^5.1.2",
     "zod": "^4.6.7"
   },
