@@ -18,6 +18,10 @@ updates:
       # Remove this when they stop. Security updates are not affected.
       - dependency-name: isolated-vm
         update-types: ['version-update:semver-major']
+      # The types follow the oldest Node the packages support (22): newer ones
+      # accept APIs that Node 22 does not have. Raise them together with engines.
+      - dependency-name: "@types/node"
+        update-types: ['version-update:semver-major']
   - package-ecosystem: github-actions
     directory: /
     schedule:
