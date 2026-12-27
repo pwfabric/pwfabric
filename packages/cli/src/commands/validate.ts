@@ -113,7 +113,8 @@ not in app.surfaceOrder), RECEIPT_INVALID (a page is not an object with
 "blocks"), MESSAGES_INVALID (a message that is not a string, or a plural the
 runner cannot pick), ORIGIN_INVALID and IMAGE_INVALID (app/plan.json "origin" is
 more than scheme and host; "image" names no file of the app),
-PLAN_HEADER_INVALID, PLAN_REDIRECT_INVALID, EDIT_POLICY_INVALID, and
+PLAN_HEADER_INVALID, PLAN_REDIRECT_INVALID, PLAN_FRAME_ANCESTORS_INVALID,
+EDIT_POLICY_INVALID, and
 EXECUTION_BLOCKED (the app's id or version, a pack's, or a block's own folder
 name is not of the form a block can run under; the message names which).
 

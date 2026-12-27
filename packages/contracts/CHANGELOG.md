@@ -1,5 +1,9 @@
 # @pwfabric/contracts
 
+## 5.4.0
+
+- Added the finding `PLAN_FRAME_ANCESTORS_INVALID` (PWF1307).
+
 ## 5.3.3
 
 No changes in this package; released with the rest of the engine.

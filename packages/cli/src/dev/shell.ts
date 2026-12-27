@@ -448,6 +448,18 @@ function pageHintsScript(addressKey: string): string {
  * that page's frame (`pwpack/surfaces/<key>.html`: its stylesheet and its
  * `#pw-root`) and puts it in place when it arrives — unless the runner has
  * drawn into the root by then.
+ *
+ * It also notes a visitor who scrolls before the runner has started, which the
+ * runner cannot see: `data-pw-scrolled` on `<html>` is empty while it watches
+ * and the page's address once a wheel, a finger, a key or the scrollbar has
+ * moved the page (the browser's own jump to an anchor is none of these). The
+ * runner takes the attribute away at its first draw and leaves such a visitor
+ * where they are (router.ts); the listeners end with it.
+ *
+ * With the anchor in the address itself (path routing) the browser goes there
+ * only once the deferred scripts have run, also when the visitor has scrolled
+ * by then (Chromium): the first scrolls after that are looked at, and one that
+ * lands exactly on the anchor is taken back.
  * Constant text, so the Content Security Policy allows it by one hash.
  */
 export const FIRST_PAINT_SCRIPT = firstPaintScript(ADDRESS_KEY)
@@ -460,6 +472,34 @@ function firstPaintScript(addressKey: string): string {
   var root = document.getElementById('root')
   var data = document.getElementById('pw-first-paint')
   if (!root || !data) return
+  var html = document.documentElement
+  var acts = ['wheel', 'touchmove', 'keydown', 'mousedown']
+  var acted = false
+  var act = function (e) { if (e.type !== 'mousedown' || e.target === html) acted = true }
+  var moved = function () {
+    if (!html.hasAttribute('data-pw-scrolled')) {
+      window.removeEventListener('scroll', moved)
+      for (var n = 0; n < acts.length; n++) window.removeEventListener(acts[n], act)
+    } else if (acted) html.setAttribute('data-pw-scrolled', location.href)
+  }
+  html.setAttribute('data-pw-scrolled', '')
+  window.addEventListener('scroll', moved, { passive: true })
+  for (var a = 0; a < acts.length; a++) window.addEventListener(acts[a], act, { passive: true })
+  document.addEventListener('DOMContentLoaded', function () {
+    if (!html.getAttribute('data-pw-scrolled')) return
+    var y = window.scrollY
+    var left = 3
+    var jumped = function () {
+      var to = null
+      try { to = document.getElementById(decodeURIComponent(location.hash.slice(1))) } catch (e) {}
+      var gap = to && to.getBoundingClientRect().top - (parseFloat(getComputedStyle(to).scrollMarginTop) || 0) - (parseFloat(getComputedStyle(html).scrollPaddingTop) || 0)
+      var landed = to && (Math.abs(gap) < 2 || (gap > 0 && window.scrollY + window.innerHeight > html.scrollHeight - 2))
+      if (landed || --left === 0) window.removeEventListener('scroll', jumped)
+      if (landed) window.scrollTo({ top: y, behavior: 'instant' })
+      else y = window.scrollY
+    }
+    window.addEventListener('scroll', jumped, { passive: true })
+  })
   try {
     var d = JSON.parse(data.textContent || '{}')
     ${addressKey}

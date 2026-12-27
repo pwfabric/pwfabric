@@ -16,7 +16,7 @@ import { claimNamespaces, usesCapability } from './capabilities.js'
 import type { AssembleDiagnostic } from './diagnostics.js'
 import { localeDocuments, orderedLocales, pageDocuments, publicOriginOf, servesAddress } from './documents.js'
 import { servedPageKeys } from './envelope.js'
-import { planHeadersOf, planRedirectsOf } from './plan-site.js'
+import { planFrameAncestorsOf, planHeadersOf, planRedirectsOf } from './plan-site.js'
 import { isRecord, jsonOf, type LoadedSources, type SourcePack } from './sources.js'
 
 const PLAN = 'app/plan.json'
@@ -272,6 +272,7 @@ export function checkApp(loaded: LoadedSources): { readonly diagnostics: readonl
   planOriginOf(plan, out)
   planImageOf(plan, app.folder.files, out)
   planHeadersOf(plan, out)
+  planFrameAncestorsOf(plan, out)
   checkRedirects(app.folder, identity.app, plan, out)
   const policy = jsonOf(app.folder, EDIT_POLICY)
   if (!(policy instanceof Error)) out.push(...checkEditPolicy(policy))

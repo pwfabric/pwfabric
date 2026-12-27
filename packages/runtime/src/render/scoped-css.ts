@@ -202,5 +202,15 @@ export const LAYOUT_HOIST_KEYS = [
   ...POSITION_HOIST_KEYS,
 ] as const
 
+/**
+ * Whether a max width (`20ch`, `30em`) is read against a font. Its wrapper
+ * stands in the font around the block, so the renderer lets the block's own
+ * root measure it (`data-pw-own-measure`). Not a value that also reads the space
+ * around the block (`%`) or one it cannot see into (`var()`): the wrapper's.
+ */
+export function isFontRelative(value: unknown): value is string {
+  return typeof value === 'string' && /\d(?:ch|em|ex|lh|cap|ic)\b/.test(value) && !/%|var\(/.test(value)
+}
+
 /** The attribute that tells the wrapper from the component root (the same marker states-css uses). */
 export const WRAPPER_ATTR = '[data-block-wrapper]'

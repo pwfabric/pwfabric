@@ -37,6 +37,14 @@ describe('a long single word breaks instead of overflowing', () => {
     expect(out).toContain('min(var(--pw-font-size-h1, var(--pw-font-size-4xl, 36px)), ')
     expect(out).toContain('max(18px, calc((100vw - 2rem) / 8.68))')
   })
+  it('the accent-bar box is in the heading’s type, so a maxWidth in ch counts its characters', () => {
+    const out = firstFrameHtml([{ id: 'h', type: 'heading', props: { text: 'Neighbourhoods', level: 1, accentBar: true } }])
+    const box = /<div[^>]*data-block-type="heading"[^>]*style="([^"]*)"/.exec(out)?.[1]
+    expect(box).toMatch(/font-family: ?var\(--pw-font-family-heading\)/)
+    expect(box).toContain('min(min(var(--pw-font-size-h1')
+    expect(box).toMatch(/font-weight: ?var\(--pw-font-weight-h1/)
+    expect(/<h1[^>]*style="([^"]*)"/.exec(out)?.[1]).toMatch(/font-size: ?inherit/)
+  })
   it('the accent-bar heading (a flex child) carries the same rule', () => {
     const h1 = heading({ text: 'Neighbourhoods', level: 1, accentBar: true }).container.querySelector('h1') as HTMLElement
     expect(h1.style.overflowWrap).toBe('anywhere')

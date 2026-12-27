@@ -76,9 +76,11 @@ equivalent yet, so the Lit blocks do the closest honest thing:
 
 Newest first.
 
-### Unreleased
+### 0.1.5
 
 - `card`: a click on a positioned, animated or transformed child of a card with `href` opens the card's link, as foundation's `card`.
+- `card`: a card with `href` shows its children in the page's first frame. It was drawn empty until the block had loaded.
+- `heading` with `accentBar`: a `maxWidth` in `ch` counts the heading's characters, as without the bar.
 
 ### 0.1.4
 

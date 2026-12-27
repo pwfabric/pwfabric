@@ -81,6 +81,7 @@ export const FINDING_LIST: Readonly<Record<FindingRange, readonly FindingEntry[]
     [1304, 'PLAN_SCRIPT_INVALID'],
     [1305, 'PLAN_HEADER_INVALID'],
     [1306, 'PLAN_REDIRECT_INVALID'],
+    [1307, 'PLAN_FRAME_ANCESTORS_INVALID'],
     // Media
     [1401, 'MEDIA_DECLARATION_INVALID'],
     [1402, 'MEDIA_FILE_MISSING'],

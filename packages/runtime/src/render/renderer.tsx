@@ -8,7 +8,7 @@
 
 import * as React from 'react'
 import type { Block } from '@pwfabric/core'
-import { FLEX_HOIST_KEYS, LAYOUT_HOIST_KEYS } from './scoped-css.js'
+import { FLEX_HOIST_KEYS, isFontRelative, LAYOUT_HOIST_KEYS } from './scoped-css.js'
 import { useFocusKeeper } from './focus-keeper.js'
 import type {
   SurfaceRendererProps,
@@ -242,6 +242,22 @@ export function pinnedAttr(style: React.CSSProperties | undefined): { 'data-pw-p
 function reactKeyOf(block: Block): string {
   const page = (block as { pageOf?: unknown }).pageOf
   return typeof page === 'string' ? `${page}\u0000${block.id}` : block.id
+}
+
+/**
+ * Whether the block's own root measures its `maxWidth` (`data-pw-own-measure`): the
+ * value is font-relative, at any breakpoint, and the root is what fills the
+ * wrapper — a block without children, that neither keeps its content's width
+ * (intrinsic) nor states a width. Read from the style as authored, so the
+ * attribute is the same at every width.
+ */
+function measuresOwnWidth(block: Block, sizing: BlockSizing | undefined): boolean {
+  const style = block.style as Record<string, unknown> | undefined
+  if (!style || sizing === 'intrinsic' || (block.children?.length ?? 0) > 0) return false
+  if (style['width'] !== undefined && style['width'] !== '100%') return false
+  // One value, or one per breakpoint.
+  const max = style['maxWidth']
+  return (typeof max === 'object' && max ? Object.values(max) : [max]).some(isFontRelative)
 }
 
 function emitBlockWrapper(
@@ -504,7 +520,9 @@ function computeBlockLayoutStyle(
   block: Block,
   parentBlock: Block | undefined,
   viewport: BreakpointName,
-  sizing?: BlockSizing
+  sizing?: BlockSizing,
+  /** The block's root measures its `maxWidth` ({@link measuresOwnWidth}). */
+  measured = false
 ): React.CSSProperties {
   // Skip grid-column when parent manages its own layout (grid, container, form, etc.)
   const parentType = parentBlock?.type
@@ -640,10 +658,16 @@ function computeBlockLayoutStyle(
   const carriedMinHeight = (block.style as React.CSSProperties | undefined)?.minHeight
   if (carriedMinHeight !== undefined) hoistedStyle.minHeight = carriedMinHeight
   // A FONT-RELATIVE MAX WIDTH (`20ch`, `30em`) is measured in the block's own
-  // font: on the wrapper it was the wrapper's (16px: a 48px heading got 173px
-  // for 20ch). The block's `fontSize` is carried to the wrapper with it.
+  // font, which may be the theme's and which only the block's root has: on the
+  // wrapper `20ch` was read in the body font (16px: a 48px heading got 173px).
+  // So the root measures it and the wrapper is as wide as the root (the
+  // `data-pw-own-measure` rules of the base CSS). A block with children keeps it on
+  // the wrapper, with the block's own `fontSize` carried there.
   const ownFontSize = (block.style as React.CSSProperties | undefined)?.fontSize
-  if (ownFontSize !== undefined && typeof hoistedStyle.maxWidth === 'string' && /\d(?:ch|em|ex|lh|cap|ic)\b/.test(hoistedStyle.maxWidth)) {
+  if (measured && hoistedStyle.maxWidth !== undefined) {
+    ;(hoistedStyle as Record<string, unknown>)['--pw-own-measure'] = hoistedStyle.maxWidth
+    hoistedStyle.maxWidth = 'max-content'
+  } else if (ownFontSize !== undefined && typeof hoistedStyle.maxWidth === 'string' && /\d(?:ch|em|ex|lh|cap|ic)\b/.test(hoistedStyle.maxWidth)) {
     hoistedStyle.fontSize = ownFontSize
   }
   // A MAX-WIDTH BLOCK IS NOT CENTRED UNLESS IT ASKS TO BE. The wrapper used
@@ -756,20 +780,23 @@ function renderBlock(
   // Layout applies to EVERY path below (static/dynamic/unknown/gated) so installed
   // dynamic blocks get the same grid span/width/centering as static ones. Previously
   // only the static path applied it → full-span dynamic sections collapsed side-by-side.
+  const sizing = sizingOf(block.type, components, block.props, dynamicBlocks)
+  const measured = measuresOwnWidth(rawBlock, sizing)
   const layoutStyle = computeBlockLayoutStyle(
     block,
     parentBlock,
     (context.viewport ?? 'lg') as BreakpointName,
-    sizingOf(block.type, components, block.props, dynamicBlocks)
+    sizing,
+    measured
   )
 
   // Scope stamp. A viewport audit needs to see the declaration in the DOM to
   // say "viewport was declared but the block does not reach the edge"; the
   // style alone carries the result, not the declaration.
-  const scopeAttr =
-    resolveWidthScope(block, (context.viewport ?? 'lg') as BreakpointName) === 'viewport'
-      ? { 'data-pw-width-scope': 'viewport' }
-      : {}
+  const scopeAttr: Record<string, string> = {
+    ...(resolveWidthScope(block, (context.viewport ?? 'lg') as BreakpointName) === 'viewport' ? { 'data-pw-width-scope': 'viewport' } : {}),
+    ...(measured ? { 'data-pw-own-measure': '' } : {}),
+  }
 
   // A block that reads a source that has not answered (resolve-expressions.ts,
   // UNKNOWN) is its wrapper only: its place in the layout, none of its content
@@ -964,6 +991,15 @@ const SURFACE_BASE_CSS =
   // responsive hide (display:none) still wins.
   ':where([data-pw-surface] [data-pw-fill]){display:flex;flex-direction:column}' +
   ':where([data-pw-surface] [data-pw-fill]>:not(style)){flex:1 1 auto}' +
+  // A FONT-RELATIVE MAX WIDTH: the block's root is that wide, in its own font,
+  // and the wrapper (`max-width:max-content`) is as wide as the root, so what
+  // the wrapper does in its parent (margins, alignment, a share of a row) is
+  // unchanged. The track may shrink to nothing, so the root narrows with a
+  // small screen. `!important`, as a block often states `width:100%` inline.
+  ':where([data-pw-surface] [data-pw-own-measure]){display:grid;grid-template-columns:var(--pw-own-measure-track,minmax(0,max-content));align-items:start}' +
+  ':where([data-pw-surface] [data-pw-own-measure][data-pw-fill]){align-items:stretch}' +
+  '[data-pw-surface] [data-pw-own-measure]>:not(style,[data-pw-mount]),' +
+  '[data-pw-surface] [data-pw-own-measure]>[data-pw-mount]>:not(style){width:var(--pw-own-measure)!important;max-width:100%!important}' +
   // Surface root paints the THEME ground (light/dark). Without this the
   // root stays transparent and content OUTSIDE a card (a bare heading/section)
   // shows the host page's own background — fine in light mode, but in dark mode

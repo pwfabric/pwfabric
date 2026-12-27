@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { AssembleDiagnostic } from '../../dev/diagnostics.js'
 import { deriveCsp, engineCachePaths, headersFile } from '../../dev/csp.js'
-import { pathsOverlap, planHeadersOf, planRedirectsOf, planScriptOrigins, planScriptsOf, redirectsFile } from '../../dev/plan-site.js'
+import { pathsOverlap, planFrameAncestorsOf, planHeadersOf, planRedirectsOf, planScriptOrigins, planScriptsOf, redirectsFile } from '../../dev/plan-site.js'
 import { parseRedirectsFile, redirectFor } from '../../commands/lib/static-server.js'
 
 const check = <T>(read: (plan: unknown, d: AssembleDiagnostic[]) => T, plan: unknown): { value: T; codes: string[]; messages: string[] } => {
@@ -91,6 +91,59 @@ describe('plan scripts', () => {
     expect(r.codes).toEqual([])
     const csp = deriveCsp({ importMapText: '{}', receipts: new Map(), engines: [], media: [], scripts: planScriptOrigins(r.value) })
     expect(csp.directives['frame-src']).toEqual(['https://td.doubleclick.net'])
+  })
+})
+
+describe('plan frameAncestors', () => {
+  const policies = (plan: unknown) => deriveCsp({ importMapText: '{}', receipts: new Map(), engines: [], media: [], frameAncestors: check(planFrameAncestorsOf, plan).value })
+  const ancestors = (policy: string): string | undefined => policy.split('; ').find((d) => d.startsWith('frame-ancestors'))
+
+  it('names the listed sites and no other; the app’s own media keeps ’self’ beside them', () => {
+    const plan = { frameAncestors: ['https://portal.example.org:8443', 'https://hub.example.com'] }
+    expect(check(planFrameAncestorsOf, plan).codes).toEqual([])
+    const csp = policies(plan)
+    expect(ancestors(csp.header)).toBe('frame-ancestors https://hub.example.com https://portal.example.org:8443')
+    expect(ancestors(csp.mediaHeader)).toBe("frame-ancestors 'self' https://hub.example.com https://portal.example.org:8443")
+    expect(csp.meta).not.toContain('frame-ancestors')
+  })
+
+  it.each([['no plan', undefined], ['no list', {}], ['an empty list', { frameAncestors: [] }]])('%s: the policy is as before, closed to everyone', (_what, plan) => {
+    expect(check(planFrameAncestorsOf, plan).codes).toEqual([])
+    expect(policies(plan)).toEqual(deriveCsp({ importMapText: '{}', receipts: new Map(), engines: [], media: [] }))
+    expect(ancestors(policies(plan).header)).toBe("frame-ancestors 'none'")
+  })
+
+  it.each([
+    ['any site', '*'],
+    ['any https site', 'https:'],
+    ['a wildcard host', 'https://*.example.com'],
+    ['a keyword', "'self'"],
+    ['http', 'http://hub.example.com'],
+    ['http on this computer', 'http://localhost:3000'],
+    ['a host without its scheme', 'hub.example.com'],
+    ['a path', 'https://hub.example.com/news'],
+    ['a slash at the end', 'https://hub.example.com/'],
+    ['an upper-case host', 'https://Hub.example.com'],
+    ['the default port written out', 'https://hub.example.com:443'],
+    ['a port that is none', 'https://hub.example.com:99999'],
+    ['a number a browser reads as an address', 'https://1'],
+    ['a user name', 'https://me@hub.example.com'],
+    ['a second directive', 'https://hub.example.com; script-src *'],
+    ['a second source', 'https://hub.example.com *'],
+    ['a second header', 'https://hub.example.com\n  X-A: b'],
+    ['a line break at the end', 'https://hub.example.com\n'],
+    ['a value that is not a string', 7],
+  ])('refuses %s, and then opens the app to nobody', (_what, entry) => {
+    const plan = { frameAncestors: ['https://portal.example.org', entry] }
+    const r = check(planFrameAncestorsOf, plan)
+    expect(r.codes).toEqual(['PLAN_FRAME_ANCESTORS_INVALID'])
+    expect(r.messages[0]).toMatch(/^frameAncestors\[1\]/)
+    expect(ancestors(policies(plan).header)).toBe("frame-ancestors 'none'")
+  })
+
+  it('refuses a site listed twice, and a list that is not one', () => {
+    expect(check(planFrameAncestorsOf, { frameAncestors: ['https://a.example.com', 'https://a.example.com'] }).codes).toEqual(['PLAN_FRAME_ANCESTORS_INVALID'])
+    expect(check(planFrameAncestorsOf, { frameAncestors: 'https://a.example.com' }).codes).toEqual(['PLAN_FRAME_ANCESTORS_INVALID'])
   })
 })
 

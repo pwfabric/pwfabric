@@ -34,10 +34,15 @@
  *                the browser ignore it and break path routing.
  *   object-src   'none'
  *   frame-ancestors 'none'  — header only: browsers ignore it in a `<meta>`.
+ *                The sites `plan.json` `frameAncestors` lists instead, each
+ *                an exact https origin, when it lists any.
  *                The app's OWN MEDIA (`/pwpack/media/*`) is served with
- *                `'self'` instead (`mediaHeader`): a page of the app frames
- *                its own PDF in place, and nothing else may frame it. Under
- *                `'none'` everywhere the app's own embed was a blank box.
+ *                `'self'` (and the listed sites) instead (`mediaHeader`): a
+ *                page of the app frames its own PDF in place, and nothing
+ *                else may frame it. Under `'none'` everywhere the app's own
+ *                embed was a blank box. The listed sites are there too
+ *                because a browser checks EVERY page above a frame: inside an
+ *                app that is framed itself, `'self'` alone refused the PDF.
  *
  * Origins come from: absolute `rest` endpoints in the receipts; declared
  * engines' `host` templates filled from `connections.json` config;
@@ -77,7 +82,7 @@ export interface AppCsp {
   readonly directives: CspDirectives
   /** The policy as a header value (every directive). */
   readonly header: string
-  /** The policy the app's own media is served with: `header` with `frame-ancestors 'self'`. */
+  /** The policy the app's own media is served with: `header` with `'self'` in `frame-ancestors`, before the sites the app lists. */
   readonly mediaHeader: string
   /** The policy for a `<meta http-equiv>` (without the directives a meta cannot carry). */
   readonly meta: string
@@ -109,6 +114,8 @@ export interface CspInputs {
    * and what it reaches.
    */
   readonly scripts?: readonly { readonly origins: BlockOrigins }[]
+  /** The sites that may frame the app (`plan.json` `frameAncestors`, checked by plan-site.ts); none: nobody may. */
+  readonly frameAncestors?: readonly string[]
   /** The app's icon as the documents link it (`appearance` `brand.favicon`): an absolute address adds its origin to img-src. */
   readonly favicon?: string
 }
@@ -406,6 +413,7 @@ export function deriveCsp(input: CspInputs): AppCsp {
 
   const sorted = (...sets: Set<string>[]): string[] => [...new Set(sets.flatMap((s) => [...s]))].sort()
   const frames = [...(ownFrames ? ["'self'"] : []), ...sorted(media, frame)]
+  const framedBy = [...new Set(input.frameAncestors ?? [])].sort()
   const directives: CspDirectives = {
     'default-src': ["'none'"],
     'script-src': ["'self'", 'blob:', scriptHash(input.importMapText), ...(input.inlineScripts ?? []).map(scriptHash), ...sorted(script)],
@@ -417,12 +425,12 @@ export function deriveCsp(input: CspInputs): AppCsp {
     'connect-src': ["'self'", ...sorted(connect)],
     'base-uri': ["'self'"],
     'object-src': ["'none'"],
-    'frame-ancestors': ["'none'"],
+    'frame-ancestors': framedBy.length > 0 ? framedBy : ["'none'"],
   }
   return {
     directives,
     header: serializeCsp(directives),
-    mediaHeader: serializeCsp({ ...directives, 'frame-ancestors': ["'self'"] }),
+    mediaHeader: serializeCsp({ ...directives, 'frame-ancestors': ["'self'", ...framedBy] }),
     meta: serializeCsp(directives, { meta: true }),
     unresolved,
   }

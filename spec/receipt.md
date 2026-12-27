@@ -100,7 +100,10 @@ nothing. `order` and `display: "none"` in `style` act on the block's place
 in its parent (5.3): `order` is set on the wrapper, and a `none` (flat, or at
 the breakpoints a map names it) hides the wrapper, so the container reorders it
 and drops its gap, as `layout.order` and `layout.hideOn` do. A font-relative
-`maxWidth` (`20ch`) is measured in the block's `fontSize`.
+`maxWidth` (`20ch`, `30em`) is measured in the block's own font: of a block
+without children that states no `width`, the font its root is drawn in,
+whether the block, the theme or its `style` sets it; of any other, the
+`fontSize` of its `style`, else the font around it.
 
 A reader MUST carry members of a block node it does not know unchanged: a
 receipt passed through a reader must come back with every member it had.

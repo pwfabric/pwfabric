@@ -316,11 +316,27 @@ both enforces both; the browser then reports one violation per policy.
 | `connect-src` | `'self'`, plus every origin the app's data and sign-in reach | Absolute `rest` endpoints in receipts, and their `upload.origins` ([data-protocol §4.5](data-protocol.md#45-files-sent-straight-to-storage)); declared engines' `host` resolved with the connection's `config` ([connector-manifest §3.1](connector-manifest.md#31-templates)); the addresses of the envelope `auth.json` and an external issuer; placed blocks' `connect` origins; the app's scripts' `origins.connect`. |
 | `base-uri` | `'self'` | A host injects `<base href>` for path routing (§2); `'none'` would make the browser ignore it. |
 | `object-src` | `'none'` | |
-| `frame-ancestors` | `'none'`; `'self'` on the app's own media | Header only. A host that frames the app replaces it. |
+| `frame-ancestors` | `'none'`, or the sites the plan's `frameAncestors` lists ([plan §1](plan.md#1-members)); on the app's own media `'self'`, then those sites | Header only. A host that frames the app replaces it. |
+
+**Sites that may frame the app.** By default no site may show a published
+app in a frame: a page that frames an app can lay its own content over it and
+have the visitor click what they do not see. An app that is meant to be
+embedded lists the sites in `app/plan.json` `frameAncestors`, and
+`frame-ancestors` names those and no other. Each is an exact `https` origin as
+a browser writes it (`https://hub.example.com`, a port only when it is
+not 443): no wildcard, no `'self'`, no path. A producer MUST check the list
+again when it writes the policy, whatever produced the plan; when one entry
+is not such an origin it reports an error (the reference CLI:
+`PLAN_FRAME_ANCESTORS_INVALID`) and writes `'none'`. A browser checks every
+page above the frame, so an app framed by a page that is itself framed needs
+both sites listed. The list is only in the response header: a host that
+serves files without headers lets every site frame every app.
 
 **The app's own media** (`pwpack/media/*`) is served with the same policy,
-`frame-ancestors 'self'` in place of `'none'`: a page of the app may frame
-its own document (a PDF shown in place), and no other origin may. `_headers`
+`frame-ancestors 'self'` in place of `'none'`, or `'self'` before the sites
+the app lists: a page of the app may frame its own document (a PDF shown in
+place), also while the app itself is shown in a listed site's frame, and no
+other origin may. `_headers`
 says so with a rule of its own for `/pwpack/media/*` that first takes back the
 page policy (`! Content-Security-Policy`), so a host sends one policy per
 path; a host that serves `csp.policy` MUST make the same substitution on those
@@ -714,6 +730,15 @@ frame is right at every width.
     arrives, unless the runner has drawn into the root by then;
   - otherwise nothing; the runner draws the page as without a static paint.
 
+  The script also notes a visitor who scrolls the frame before the runner has
+  started: it sets `data-pw-scrolled` on `<html>`, empty, and writes the
+  page's address (`location.href`) into it once the visitor's own act (a
+  wheel, a touch, a key, the scrollbar) has scrolled the page. A runner
+  removes the attribute when it first puts a page where its address says; when
+  the attribute holds the address shown, it leaves the visitor where they are
+  instead of going to the anchor or the top. Where the browser itself goes to
+  the anchor after such a scroll, the script takes the visitor back.
+
 **Style text pages share.** The renderer's base and dark rules and a
 block's own `<style>` text are often the same on every page. A `<style>`
 text, as written, that appears in the first frames of two or more painted
@@ -835,7 +860,8 @@ An app's rule adds headers; it never takes back or replaces the engine's:
   in any letter case; the schemas refuse one that does. The policy an app
   runs under is computed from what it declares, so an origin it needs is
   declared where the policy reads it (a block's `origins`, a script of the
-  plan's `scripts`), never written as a header.
+  plan's `scripts`, a site that frames the app in `frameAncestors`), never
+  written as a header.
 - A header name is an HTTP token (RFC 9110 `tchar`), without `!`: the
   static-host form that takes a header back (`! Cache-Control`) cannot be
   written. A value is visible ASCII, space and tab only — no control

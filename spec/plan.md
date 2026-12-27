@@ -19,8 +19,8 @@ platform that writes it and restated here in engine-neutral terms).
 **Why draft.** The plan's vocabulary is still growing (a single `needs[]`
 list is meant to replace `media[]`, `customBlocks[]` and the producer's
 `unmet.json`), and the engine reads only part of it: a build takes the app's
-title, words, languages, public address, headers, redirects and scripts from
-it (§1) and checks `surfaces` when present (§3.1). The rest is for the tools
+title, words, languages, public address, headers, redirects, framing sites and
+scripts from it (§1) and checks `surfaces` when present (§3.1). The rest is for the tools
 that make the app. Only the members below are specified; a producer MAY write
 more and a reader MUST ignore what it does not know.
 
@@ -39,6 +39,7 @@ more and a reader MUST ignore what it does not know.
 | `messages` | no | The app's words for the screens and controls the engine draws: a flat object from message id to string, in `locale`. A message MAY use the ICU plural form, `{n, plural, one {# item} other {# items}}`, resolved with the plural rules of `locale`. A producer carries it into `project.json` `messages` unchanged; the ids, the lookup order and the plural rules are [envelope §2.1](envelope.md#21-messages). |
 | `headers` | no | Response headers the app adds: `{ path, headers }[]` — `path` root-relative to the app, `*` matching any run of characters; `headers` a map from header name to value. A producer writes them into `_headers` after the engine's own rules, each path once (a rule for a path the engine writes joins its block); they add to the engine's headers and cannot take one back, and `Content-Security-Policy` cannot be set ([pwapp-format §2.6](pwapp-format.md#26-the-apps-headers-and-redirects)). |
 | `redirects` | no | `{ from, to, status? }[]` — `from` a root-relative path (a trailing `*` matches the rest), `to` a root-relative path (`:splat` is what the `*` matched) or an absolute `http(s)` URL, `status` `301` (default), `302`, `307` or `308`. A producer writes them into `_redirects`, in order ([pwapp-format §2.6](pwapp-format.md#26-the-apps-headers-and-redirects)). |
+| `frameAncestors` | no | The sites that may show the app in a frame (an `<iframe>` on an intranet page): a list of exact `https` origins, `["https://hub.example.com"]` — a lower-case host and an optional port, no path, no wildcard, no keyword. A producer writes them into the policy's `frame-ancestors`, refuses the whole list when one entry is not such an origin, and lets no site frame the app when the list is absent or empty ([pwapp-format §2.1](pwapp-format.md#21-content-security-policy)). |
 | `scripts` | no | Third-party scripts the app loads once the visitor consents: `{ key, src, integrity?, origins?, consent }[]` — `src` an absolute `https` address on an exact origin (its origin is allowed in `script-src` without being listed), `origins` the further origins it reaches (`script`, `connect`, `img`, `frame`), `consent` the consent category it waits for. A producer carries them into `project.json` `scripts` ([envelope §2.2](envelope.md#22-scripts-and-consent)). |
 | `intent` | yes | `{ purpose, audience, tone, successCriteria }` — the brief, distilled. Each a non-empty string. |
 | `theme` | yes | `{ direction, paletteHint, typographyHint?, status, failure?, resolvedTheme? }` — the look asked for; `resolvedTheme` holds the tokens once produced. |

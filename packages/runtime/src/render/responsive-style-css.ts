@@ -27,7 +27,7 @@
 import type { Block } from '@pwfabric/core'
 import { BREAKPOINTS, BREAKPOINT_ORDER } from '@pwfabric/core'
 import type { BreakpointName } from '@pwfabric/core'
-import { blockSelector, collectScopedCss, declToCss, LAYOUT_HOIST_KEYS, WRAPPER_ATTR } from './scoped-css.js'
+import { blockSelector, collectScopedCss, declToCss, isFontRelative, LAYOUT_HOIST_KEYS, WRAPPER_ATTR } from './scoped-css.js'
 
 /** Breakpoint name → `minWidth` px (same thresholds the span/visibility systems use). */
 function minWidthFor(bp: BreakpointName): number {
@@ -121,6 +121,25 @@ export function blockResponsiveStyleCss(
   }
   emit(`${selector}:not(${WRAPPER_ATTR})`, baseDecls, byBreakpoint)
   emit(`${selector}${WRAPPER_ATTR}`, baseHoist, byBreakpointHoist)
+  // A FONT-RELATIVE MAX WIDTH is measured by the block's own root (the
+  // renderer marks such a wrapper `data-pw-own-measure`; the base CSS reads these
+  // properties). At a breakpoint where the value is not font-relative the
+  // wrapper keeps it and the root fills the wrapper.
+  const widths = style['maxWidth'] as unknown
+  if (isResponsiveValue(widths) && Object.values(widths).some(isFontRelative)) {
+    let base: string[] | undefined
+    const larger = new Map<BreakpointName, string[]>()
+    for (const bp of BREAKPOINT_ORDER) {
+      const own = isFontRelative(widths[bp])
+      const width = declToCss(blockId, own ? '--pw-own-measure' : 'maxWidth', widths[bp], ' !important')
+      // Not set here, or not CSS that can be written: as at the breakpoint before.
+      if (width === undefined) continue
+      const decls = [width, own ? 'max-width:max-content !important;--pw-own-measure-track:minmax(0,max-content)' : '--pw-own-measure:100% !important;--pw-own-measure-track:minmax(0,1fr)']
+      if (base) larger.set(bp, decls)
+      else base = decls
+    }
+    emit(`${selector}${WRAPPER_ATTR}[data-pw-own-measure]`, base ?? [], larger)
+  }
   return css
 }
 

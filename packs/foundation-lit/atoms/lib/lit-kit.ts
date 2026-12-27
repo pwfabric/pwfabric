@@ -135,8 +135,24 @@ function child(v: unknown): string {
 // The tail of a static part that opens an attribute binding: ` name=` or ` name="`.
 const ATTR_TAIL = /(\s)([.?@]?)([^\s"'>/=]+)=(["']?)$/
 
+/** Where the open tag `text` goes on with ends: its first `>` outside a quoted value, or -1. */
+function tagEnd(text: string): number {
+  let quote = ''
+  for (let i = 0; i < text.length; i++) {
+    const c = text[i] as string
+    if (quote) {
+      if (c === quote) quote = ''
+    } else if (c === '"' || c === "'") quote = c
+    else if (c === '>') return i
+  }
+  return -1
+}
+
 function markup(strings: TemplateStringsArray, ...values: unknown[]): Markup {
   let out = strings[0] ?? ''
+  // A child slot was bound on the tag being written: its place goes after the
+  // tag's end, whatever other bindings come before it.
+  let slot = false
   for (let i = 0; i < values.length; i++) {
     const v = values[i]
     let next = strings[i + 1] ?? ''
@@ -155,12 +171,14 @@ function markup(strings: TemplateStringsArray, ...values: unknown[]): Markup {
     } else if (inTag) {
       // An element-position binding (a ref): no markup. A child slot puts the
       // children's place right inside the element.
-      if (v === SLOT) {
-        const close = next.indexOf('>')
-        if (close !== -1) next = next.slice(0, close + 1) + CHILDREN_PLACE + next.slice(close + 1)
-      }
+      if (v === SLOT) slot = true
     } else {
       out += child(v)
+    }
+    const end = slot ? tagEnd(next) : -1
+    if (end !== -1) {
+      next = next.slice(0, end + 1) + CHILDREN_PLACE + next.slice(end + 1)
+      slot = false
     }
     out += next
   }
