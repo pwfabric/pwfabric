@@ -297,9 +297,15 @@ an array of `File`; a picture column carries `$images`, `$imageFields` and
 | `paths` | Another `path` template per entity type: a write to that entity type stores its files there instead of `path`. |
 | `field` | The record field that receives the JSON list `[{ url, name, type }]` (`url` the stored file's address, relative to the host; `type` is `image`, `video` or `file`). |
 | `maxBytes` | A file over it is refused **before anything is sent**, naming the file. |
+| `maxBytesByType` | Another `maxBytes` per entity type (5.5): a write to that entity type may carry files this large. |
 | `query` | A query string (`name=value`) added to the address each file is `PUT` to (an API's name-conflict policy, say). |
 | `response` | `{ id?, name?, address? }`: the keys of the `PUT`'s JSON answer that say what was stored. Absent: `id`, `name` and `url` (the file's absolute address, whose path becomes the stored `url`). |
 | `pictureValue` | Required for `$images`: the JSON object stored in a picture column, one string template per key, filled with `{name}` (the stored file's name), `{origin}` and `{path}` (of the stored address) and `{alt}`. A key whose template names `{alt}` is left out when no alt text was given. |
+
+Since engine 5.5 a `write` action's `statusKeys.progress` follows the files, 0 to
+100 over all of them, and `cancelWrite`
+([data-protocol §1.2](data-protocol.md#12-actions)) stops them: the record is
+not written. A file already stored stays where it was stored.
 
 A change that names the list keeps only the entries the record really holds.
 A write to an `entity` source that names a connection goes to **that
@@ -323,6 +329,7 @@ token and binds a `blob:` (or `data:`) address in the value's place.
 | `rebase` | An origin (a template like `host`) a picture's **path** is read from: an address on any other origin is read from this one, path and query kept. For a site moved between hosts whose stored addresses name the old one. |
 | `maxBytes` | The largest picture fetched. |
 | `jsonFields` | Fields that hold a JSON list of `{ url, name, … }` (the files of a record, §3.6): each `url` is fetched like a media field's value (any file type) and replaced by a `blob:` address. |
+| `fileAddress` | `true` (5.5): each entry of a `jsonFields` list also carries `address`, the file's own absolute address (`rebase` applied, `""` when the entry's `url` is no address), and, where `downloadUrl.thumbnail` is declared and the entry's `type` is not `image`, `thumbnail`: a lazy token for that rendition alone, `""` when the API has none and **never the file itself**. Both replace a stored value of the same name; `url` is bound as without it. |
 | `lazy` | Fields (of `fields` and `jsonFields`) fetched only when a block asks for them, near the viewport; the row carries a lazy token (`pwlazy:<n>`) in the value's place. |
 
 The token goes **only to the declared host, under its base path** (§3.1): an

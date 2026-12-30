@@ -397,6 +397,11 @@ const pageActionSchemas = [
   z.object({ type: z.literal('removeFromState'), key: z.string().min(1), index: z.union([z.number().int().nonnegative(), z.string().min(1)]) }),
   z.object({ type: z.literal('refresh'), sourceId: z.string().min(1) }),
   z.object({ type: z.literal('refreshAll') }),
+  /**
+   * Stop a `write` to `sourceId` whose files are still being sent: the record is not written. No effect once the files
+   * are stored, on a write without files, or on one whose files travel in the record's own request.
+   */
+  z.object({ type: z.literal('cancelWrite'), sourceId: z.string().min(1) }),
   z.object({ type: z.literal('showBlock'), blockId: z.string().min(1) }),
   z.object({ type: z.literal('hideBlock'), blockId: z.string().min(1) }),
   // `target: "_top"` loads `url` as a document (a page's own document, with its own head and policy)

@@ -87,6 +87,17 @@ describe('a write to a source that declares upload', () => {
     expect(store[0]?.headers.cookie).toBeUndefined()
   })
 
+  it('stopped before or while a file is sent, writes no record', async () => {
+    const stop = new AbortController()
+    grant = (f) => {
+      stop.abort()
+      return { status: 200, body: { url: `${storeOrigin}/bucket/${f.name}`, value: f.name } }
+    }
+    const res = await writer()('releases', { op: 'create', values: { pack: file('a.zip', 'hello') }, signal: stop.signal })
+    expect(res).toMatchObject({ success: false, error: { message: expect.stringContaining('UPLOAD_CANCELLED') } })
+    expect(api.map((r) => r.url)).toEqual(['/releases/uploads'])
+  })
+
   it('writes a list for a list of files, and leaves an empty file control out', async () => {
     await writer()('releases', { op: 'create', values: { files: [file('a', '1'), file('b', '2')], cover: new File([], '') } })
     expect(JSON.parse(api.at(-1)?.body ?? '')).toEqual({ files: ['files/a', 'files/b'] })

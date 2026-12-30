@@ -78,6 +78,9 @@
         },
         "field": "files",
         "maxBytes": 10485760,
+        "maxBytesByType": {
+          "Recording": 262144000
+        },
         "query": "conflict=rename",
         "response": {
           "id": "id",
@@ -238,6 +241,7 @@
       "jsonFields": [
         "files"
       ],
+      "fileAddress": true,
       "lazy": [
         "photo"
       ]

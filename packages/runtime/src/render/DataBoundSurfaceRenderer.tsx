@@ -63,6 +63,7 @@ import { sameValue } from './same-value.js'
 import { isWhenTrueEvent, normalizeEventName, whenTrueActionAllowed } from '@pwfabric/contracts'
 import { createSourceWriter } from './source-writer.js'
 import { resolveAfterWrite, resolveValueIn } from './resolve-expressions.js'
+import { writeWasCancelled } from '../connectors/upload-options.js'
 import { writeFailureDetail, writeFailureFields, writeFailureReason } from '../forms/form-write-target.js'
 import type { EntityFacade } from '../entity/facade.js'
 import type { EntityAggregate, EntityFilter, EntityQuery, EntityTypeId } from '../entity/types.js'
@@ -1701,6 +1702,7 @@ export function isSurfaceAction(value: unknown): value is SurfaceAction {
     obj.type === 'removeFromState' ||
     obj.type === 'refresh' ||
     obj.type === 'refreshAll' ||
+    obj.type === 'cancelWrite' ||
     obj.type === 'showBlock' ||
     obj.type === 'hideBlock' ||
     obj.type === 'navigate' ||
@@ -2036,6 +2038,11 @@ function DataBoundInner({
   // The dispatcher, for a write's `onSuccess` (it is declared below and calls
   // runWrite itself).
   const dispatchRef = React.useRef<((action: SurfaceAction) => void) | null>(null)
+  // The writes under way per source, for `cancelWrite`.
+  const writesRef = React.useRef(new Map<string, Set<AbortController>>())
+  const cancelWrite = React.useCallback((sourceId: string): void => {
+    for (const controller of writesRef.current.get(sourceId) ?? []) controller.abort()
+  }, [])
   const runWriteRef = React.useRef<((action: WriteAction) => Promise<BlockActionOutcome>) | null>(null)
   // Resolves to how the write ended (5.0.1), for `ctx.perform`: a click
   // that fires it ignores the promise as before.
@@ -2084,6 +2091,9 @@ function DataBoundInner({
             : readsOneRecordSource(action.sourceId)
               ? 'the record this write would change is not settled (still loading, or the address moved on); nothing was written'
               : undefined
+      const controller = new AbortController()
+      const running = writesRef.current.get(action.sourceId) ?? new Set<AbortController>()
+      writesRef.current.set(action.sourceId, running.add(controller))
       const result = refusal
         ? ({ success: false, error: { type: 'unknown', message: refusal } } as Awaited<ReturnType<typeof writeRecord>>)
         : await writeRecord(action.sourceId, {
@@ -2094,7 +2104,8 @@ function DataBoundInner({
         // Forwarded on the same condition the gate above checks: a path the action declares.
         ...(declaresPath ? { path: String(action.path) } : {}),
         ...(sk?.progress ? { onProgress: (fraction: number) => put(sk.progress as string, Math.round(fraction * 100)) } : {}),
-      })
+        signal: controller.signal,
+      }).finally(() => running.delete(controller))
       if (sk?.loading) put(sk.loading, false)
       if (sk?.progress && !result.success) put(sk.progress, 0)
       if (result.success) {
@@ -2110,6 +2121,11 @@ function DataBoundInner({
         )
         for (const next of onSuccess) dispatchRef.current?.(next)
         return { ok: true, record: written }
+      }
+      // The visitor stopped it (`cancelWrite`): nothing was written and nothing went wrong.
+      if (writeWasCancelled(result.error)) {
+        if (sk?.reason) put(sk.reason, 'cancelled')
+        return { ok: false, reason: 'cancelled' }
       }
       if (sk?.error) put(sk.error, true)
       if (sk?.reason) put(sk.reason, writeFailureReason(result.error))
@@ -2312,12 +2328,12 @@ function DataBoundInner({
           if (isSafeNavigateUrl(url)) window.location.assign(url)
           else console.warn('[surface] blocked unsafe navigate URL:', url)
         },
-        runWrite, runDownload, runCapability,
+        cancelWrite, runWrite, runDownload, runCapability,
         runBrowser: (a) => runBrowserAction(a, setStateValue),
         performAuth: (authAction, formValues) => performAuthAction(auth, authAction, formValues),
       }, action, values)
     },
-    [persistNow, setStateValue, addToStateList, removeFromStateList, refreshSource, fetchAllSources, onNavigateAction, runWrite, runDownload, runCapability, auth]
+    [persistNow, setStateValue, addToStateList, removeFromStateList, refreshSource, fetchAllSources, onNavigateAction, cancelWrite, runWrite, runDownload, runCapability, auth]
   )
   dispatchRef.current = dispatchAction
 

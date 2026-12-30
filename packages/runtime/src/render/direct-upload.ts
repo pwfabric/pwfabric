@@ -11,6 +11,7 @@
 
 import type { DataServiceInterface } from '../data/types.js'
 import type { EntityMutationResult } from '../entity/types.js'
+import { WRITE_CANCELLED } from '../connectors/upload-options.js'
 import { uploadWithProgress } from '../data/manager.js'
 import { toFormWriteError } from '../forms/form-write-target.js'
 
@@ -50,7 +51,8 @@ export async function uploadDirect(
   sourceId: string,
   upload: { readonly path: string; readonly origins?: readonly string[] },
   files: Readonly<Record<string, unknown>>,
-  onProgress?: (fraction: number) => void
+  onProgress?: (fraction: number) => void,
+  signal?: AbortSignal
 ): Promise<{ ok: true; values: Record<string, unknown> } | { ok: false; failure: Failure }> {
   const fields = Object.entries(files).map(([name, v]) => {
     const many = !(v instanceof Blob)
@@ -63,6 +65,7 @@ export async function uploadDirect(
   for (const { name, many, list } of fields) {
     const stored: unknown[] = []
     for (const file of list) {
+      if (signal?.aborted) return failed(name, WRITE_CANCELLED)
       const asked = await dataService.fetchData(sourceId, {
         method: 'POST',
         path: upload.path,
@@ -79,6 +82,7 @@ export async function uploadDirect(
         headers: (grant['headers'] ?? {}) as Record<string, string>,
         credentials: 'omit',
         body: file,
+        ...(signal ? { signal } : {}),
       }
       const before = sentBytes
       const report = onProgress && total > 0 ? (part: number) => onProgress((before + part * file.size) / total) : undefined
@@ -86,6 +90,7 @@ export async function uploadDirect(
         const res = report && typeof XMLHttpRequest !== 'undefined' ? await uploadWithProgress(url, init, report) : await fetch(url, init)
         if (!res.ok) return failed(name, `Storage refused "${name}" (HTTP ${res.status}).`)
       } catch {
+        if (signal?.aborted) return failed(name, WRITE_CANCELLED)
         return failed(name, `"${name}" did not reach storage: the connection failed, or the storage's CORS rules do not allow this site.`)
       }
       sentBytes += file.size
@@ -94,5 +99,7 @@ export async function uploadDirect(
     if (many) values[name] = stored
     else if (stored.length > 0) values[name] = stored[0]
   }
+  // Stopped after the last byte, before the record: nothing is written.
+  if (signal?.aborted) return failed(Object.keys(files)[0] ?? '', WRITE_CANCELLED)
   return { ok: true, values }
 }

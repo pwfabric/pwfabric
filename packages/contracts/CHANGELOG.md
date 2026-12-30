@@ -1,5 +1,10 @@
 # @pwfabric/contracts
 
+## Unreleased
+
+- Added to a declared connector: `write.upload.maxBytesByType` (another `maxBytes` per entity type) and `media.fileAddress` (each entry of a `jsonFields` list carries the file's own `address`, and a `thumbnail` token when it is no picture).
+- Added the page action `cancelWrite`.
+
 ## 5.4.0
 
 - Added the finding `PLAN_FRAME_ANCESTORS_INVALID` (PWF1307).

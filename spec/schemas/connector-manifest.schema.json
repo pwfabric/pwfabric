@@ -1212,6 +1212,14 @@
                   "exclusiveMinimum": 0,
                   "maximum": 9007199254740991
                 },
+                "maxBytesByType": {
+                  "type": "object",
+                  "additionalProperties": {
+                    "type": "integer",
+                    "exclusiveMinimum": 0,
+                    "maximum": 9007199254740991
+                  }
+                },
                 "query": {
                   "type": "string",
                   "minLength": 1
@@ -1700,6 +1708,9 @@
                 "type": "string",
                 "minLength": 1
               }
+            },
+            "fileAddress": {
+              "type": "boolean"
             },
             "lazy": {
               "type": "array",
