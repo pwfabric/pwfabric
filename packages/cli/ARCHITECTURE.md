@@ -7,7 +7,7 @@ and runtime bundles it serves). Only `login`, `logout`, `whoami`, `add <pack id>
 
 | Folder | Owns | Writes to the registry |
 | --- | --- | --- |
-| `src/commands/` | one file per command (`create`, `validate`, `pack`, `add`, `run`, `dev`) and `registry.ts` | yes — append to `COMMANDS` |
+| `src/commands/` | one file per command (`create`, `validate`, `pack`, `archive`, `add`, `run`, `dev`) and `registry.ts` | yes — append to `COMMANDS` |
 | `src/dev/` | `pwf dev`: watcher, compile loop, envelope builder, HTTP server; implements `StartDevServer` from `dev/types.ts` | no (the `dev` command file in `commands/` calls it) |
 | `src/host/` | local host for data and sign-in; implements `CreateLocalHost` from `host/types.ts` | no |
 | `src/mcp/` | `pwf mcp`: the MCP server and its tools, wrapping the command functions; the only importer of the MCP SDK, loaded on demand | no (the `mcp` command imports it lazily) |

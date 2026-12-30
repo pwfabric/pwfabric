@@ -58,7 +58,7 @@ describe('pwf create', () => {
     expect(receipt.blocks[2].props).toEqual({ label: 'Get started', href: '/' })
     const appearance = await readJson(join(app, 'definitions', 'appearance.json'))
     expect(appearance).toEqual({ use: 'theme-plain' })
-    expect(await readFile(join(cwd, 'demo', '.gitignore'), 'utf8')).toBe('.pwf/\n*.pwpack\n')
+    expect(await readFile(join(cwd, 'demo', '.gitignore'), 'utf8')).toBe('.pwf/\n*.pwpack\n*.pwapp\n')
     expect(existsSync(join(cwd, 'demo', 'atoms', 'README.md'))).toBe(true)
   })
 

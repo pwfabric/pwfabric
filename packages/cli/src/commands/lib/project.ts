@@ -37,8 +37,9 @@ export const PROJECT_IGNORED_NAMES: ReadonlySet<string> = new Set([...DEFAULT_IG
 export async function readProject(dir: string): Promise<PackFolder> {
   const read = await readFolder(dir, { ignore: PROJECT_IGNORED_NAMES })
   // A dot entry at the root (`.editorconfig`, `.vscode/`, …) is never pack
-  // content; it is the author's environment and is not reported on.
-  return { files: new Map([...read.files].filter(([path]) => !path.startsWith('.'))) }
+  // content; it is the author's environment and is not reported on. Nor is a
+  // `.pwapp` there: `pwf archive` wrote it, as `pwf pack` writes the `.pwpack`.
+  return { files: new Map([...read.files].filter(([path]) => !path.startsWith('.') && !/^[^/]*\.pwapp$/.test(path))) }
 }
 
 /**
