@@ -1,10 +1,11 @@
 # @pwfabric/contracts
 
-## Unreleased
+## 5.5.0
 
 - Added: `@pwfabric/contracts/icon-svg` (`sanitizeIconSvg`, `sanitizeEnvelopeIcons`), the icon sanitiser of `@pwfabric/pack`, which exports it as before.
 - Added to a declared connector: `write.upload.maxBytesByType` (another `maxBytes` per entity type) and `media.fileAddress` (each entry of a `jsonFields` list carries the file's own `address`, and a `thumbnail` token when it is no picture).
 - Added the page action `cancelWrite`.
+- `RUNTIME_CONTRACT` is `"5.5"`. A pack that declares `"runtime"` `"5"` or `"5.0"` to `"5.4"` runs as before.
 
 ## 5.4.0
 

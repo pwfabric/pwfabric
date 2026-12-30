@@ -7,9 +7,9 @@
       "brotli": 149773
     },
     "packages/runner/dist/runner.js": {
-      "raw": 163045,
-      "gzip": 56347,
-      "brotli": 49161
+      "raw": 183604,
+      "gzip": 64102,
+      "brotli": 55879
     },
     "packages/runner/dist/static.js": {
       "raw": 661591,

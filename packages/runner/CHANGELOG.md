@@ -1,9 +1,9 @@
 # @pwfabric/runner
 
-## Unreleased
+## 5.5.0
 
 - **Security, and a changed default: `createAppLibrary` gives an app folder less unless the host allows more.**
-  - What changed: a token of the host's session is sent only to the web address of the resource it is for, and an engine module named in an app's folder is not loaded. Before, both followed what the folder said.
+  - What changed: a token of the host's session is sent only to the web address of the resource it is for, and an engine module named in an app's folder is not loaded.
   - Who may notice: a host that opens apps with `createAppLibrary` and has an app (1) whose resource is no web address (`api://…`), (2) whose API answers at another address than its resource, or (3) that ships a compiled engine module. Such a connection then answers an error, and the console names the address or the module and the setting to add.
   - What to add: for (1) and (2) `tokenAddresses: ['https://api.example.com/v1']`, with every address the library's apps may use, since the list replaces the default; for (3) `authorizeEngine: (entry, appId) => …`. A host whose session answers every resource with the same token should give the list in any case.
   - Not affected: apps opened with `runApp`, a host that calls `mountApp` itself, and connections declared on the address of their resource.

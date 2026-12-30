@@ -1,6 +1,6 @@
 # @pwfabric/runtime
 
-## Unreleased
+## 5.5.0
 
 - **A file that is no picture keeps its own address.** With `downloadUrl.thumbnail`, the `url` of a video or a document in a `jsonFields` list was bound to its thumbnail, and the file's address was lost. A connector that declares `media.fileAddress` now also binds `address` (the file) and `thumbnail` (its picture, asked for alone: a file without one yet is never fetched whole for it). `url` is as before, and a connector that does not declare it binds what it did.
 - `statusKeys.progress` of a `write` action follows the files a declared connector stores, over all of them. It stayed at 0 until the write ended.
