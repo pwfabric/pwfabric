@@ -12,9 +12,9 @@
   },
   "devDependencies": {
     "@pwfabric/contracts": "workspace:*",
-    "ajv": "^8.17.1",
+    "ajv": "^8.21.0",
     "ajv-formats": "^3.0.1",
-    "vite": "^8.4.4",
+    "vite": "^8.4.6",
     "vitest": "^5.1.2",
     "zod": "^4.6.7"
   },
