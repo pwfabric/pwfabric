@@ -87,7 +87,7 @@ import type { EditPolicy } from '@pwfabric/contracts/edit-policy'
 import { loadEnvelopeFrom } from './load-envelope.js'
 import { authErrorMessage, runnerMessages } from './messages.js'
 import { renderNotFound } from './not-found.js'
-import { declaredBaseOf, declaredBasesOf, isConnectionOnOwnApi, isOwnApiRef, ownApiBaseOf, refBaseOf } from './api-base.js'
+import { connectionAddress, declaredBaseOf, declaredBasesOf, isConnectionOnOwnApi, isOwnApiRef, ownApiBaseOf, refBaseOf } from './api-base.js'
 import { ownRecordsReceipt } from './own-records.js'
 import { receiptSurfaceId, startPreviewSession, type PreviewPage, type PreviewSession } from './preview-session.js'
 import type { PreviewSurface } from './preview-bridge.js'
@@ -408,10 +408,20 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
   // against the bundled copy; a refused one is ignored. See app-files.ts.
   const policyDoc = editPolicy && editPolicyProblems(editPolicy).length === 0 ? (editPolicy as EditPolicy) : null
   if (editPolicy && !policyDoc) console.warn('[pwapp] edit-policy.json is not valid; every app file is the bundled one', editPolicyProblems(editPolicy))
+  /** Whether the session's token may go to an address the app's files name; a relative one is the page's. */
+  const tokenMayGoTo = (address: string | undefined, resource?: string): boolean => {
+    if (!opts.authorizeTokenAddress) return true
+    try {
+      return address !== undefined && opts.authorizeTokenAddress(new URL(address, globalThis.location?.href).href, resource) === true
+    } catch {
+      return false
+    }
+  }
   const appFiles = createAppFiles({
     policy: policyDoc,
     config: connections?.connections?.find((c) => c.name === policyDoc?.source.connection)?.config as Record<string, unknown> | undefined,
     getToken: async () => (bridge ? ((await bridge.getAccessToken()) ?? null) : null),
+    authorizeAddress: (url) => tokenMayGoTo(url),
     manifest: blockManifest as unknown as import('@pwfabric/contracts/edit-policy').EditManifestEntry[],
     fonts: () => {
       const fonts = ((appearance as { theme?: { fonts?: { family?: unknown }[] } } | null)?.theme?.fonts ?? []).map((f) => f.family)
@@ -605,7 +615,12 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
    * another host. Read at each request, so a sign-in or sign-out is followed.
    */
   const connectionToken = async (resource?: string, connection?: { readonly engine?: unknown; readonly config?: Record<string, unknown> }): Promise<string | null> => {
-    if (bridge) return (await bridge.getAccessToken(resource)) ?? null
+    if (bridge) {
+      // Thrown, not answered without a token: the request would leave for an address the host does not know.
+      const address = connectionAddress(connection?.engine as { host?: unknown } | undefined, connection?.config)
+      if (!tokenMayGoTo(address, resource)) throw new Error(`[pwapp] request refused: the host does not send its token to ${address ?? 'a connection without an address'}`)
+      return (await bridge.getAccessToken(resource)) ?? null
+    }
     const token = appSession?.token
     if (!token || resource !== undefined || !connection) return null
     return isConnectionOnOwnApi(connection.engine as { host?: unknown } | undefined, connection.config, ownApiBase) ? token : null
@@ -1007,10 +1022,10 @@ export async function mountApp(opts: MountAppOptions): Promise<AppInstance> {
         // A base the app DECLARED (a connection's resource address): the token
         // of that resource, for a source that names it as its ref.
         const declared = ref ? declaredBases.find((b) => b.base === ref.replace(/\/+$/, '')) : undefined
-        return declared ? ((await bridge?.getAccessToken(declared.resource)) ?? null) : null
+        return declared && tokenMayGoTo(declared.base, declared.resource) ? ((await bridge?.getAccessToken(declared.resource)) ?? null) : null
       }
       if (appSession?.token) return appSession.token
-      return (await bridge?.getAccessToken()) ?? null
+      return tokenMayGoTo(ownApiBase ?? undefined) ? ((await bridge?.getAccessToken()) ?? null) : null
     },
     // A source that names no ref but whose address is under a declared base.
     refForUrl: (url: string): string | undefined => declaredBaseOf(declaredBases, url)?.base,

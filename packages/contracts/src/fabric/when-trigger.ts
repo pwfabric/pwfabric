@@ -23,7 +23,7 @@ export function isWhenTrueEvent(event: unknown): boolean {
 
 /** The actions a `when:true` behaviour may run. */
 export const WHEN_TRUE_ACTIONS: ReadonlySet<string> = new Set([
-  'setState', 'addToState', 'removeFromState', 'refresh', 'refreshAll', 'showBlock', 'hideBlock', 'navigate', 'print', 'copy', 'share',
+  'setState', 'addToState', 'removeFromState', 'refresh', 'refreshAll', 'cancelWrite', 'showBlock', 'hideBlock', 'navigate', 'print', 'copy', 'share',
 ])
 
 /** Whether a `when:true` behaviour may run `action`: one of WHEN_TRUE_ACTIONS, and a `navigate` only within the app (`/…`, not `//…`, or `#…`). */

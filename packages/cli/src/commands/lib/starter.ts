@@ -189,4 +189,4 @@ This README is documentation, not an atom: it travels with the pack and
 validation notes it as such (DOC_FILE).
 `
 
-export const GITIGNORE_TEXT = `.pwf/\n*.pwpack\n`
+export const GITIGNORE_TEXT = `.pwf/\n*.pwpack\n*.pwapp\n`

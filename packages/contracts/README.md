@@ -37,11 +37,11 @@ names an API. Besides `host`, `path`, `auth` and `read`, a declaration may state
 
 | Field | What it says |
 |-------|--------------|
-| `write` | `bodyWrap`, `update` (method, path, wrap), `upload` (files per entity type: `path`, `paths`, `field`, `maxBytes`, `query`, `response` keys, `pictureValue` for picture columns) |
+| `write` | `bodyWrap`, `update` (method, path, wrap), `upload` (files per entity type: `path`, `paths`, `field`, `maxBytes`, `maxBytesByType`, `query`, `response` keys, `pictureValue` for picture columns) |
 | `query` | How a filter (`odata` or `params` dialect), sort, limit, offset and search are put to the API; `field`/`fieldMap`, `select`, `headers`, `nonIndexed`, `recordKey`, `next` page link |
 | `search` | A POST search: `path`, `body` template, `items`, `map`, `more`, `pageSize`, `maxPages`, `args` |
 | `enrich` | Fields only a read per row returns, optionally in batches |
-| `media` | Pictures fetched with the connection's token: `fields`, `via`, `derived`, `hosts`, `extensions`, `rebase`, `maxBytes`, `jsonFields`, `lazy`; `downloadUrl` = `{ via, path, thumbnail?: { size, via, path } }`: a signed address looked up at `via` and read at `path` (key segments in the JSON answer; a segment of digits picks a list element), optionally a smaller rendition (`{size}` is filled in `via` and `path`), else the file |
+| `media` | Pictures fetched with the connection's token: `fields`, `via`, `derived`, `hosts`, `extensions`, `rebase`, `maxBytes`, `jsonFields`, `fileAddress`, `lazy`; `downloadUrl` = `{ via, path, thumbnail?: { size, via, path } }`: a signed address looked up at `via` and read at `path` (key segments in the JSON answer; a segment of digits picks a list element), optionally a smaller rendition (`{size}` is filled in `via` and `path`), else the file |
 | `read.items` / `read.item` | Exactly one: `items` is where a list of records is in the answer; `item` is where ONE object is (`"user"`, or `"$"` for the whole answer), an endpoint such as `/me` that answers one record. An object with no `id` is the record `id: "item"` |
 | `read.rename` | A row key read along path segments, for a key that holds dots or an `@` |
 

@@ -135,6 +135,7 @@ export type SurfaceActionType =
   | 'removeFromState'
   | 'refresh'
   | 'refreshAll'
+  | 'cancelWrite'
   | 'showBlock'
   | 'hideBlock'
   | 'navigate'
@@ -171,6 +172,8 @@ export type SurfaceAction =
   | { readonly type: 'removeFromState'; readonly key: string; readonly index: unknown }
   | { readonly type: 'refresh'; readonly sourceId: string }
   | { readonly type: 'refreshAll' }
+  /** Stops a write to the source whose files are still being sent; the record is not written. */
+  | { readonly type: 'cancelWrite'; readonly sourceId: string }
   | { readonly type: 'showBlock'; readonly blockId: string }
   | { readonly type: 'hideBlock'; readonly blockId: string }
   | { readonly type: 'navigate'; readonly url: string; readonly target?: '_self' | '_top' }

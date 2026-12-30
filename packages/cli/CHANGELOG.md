@@ -1,5 +1,10 @@
 # @pwfabric/cli
 
+## 5.5.0
+
+- Added: **`pwf archive [dir] [--out <file|folder>]` writes the built app as one `.pwapp` file.** It packs what `pwf build` wrote, needs no `tar` program and gives the same bytes on Windows, macOS and Linux. A folder with no build (`OUTPUT_MISSING`) or with a file missing or changed since the build (`OUTPUT_INCOMPLETE`) is refused by name, and so is an app larger than a reader opens. `.pwapp` files packed with `tar` still open.
+- `pwf create` writes `*.pwapp` into the new app's `.gitignore`, and a `.pwapp` in an app folder's root is not reported on.
+
 ## 5.4.0
 
 - Carries `@pwpack/foundation` 4.4.3. Needs the core packages at 5.4.0 or later.

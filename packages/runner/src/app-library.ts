@@ -16,6 +16,7 @@ import type { AppInstance, AppLinks } from './host-types.js'
 import { mountApp } from './mount-app.js'
 import { fetchJson } from './helpers.js'
 import type { PwappEngineManifest } from './types.js'
+import { isTokenSafeUrl, isUnderBasePath } from '@pwfabric/contracts/secure-url'
 
 /** Where the app folders live: a folder served over HTTP (any source with the same shape can stand in). */
 export interface LibrarySource {
@@ -79,6 +80,38 @@ export interface AppLibraryOptions {
   readonly services?: Readonly<Record<string, unknown>>
   /** The host's colour scheme, followed by the apps that ask to (`host.followTheme`). */
   readonly appearance?: HostAppearance
+  /**
+   * The addresses {@link session}'s tokens may be sent to (`https://api.example.com/v1`: that address and what is
+   * under it), for every app of the library. With the list, no other address gets one, whatever the app's folder
+   * says. Without it, a token goes only to the web address of the resource it is for: list the addresses when a
+   * resource is no web address (`api://…`), when its API answers at another one, or when the session does not tell
+   * resources apart.
+   */
+  readonly tokenAddresses?: readonly string[]
+  /**
+   * Whether an engine module an app's folder names may be loaded and run in the page. Its `integrity` is written by
+   * the same folder and vouches for nothing. Absent: none is loaded.
+   */
+  readonly authorizeEngine?: (entry: PwappEngineManifest[number], appId: string) => boolean
+}
+
+/** The addresses of a host's list, checked: one that could take no token is the host's mistake, said at once. */
+function tokenAddressesOf(list: readonly string[]): URL[] {
+  return list.map((address) => {
+    if (!isTokenSafeUrl(address)) throw new Error(`[pwapp] createAppLibrary: tokenAddresses takes absolute https addresses, not "${address}"`)
+    return new URL(address)
+  })
+}
+
+/** The web address a resource is, when it is one: its whole origin. */
+function originOf(resource: string | undefined): URL[] {
+  return resource !== undefined && isTokenSafeUrl(resource) ? [new URL('/', resource)] : []
+}
+
+function isUnder(address: string, base: URL): boolean {
+  if (!isTokenSafeUrl(address)) return false
+  const at = new URL(address)
+  return at.origin === base.origin && isUnderBasePath(at.pathname, base.pathname)
 }
 
 /** An app id is the folder name under the library: lower-case letters, digits and dashes. */
@@ -115,6 +148,27 @@ const bundleCache = {
 
 export function createAppLibrary(o: AppLibraryOptions): AppLibrary {
   const src = o.source
+  const allowed = o.tokenAddresses ? tokenAddressesOf(o.tokenAddresses) : undefined
+  /** Said once per app and thing refused: a page asks at every request. */
+  const refused = new Set<string>()
+  const refuse = (key: string, message: string): false => {
+    if (!refused.has(key)) console.error(`[pwapp] ${message}`)
+    refused.add(key)
+    return false
+  }
+  /** Whether a token for `resource` (none named: the first the app declares, as `scopedSession` answers) may go to `address`. */
+  const tokenRule = (appId: string, manifest: AppManifest) => (address: string, resource?: string): boolean => {
+    const wanted = resource ?? manifest.requires.resources?.[0]
+    if ((allowed ?? originOf(wanted)).some((base) => isUnder(address, base))) return true
+    return refuse(
+      `${appId} ${address}`,
+      `"${appId}": no token is sent to ${address}: ${allowed ? 'it is not in tokenAddresses' : `it is not the address of the resource the token is for (${wanted ?? 'none declared'})`}. If the app may use it, add it to tokenAddresses of createAppLibrary.`
+    )
+  }
+  const engineRule = (appId: string) => (entry: PwappEngineManifest[number]): boolean => {
+    if (o.authorizeEngine) return o.authorizeEngine(entry, appId) === true
+    return refuse(`${appId} module ${entry.connection}`, `"${appId}": the engine module of connection "${entry.connection}" is not loaded. If the app may run it, allow it with authorizeEngine of createAppLibrary.`)
+  }
   const fresh = (at: number): boolean => Date.now() - at < LIST_TTL_MS
 
   // THE LIST AND EVERY app.json ARE READ ONCE: the card list, the status check and the open all ask for the same files.
@@ -277,6 +331,8 @@ export function createAppLibrary(o: AppLibraryOptions): AppLibrary {
       source: { read: <T,>(file: string, headers?: Record<string, string>) => read<T>(`pwpack/${file}`, headers) },
       blocks: o.blocks,
       engines: () => read<PwappEngineManifest>('pwpack/engines.json').catch(() => null),
+      authorizeEngine: engineRule(appId),
+      authorizeTokenAddress: tokenRule(appId, manifest),
       address: prefixedAddress(o.address, `/${appId}`),
       ...(o.session ? { session: scopedSession(o.session, manifest.requires) } : {}),
       renderer: o.renderer,

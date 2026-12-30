@@ -7,6 +7,8 @@ export interface ActionEffects {
   removeFromStateList(key: string, index: unknown): void
   refreshSource(sourceId: string): unknown
   fetchAllSources(): unknown
+  /** `cancelWrite`: stops the writes to the source that are still sending files. */
+  cancelWrite?(sourceId: string): void
   /** `target: '_top'` asks for a document load, never the host's in-place swap. */
   navigate(url: string, target?: '_self' | '_top'): void
   runWrite(action: Extract<SurfaceAction,{type:'write'}>): unknown
@@ -29,6 +31,7 @@ export function executeSurfaceAction(e: ActionEffects, action: SurfaceAction, va
     case 'removeFromState': e.removeFromStateList(action.key,action.index); break
     case 'refresh': e.refreshSource(action.sourceId); break
     case 'refreshAll': e.fetchAllSources(); break
+    case 'cancelWrite': e.cancelWrite?.(action.sourceId); break
     case 'showBlock': e.setStateValue('__show:' + action.blockId,true); break
     case 'hideBlock': e.setStateValue('__show:' + action.blockId,false); break
     case 'navigate': e.navigate(action.url, action.target); break

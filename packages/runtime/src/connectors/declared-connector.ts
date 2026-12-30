@@ -36,6 +36,8 @@ import type { EntityInstanceId, EntityQuery, EntityTypeId } from '../entity/type
 import { applyEntityQuery, paginationOf } from '../entity/apply-query.js'
 import { expandRows } from '../entity/expand.js'
 import { registerLazyMedia } from './lazy-media.js'
+import { WRITE_CANCELLED, type UploadOptions } from './upload-options.js'
+import { uploadWithProgress } from '../data/manager.js'
 import { fileNameFromDisposition, fileNameFromPath, type DownloadedFile, type FileDownloader } from './file-download.js'
 import { planDeclaredQuery, type DeclaredQueryPlan } from './declared-query.js'
 
@@ -743,7 +745,8 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
    * and an `<img>` pointing at it only earns a CSP error, so it becomes ''.
    */
   const mediaCache = new Map<string, Promise<string>>()
-  function mediaAddress(value: string, anyFile = false, viaTemplate: string | undefined = d.media?.via): string | undefined {
+  /** A stored value as the absolute address of its file (`rebase` applied), or undefined when it is no address. */
+  function fileAddressOf(value: string): URL | undefined {
     // Only an address: a text column that happens to sit in a media field
     // ("hr-icon", "850") is not one, and would otherwise resolve against the
     // API's host and spend a request (and a 403) on nothing.
@@ -762,6 +765,11 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
         return undefined
       }
     }
+    return url
+  }
+  function mediaAddress(value: string, anyFile = false, viaTemplate: string | undefined = d.media?.via): string | undefined {
+    const url = fileAddressOf(value)
+    if (!url) return undefined
     const extensions = d.media?.extensions
     if (!anyFile && extensions && extensions.length > 0) {
       const ext = /\.([a-z0-9]+)$/i.exec(url.pathname)?.[1]?.toLowerCase()
@@ -773,6 +781,47 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
     } catch {
       return undefined // the address is a row's to say: no token follows it out of the declared base
     }
+  }
+  /**
+   * The smaller rendition of a file, and nothing else: '' when the API has none. A video's picture is asked for this
+   * way, so a file whose rendition is not ready yet is never fetched whole for it.
+   */
+  const thumbnailCache = new Map<string, Promise<string>>()
+  function fetchThumbnail(value: string): Promise<string> {
+    const dl = d.media?.downloadUrl
+    const rendition = dl?.thumbnail
+    const lookup = rendition ? mediaAddress(value, true, rendition.via.split('{size}').join(rendition.size)) : undefined
+    if (!rendition || !lookup) return Promise.resolve('')
+    let pending = thumbnailCache.get(lookup)
+    if (!pending) {
+      pending = (async () => {
+        try {
+          const info = await fetch(lookup, { headers: await authHeaders() })
+          if (!info.ok) return ''
+          const address = readSegments((await info.json()) as Record<string, unknown>, rendition.path.map((s) => s.split('{size}').join(rendition.size)))
+          if (typeof address !== 'string' || !address.toLowerCase().startsWith('https://')) return ''
+          const res = await fetch(address)
+          return res.ok ? await mediaValueOf(await res.blob(), '') : ''
+        } catch {
+          return ''
+        }
+      })()
+      // None yet is not remembered: the next read asks again (a rendition is made some time after the upload).
+      pending.then((v) => {
+        if (v === '') thumbnailCache.delete(lookup)
+      })
+      thumbnailCache.set(lookup, pending)
+    }
+    return pending
+  }
+  /** A fetched file as the value a page binds: a `blob:` (or `data:`) address, or `failed` when it is over `media.maxBytes`. */
+  async function mediaValueOf(blob: Blob, failed: string): Promise<string> {
+    if (d.media?.maxBytes !== undefined && blob.size > d.media.maxBytes) return failed
+    if (typeof URL.createObjectURL === 'function') return URL.createObjectURL(blob)
+    const bytes = new Uint8Array(await blob.arrayBuffer())
+    let bin = ''
+    for (const b of bytes) bin += String.fromCharCode(b)
+    return `data:${blob.type || 'application/octet-stream'};base64,${btoa(bin)}`
   }
   function fetchMedia(value: string, anyFile = false, derived = false): Promise<string> {
     // A derived picture is addressed by the declaration itself (declared host): no address check, and no stored value to fall back to.
@@ -813,13 +862,7 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
           }
           if (!res) res = await fetch(address, { headers: await authHeaders() })
           if (!res.ok) return failed
-          const blob = await res.blob()
-          if (d.media?.maxBytes !== undefined && blob.size > d.media.maxBytes) return failed
-          if (typeof URL.createObjectURL === 'function') return URL.createObjectURL(blob)
-          const bytes = new Uint8Array(await blob.arrayBuffer())
-          let bin = ''
-          for (const b of bytes) bin += String.fromCharCode(b)
-          return `data:${blob.type || 'application/octet-stream'};base64,${btoa(bin)}`
+          return await mediaValueOf(await res.blob(), failed)
         } catch {
           return failed
         }
@@ -922,6 +965,12 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
       return false
     }
   }
+  /** `media.fileAddress`: where the file of a `jsonFields` entry is, and a token for its picture when it is not one itself. */
+  function fileLinksOf(url: string, type: unknown): { address: string; thumbnail?: string } {
+    const address = fileAddressOf(url)?.toString() ?? ''
+    if (!d.media?.downloadUrl?.thumbnail || type === 'image') return { address }
+    return { address, thumbnail: address ? registerLazyMedia(() => fetchThumbnail(url)) : '' }
+  }
   async function withMedia<T extends Record<string, unknown>>(rows: readonly T[]): Promise<T[]> {
     const fields = d.media?.fields ?? []
     const derived = d.media?.derived ?? []
@@ -960,10 +1009,10 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
             if (!Array.isArray(list)) continue
             const bound = await Promise.all(
               list.map(async (e: unknown) => {
-                const entry = e as { url?: unknown }
+                const entry = e as { url?: unknown; type?: unknown }
                 if (!entry || typeof entry !== 'object' || typeof entry.url !== 'string') return e
                 const url = entry.url
-                return { ...entry, url: lazyFields.has(f) && mediaAddress(url, true) ? registerLazyMedia(() => fetchMedia(url, true)) : await fetchMedia(url, true) }
+                return { ...entry, ...(d.media?.fileAddress ? fileLinksOf(url, entry.type) : {}), url: lazyFields.has(f) && mediaAddress(url, true) ? registerLazyMedia(() => fetchMedia(url, true)) : await fetchMedia(url, true) }
               })
             )
             out[f] = JSON.stringify(bound)
@@ -992,7 +1041,8 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
   async function uploadedWith(
     entityType: EntityTypeId,
     data: Record<string, unknown>,
-    id?: EntityInstanceId
+    id?: EntityInstanceId,
+    sending?: UploadOptions
   ): Promise<{ ok: true; data: Record<string, unknown>; pictures?: Record<string, string> } | { ok: false; error: string }> {
     const { $files: files, $images: images, $imageFields: imageFields, $imageAlts: imageAlts, ...rest } = data
     const how = d.write?.upload
@@ -1040,16 +1090,20 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
     const list = (files === undefined ? [] : Array.isArray(files) ? files : [files]) as Blob[]
     const all = [...list, ...pictures.map((p) => p.file)]
     const named = all.map((f) => ({ file: f, name: safeFileName((f as { name?: string }).name ?? 'file') }))
+    const maxBytes = how.maxBytesByType?.[String(entityType)] ?? how.maxBytes
     for (const { file, name: fileName } of named) {
-      if (file.size > how.maxBytes) {
-        return { ok: false, error: `FILE_TOO_LARGE: "${fileName}" is ${file.size} bytes; the limit is ${how.maxBytes}.` }
+      if (file.size > maxBytes) {
+        return { ok: false, error: `FILE_TOO_LARGE: "${fileName}" is ${file.size} bytes; the limit is ${maxBytes}.` }
       }
     }
+    const total = all.reduce((n, f) => n + f.size, 0)
+    let sentBytes = 0
     const bound = await resolveBindings({})
     const stored: Array<{ url: string; name: string; type: string; id?: string }> = []
     const pictureValues: Record<string, string> = {}
     const alts = (Array.isArray(imageAlts) ? imageAlts : []) as unknown[]
     for (const [index, { file, name: fileName }] of named.entries()) {
+      if (sending?.signal?.aborted) return { ok: false, error: WRITE_CANCELLED }
       const template = how.paths?.[String(entityType)] ?? how.path
       let url: string
       try {
@@ -1058,7 +1112,22 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
       } catch {
         return { ok: false, error: `UPLOAD_FAILED: unsafe name ("${fileName}")` }
       }
-      const res = await fetch(url, { method: 'PUT', headers: { ...(await authHeaders()), 'Content-Type': file.type || 'application/octet-stream' }, body: file })
+      const init: RequestInit = {
+        method: 'PUT',
+        headers: { ...(await authHeaders()), 'Content-Type': file.type || 'application/octet-stream' },
+        body: file,
+        ...(sending?.signal ? { signal: sending.signal } : {}),
+      }
+      const before = sentBytes
+      const report = sending?.onProgress && total > 0 ? (part: number) => sending.onProgress!((before + part * file.size) / total) : undefined
+      let res: Response
+      try {
+        res = report && typeof XMLHttpRequest !== 'undefined' ? await uploadWithProgress(url, init, report) : await fetch(url, init)
+      } catch (err) {
+        if (sending?.signal?.aborted) return { ok: false, error: WRITE_CANCELLED }
+        throw err
+      }
+      sentBytes += file.size
       if (!res.ok) return { ok: false, error: `UPLOAD_FAILED: "${fileName}" (${res.status})` }
       const answer = (await res.json()) as Record<string, unknown>
       const text = (key: string): string | undefined => (typeof answer[key] === 'string' ? (answer[key] as string) : undefined)
@@ -1086,6 +1155,8 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
       const type = /^image\//.test(file.type) ? 'image' : /^video\//.test(file.type) ? 'video' : 'file'
       stored.push({ url: rel, name: item.name ?? fileName, type, ...(item.id ? { id: item.id } : {}) })
     }
+    // Stopped after the last byte, before the record: nothing is written.
+    if (sending?.signal?.aborted) return { ok: false, error: WRITE_CANCELLED }
     // The picture values are the host's own shape: they go to the record AFTER the read-direction transforms (hosted-file-url would turn them into addresses).
     if (list.length === 0) return { ok: true, data: rest, pictures: pictureValues }
     const before = typeof rest[how.field] === 'string' && String(rest[how.field]).startsWith('[') ? (JSON.parse(String(rest[how.field])) as unknown[]) : []
@@ -1228,9 +1299,9 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
       return match ? { success: true, data: match } : { success: false, error: 'Not found' }
     },
 
-    async create(entityType: EntityTypeId, rawData: Record<string, unknown>): Promise<ConnectorResult> {
+    async create(entityType: EntityTypeId, rawData: Record<string, unknown>, sending?: UploadOptions): Promise<ConnectorResult> {
       try {
-        const sent = await uploadedWith(entityType, rawData)
+        const sent = await uploadedWith(entityType, rawData, undefined, sending)
         if (!sent.ok) return { success: false, error: sent.error }
         const data = sent.data
         const base = await baseFor({})
@@ -1254,14 +1325,15 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
     async update(
       entityType: EntityTypeId,
       instanceId: EntityInstanceId,
-      rawData: Record<string, unknown>
+      rawData: Record<string, unknown>,
+      sending?: UploadOptions
     ): Promise<ConnectorResult> {
       const how = d.write?.update
       if (!how) {
         return { success: false, error: `engine "${name}" declares no update (write.update)` }
       }
       try {
-        const sent = await uploadedWith(entityType, rawData, instanceId)
+        const sent = await uploadedWith(entityType, rawData, instanceId, sending)
         if (!sent.ok) return { success: false, error: sent.error }
         const data = sent.data
         const bound = await resolveBindings({})

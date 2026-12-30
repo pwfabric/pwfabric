@@ -18,6 +18,7 @@ pwf create my-shop --foundation ./foundation   # a new app folder
 cd my-shop
 pwf validate                                   # check it
 pwf pack                                       # write my-shop-0.1.0.pwpack
+pwf build && pwf archive                       # write my-shop-0.1.0.pwapp, the built app as one file
 pwf add ../cards-2.1.0.pwpack                  # install and pin another pack
 pwf create --pack cards                        # a new, empty pack folder
 pwf add block content/price-tag                # a new block in a pack or app
@@ -48,7 +49,7 @@ my-shop/
 │   ├── definitions/navigation.json
 │   └── surfaces/home.receipt.json   a heading, a text and a button from the foundation
 ├── atoms/README.md                  your own blocks go here (the README is never packed)
-├── .gitignore                       .pwf/ and *.pwpack
+├── .gitignore                       .pwf/, *.pwpack and *.pwapp
 └── .pwf/packs/<id>@<version>/       local copies of the pinned packs
 ```
 
@@ -258,6 +259,25 @@ mounts. It reads `app/launcher.json` (optional: `title`, `description`, `icon`,
 must declare `requires.resources` there; an app that ships a bundled engine
 is refused (declare the engine as data). `pwf check --hydration` opens up to
 four pages at once and reports them in visit order.
+
+### `pwf archive [dir] [--out <file|folder>]`
+
+Writes the built app as one file to deliver, `<name>-<version>.pwapp`: the
+served folder as a deterministic gzipped tar, which `pwf run`, `pwf check`,
+`pwf compare` and `pwf shoot` open. It packs what `pwf build` wrote and builds
+nothing itself. `dir` is an app folder (its `.pwf/out` is packed, the archive is
+written into the app folder) or a folder built with `--out` (the archive is
+written into the current folder); `--out` names another file, or a folder that
+exists. Prints the path, the size and the archive's SHA-256.
+
+No build is `OUTPUT_MISSING`. A build that lacks a file the app needs, or holds
+a compiled module that is not the one the build wrote, is `OUTPUT_INCOMPLETE`,
+with the files named. So is nothing written when a reader would refuse the
+archive (more than 5 000 files and folders, 20 MiB in one file or 50 MiB in
+all). When `pwpack.json` has moved to another version since the build, a warning
+says so. No `tar` program is needed, and the same build gives the same bytes on
+Windows, macOS and Linux with the same Node.js release; two builds differ by
+`publish.json`'s `publishedAt` unless `SOURCE_DATE_EPOCH` is set for `pwf build`.
 
 ### `pwf run <dir|file.pwapp> [--port <n>] [--host <name>]`
 

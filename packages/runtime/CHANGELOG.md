@@ -1,5 +1,12 @@
 # @pwfabric/runtime
 
+## 5.5.0
+
+- **A file that is no picture keeps its own address.** With `downloadUrl.thumbnail`, the `url` of a video or a document in a `jsonFields` list was bound to its thumbnail, and the file's address was lost. A connector that declares `media.fileAddress` now also binds `address` (the file) and `thumbnail` (its picture, asked for alone: a file without one yet is never fetched whole for it). `url` is as before, and a connector that does not declare it binds what it did.
+- `statusKeys.progress` of a `write` action follows the files a declared connector stores, over all of them. It stayed at 0 until the write ended.
+- Added: the action `cancelWrite`, which stops a write whose files are still being sent. The record is not written, and the write ends with the reason `cancelled`, as neither a success nor a failure.
+- A declared connector's `write.upload.maxBytesByType` lets one entity type take larger files than the rest.
+
 ## 5.4.0
 
 - **A `maxWidth` in `ch` or `em` counts the block's own characters.** It was measured in the font around the block unless the block's `style` set a `fontSize`, so a heading in the theme's size got a third of the width asked for. The block's root now measures it, in the font it is drawn in, per breakpoint too; the wrapper is as wide as the root and stands in its parent as before. A heading narrowed with a corrected number (`60ch` for 20 characters) is now as wide as it says. A block with children, an intrinsic one or one with a `width` is as before.

@@ -31,6 +31,8 @@ export interface AppFilesOptions {
   readonly config: Readonly<Record<string, unknown>> | undefined
   /** The visitor's access token for the source; `null`: none yet (the bundled copy is used, nothing is remembered). */
   readonly getToken: () => Promise<string | null>
+  /** Whether the token may be sent to this address. Absent: yes. */
+  readonly authorizeAddress?: (url: string) => boolean
   readonly manifest: readonly EditManifestEntry[]
   /** Families the bundled theme declares (the `font` rule's allow-list). */
   readonly fonts: () => readonly string[]
@@ -126,6 +128,9 @@ export function createAppFiles(opts: AppFilesOptions): AppFiles {
   const publish = (): void => {
     ;(globalThis as { __pwfabric_appfiles?: unknown }).__pwfabric_appfiles = [...reports.values()]
   }
+  /** Why the token may not go to `url`, or undefined. */
+  const refusalOf = (url: string): string | undefined =>
+    insecureTokenUrlReason(url, 'the library address') ?? (opts.authorizeAddress && !opts.authorizeAddress(url) ? 'the host does not send its token to the library address' : undefined)
   const covers = (file: string): boolean => !!policy && Object.prototype.hasOwnProperty.call(policy.files, file)
 
   async function fromLibrary(file: string, bundledValue: unknown, token: string | null): Promise<{ value: unknown; used: boolean; remember: boolean }> {
@@ -139,7 +144,7 @@ export function createAppFiles(opts: AppFilesOptions): AppFiles {
     const timer = setTimeout(() => ctl.abort(), policy.source.timeoutMs ?? 6000)
     let text: string
     try {
-      const refusal = insecureTokenUrlReason(url, 'the library address')
+      const refusal = refusalOf(url)
       if (refusal) throw new Error(refusal)
       const res = await doFetch(url, { headers: { Authorization: `Bearer ${token}` }, cache: 'no-cache', signal: ctl.signal })
       if (res.status === 404) return { value: bundledValue, used: false, remember: true }
@@ -201,7 +206,7 @@ export function createAppFiles(opts: AppFilesOptions): AppFiles {
     const timer = setTimeout(() => ctl.abort(), policy!.source.timeoutMs ?? 6000)
     try {
       // The body is the text that was judged, byte for byte.
-      const refusal = insecureTokenUrlReason(url, 'the library address')
+      const refusal = refusalOf(url)
       if (refusal) throw new Error(refusal)
       const res = await doFetch(url, { method: 'PUT', headers: { Authorization: `Bearer ${token}`, 'Content-Type': 'application/json' }, body: text, signal: ctl.signal })
       if (!res.ok) return refuse(res.status === 401 || res.status === 403 ? 'the library did not allow this account to save the file' : `the library answered HTTP ${res.status}`)

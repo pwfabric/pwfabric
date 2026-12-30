@@ -165,6 +165,26 @@ cards (`entries()`), checks (`check(appId)`), prefetches and opens an app
 (`open(appId, { target, … })`) with the hosted router, the host's session and
 the host's theme and language where the app asked to follow them.
 
+An app folder may be written by people the host does not trust with its session,
+so the host has the last word on two things:
+
+- `tokenAddresses: ['https://api.example.com/v1']`: the addresses (and what is
+  under them) the session's tokens may be sent to. No other address an app's
+  files name gets one, and a connection or an app file there is not asked for.
+- `authorizeEngine: (entry, appId) => boolean`: whether an engine module a
+  folder names is loaded. The folder writes the module's `integrity` too, so it
+  vouches for nothing here.
+
+Without `tokenAddresses` a token goes only to the web address of the resource it
+is for (a connection's `resource`, else the first of `requires.resources`). Give
+the list when a resource is no web address (`api://…`), when its API answers at
+another address, or when the session answers every resource with the same token.
+Without `authorizeEngine` no module is loaded. The console names what was
+refused and the setting that allows it.
+
+`mountApp` takes `authorizeTokenAddress(address, resource)` for the first and
+`authorizeEngine(entry)` for the second.
+
 An app's browser storage (its kept rows, `sessionState`, the consent, colour and
 language choices) is named by `storageScope`, else by `project.id`.
 `createAppLibrary` gives each folder its own; a host that calls `mountApp` for

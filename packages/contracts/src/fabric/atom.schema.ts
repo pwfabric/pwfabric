@@ -375,6 +375,8 @@ export const engineDeclarationSchema = z
             paths: z.record(z.string(), z.string().min(1)).optional(),
             field: z.string().min(1),
             maxBytes: z.number().int().positive(),
+            /** Another `maxBytes` per entity type (like `paths`): the files of a write to that entity type may be this large. */
+            maxBytesByType: z.record(z.string(), z.number().int().positive()).optional(),
             /** A query string (`name=value`) added to the address each file is PUT to (an API's name-conflict policy, say). */
             query: z.string().min(1).optional(),
             /**
@@ -544,6 +546,13 @@ export const engineDeclarationSchema = z
          * field's value (any file type) and replaced by a `blob:` URL.
          */
         jsonFields: z.array(z.string().min(1)).optional(),
+        /**
+         * Each entry of a `jsonFields` list also carries `address`, the file's own absolute address (`rebase` applied; no
+         * token goes there, the visitor's browser opens it as any link), and, where `downloadUrl.thumbnail` is declared and the entry's `type` is not
+         * `image`, `thumbnail`: a lazy token for that rendition alone (`''` when the API has none, never the file). A
+         * video or a document is then opened from `address`; `url` is bound as before. Both replace a stored value of the same name.
+         */
+        fileAddress: z.boolean().optional(),
         /**
          * Fields (of `fields` and `jsonFields`) whose pictures are fetched only when a block asks for them (it scrolls near the
          * viewport): the row carries a lazy token (`pwlazy:<n>`, see `loadLazyMedia`) in the value's place.

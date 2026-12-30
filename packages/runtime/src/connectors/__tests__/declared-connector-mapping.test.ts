@@ -1102,3 +1102,124 @@ describe('a value bound into a URL inside a JSON body is one path segment, or no
     }
   })
 })
+
+describe('declared engine: media.fileAddress (the file itself, beside its picture)', () => {
+  const FILES = [
+    { url: '/stores/dev/Media/a b.mp4', name: 'a b.mp4', type: 'video', id: 'v1' },
+    { url: '/stores/dev/Media/plan.pdf', name: 'plan.pdf', type: 'file' },
+    { url: '/stores/dev/Media/p.png', name: 'p.png', type: 'image' },
+  ]
+  const media = { fields: ['Image'], jsonFields: ['Files'], lazy: ['Files'], rebase: 'https://files.example.com', via: '/files/u!{urlBase64Url}/item/content', downloadUrl: DOWNLOAD_WITH_THUMBNAIL }
+  const route = (thumbs: unknown[]): Route => (u) => {
+    if (u.hostname === 'tenant.example') return new Blob([new Uint8Array([1])], { type: 'image/jpeg' })
+    if (u.pathname.includes('/files/')) return { thumbs, '@api.downloadUrl': 'https://tenant.example/whole-file' }
+    return { value: [{ id: '1', fields: { Files: JSON.stringify(FILES) } }] }
+  }
+  const read = async (more: Record<string, unknown>): Promise<Record<string, string>[]> => {
+    const res = await engine({ ...API, media: { ...media, ...more } }).query('News' as EntityTypeId, {})
+    return JSON.parse(String(res.success && res.result.items[0]!['Files'])) as Record<string, string>[]
+  }
+
+  it('an entry carries its own absolute address, and a file that is no picture a token for its picture', async () => {
+    stub(route([{ large: { url: 'https://tenant.example/poster.jpg' } }]))
+    const [video, pdf, picture] = await read({ fileAddress: true })
+    expect(video!['address']).toBe('https://files.example.com/stores/dev/Media/a%20b.mp4')
+    expect(pdf!['address']).toBe('https://files.example.com/stores/dev/Media/plan.pdf')
+    expect(picture!['address']).toBe('https://files.example.com/stores/dev/Media/p.png')
+    expect(picture!['thumbnail']).toBeUndefined()
+    expect(video).toMatchObject({ name: 'a b.mp4', type: 'video', id: 'v1' })
+    expect(isLazyMedia(video!['url'])).toBe(true)
+    expect(calls.some((c) => c.url.includes('/files/'))).toBe(false)
+    expect(await loadLazyMedia(video!['thumbnail']!)).toMatch(/^(blob:|data:image\/jpeg;base64,)/)
+  })
+
+  it('a file without a rendition yet is never fetched whole for its picture, and is asked again', async () => {
+    const thumbs: unknown[] = []
+    stub(route(thumbs))
+    const [video] = await read({ fileAddress: true })
+    expect(await loadLazyMedia(video!['thumbnail']!)).toBe('')
+    expect(calls.some((c) => c.url.includes('whole-file') || c.url.endsWith('/content'))).toBe(false)
+    thumbs.push({ large: { url: 'https://tenant.example/poster.jpg' } })
+    expect(await loadLazyMedia(video!['thumbnail']!)).toMatch(/^(blob:|data:image\/jpeg;base64,)/)
+  })
+
+  it('an address a row stores itself is replaced', async () => {
+    stub((u) => (u.pathname.includes('/files/') ? {} : { value: [{ id: '1', fields: { Files: JSON.stringify([{ url: 'https://elsewhere.example/x.mp4', type: 'video', address: 'https://evil.example/x' }, { url: 'x', type: 'video', address: 'https://evil.example/x', thumbnail: 'https://evil.example/x' }]) } }] }))
+    const list = await read({ fileAddress: true })
+    expect(list[0]!['address']).toBe('https://files.example.com/x.mp4')
+    expect(list[1]).toMatchObject({ address: '', thumbnail: '' })
+  })
+
+  it('without it, the list is as it was', async () => {
+    stub(route([]))
+    for (const [i, entry] of (await read({})).entries()) expect(Object.keys(entry)).toEqual(Object.keys(FILES[i]!))
+  })
+})
+
+describe('declared upload: size per entity type, progress and cancel', () => {
+  const UP: EngineDeclaration = { ...API, write: { ...API.write!, upload: { path: '/sites/{siteId}/drive/root:/Files/{name}:/content', field: 'FilesJson', maxBytes: 4, maxBytesByType: { Films: 100 }, response: { address: 'webUrl' } } } }
+  const route: Route = (_u, init) => (init?.method === 'PUT' ? { id: 'f1', name: 'a.mp4', webUrl: 'https://files.example.com/stores/dev/a.mp4' } : { id: '7', fields: {} })
+  const film = (size: number, name = 'a.mp4') => new File(['x'.repeat(size)], name, { type: 'video/mp4' })
+  // Node has no XMLHttpRequest: one that reports half, then answers when `answer` runs.
+  class FakeXhr {
+    static open: FakeXhr[] = []
+    upload: { onprogress?: (e: unknown) => void } = {}
+    status = 200
+    statusText = 'OK'
+    responseText = JSON.stringify({ id: 'f1', name: 'a.mp4', webUrl: 'https://files.example.com/stores/dev/a.mp4' })
+    headers: Record<string, string> = {}
+    onload?: () => void
+    onabort?: () => void
+    size = 0
+    open(): void {}
+    setRequestHeader(k: string, v: string): void { this.headers[k] = v }
+    getAllResponseHeaders(): string { return 'content-type: application/json' }
+    send(body: Blob): void {
+      this.size = body.size
+      FakeXhr.open.push(this)
+      this.upload.onprogress?.({ lengthComputable: true, loaded: body.size / 2, total: body.size })
+    }
+    abort(): void { this.onabort?.() }
+  }
+  afterEach(() => { FakeXhr.open = [] })
+  const sent = async (n: number): Promise<FakeXhr> => {
+    await vi.waitFor(() => expect(FakeXhr.open.length).toBe(n))
+    return FakeXhr.open[n - 1]!
+  }
+
+  it('the named entity type takes the larger file, any other keeps maxBytes', async () => {
+    stub(route)
+    expect((await engine(UP).create('Films' as EntityTypeId, { $files: [film(50)] })).success).toBe(true)
+    calls.length = 0
+    const other = await engine(UP).create('Other' as EntityTypeId, { $files: [film(50)] })
+    expect(other).toMatchObject({ success: false, error: expect.stringContaining('the limit is 4') })
+    const over = await engine(UP).create('Films' as EntityTypeId, { $files: [film(101)] })
+    expect(over).toMatchObject({ success: false, error: expect.stringContaining('the limit is 100') })
+    expect(calls).toHaveLength(0)
+  })
+
+  it('progress runs over all the files, and the token goes with each', async () => {
+    stub(route)
+    vi.stubGlobal('XMLHttpRequest', FakeXhr)
+    const seen: number[] = []
+    const done = (engine(UP).create as (t: EntityTypeId, d: unknown, o: unknown) => Promise<{ success: boolean }>)('Films' as EntityTypeId, { $files: [film(30), film(10, 'b.mp4')] }, { onProgress: (f: number) => seen.push(f) })
+    const first = await sent(1)
+    expect(first.headers['Authorization']).toBe('Bearer tok')
+    first.onload!()
+    ;(await sent(2)).onload!()
+    expect((await done).success).toBe(true)
+    expect(seen).toEqual([0.375, 0.75, 0.875, 1])
+  })
+
+  it('a stop while a file is sent aborts it, sends no other file and writes no record', async () => {
+    stub(route)
+    vi.stubGlobal('XMLHttpRequest', FakeXhr)
+    const stop = new AbortController()
+    const done = (engine(UP).create as (t: EntityTypeId, d: unknown, o: unknown) => Promise<unknown>)('Films' as EntityTypeId, { $files: [film(30), film(10, 'b.mp4')] }, { onProgress: () => {}, signal: stop.signal })
+    await sent(1)
+    stop.abort()
+    expect(await done).toMatchObject({ success: false, error: expect.stringContaining('UPLOAD_CANCELLED') })
+    expect(FakeXhr.open).toHaveLength(1)
+    expect(calls.some((c) => c.method === 'POST')).toBe(false)
+  })
+})

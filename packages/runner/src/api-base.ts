@@ -24,7 +24,7 @@
  * base from; such a host states `apiBase`.
  */
 
-import { insecureTokenUrlReason } from '@pwfabric/contracts/secure-url'
+import { insecureTokenUrlReason, isLoopbackHost } from '@pwfabric/contracts/secure-url'
 import type { PwappAuth } from './types.js'
 
 type DoorAddresses = Pick<
@@ -192,4 +192,25 @@ export function isConnectionOnOwnApi(
   const at = absolute(host, page ?? 'https://invalid.invalid/')
   if (!own || !at) return false
   return at === own || at.startsWith(`${own}/`)
+}
+
+/**
+ * The absolute address a declared engine sends its requests under, read as the
+ * engine reads it (runtime `declaredOrigin`): `{name}` filled from the texts of
+ * the connection's config, a bare host is https, and http stays only on a
+ * loopback host. Undefined when that is no address.
+ */
+export function connectionAddress(engine: { readonly host?: unknown } | null | undefined, config: Readonly<Record<string, unknown>> | undefined): string | undefined {
+  if (typeof engine?.host !== 'string') return undefined
+  const filled = engine.host.replace(/\{(\w+)\}/g, (whole, key: string) => {
+    const value = config && Object.hasOwn(config, key) ? config[key] : undefined
+    return typeof value === 'string' ? value : whole
+  })
+  const rest = filled.replace(/^https?:\/\//i, '')
+  try {
+    const plain = /^http:\/\//i.test(filled) && isLoopbackHost(new URL(`http://${rest}`).hostname)
+    return new URL(`${plain ? 'http' : 'https'}://${rest}`).href
+  } catch {
+    return undefined
+  }
 }

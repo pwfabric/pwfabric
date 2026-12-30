@@ -20,11 +20,8 @@ Schema: [`schemas/pwapp-format.schema.json`](schemas/pwapp-format.schema.json)
 (for `publish.json`; hand-written, no reference schema exists).
 
 **Why draft.** The served folder (§1–§3) is what hosts serve today and is
-stable in practice. The packaged form — a `.pwapp` that is the app's
-[`.pwpack`](pwpack-format.md) plus `publish.json` plus the compiled output — is
-not yet written by any implementation, and `publish.json` (§4) is a
-provisional shape. The status moves to stable when a producer writes `.pwapp`
-archives and a host serves one.
+stable in practice, and so is the packaged form, the `.pwapp` archive (§4.1).
+`publish.json` (§4) is a provisional shape; the status moves to stable with it.
 
 ## 1. The served folder
 
@@ -1109,9 +1106,22 @@ can be re-served, audited or re-published without re-resolving anything:
 | `headers`, `redirects` | The app's own header rules and redirects, from `app/plan.json` (§2.6). A host that does not read `_headers` / `_redirects` applies them, after its own and the engine's. |
 | `csp` | `{ policy, unresolved? }`: the Content Security Policy of §2.1 as a header value, and what it could not resolve (`{ source, value, reason }`). A gateway serves `policy` as the `Content-Security-Policy` header. |
 
-A `.pwapp` is the app's `.pwpack` (unchanged bytes), plus `publish.json`, plus
-the served folder of §1. It is a resolved copy of the `.pwpack`, not a second
-layout: the app's own files are never rewritten to produce it.
+### 4.1 The `.pwapp` archive
+
+A `.pwapp` is the served folder of §1, `publish.json` included, as one file: a
+gzipped tar with the framing of a `.pwpack` ([pwpack-format](pwpack-format.md)).
+It is rootless, `index.html` being at its root, and it does not hold the source
+folder the app was built from: `publish.json` `app` and `packs` name it.
+
+- A producer MUST NOT write an archive without `index.html`, or without a
+  module its `blocks/manifest.json` or `engines/manifest.json` names by a
+  relative `moduleUrl`.
+- A producer SHOULD write the same bytes for the same folder: entries in byte
+  order, fixed modes, no owner, no times.
+- A reader MUST apply the checks and limits of a `.pwpack` reader (no unsafe
+  path, no link, no path twice), and MUST refuse an archive without
+  `index.html` at its root. It MUST accept the `./` prefix and the directory
+  entries that `tar -czf app.pwapp -C <folder> .` writes.
 
 ## 5. Integrity
 

@@ -23,6 +23,7 @@ import type { DataServiceInterface } from '../data/types.js'
 import type { EntityConnector } from '../entity/connector.js'
 import type { EntityFacade } from '../entity/facade.js'
 import type { EntityMutationResult } from '../entity/types.js'
+import type { UploadOptions } from '../connectors/upload-options.js'
 import { entityKeyFor } from '../entity/entity-key.js'
 import { uploadDirect } from './direct-upload.js'
 import { toFormWriteError } from '../forms/form-write-target.js'
@@ -45,6 +46,8 @@ export interface RecordWrite {
   readonly path?: string
   /** Told how much of an upload has been sent (0 to 1), when the values carry a file and the source takes one. */
   readonly onProgress?: (fraction: number) => void
+  /** Aborted to stop the write while its files are being sent, before the record is written (`cancelWrite`). */
+  readonly signal?: AbortSignal
 }
 
 /** The reserved key of a write's values that carries `File`s to upload (a connector's `write.upload`). */
@@ -54,6 +57,9 @@ export const IMAGES_KEY = '$images'
 export const IMAGE_FIELDS_KEY = '$imageFields'
 /** Optional alt texts of `$images`, same order; stored as `altText` in the picture value. */
 export const IMAGE_ALTS_KEY = '$imageAlts'
+
+/** A connector's write that also takes {@link UploadOptions}; an engine that knows none ignores them. */
+type WithUpload<F extends (...args: never[]) => unknown> = (...args: [...Parameters<F>, UploadOptions]) => ReturnType<F>
 
 export type SourceWriter = (sourceId: string, write: RecordWrite) => Promise<EntityMutationResult>
 
@@ -196,11 +202,12 @@ export function createSourceWriter(deps: {
       const engine = (await engines.resolve(source.connector)) as Partial<EntityConnector> | null | undefined
       if (!engine) return refused('connector', `Connector '${source.connector}' is not connected.`)
       const entityType = source.entityType as never
+      const sending: UploadOptions = { ...(write.onProgress ? { onProgress: write.onProgress } : {}), ...(write.signal ? { signal: write.signal } : {}) }
       const done =
         write.op === 'create' && engine.create
-          ? await engine.create(entityType, values)
+          ? await (engine.create as WithUpload<EntityConnector['create']>)(entityType, values, sending)
           : write.op === 'update' && engine.update
-            ? await engine.update(entityType, write.id as never, values)
+            ? await (engine.update as WithUpload<EntityConnector['update']>)(entityType, write.id as never, values, sending)
             : write.op === 'delete' && engine.delete
               ? await engine.delete(entityType, write.id as never)
               : undefined
@@ -229,7 +236,7 @@ export function createSourceWriter(deps: {
     // The bytes go to storage first; the record is then written as JSON, naming what was stored.
     const direct = file !== undefined ? source.upload : undefined
     if (direct) {
-      const stored = await uploadDirect(dataService, sourceId, direct, files, write.onProgress)
+      const stored = await uploadDirect(dataService, sourceId, direct, files, write.onProgress, write.signal)
       if (!stored.ok) return stored.failure
       values = { ...Object.fromEntries(Object.entries(sent).filter(([k]) => !(k in files))), ...stored.values }
     }

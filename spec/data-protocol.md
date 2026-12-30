@@ -146,6 +146,7 @@ An action is one of:
 | `{ "type": "removeFromState", "key": k, "index": i }` | Removes the element at index `i` (a whole number, or its numeral: a row's `{{index}}`) from the list at `state.<k>`. An index outside the list changes nothing. |
 | `{ "type": "refresh", "sourceId": id }` | Fetches that source again. |
 | `{ "type": "refreshAll" }` | Fetches every source again. |
+| `{ "type": "cancelWrite", "sourceId": id }` | Since 5.5. Stops a `write` action to that source whose files are still being sent: the record is not written, and the write ends with the reason `cancelled` (§1.3). It does nothing once the files are stored, to a write without files, and to one whose files travel in the record's own request (`multipart/form-data`). |
 | `{ "type": "showBlock", "blockId": id }` | Shows that block (§1.1, `__show:`). |
 | `{ "type": "hideBlock", "blockId": id }` | Hides that block. |
 | `{ "type": "navigate", "url": u, "target"?: "_self" \| "_top" }` | Goes to `u`. `"_top"` (since engine 5.0) loads `u` as a document in the top window, past a host that would handle the navigation in place. Only a relative URL or an `http(s)` URL is followed; any other scheme is refused. A root-relative `u` is an app link: a runner rewrites it into its router's form ([envelope §3](envelope.md#3-routing-and-links)). A `u` whose page is an expression (`{{item.url}}`) is checked like a link from data ([receipt §2.1](receipt.md#21-links)) once resolved. A host MAY handle the navigation in place first. |
@@ -215,7 +216,7 @@ once, as a list without a write does.
 | `values` | The fields a `create` or an `update` sends, as the JSON body. An `update` sends only these (a partial record). Absent in a form's `onSubmitAction`, the fields the form submits are sent (5.3); written, they win. Absent anywhere else, a `create` or `update` is refused by a validator (the reference CLI's `WRITE_VALUES_MISSING`): it would write an empty record, or change nothing and report success. |
 | `method` | Since engine 5.0. `POST`, `PUT`, `PATCH` or `DELETE`, in place of the verb `op` implies. Over HTTP only; an `entity` source writes through its store. |
 | `path` | Since engine 5.0. A path under the source's endpoint: the request goes to `<endpoint>[/<id>]/<path>` (`{ "op": "update", "id": "{{item.id}}", "method": "POST", "path": "answer" }` is `POST <endpoint>/<id>/answer`). A `..` segment or a host in `path` is refused: the request never leaves the source's address. |
-| `statusKeys` | Optional page-state keys the write drives, exactly as a form binding's (§4.2). Since engine 5.0 `progress` follows an upload from 0 to 100: a write whose values carry a `File` is sent as `multipart/form-data`, or its files go straight to storage when the source declares `upload` (§4.5). |
+| `statusKeys` | Optional page-state keys the write drives, exactly as a form binding's (§4.2). Since engine 5.0 `progress` follows an upload from 0 to 100: a write whose values carry a `File` is sent as `multipart/form-data`, or its files go straight to storage when the source declares `upload` (§4.5). Since 5.5 it also follows the files a declared connector stores ([connector-manifest §3.6](connector-manifest.md#36-files-stored-with-a-record)). |
 | `onSuccess` | Optional page actions (§1.2) run in order once the write has succeeded and every source has been fetched again; never after a failed write. A `write` or an `auth:*` action among them is not run (a validator reports it, `ON_SUCCESS_NOT_RUN`). May read `result`, the record the write returned, with its `id` (`{{result.id}}`): a string that reads `result` or `state` is resolved after the write, against the page scope plus `result`, with the write's `statusKeys` as set and the repeat row it was written in (5.3); every other string is resolved with the rest of the action, when it fires. |
 | `onError` | Optional page actions (§1.2, 5.3) run in order once the write has **failed**, after its `statusKeys` are written; never after a write that succeeded. A `write` or an `auth:*` action among them is not run (`ON_SUCCESS_NOT_RUN` covers it too). A string that reads `state` is resolved then, with the `statusKeys` as set (`{{state.reason}}` is why this write failed) and the repeat row it was written in; every other string is read with the rest of the action, when it fires (5.3). There is no `result`: why it failed is in `statusKeys.reason`, `fields` and `detail`. |
 
@@ -239,6 +240,11 @@ the server now holds. A failed write fetches nothing. An `update` or a `delete`
 without an `id` does not write; it fails at once. Then `onSuccess` runs: a
 checkout writes the basket as one record and only then empties it and goes on —
 `"onSuccess": [{ "type": "setState", "key": "cart", "value": [] }, { "type": "navigate", "url": "/thanks" }]`.
+
+**A write the visitor stops** (`cancelWrite`, 5.5) wrote nothing and is no
+failure: `loading` becomes `false`, `progress` `0`, `reason` `"cancelled"`, and
+`error` stays `false`; neither `onSuccess` nor `onError` runs, and the rest of
+an action list does not either.
 
 A `write` action names its source to write it, not to read it: it does not make
 a write-only source read (§4.4).
