@@ -161,3 +161,13 @@ describe('an engine module of the folder', () => {
     expect(authorizeEngine).toHaveBeenCalledWith(expect.objectContaining({ atomId: 'Own' }), 'a')
   })
 })
+
+describe('the icons of the folder', () => {
+  it('are drawing elements only when a block gets them, as the build writes them', async () => {
+    const good = ['<path d="M3 10a2 2 0 0 1 .7-1.5l7-6"/>', '<g fill="currentColor"><circle cx="7.5" cy="15.5" r="5.5"/></g>']
+    const files = appFiles()
+    const project = { ...(files['pwpack/project.json'] as object), icons: { good, mixed: ['<path d="M0 0h1" onclick="x()"/>'], bad: ['</svg><img src="x" onerror="x()">'], odd: 'no list', none: [7] } }
+    const options = await openApp({ ...files, 'pwpack/project.json': project })
+    expect(options['icons']).toEqual({ good, mixed: ['<path d="M0 0h1"/>'] })
+  })
+})

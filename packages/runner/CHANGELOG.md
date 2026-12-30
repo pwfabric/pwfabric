@@ -3,6 +3,7 @@
 ## Unreleased
 
 - Added: `createAppLibrary` takes `tokenAddresses` (the addresses the host's tokens may be sent to) and `authorizeEngine` (which engine modules of an app's folder may be loaded); `mountApp` takes `authorizeTokenAddress`. For `mountApp` and `runApp` nothing changes without them.
+- **Security: an app's own icons (`project.json` `icons`) are sanitised when the app is mounted too**, not only by the build. An icon the build wrote is drawn as before; one that holds no drawing is left out.
 
 ## 5.4.0
 

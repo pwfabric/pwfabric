@@ -37,6 +37,11 @@
       "import": "./dist/fabric/secure-url.js",
       "default": "./dist/fabric/secure-url.js"
     },
+    "./icon-svg": {
+      "types": "./dist/fabric/icon-svg.d.ts",
+      "import": "./dist/fabric/icon-svg.js",
+      "default": "./dist/fabric/icon-svg.js"
+    },
     "./identity-provider-flow": {
       "types": "./dist/fabric/identity-provider-flow.d.ts",
       "import": "./dist/fabric/identity-provider-flow.js",

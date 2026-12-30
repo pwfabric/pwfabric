@@ -18,6 +18,7 @@
  * @module @pwfabric/runner/load-envelope
  */
 
+import { sanitizeEnvelopeIcons } from '@pwfabric/contracts/icon-svg'
 import { withVersion } from './helpers.js'
 import type {
   BlockManifest,
@@ -112,7 +113,9 @@ export async function loadEnvelopeFrom(
       () => null
     ),
   ])
-  return { project, navigation, appearance, auth, connections, blockManifest: blocks, engineManifest: engines, editPolicy }
+  // Blocks write an icon's markup to the page: what this file holds is read again here, whoever wrote it.
+  const drawn = project?.icons === undefined ? project : { ...project, icons: sanitizeEnvelopeIcons(project.icons) }
+  return { project: drawn, navigation, appearance, auth, connections, blockManifest: blocks, engineManifest: engines, editPolicy }
 }
 
 /** The envelope of a standalone page: files fetched under `source`, manifests from `blocks/` and `engines/`. */

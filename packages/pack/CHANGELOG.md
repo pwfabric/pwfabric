@@ -1,5 +1,9 @@
 # @pwfabric/pack
 
+## Unreleased
+
+- The icon sanitiser (`sanitizeIconSvg`) lives in `@pwfabric/contracts/icon-svg`; this package still exports it, unchanged.
+
 ## 5.4.0
 
 No changes in this package; released with the rest of the engine.
