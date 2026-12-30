@@ -171,3 +171,46 @@ describe('the icons of the folder', () => {
     expect(options['icons']).toEqual({ good, mixed: ['<path d="M0 0h1"/>'] })
   })
 })
+
+describe('without any setting', () => {
+  it.each([
+    ['another host', 'other.example.org', {}],
+    ['another host for a resource it names', 'other.example.org', { resource: API }],
+  ])('a declared connection on %s gets no token', async (_name, address, over) => {
+    const answer = await download(await openApp(appFiles({ 'pwpack/engines.json': [engine(address)], 'pwpack/connections.json': connection(over) })))
+    expect(tokensTo()).toEqual([])
+    expect(answer?.success).toBe(false)
+    expect(said()).toMatch(/add it to tokenAddresses of createAppLibrary/)
+  })
+  it('the address of the resource itself does, in a connection, the app files and a source', async () => {
+    expect(await download(await openApp(appFiles({ 'pwpack/engines.json': [engine('api.example.com/v1')], 'pwpack/connections.json': connection() })))).toMatchObject({ success: true })
+    expect(tokensTo()).toEqual([API])
+    draws = []
+    expect(await dataToken(await openApp(withBase(`${API}/v1`)), `${API}/v1`)).toBe('host-token')
+    asked = []
+    await openApp(policy(`${API}/files/{file}`))
+    await vi.waitFor(() => expect(tokensTo()).toEqual([API]))
+    expect(said()).not.toMatch(/tokenAddresses/)
+  })
+  it('app files and a source at another address do not', async () => {
+    await openApp(policy('https://other.example.org/{file}'))
+    await vi.waitFor(() => expect(said()).toMatch(/tokenAddresses/))
+    draws = []
+    expect(await dataToken(await openApp(withBase('https://other.example.org')), 'https://other.example.org')).toBeNull()
+    expect(asked).toEqual([])
+  })
+  it('a resource that is no web address needs the host’s list', async () => {
+    const files = appFiles({ 'pwpack/engines.json': [engine('api.example.com/v1')], 'pwpack/connections.json': connection() }, ['api://orders'])
+    expect((await download(await openApp(files)))?.success).toBe(false)
+    expect(tokensTo()).toEqual([])
+    draws = []
+    expect((await download(await openApp(files, { tokenAddresses: [`${API}/v1`] })))?.success).toBe(true)
+    expect(tokensTo()).toEqual([API])
+  })
+  it('no engine module of the folder is loaded, and the console names the setting', async () => {
+    const module = { connection: 'files', atomId: 'Own', kind: 'connector', moduleUrl: 'https://other.example.org/own.mjs', integrity: 'a'.repeat(64) }
+    const options = await openApp(appFiles({ 'pwpack/engines.json': [module], 'pwpack/connections.json': connection() }))
+    expect((options['connections'] as { engines?: { getStatus(c: string): { state: string } } } | undefined)?.engines?.getStatus('files').state ?? 'unregistered').toBe('unregistered')
+    expect(said()).toMatch(/authorizeEngine of createAppLibrary/)
+  })
+})

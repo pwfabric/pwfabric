@@ -175,6 +175,13 @@ so the host has the last word on two things:
   folder names is loaded. The folder writes the module's `integrity` too, so it
   vouches for nothing here.
 
+Without `tokenAddresses` a token goes only to the web address of the resource it
+is for (a connection's `resource`, else the first of `requires.resources`). Give
+the list when a resource is no web address (`api://…`), when its API answers at
+another address, or when the session answers every resource with the same token.
+Without `authorizeEngine` no module is loaded. The console names what was
+refused and the setting that allows it.
+
 `mountApp` takes `authorizeTokenAddress(address, resource)` for the first and
 `authorizeEngine(entry)` for the second.
 
