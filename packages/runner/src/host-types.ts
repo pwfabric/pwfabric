@@ -49,6 +49,13 @@ export interface MountAppOptions {
   readonly authorizeBlock?: import('./types.js').RunAppOptions['authorizeBlock']
   readonly authorizeEngine?: (entry: PwappEngineManifest[number]) => boolean
   /**
+   * Whether a token of {@link session} may be sent to `address` (absolute). `resource` is the resource the token is
+   * for (undefined: the session's own). Asked for every address the app's files name: a connection's host, `apiBase`,
+   * a connection's `resource`, the source of `edit-policy.json`. Refused: the request carries no token, and one of a
+   * connection or an app file is not sent. Absent: every declared address, for an app whose files the host trusts.
+   */
+  readonly authorizeTokenAddress?: (address: string, resource?: string) => boolean
+  /**
    * The capability modules the app uses (`capabilities/manifest.json`, 5.0),
    * loaded and verified before the first page is drawn. Absent: none.
    */

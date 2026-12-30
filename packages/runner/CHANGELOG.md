@@ -1,5 +1,9 @@
 # @pwfabric/runner
 
+## Unreleased
+
+- Added: `createAppLibrary` takes `tokenAddresses` (the addresses the host's tokens may be sent to) and `authorizeEngine` (which engine modules of an app's folder may be loaded); `mountApp` takes `authorizeTokenAddress`. For `mountApp` and `runApp` nothing changes without them.
+
 ## 5.4.0
 
 - **A visitor who scrolls before the app has started stays where they are.** On a slow connection the first frame can be read while the runner is still loading; when it started, a page opened at `#section` went back to the section, and any other page to its top. The page's first-paint script now notes the visitor's own scroll and the runner respects it. A visitor who has not scrolled lands on the section as before. Needs an app built with this version's `pwf`; an app mounted into a host's page (`mountApp`) is as before.

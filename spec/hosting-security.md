@@ -266,7 +266,8 @@ the pack is refused.
   the page like any other block. The `integrity` is verified before evaluation
   ([pwapp-format §5](pwapp-format.md#5-integrity)).
 - **Engines.** An engine module runs only with an `integrity` and, when the
-  host passes `authorizeEngine`, its approval. A blocked block type or engine is said on
+  host passes `authorizeEngine`, its approval. An app folder read from a library
+  writes its own `integrity`, so there only the host's approval counts. A blocked block type or engine is said on
   the console, never dropped silently; only trusted modules are fetched
   ahead.
 
