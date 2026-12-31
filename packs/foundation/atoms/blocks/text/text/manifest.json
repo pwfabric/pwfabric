@@ -66,9 +66,10 @@
         "name": "color",
         "type": "string",
         "jsonSchema": {
-          "type": "string"
+          "type": "string",
+          "description": "A CSS colour; name a theme colour (\"var(--pw-color-success)\"). It may be bound, so one text changes colour with its value: \"{{item.change < 0 ? 'var(--pw-color-error)' : 'var(--pw-color-success)'}}\". Empty, omitted or no colour: the theme's text colour."
         },
-        "bindable": false
+        "bindable": true
       },
       {
         "name": "textAlign",
