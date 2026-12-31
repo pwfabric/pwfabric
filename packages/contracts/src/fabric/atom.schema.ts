@@ -494,7 +494,9 @@ export const engineDeclarationSchema = z
          * answering JSON), the address is read from `path` (the key's segments
          * in the answer, for a key that holds dots or an `@`; a segment of
          * digits picks a list element) and fetched WITHOUT the token; that
-         * address is CORS-enabled. A failed lookup falls back to the media `via`.
+         * address is CORS-enabled. An address under the declared host and base
+         * path is not a signed one: it is fetched with the token. A failed
+         * lookup, or an address that is refused, falls back to the media `via`.
          */
         downloadUrl: z
           .object({
@@ -505,9 +507,12 @@ export const engineDeclarationSchema = z
              * the lookup that answers it (it names `{url}` or `{urlBase64Url}`, and `{size}`, filled with `size`; it
              * also answers the file's signed address at the main `path`), `path` the segments where its address is
              * read (`{size}` filled). A file with no such rendition (a vector picture, an animation) is fetched whole.
+             * `content` is a path on the declared host that answers the rendition ITSELF (it names `{url}` or
+             * `{urlBase64Url}`, and may name `{size}`): read with the token when the looked-up address is refused, as it
+             * is by an API that stopped signing its addresses.
              */
             thumbnail: z
-              .object({ size: z.string().min(1), via: z.string().min(1), path: z.array(z.string().min(1)).min(1) })
+              .object({ size: z.string().min(1), via: z.string().min(1), path: z.array(z.string().min(1)).min(1), content: z.string().min(1).optional() })
               .strict()
               .optional(),
           })
