@@ -1,5 +1,11 @@
 # @pwfabric/cli
 
+## 5.6.0
+
+- **An install with npm or `npx` takes the same dependencies every time.** The package ships an `npm-shrinkwrap.json`: `npx @pwfabric/cli@5.6.0` installs the versions this release was published with, on every system, and no longer the newest ones its ranges allow on that day. pnpm and Yarn do not read the file; there your own lockfile decides, as before.
+- Fixed: `pwf validate` no longer reports `FIELD_UNKNOWN` for a prop that takes the name of a page state key or a storage key, when the block's manifest says so.
+- Ships foundation 4.5.0: the `color` of a `text` takes a binding.
+
 ## 5.5.0
 
 - Added: **`pwf archive [dir] [--out <file|folder>]` writes the built app as one `.pwapp` file.** It packs what `pwf build` wrote, needs no `tar` program and gives the same bytes on Windows, macOS and Linux. A folder with no build (`OUTPUT_MISSING`) or with a file missing or changed since the build (`OUTPUT_INCOMPLETE`) is refused by name, and so is an app larger than a reader opens. `.pwapp` files packed with `tar` still open.

@@ -16,3 +16,6 @@ packages/embed/THIRD-PARTY-NOTICES.txt
 
 # The foundation pack the CLI ships, packed at build (scripts/bundle-foundation.mjs)
 packages/cli/foundation/
+
+# The lockfile of a CLI release, written while it is published (scripts/cli-lockfile.mjs)
+packages/cli/npm-shrinkwrap.json

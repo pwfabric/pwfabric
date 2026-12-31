@@ -348,14 +348,24 @@ download address carries no CORS header, so a browser cannot read it.
    (a segment of digits picks a list element; segments allow a key that holds
    dots or an `@`);
 3. it fetches **that address without the token**: it is signed and
-   CORS-enabled.
+   CORS-enabled. An address under the connection's host and base path (§3.1) is
+   the API's own, not a signed one: it is fetched **with** the token (5.6).
 
-A failed lookup falls back to the media `via`. `thumbnail` is
-`{ size, via, path }`: a smaller rendition for a list card. Its `via` names
+A failed lookup, or an address that is refused, falls back to the media `via`.
+`thumbnail` is `{ size, via, path, content? }`: a smaller rendition for a list card. Its `via` names
 `{url}` or `{urlBase64Url}` and `{size}` (filled with `size`), and also answers
 the file's signed address at the main `path`; its `path` is where the
 rendition's address is read (`{size}` filled). A file with no such rendition (a
-vector picture, an animation) is fetched whole.
+vector picture, an animation) is fetched whole. `content` (5.6) is a path on the
+connection's host that answers the rendition **itself** (it names `{url}` or
+`{urlBase64Url}`, and may name `{size}`): the reader asks for it with the token
+when the looked-up address is refused, and only when the lookup named one or an
+earlier picture of the connection was read this way.
+
+An API may stop signing its addresses: a declaration with `via` and
+`thumbnail.content` keeps its pictures then, with no change. Once an address was
+refused and the same picture was read with the token, a reader MAY ask for the
+next ones with the token first.
 
 **Downloading a file for the page.** The surface action `download`
 ([data-protocol §1.2](data-protocol.md#12-actions)) asks the connection's
@@ -397,8 +407,8 @@ development). The same holds for a connection's `resource`, `apiBase` and
 
 A connection's tokens are for the connection's `resource`
 ([definitions](definitions.md#connectionsjson)), and a token never goes to
-another host: not to a `media.hosts` redirect, not to a `downloadUrl` address,
-not to a next-page link that leaves the host.
+another host: not to a `media.hosts` redirect, not to a `downloadUrl` address outside the
+connection's own host and base path, not to a next-page link that leaves the host.
 
 ### 3.9 Transforms
 

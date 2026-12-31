@@ -1,6 +1,7 @@
 import * as React from 'react'
 import type { BlockDefinition } from '@pwfabric/core'
 import type { BlockComponent } from '../../../lib/component-types.js'
+import { isColour } from '../../../lib/_shared-colour.js'
 import { cssUnit, safeRenderValue } from '../../../lib/_shared-utils.js'
 import { formatDate } from '../../../lib/_shared-format.js'
 
@@ -15,7 +16,8 @@ export interface TextProps {
   // the theme's --pw-font-size-base.
   readonly fontSize?: number
   readonly fontWeight?: 'normal' | 'medium' | 'semibold' | 'bold'
-  readonly color?: string
+  /** Literal or from data; a value that is no colour is not used. */
+  readonly color?: unknown
   readonly textAlign?: 'left' | 'center' | 'right' | 'justify'
   readonly lineHeight?: number
   readonly maxLines?: number
@@ -64,6 +66,11 @@ function isSet(value: unknown): boolean {
   return t !== '' && !/^\{\{[^{}]*\}\}$/.test(t)
 }
 
+/** The CSS-wide keywords, which a page may write as the colour too. */
+const CSS_WIDE = /^(?:inherit|initial|unset|revert|revert-layer)$/i
+const textColour = (value: unknown): string =>
+  isColour(value) || (typeof value === 'string' && CSS_WIDE.test(value.trim())) ? value.trim() : 'var(--pw-color-text)'
+
 export const TextBlock: BlockComponent = ({ props, block, context }) => {
   const p = props as unknown as TextProps
   if (isSet(p.hideWhenSet)) return null
@@ -89,7 +96,7 @@ export const TextBlock: BlockComponent = ({ props, block, context }) => {
     fontSize: cssUnit(p.fontSize) ?? 'var(--pw-font-size-base)',
     fontWeight: normalizedFontWeight ?? 'var(--pw-font-weight-body, 400)',
     letterSpacing: 'var(--pw-letter-spacing-body, 0em)',
-    color: p.color ?? 'var(--pw-color-text)',
+    color: textColour(p.color),
     textAlign: p.textAlign,
     lineHeight: p.lineHeight,
     overflow: maxLines ? 'hidden' : undefined,

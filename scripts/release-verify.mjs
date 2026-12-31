@@ -30,6 +30,8 @@
  *    Afterwards every @pwfabric/* copy in the project, nested ones included, is
  *    read: any package of the release that is not exactly the released version
  *    (and a CLI that is not exactly <cli-version>) fails the verification.
+ *    A stable CLI release must ship its lockfile (cli-lockfile.mjs), and what npm
+ *    installed below the CLI must be what that file names.
  *
  * One registry only per run (npmjs: no token), no project .npmrc, no
  * node_modules of this repository. A scoped registry (`@pwfabric:registry`, which
@@ -43,6 +45,7 @@ import { appendFileSync, existsSync, mkdirSync, mkdtempSync, readdirSync, readFi
 import { tmpdir } from 'node:os'
 import { join, resolve } from 'node:path'
 import { pathToFileURL } from 'node:url'
+import { installMismatches, LOCKFILE } from './cli-lockfile.mjs'
 
 const REGISTRY = 'https://registry.npmjs.org/'
 const GITHUB_REGISTRY = 'https://npm.pkg.github.com/'
@@ -148,6 +151,28 @@ export function versionMismatches(found, expected) {
   return out
 }
 
+/** Every package installed below `cliDir`: [{ path, version }], `path` as a lockfile writes it. */
+export function installedBelow(cliDir) {
+  const found = []
+  const walk = (dir, prefix) => {
+    const modules = join(dir, 'node_modules')
+    if (!existsSync(modules)) return
+    for (const entry of readdirSync(modules)) {
+      if (entry.startsWith('.')) continue
+      const names = entry.startsWith('@') ? readdirSync(join(modules, entry)).map((n) => `${entry}/${n}`) : [entry]
+      for (const name of names) {
+        const manifest = join(modules, name, 'package.json')
+        if (!existsSync(manifest)) continue
+        const path = `${prefix}node_modules/${name}`
+        found.push({ path, version: JSON.parse(readFileSync(manifest, 'utf8')).version })
+        walk(join(modules, name), `${path}/`)
+      }
+    }
+  }
+  walk(cliDir, '')
+  return found
+}
+
 function run(cmd, args, options = {}) {
   const r = spawnSync(cmd, args, { encoding: 'utf8', shell: process.platform === 'win32', ...options })
   return { ok: r.status === 0, out: `${r.stdout ?? ''}${r.stderr ?? ''}`.trim(), stdout: (r.stdout ?? '').trim() }
@@ -249,6 +274,14 @@ async function main(argv) {
       const wrong = versionMismatches(collectPwfabric(proj), expected)
       if (wrong.length) return fail(`${label} did not resolve to the released versions`, wrong.join('\n'))
       steps.push(`installed ${Object.entries(expected).map(([n, v]) => `${n}@${v}`).join(', ')}; no other copy of them in the tree`)
+      if (source === 'registry' && registry === 'npmjs') {
+        const cliDir = join(proj, 'node_modules', '@pwfabric', 'cli')
+        if (!existsSync(join(cliDir, LOCKFILE))) return fail(`${label} ships no ${LOCKFILE}`, 'release.yml writes it before the CLI is published (scripts/cli-lockfile.mjs --write)')
+        const installed = installedBelow(cliDir)
+        const drift = installMismatches(JSON.parse(readFileSync(join(cliDir, LOCKFILE), 'utf8')), installed)
+        if (drift.length) return fail(`${label} did not install what its ${LOCKFILE} names`, drift.join('\n'))
+        steps.push(`${installed.length} packages below the CLI, each at the version its ${LOCKFILE} names`)
+      }
       // The install ran with --ignore-scripts: isolated-vm ships its binaries inside the package, so the
       // first paint must still run. PWF_REQUIRE_SANDBOX turns a missing sandbox into a failed build.
       const pwf = (args) => run('npx', ['--no-install', 'pwf', ...args], { env: { ...env, PWF_REQUIRE_SANDBOX: '1' }, cwd: proj })

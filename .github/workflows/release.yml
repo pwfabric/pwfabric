@@ -318,6 +318,9 @@ jobs:
             echo '//registry.npmjs.org/:_authToken=${NODE_AUTH_TOKEN}'
           } > "$npmrc"
           filters=(); for p in $PACKAGES; do filters+=(--filter "$p"); done
+          # npm-shrinkwrap.json goes into the CLI's tarball, so an install of this version
+          # takes the dependency versions of today. `verify` fails without it.
+          if [ "$KIND" = cli ]; then node scripts/cli-lockfile.mjs --write | tee -a "$GITHUB_STEP_SUMMARY"; fi
           NPM_CONFIG_USERCONFIG="$npmrc" pnpm -r "${filters[@]}" publish --access public --no-git-checks --tag next
           echo "Published $PACKAGES $VERSION to npmjs (dist-tag next)" >> "$GITHUB_STEP_SUMMARY"
 

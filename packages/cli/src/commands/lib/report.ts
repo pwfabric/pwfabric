@@ -1275,7 +1275,7 @@ async function validateLoaded(root: string, pack: PackFolder, memo?: CheckMemo):
   const pinnedIds = new Set((loaded?.packs ?? []).map((p) => p.id))
   const requiredIds = (result.identity?.requires ?? []).map((r) => (typeof r === 'string' ? r : r.id))
   const themeNamesJudged = requiredIds.every((id) => pinnedIds.has(id))
-  const fieldIssues = checkRowFields(pack, connectionFieldSets(pack, sources))
+  const fieldIssues = checkRowFields(pack, connectionFieldSets(pack, sources), blockPropsCatalog(sources))
   const patternIssues = await checkPatternProps(pack, sources.length > 0 ? sources : [{ folder: pack, atoms: result.atoms }], requiredIds, pinnedIds)
   const engineIssues: PackIssue[] = loaded
     ? engineRangeDiagnostics(loaded, engineVersion()).map(asIssue)

@@ -44,6 +44,7 @@ function stub(route: Route): void {
         return { ok: true, status: 200, blob: async () => answer } as unknown as Response
       }
       if (answer === 204) return { ok: true, status: 204, json: async () => ({}) } as unknown as Response
+      if (typeof answer === 'number') return { ok: false, status: answer, json: async () => ({}) } as unknown as Response
       return { ok: true, status: 200, json: async () => answer } as unknown as Response
     })
   )
@@ -342,6 +343,66 @@ describe('declared engine: authenticated media', () => {
     const res = await engine({ ...API, media: { fields: ['Image'], via: '/files/u!{urlBase64Url}/item/content', downloadUrl: DOWNLOAD_WITH_THUMBNAIL } }).query('News' as EntityTypeId, {})
     expect(String(res.success && res.result.items[0]!['Image'])).toMatch(/^(blob:|data:image\/png;base64,)/)
     expect(calls.some((c) => c.url.startsWith('https://tenant.example/full.png'))).toBe(true)
+  })
+
+  describe('an API that stopped signing its addresses', () => {
+    const REFUSED = 401
+    const rows = (n: number) => ({ value: Array.from({ length: n }, (_, i) => ({ id: String(i), fields: { Image: `https://files.example.com/stores/dev/Assets/${i}.png` } })) })
+    const picture = () => new Blob([new Uint8Array([1])], { type: 'image/png' })
+    const read = async (media: Record<string, unknown>, e = engine({ ...API, media: { fields: ['Image'], via: '/files/u!{urlBase64Url}/item/content', ...media } })) => {
+      const res = await e.query('News' as EntityTypeId, {})
+      return { e, images: res.success ? res.result.items.map((r) => String(r['Image'])) : [] }
+    }
+    const isPicture = expect.stringMatching(/^(blob:|data:image\/png;base64,)/)
+
+    it('fetches an address on its own host with the token', async () => {
+      stub((u) => {
+        if (u.pathname === '/v1.0/streams/7') return picture()
+        if (u.pathname.endsWith('/item')) return { '@api.downloadUrl': 'https://api.example.com/v1.0/streams/7' }
+        return rows(1)
+      })
+      expect((await read({ downloadUrl: { via: '/files/u!{urlBase64Url}/item', path: ['@api.downloadUrl'] } })).images).toEqual([isPicture])
+      expect(calls.find((c) => c.url.endsWith('/streams/7'))!.auth).toBe('Bearer tok')
+      expect(calls.some((c) => c.url.endsWith('/item/content'))).toBe(false)
+    })
+
+    it('sends no token to an address on its host outside the base path', async () => {
+      stub((u) => {
+        if (u.pathname.startsWith('/other/')) return REFUSED
+        if (u.pathname.endsWith('/item')) return { '@api.downloadUrl': 'https://api.example.com/other/7' }
+        return u.pathname.endsWith('/content') ? picture() : rows(1)
+      })
+      expect((await read({ downloadUrl: { via: '/files/u!{urlBase64Url}/item', path: ['@api.downloadUrl'] } })).images).toEqual([isPicture])
+      expect(calls.find((c) => c.url.includes('/other/7'))!.auth).toBeFalsy()
+    })
+
+    it('reads the file with the token when its address is refused, and asks for the next ones so first', async () => {
+      stub((u) => {
+        if (u.hostname === 'tenant.example') return REFUSED
+        if (u.pathname.endsWith('/item')) return { '@api.downloadUrl': 'https://tenant.example/plain' }
+        return u.pathname.endsWith('/content') ? picture() : rows(calls.some((c) => c.url.endsWith('/content')) ? 3 : 1)
+      })
+      const media = { downloadUrl: { via: '/files/u!{urlBase64Url}/item', path: ['@api.downloadUrl'] } }
+      const { e, images } = await read(media)
+      expect(images).toEqual([isPicture])
+      calls.length = 0
+      calls.push({ url: '/content' } as never)
+      expect((await read(media, e)).images).toEqual([isPicture, isPicture, isPicture])
+      expect(calls.filter((c) => c.url.endsWith('/item') || c.url.includes('tenant.example'))).toEqual([])
+    })
+
+    it('reads the rendition at `thumbnail.content` when its address is refused, never the whole file', async () => {
+      stub((u) => {
+        if (u.hostname === 'tenant.example') return REFUSED
+        if (u.pathname.endsWith('/renditions/large')) return picture()
+        if (u.pathname.endsWith('/item')) return { thumbs: [{ large: { url: 'https://tenant.example/thumb' } }], '@api.downloadUrl': 'https://tenant.example/plain' }
+        return u.pathname.endsWith('/content') ? REFUSED : rows(1)
+      })
+      const thumbnail = { ...DOWNLOAD_WITH_THUMBNAIL.thumbnail, content: '/files/u!{urlBase64Url}/renditions/{size}' }
+      expect((await read({ downloadUrl: { ...DOWNLOAD_WITH_THUMBNAIL, thumbnail } })).images).toEqual([isPicture])
+      expect(calls.find((c) => c.url.endsWith('/renditions/large'))!.auth).toBe('Bearer tok')
+      expect(calls.some((c) => c.url.endsWith('/plain') || c.url.endsWith('/item/content'))).toBe(false)
+    })
   })
 
   it('with `lazy`, leaves a token and fetches the picture only when it is asked for', async () => {

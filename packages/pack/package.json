@@ -1,6 +1,6 @@
 {
   "name": "@pwfabric/pack",
-  "version": "5.5.0",
+  "version": "5.6.0",
   "description": "Read, validate, hash and write the pwpack folder and its deterministic .pwpack archive",
   "type": "module",
   "license": "Apache-2.0",
@@ -47,7 +47,7 @@
     "@pwfabric/contracts": "workspace:*"
   },
   "devDependencies": {
-    "@types/node": "^22.20.7",
+    "@types/node": "^22.20.8",
     "@vitest/coverage-v8": "^5.1.2",
     "typescript": "^5.4.0",
     "vitest": "^5.1.2"

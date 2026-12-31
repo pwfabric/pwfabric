@@ -1663,6 +1663,10 @@
                         "type": "string",
                         "minLength": 1
                       }
+                    },
+                    "content": {
+                      "type": "string",
+                      "minLength": 1
                     }
                   },
                   "required": [

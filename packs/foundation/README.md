@@ -59,6 +59,12 @@ changes; consumers pin to it.
 
 Newest first.
 
+### 4.5.0
+
+Ships with engine 5.6.0.
+
+- `text`: `color` takes a binding, so one text changes colour with its value (`{{item.change < 0 ? 'var(--pw-color-error)' : 'var(--pw-color-success)'}}`); it took three texts and a `visibleWhen` each. A value that is no CSS colour is not written, bound or not, and the theme's text colour is drawn. Colours and theme tokens written on a page work as before.
+
 ### 4.4.3
 
 Ships with engine 5.4.0.

@@ -783,6 +783,37 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
     }
   }
   /**
+   * The file at an address a `downloadUrl` lookup answered, or undefined when it cannot be read. An address under the
+   * declared host and base path is the API's own: it is read with the token, as every other. Any other is a signed one
+   * and gets none. An API that stops signing its addresses answers such a request with a refusal.
+   */
+  async function readAnswered(address: unknown): Promise<Response | undefined> {
+    if (typeof address !== 'string' || !address.toLowerCase().startsWith('https://')) return undefined
+    let own = true
+    try {
+      guarded(address)
+    } catch {
+      own = false
+    }
+    try {
+      const res = own ? await fetch(address, { headers: await authHeaders() }) : await fetch(address)
+      return res.ok ? res : undefined
+    } catch {
+      return undefined
+    }
+  }
+  /** The rendition itself, read with the token at `thumbnail.content`, or undefined. */
+  async function readRendition(value: string, anyFile: boolean): Promise<Response | undefined> {
+    const rendition = d.media?.downloadUrl?.thumbnail
+    const address = rendition?.content ? mediaAddress(value, anyFile, rendition.content.split('{size}').join(rendition.size)) : undefined
+    return address ? readAnswered(address) : undefined
+  }
+  /**
+   * Set once an answered address was refused and the same picture was then read with the token: this API signs its
+   * addresses no more, so the next pictures are asked for with the token first.
+   */
+  const unsigned = { rendition: false, file: false }
+  /**
    * The smaller rendition of a file, and nothing else: '' when the API has none. A video's picture is asked for this
    * way, so a file whose rendition is not ready yet is never fetched whole for it.
    */
@@ -796,12 +827,19 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
     if (!pending) {
       pending = (async () => {
         try {
-          const info = await fetch(lookup, { headers: await authHeaders() })
-          if (!info.ok) return ''
-          const address = readSegments((await info.json()) as Record<string, unknown>, rendition.path.map((s) => s.split('{size}').join(rendition.size)))
-          if (typeof address !== 'string' || !address.toLowerCase().startsWith('https://')) return ''
-          const res = await fetch(address)
-          return res.ok ? await mediaValueOf(await res.blob(), '') : ''
+          let res = unsigned.rendition ? await readRendition(value, true) : undefined
+          if (!res) {
+            const info = await fetch(lookup, { headers: await authHeaders() })
+            if (!info.ok) return ''
+            const address = readSegments((await info.json()) as Record<string, unknown>, rendition.path.map((s) => s.split('{size}').join(rendition.size)))
+            if (typeof address !== 'string' || address === '') return ''
+            res = await readAnswered(address)
+            if (!res) {
+              res = await readRendition(value, true)
+              if (res) unsigned.rendition = true
+            }
+          }
+          return res ? await mediaValueOf(await res.blob(), '') : ''
         } catch {
           return ''
         }
@@ -834,33 +872,37 @@ export function createDeclaredConnector(options: DeclaredConnectorOptions): Enti
         try {
           let res: Response | undefined
           const dl = d.media?.downloadUrl
-          if (dl && !derived) {
+          const rendition = dl?.thumbnail
+          let refused = false
+          if (dl && !derived && unsigned.rendition) res = await readRendition(value, anyFile)
+          if (dl && !derived && !res && !(unsigned.file && (!rendition || unsigned.rendition))) {
             // The signed address is CORS-enabled where the redirect to it is not: look it up (token), then fetch it plain.
-            const rendition = dl.thumbnail
             const lookup = mediaAddress(value, anyFile, rendition ? rendition.via.split('{size}').join(rendition.size) : dl.via)
             try {
               const info = lookup ? await fetch(lookup, { headers: await authHeaders() }) : undefined
               const body = info && info.ok ? ((await info.json()) as Record<string, unknown>) : undefined
               // the smaller rendition when the answer names one (a few KB), else the file itself
               const thumb = rendition && body ? readSegments(body, rendition.path.map((s) => s.split('{size}').join(rendition.size))) : undefined
-              if (typeof thumb === 'string' && thumb.toLowerCase().startsWith('https://')) {
-                try {
-                  const small = await fetch(thumb)
-                  if (small.ok) res = small
-                } catch {
-                  /* the file itself, below */
+              if (typeof thumb === 'string' && thumb !== '') {
+                res = await readAnswered(thumb)
+                if (!res) {
+                  res = await readRendition(value, anyFile)
+                  if (res) unsigned.rendition = true
                 }
               }
               const signed = body ? readSegments(body, dl.path) : undefined
-              if (!res && typeof signed === 'string' && signed.toLowerCase().startsWith('https://')) {
-                const direct = await fetch(signed)
-                if (direct.ok) res = direct
+              if (!res && typeof signed === 'string' && signed !== '') {
+                res = await readAnswered(signed)
+                refused = !res
               }
             } catch {
               /* falls back to the declared path */
             }
           }
-          if (!res) res = await fetch(address, { headers: await authHeaders() })
+          if (!res) {
+            res = await fetch(address, { headers: await authHeaders() })
+            if (res.ok && refused) unsigned.file = true
+          }
           if (!res.ok) return failed
           return await mediaValueOf(await res.blob(), failed)
         } catch {

@@ -1,5 +1,10 @@
 # @pwfabric/contracts
 
+## 5.6.0
+
+- Added to a declared connector: `media.downloadUrl.thumbnail.content`, a path on the connection's host that answers the rendition itself, for an API that stopped signing its addresses.
+- `RUNTIME_CONTRACT` is `"5.6"`. A pack that declares `"runtime"` `"5"` or `"5.0"` to `"5.5"` runs as before.
+
 ## 5.5.0
 
 - Added: `@pwfabric/contracts/icon-svg` (`sanitizeIconSvg`, `sanitizeEnvelopeIcons`), the icon sanitiser of `@pwfabric/pack`, which exports it as before.

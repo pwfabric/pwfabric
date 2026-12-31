@@ -1,5 +1,9 @@
 # @pwfabric/pack
 
+## 5.6.0
+
+- Fixed: `FIELD_UNKNOWN` no longer takes a state key for a row field. A `…Key` prop whose manifest description says it names a state key or a storage key (`askKey`) is not checked. `checkRowFields` and `checkReceiptRowFields` take the block catalogue (`blockPropsCatalog`) as an optional last argument; without it they judge by the name alone, as before.
+
 ## 5.5.0
 
 - The icon sanitiser (`sanitizeIconSvg`) lives in `@pwfabric/contracts/icon-svg`; this package still exports it, unchanged.

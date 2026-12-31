@@ -63,7 +63,8 @@ which `pnpm publish` writes as `^5.0.0`. That version is the **floor**, the
 oldest core the CLI is built and tested against. Raise it by hand, in the same
 change, when the CLI starts to need something a newer core brought. A core
 release therefore does not force a CLI release, and a CLI release works with
-every later core of the same major.
+every later core of the same major. An npm install of a published CLI takes
+the core its [lockfile](#the-clis-lockfile) names.
 
 CI keeps the floor honest: the `cli-compat` job installs the CLI of the
 branch from its tarball next to the core built from this branch and next to
@@ -106,7 +107,8 @@ range (`^5.0.0`) picks it up.
       `next` to **one** registry: a stable version to npmjs (with provenance,
       and not to GitHub Packages), a prerelease to GitHub Packages (and not to
       npmjs; that step is skipped). Before a CLI release it checks that the
-      CLI's floor core is on that same registry.
+      CLI's floor core is on that same registry. A stable CLI release also
+      gets its lockfile here ([below](#the-clis-lockfile)).
    3. **verify**, on a clean runner that reads only that registry (npmjs with
       no token; GitHub Packages with the job's `GITHUB_TOKEN`, `packages:
       read`, through a temporary user config that points `@pwfabric` at
@@ -119,7 +121,9 @@ range (`^5.0.0`) picks it up.
       for ten minutes after a green run). Then it creates, validates and builds
       a minimal app with a CLI, on an empty npm cache (the small foundation
       fixture of the CLI's tests, no download, no login). For a CLI release
-      that is `npx --yes @pwfabric/cli@<version>` from npmjs. For a core
+      that is `npx --yes @pwfabric/cli@<version>` from npmjs, and every
+      package npm installed below the CLI must be at the version the CLI's
+      lockfile names. For a core
       release the CLI of the same version does not exist yet (it is released
       later), so the CLI of the checkout is packed (its core ranges are
       `^<core version>`) and installed in a clean project against npmjs: npm
@@ -165,12 +169,25 @@ Note what a dist-tag does and does not gate. `npm install @pwfabric/cli`
 (no version) follows `latest`, so a release that failed verification is not
 installed by default. A range (`^4.2.0`, which the CLI uses for the core) takes
 the highest stable version that satisfies it, whatever its tags, so a core
-published to `next` is already picked up by a CLI install before it is
-promoted. That is why verify installs the CLI against the new core straight
+published to `next` is already picked up by an install of a CLI without a
+lockfile (5.5.0 and older, or any with pnpm or Yarn) before it is promoted. That is why verify installs the CLI against the new core straight
 after publishing.
 
 The first version npm ever sees of a package also becomes its `latest`,
 even when it is a prerelease; the first stable release takes `latest` over.
+
+### The CLI's lockfile
+
+A stable CLI ships an `npm-shrinkwrap.json`, so `npx @pwfabric/cli@X.Y.Z`
+installs the same dependency versions on any day; npm reads that file inside a
+published package, pnpm and Yarn do not. `node scripts/cli-lockfile.mjs --write`
+makes it in the publish job, from npmjs, right before the CLI is published, and
+refuses one that misses a package, a hash or esbuild's build for a supported
+system. Nothing is done by hand and the file is not committed: it can only name
+versions that are on npmjs, and the core a change raises is not there yet. The
+publish run's summary lists the core versions it names. A CLI therefore keeps
+the core it was published with: a fix in the core reaches `npx` users with the
+next CLI release. A prerelease ships no lockfile.
 
 ### `next-major` branch
 

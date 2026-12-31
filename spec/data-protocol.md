@@ -448,7 +448,9 @@ prop as a field name, so which props are field-mapping props is a naming
 convention, and a validator is free to choose its own. The reference CLI
 (`pwf validate`) treats as field names the props ending in `Field` or `Key`,
 except `stateKey`, `selectionKey` and those ending in `StateKey`, plus a
-`columns[]` entry's `key` and `*Key` members.
+`columns[]` entry's `key` and `*Key` members. A `…Key` prop whose manifest
+description says it names a **state key** or a **storage key** is not a field
+name either (5.6).
 
 ### 2.5 Failure
 
