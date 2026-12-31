@@ -123,6 +123,8 @@ export const BLOCK_PROP_WITH_CHILDREN = 'BLOCK_PROP_WITH_CHILDREN'
 /** One prop as a block manifest declares it; the members this check reads. */
 export interface BlockPropDescriptor {
   readonly name: string
+  /** What the prop is, in the author's words (`jsonSchema.description` is read too). */
+  readonly description?: string
   readonly jsonSchema?: unknown
   /** `false`: the prop takes a literal only (block-manifest, "Prop descriptor"). Absent means bindable. */
   readonly bindable?: boolean

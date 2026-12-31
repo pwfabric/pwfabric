@@ -162,6 +162,23 @@ describe('checkReceiptRowFields — field-mapping props', () => {
     expect(check(receipt)).toEqual([])
   })
 
+  it('hears the manifest: a …Key prop that names a state key or a storage key is no field name', () => {
+    const catalog = new Map([
+      ['watch-list', { atomId: 'data.watch-list', props: [
+        { name: 'companies' },
+        { name: 'askKey', description: 'The page state key a press writes the company to.' },
+        { name: 'recentKey', jsonSchema: { type: 'string', description: 'The localStorage key of the last opened.' } },
+        { name: 'nameKey', description: 'The field shown as the name.' },
+        { name: 'priceField', description: 'The field shown; a state key does not go here.' },
+        { name: 'noteKey' },
+      ] }],
+    ])
+    const receipt = page([{ id: 'w', type: 'watch-list', props: { companies: '{{products}}', askKey: 'ask', recentKey: 'recent', nameKey: 'nope1', priceField: 'nope2', noteKey: 'nope3' } }])
+    const read = (blocks?: typeof catalog) => checkReceiptRowFields(receipt, ENTITIES, 'p', 'home', undefined, blocks).map((i) => i.message.match(/reads field "([^"]+)"/)?.[1])
+    expect(read(catalog)).toEqual(['nope1', 'nope2', 'nope3'])
+    expect(read()).toEqual(['ask', 'recent', 'nope1', 'nope2', 'nope3'])
+  })
+
   it('does not check a block that also receives a second declared source whose fields are unknown', () => {
     const lookup = { id: 'lookup', kind: 'rest', endpoint: 'https://x.test/people' }
     const receipt = page([{ id: 'g', type: 'gate', props: { groups: '{{products}}', people: '{{lookup}}', assigneesField: 'Assignees' } }], [PRODUCTS, lookup])

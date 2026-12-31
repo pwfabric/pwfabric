@@ -35,7 +35,7 @@
 import type { ConnectorEntityDeclaration } from '@pwfabric/contracts'
 import { connectorEntityFields } from '@pwfabric/contracts/pack'
 import { ConnectorEntityDeclarationSchema } from '@pwfabric/contracts/schemas'
-import type { BlockSource } from './block-props.js'
+import type { BlockPropDescriptor, BlockPropsCatalog, BlockSource } from './block-props.js'
 import type { PackFolder, PackIssue } from './types.js'
 import { stripBom } from './manifest.js'
 
@@ -60,11 +60,21 @@ const RECORD_DIRS = ['app/content/', 'app/data/']
  * column's `key` and its `*Key` members are field names (`columns[].key`,
  * `hrefKey`). Heuristic by design; a block whose field prop is named
  * otherwise is not checked.
+ *
+ * Where the block's manifest is known, its description is heard first: a
+ * `…Key` prop that says it names a page state key or a storage key
+ * (`askKey`: "The page state key …") is no field name.
  */
 const FIELD_PROP = /(?:Field|Key)$/
 const NOT_FIELD_PROP = new Set(['stateKey', 'selectionKey'])
 const COLUMN_PROPS = new Set(['columns'])
 const isFieldPropName = (name: string): boolean => FIELD_PROP.test(name) && !NOT_FIELD_PROP.has(name) && !name.endsWith('StateKey')
+const OTHER_KEY = /\b(?:state|storage|localStorage|sessionStorage) keys?\b/i
+/** What a manifest says of a prop: the descriptor's own description and its schema's. */
+function descriptionOf(prop: BlockPropDescriptor | undefined): string {
+  const inSchema = isRecord(prop?.jsonSchema) ? prop.jsonSchema['description'] : undefined
+  return [prop?.description, inSchema].filter((d) => typeof d === 'string').join(' ')
+}
 const isColumnFieldName = (name: string): boolean => name === 'key' || isFieldPropName(name)
 
 const isRecord = (v: unknown): v is Record<string, unknown> => typeof v === 'object' && v !== null && !Array.isArray(v)
@@ -239,7 +249,7 @@ function literalField(v: unknown): string | undefined {
  * Field-mapping reads of a block that receives exactly one source's rows whole, and that source has known fields.
  * A block that receives a second declared source whole (a lookup list next to the rows) is ambiguous: no read is checked.
  */
-function fieldPropReads(props: Record<string, unknown>, sources: RowFieldSets, declared: ReadonlySet<string>): Read[] {
+function fieldPropReads(props: Record<string, unknown>, sources: RowFieldSets, declared: ReadonlySet<string>, namesOtherKey: (prop: string) => boolean): Read[] {
   const bound = new Set<string>()
   for (const v of Object.values(props)) {
     const s = wholeSource(v, declared)
@@ -250,6 +260,7 @@ function fieldPropReads(props: Record<string, unknown>, sources: RowFieldSets, d
   const reads: Read[] = []
   for (const [name, v] of Object.entries(props)) {
     if (isFieldPropName(name)) {
+      if (namesOtherKey(name)) continue
       const field = literalField(v)
       if (field !== undefined) reads.push({ field, source })
     } else if (COLUMN_PROPS.has(name) && Array.isArray(v)) {
@@ -266,7 +277,8 @@ function fieldPropReads(props: Record<string, unknown>, sources: RowFieldSets, d
 
 /**
  * `FIELD_UNKNOWN` warnings for one receipt. `surface` names the page in the
- * message; `path` is the issue's path.
+ * message; `path` is the issue's path. `blocks` (`blockPropsCatalog`) lets
+ * the check read what a block's manifest says about its props.
  */
 export function checkReceiptRowFields(
   receipt: unknown,
@@ -274,6 +286,7 @@ export function checkReceiptRowFields(
   path: string,
   surface: string,
   connections: ConnectionFieldSets = new Map(),
+  blocks: BlockPropsCatalog = new Map(),
 ): PackIssue[] {
   const known = knownSources(receipt, entities, connections)
   const sources: RowFieldSets = new Map([...known].map(([id, k]) => [id, k.fields]))
@@ -303,7 +316,11 @@ export function checkReceiptRowFields(
     for (const member of ['props', 'visibleWhen', 'if', 'repeat']) {
       for (const text of strings(node[member])) for (const read of readsIn(text, scope, sources)) report(blockId, read)
     }
-    if (isRecord(node['props'])) for (const read of fieldPropReads(node['props'], sources, declared)) report(blockId, read)
+    if (isRecord(node['props'])) {
+      const spec = typeof node['type'] === 'string' ? blocks.get(node['type'])?.props : undefined
+      const namesOtherKey = (prop: string): boolean => prop.endsWith('Key') && OTHER_KEY.test(descriptionOf(spec?.find((p) => p.name === prop)))
+      for (const read of fieldPropReads(node['props'], sources, declared, namesOtherKey)) report(blockId, read)
+    }
     const repeat = node['repeat']
     let inner = scope
     if (typeof repeat === 'string' && repeat.trim()) {
@@ -411,9 +428,10 @@ function engineFor(wanted: string, sources: readonly BlockSource[]): { manifest:
  * `FIELD_UNKNOWN` warnings for every `app/surfaces/<key>.receipt.json` of a
  * folder. A receipt that is not JSON is skipped (the pack validation reports it).
  * `connections` ({@link connectionFieldSets}) makes connector-served sources
- * known; a source whose connection is not in it is not checked.
+ * known; a source whose connection is not in it is not checked. `blocks` is
+ * the catalogue of the blocks the pages may place (`blockPropsCatalog`).
  */
-export function checkRowFields(folder: PackFolder, connections: ConnectionFieldSets = new Map()): PackIssue[] {
+export function checkRowFields(folder: PackFolder, connections: ConnectionFieldSets = new Map(), blocks: BlockPropsCatalog = new Map()): PackIssue[] {
   const entities = entityFieldSets(folder)
   const issues: PackIssue[] = []
   const receipts = [...folder.files.keys()]
@@ -422,7 +440,7 @@ export function checkRowFields(folder: PackFolder, connections: ConnectionFieldS
   for (const path of receipts) {
     const receipt = parse(folder.files.get(path))
     if (receipt === undefined) continue
-    issues.push(...checkReceiptRowFields(receipt, entities, path, path.slice(SURFACES.length, -RECEIPT_SUFFIX.length), connections))
+    issues.push(...checkReceiptRowFields(receipt, entities, path, path.slice(SURFACES.length, -RECEIPT_SUFFIX.length), connections, blocks))
   }
   return issues
 }
