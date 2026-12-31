@@ -1,5 +1,9 @@
 # @pwfabric/runner
 
+## 5.6.0
+
+No changes in this package; released with the rest of the engine.
+
 ## 5.5.0
 
 - **Security, and a changed default: `createAppLibrary` gives an app folder less unless the host allows more.**

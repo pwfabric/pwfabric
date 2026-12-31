@@ -1,8 +1,10 @@
 # @pwfabric/cli
 
-## 5.5.1
+## 5.6.0
 
-- **An install with npm or `npx` takes the same dependencies every time.** The package ships an `npm-shrinkwrap.json`: `npx @pwfabric/cli@5.5.1` installs the versions this release was published with, on every system, and no longer the newest ones its ranges allow on that day. pnpm and Yarn do not read the file; there your own lockfile decides, as before.
+- **An install with npm or `npx` takes the same dependencies every time.** The package ships an `npm-shrinkwrap.json`: `npx @pwfabric/cli@5.6.0` installs the versions this release was published with, on every system, and no longer the newest ones its ranges allow on that day. pnpm and Yarn do not read the file; there your own lockfile decides, as before.
+- Fixed: `pwf validate` no longer reports `FIELD_UNKNOWN` for a prop that takes the name of a page state key or a storage key, when the block's manifest says so.
+- Ships foundation 4.5.0: the `color` of a `text` takes a binding.
 
 ## 5.5.0
 

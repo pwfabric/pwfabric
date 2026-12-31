@@ -1,5 +1,13 @@
 # @pwfabric/runtime
 
+## 5.6.0
+
+- **Pictures of a declared connector no longer depend on signed addresses.** Some file APIs stop putting a key into the download addresses they answer; such an address then needs the visitor's token. With `media.downloadUrl`:
+  - an address the lookup answers under the connection's own host and base path is fetched with the token (it was fetched without, and refused);
+  - a picture whose address is refused is read with the token: a smaller rendition at `thumbnail.content`, when the connector declares it, else the file at `media.via`, as before;
+  - once that happened, the connection's next pictures are asked for with the token first, without the lookup and the refused request.
+  - The token still goes nowhere else. An API that signs its addresses is read as before.
+
 ## 5.5.0
 
 - **A file that is no picture keeps its own address.** With `downloadUrl.thumbnail`, the `url` of a video or a document in a `jsonFields` list was bound to its thumbnail, and the file's address was lost. A connector that declares `media.fileAddress` now also binds `address` (the file) and `thumbnail` (its picture, asked for alone: a file without one yet is never fetched whole for it). `url` is as before, and a connector that does not declare it binds what it did.
